@@ -1,0 +1,311 @@
+// Patch. Left: 1 Roster update (today's NHL rosters into the open roster: Check, Apply, Save). Right: 2 What's in your
+// roster now, 3 Game builds (newer versions of the two builds from GitHub). Patch's builder owns this file.
+// Slices: `rosterupdate`, `rosterupdate_list` (rosterupdate_ctl.py), `patch`, `patch_notes` (patch_ctl.py), and `save`
+// with its calls for where it is saved (save_ctl.py).
+import { html, cls, useState } from '../lib.js';
+import { useSlice } from '../store.js';
+import { call } from '../bridge.js';
+import { Card, Button, Switch, Checkbox, Segmented, TextField, Info, Tag, Modal, Empty } from '../ui.js';
+import { saveRoster } from '../savebar.js';
+
+export const tip = "Press Check: it compares the open roster with today's NHL. Only Save writes a roster.";
+
+const ENTER = { check: { label: 'Check', run: () => call('rosterupdate_check') },
+                apply: { label: 'Apply', run: () => call('rosterupdate_apply') } };
+export const enter = (s) => ENTER[s.next] || null;
+
+const ABOUT = [
+  { head: 'How it goes', items: [
+    "Check downloads today's rosters and compares the open roster with them. Nothing is changed.",
+    'Apply makes the ticked changes in the open roster. Undo takes all of them back.',
+    'Save writes the roster, after a backup. Until then NHL 24 does not see the update.',
+  ] },
+  { head: 'What it does not do', items: [
+    "On the default path nobody's ratings are changed. A new player's overall is an estimate from this season's numbers.",
+    'The attribute-based rating refresh is off by default. It is a guess from numbers: approximate, not EA-accurate.',
+    'What you changed by hand is left alone, unless you tick it.',
+    'Contracts, salaries and injuries are not in it.',
+  ] },
+];
+
+const FOLDS = 'overtime24.patch.open';
+function readFold() {
+  try { return localStorage.getItem(FOLDS); } catch (e) { return null; }
+}
+
+// a group's head: its fold, what is in it, what sits at its right
+function Group({ id, title, count, sub, open, onOpen, on, right, children }) {
+  return html`<section class=${cls('gp-group', on && 'on', open && 'open')} data-key=${id}>
+    <div class="gp-group-head">
+      <button type="button" class="gp-group-fold" aria-expanded=${open ? 'true' : 'false'} onClick=${() => onOpen(!open)}
+          title=${open ? 'Fold' : 'Show'}>
+        <span class="gp-chev" aria-hidden="true"></span>
+        <span class="gp-group-text">
+          <span class="gp-group-title">${title}${count && html`<span class="gp-group-count">${count}</span>`}</span>
+          <span class="gp-group-sub" title=${sub}>${sub}</span>
+        </span>
+      </button>
+      ${right}
+    </div>
+    ${open && children}
+  </section>`;
+}
+
+function Parts({ u, busy }) {
+  return html`<div class="gp-group-rows">${u.switches.map((w) => html`<div key=${w.key}
+      class=${cls('gp-layer', w.on && 'on')} data-key=${w.key}>
+    <div class="gp-layer-main">
+      <div class="gp-layer-title"><span>${w.title}</span></div>
+      <div class="gp-layer-sub" title=${w.sub}>${w.locked ? 'Switch on AHL clubs first.' : w.sub}</div>
+    </div>
+    <${Info} title=${w.title} text=${`${w.sub} Source: ${w.source}.`}/>
+    <${Switch} on=${w.on} disabled=${busy || w.locked} label=${w.title}
+      onChange=${(on) => call('rosterupdate_option', w.key, on)}/>
+  </div>`)}</div>`;
+}
+
+// the changes by club: the tick takes or leaves a whole club, the name opens its list
+function Clubs({ p, busy }) {
+  const rows = p.clubs.filter((c) => c.total > 0);
+  return html`<div class="gp-clubs">
+    ${p.counts.length > 0 && html`<div class="gp-chips gp-kinds">${p.counts.map((k) => html`<${Tag} key=${k.key}>${k.n} ${k.title.toLowerCase()}<//>`)}</div>`}
+    <div class="gp-club-grid">${rows.map((c) => html`<div key=${c.code} class=${cls('gp-club', c.on > 0 && 'on')} data-club=${c.code}>
+      <${Checkbox} on=${c.on > 0} disabled=${busy} title=${c.on ? `Leave ${c.name} as it is` : `Update ${c.name}`}
+        onChange=${(on) => call('rosterupdate_club', c.code, on)}/>
+      <button type="button" class="gp-club-open" title=${`${c.name}: ${c.text}. Show each change`}
+          onClick=${() => call('rosterupdate_list', c.code)}>
+        <span class="gp-club-name">${c.name}<span class="gp-group-count">${c.on === c.total ? c.total : `${c.on} of ${c.total}`}</span></span>
+        <span class="gp-club-sub">${c.text}</span>
+      </button>
+    </div>`)}</div>
+  </div>`;
+}
+
+function Conflicts({ p, busy }) {
+  return html`<div class="gp-group-rows gp-conflicts">${p.conflicts.map((x) => html`<div key=${x.key} class=${cls('gp-layer', x.on && 'on')}>
+    <div class="gp-layer-main">
+      <div class="gp-layer-title"><span>${x.name}</span>${x.team && html`<${Tag}>${x.team}<//>`}</div>
+      <div class="gp-layer-sub" title=${`${x.text}. ${x.reason}`}>${x.text}${x.reason ? `. ${x.reason}` : ''}</div>
+    </div>
+    <${Checkbox} on=${x.on} disabled=${busy} onChange=${(on) => call('rosterupdate_take', x.key, on)}>Change it<//>
+  </div>`)}</div>`;
+}
+
+const Order = ({ at }) => html`<ol class="gp-order">${['Check', 'Apply', 'Save'].map((t, i) => html`<li key=${t}
+  class=${cls(i === at && 'now', i < at && 'done')}><b>${i + 1}</b><span>${t}</span></li>`)}</ol>`;
+
+// where Save writes: the same choice as the Save bar under the team tabs
+function SaveRow({ u, save }) {
+  if (!save || !save.roster || !u.unsaved) return null;
+  return html`<div class="gp-save">
+    <span class="field-label">Save to</span>
+    <${Segmented} options=${save.modes} value=${save.mode} disabled=${save.busy} onChange=${(v) => call('save_mode', v)}/>
+    ${save.mode === 'new' && html`<${TextField} className="gp-save-name" value=${save.name} disabled=${save.busy}
+      placeholder="Name of the new roster" onChange=${(t) => call('save_name', t)}/>`}
+    <span class="sp"></span>
+    <${Button} kind="primary" className="gp-save-go" disabled=${!save.button.enabled} onClick=${saveRoster}
+      title="Writes the roster, after a backup">${save.button.text}<//>
+  </div>`;
+}
+
+function RosterCard({ u, save, go }) {
+  const [fold, setFold] = useState(readFold);
+  const p = u.plan;
+  const busy = u.busy;
+  const open = fold || (p && p.total ? 'changes' : 'parts');
+  const set = (id, on) => {
+    const next = on ? id : 'none';
+    setFold(next);
+    try { localStorage.setItem(FOLDS, next); } catch (e) { /* a private window: not kept */ }
+  };
+  const on = u.switches.filter((w) => w.on).length;
+  const troubled = p ? p.sources.filter((x) => x.problem) : [];
+  const at = u.waiting ? 2 : u.chosen ? 1 : 0;
+  return html`<${Card} n="1" title="Roster update" grow featured className="gp-main"
+      aside=${html`<${Tag} tone=${u.unsaved ? 'caution' : 'good'}>${u.unsaved ? 'Not saved yet' : 'Saved'}<//>
+        ${p && at > 0 && html`<${Button} small className="gp-refresh" disabled=${busy} onClick=${() => call('rosterupdate_check')}
+          title="Gets today's rosters and compares again">Check again<//>`}`}>
+    <div class="card-body gp-top">
+      <div class=${cls('gp-state', u.state.tone)} role="status"><span class="gp-mark"></span><span>${u.state.text}</span></div>
+      <${Order} at=${at}/>
+      <div class="gp-buttons">
+        ${u.run && u.run.can_cancel ? html`<${Button} big className="gp-patch" onClick=${() => call('rosterupdate_cancel')}>Cancel<//>`
+          : at === 1 ? html`<${Button} kind="featured" big className="gp-patch" disabled=${busy}
+            onClick=${() => call('rosterupdate_apply')}>Apply ${u.chosen.toLocaleString('en')} ${u.chosen === 1 ? 'change' : 'changes'}<//>`
+          : html`<${Button} kind=${p ? 'ghost' : 'featured'} big className="gp-patch" disabled=${busy}
+            onClick=${() => call('rosterupdate_check')}>${p ? 'Check again' : 'Check'}<//>`}
+        <${Info} title="The roster update" sections=${ABOUT} label="What the roster update does"/>
+        ${u.can_undo && html`<${Button} kind="gold-line" disabled=${busy} title="Takes the whole update back"
+          onClick=${() => call('rosterupdate_undo')}>Undo the update<//>`}
+        <span class="sp"></span>
+        <span class="gp-from" title=${u.roster.place}><span class="field-label">Roster</span><b>${u.roster.name}</b></span>
+        <${Button} small onClick=${() => go('setup')}>Change it in Setup<//>
+      </div>
+      <${SaveRow} u=${u} save=${save}/>
+    </div>
+    <div class="card-body gp-layers">
+      <div class="gp-layers-head">
+        <span class="field-label">What the update puts in</span>
+        <span class="small-note gp-hint">${p ? `Compared ${p.when}` : 'Looking changes nothing.'}</span>
+      </div>
+      ${troubled.map((x) => html`<div key=${x.name} class="gp-note"><b>${x.name}:</b> ${x.problem}${x.saved && x.as_of ? ` The copy of ${x.as_of} is used.` : ''}</div>`)}
+      ${p && p.old && !busy && html`<div class="gp-note">The roster was changed after this comparison. Press Check again.</div>`}
+      ${p && p.conflicts.length > 0 && html`<${Group} id="conflicts" title="Changed by you" on=${p.conflicts.some((x) => x.on)}
+          count=${`${p.conflicts.filter((x) => x.on).length} of ${p.conflicts.length} ticked`}
+          sub="The real NHL says otherwise. They stay as you made them, unless you tick them."
+          open=${open === 'conflicts'} onOpen=${(v) => set('conflicts', v)}><${Conflicts} p=${p} busy=${busy}/><//>`}
+      ${p && p.total > 0 && html`<${Group} id="changes" title="Changes by club" on=${u.chosen > 0}
+          count=${`${p.total.toLocaleString('en')} in ${p.clubs.filter((c) => c.total && c.code).length} NHL clubs`}
+          sub="Untick a club to leave it as it is; press its name to see each change."
+          open=${open === 'changes'} onOpen=${(v) => set('changes', v)}><${Clubs} p=${p} busy=${busy}/><//>`}
+      ${p && p.rating_counts && (p.rating_counts.high + p.rating_counts.low + p.rating_counts.skipped > 0) && html`<${Group} id="ratingrefresh"
+          title="Attribute-based rating refresh (approximate — not EA-accurate)" on=${p.rating_counts.changed > 0}
+          count=${`${p.rating_counts.changed} would change`}
+          sub=${`${p.rating_counts.high} high confidence (${p.rating_counts.changed} with attribute changes), ${p.rating_counts.low} low confidence skipped, ${p.rating_counts.skipped} skipped for too little data`}
+          open=${open === 'ratingrefresh'} onOpen=${(v) => set('ratingrefresh', v)}>
+        <div class="gp-rsum">
+          <p class="small-note">A guess from up to three seasons of NHL numbers and NHL Edge, by position and playing type — not EA's formula. Only attributes are written; the overall follows them. A player changes only when an attribute would move by 3 points or more.</p>
+          <${Button} small onClick=${() => call('rosterupdate_ratings', true)}>See every player's old and new overall<//>
+        </div>
+      <//>`}
+      <${Group} id="parts" title="Parts of the update" count=${`${on} of ${u.switches.length} on`} on=${on > 0}
+          sub="Clubs, new players, numbers, letters, lines, AHL, rating refresh." open=${open === 'parts'}
+          onOpen=${(v) => set('parts', v)}><${Parts} u=${u} busy=${busy}/><//>
+      ${(u.failed.length > 0 || (p && p.notes.length > 0)) && html`<${Group} id="notes" title="To know"
+          count=${u.failed.length + (p ? p.notes.length : 0)} sub=${u.failed[0] || p.notes[0]} open=${open === 'notes'}
+          onOpen=${(v) => set('notes', v)}><ul class="gp-notes">${u.failed.concat(p ? p.notes : []).map((t, k) => html`<li key=${k}>${t}</li>`)}</ul><//>`}
+    </div>
+  <//>`;
+}
+
+// counted from the open roster itself
+function NowCard({ u }) {
+  const w = u.now;
+  const left = w.left;
+  const tone = w.waiting ? 'caution' : w.updated ? 'good' : 'caution';
+  return html`<${Card} n="2" title="What's in your roster now" className="gp-now">
+    <div class="card-body gp-now-body">
+      <div class=${cls('gp-now-state', tone)}><span class=${cls('gp-dot', tone)}></span><span>${
+        w.waiting ? 'Updated here, not saved yet.'
+        : w.updated ? `Updated ${w.updated}, ${w.updated_count.toLocaleString('en')} changes.` : 'Not updated with this app yet.'}</span></div>
+      <dl class="gp-facts">
+        <div><dt>Players</dt><dd>${w.nhl.toLocaleString('en')} on ${w.clubs} NHL clubs, ${w.free.toLocaleString('en')} free agents</dd></div>
+        ${left && left.real > 0 && html`<div><dt>Real NHL</dt><dd>${left.matching.toLocaleString('en')} of ${left.real.toLocaleString('en')} players are on their club</dd></div>`}
+        <div><dt>Left</dt><dd>${!left ? html`<span class="faint">Press Check to compare.</span>`
+          : html`<span class=${left.total ? '' : 'good-text'}>${left.total ? `${left.total.toLocaleString('en')} ${left.total === 1 ? 'difference' : 'differences'}` : 'No differences'}</span>
+            <span class="faint"> · ${left.old ? 'before your last edit' : left.when}</span>`}</dd></div>
+      </dl>
+    </div>
+  <//>`;
+}
+
+function BuildRow({ b, s }) {
+  const running = s.run && s.run.id === b.id;
+  return html`<div class=${cls('gp-build', b.can_update && 'new')} data-build=${b.id}>
+    <div class="gp-build-head">
+      <span class="gp-build-name">${b.name}</span>
+      <span class="gp-build-v" title=${b.folder}>${b.installed || 'version unknown'}</span>
+      <span class="sp"></span>
+      ${b.notes && html`<${Button} small kind="link" onClick=${() => call('patch_notes', b.id)}>What is new<//>`}
+      ${b.notes && html`<${Button} small kind="link" disabled=${running} onClick=${() => call('patch_versions', b.id)}
+        title="Every version on GitHub: install an older one if a newer one does not work">Versions...<//>`}
+    </div>
+    <div class=${cls('gp-build-sub', b.tone)}>${b.state}${b.newest && !b.can_update ? ` Newest: ${b.newest}${b.date ? ` (${b.date})` : ''}.` : ''}${
+      b.can_update && b.date ? ` Released ${b.date}.` : ''}</div>
+    ${(b.can_update || b.rollback || b.broken || running) && html`<div class="gp-build-acts">
+      ${running && s.run.can_cancel && html`<${Button} small onClick=${() => call('patch_cancel')}>Cancel<//>`}
+      ${b.broken && html`<${Button} small kind="primary" disabled=${s.busy} onClick=${() => call('patch_repair', b.id)}>Put the files back<//>`}
+      ${b.can_update && !running && html`<${Button} small kind="primary" disabled=${s.busy} onClick=${() => call('patch_update', b.id)}
+        title="Replaces the program files only. Your game, saves, settings and controls stay.">Update to ${b.newest}<//>`}
+      ${b.rollback && !running && html`<${Button} small kind="gold-line" disabled=${s.busy} onClick=${() => call('patch_rollback', b.id)}
+        title=${`Replaced ${b.rollback.when}`}>Roll back to ${b.rollback.version || 'the one before'}<//>`}
+    </div>`}
+  </div>`;
+}
+
+function BuildsCard({ s, n }) {
+  return html`<${Card} n=${n} title="Game builds" className="gp-builds-card"
+      aside=${html`<${Button} small disabled=${s.busy} onClick=${() => call('patch_check')}
+        title="Asks GitHub for the newest versions">Check<//>`}>
+    <div class="card-body gp-builds">
+      ${s.builds.length === 0 ? html`<${Empty} small>No NHL 24 build was found.<//>` : s.builds.map((b) => html`<${BuildRow} key=${b.id} b=${b} s=${s}/>`)}
+      <div class="gp-auto">
+        <${Switch} on=${s.auto} onChange=${(on) => call('patch_auto', on)}>Check once a day when I open Patch<//>
+        <span class="small-note">${s.checked ? `Checked ${s.checked}` : 'Not checked yet'}</span>
+      </div>
+      ${s.tool && html`<div class="small-note">hilals' roster tool ${s.tool.version} (${s.tool.date})${
+        s.tool.newer === true ? ' is newer than the one this app reads saves with. Only to know: the app works without it.'
+        : s.tool.newer === false ? ': nothing newer than what this app is built on.' : ' is the newest.'}</div>`}
+    </div>
+  <//>`;
+}
+
+export default function Patch({ go }) {
+  const s = useSlice('patch');
+  const u = useSlice('rosterupdate');
+  const save = useSlice('save');
+  if (!s || !u) return null;
+  return html`<div class="columns gp">
+    <div class="col">${u.roster ? html`<${RosterCard} u=${u} save=${save} go=${go}/>`
+      : html`<${Card} n="1" title="Roster update" grow featured className="gp-main">
+          <div class="card-body fill gp-empty">
+            <p>No roster is open. Pick one in Setup, then come back: Check compares it with today's NHL rosters.</p>
+            <${Button} kind="primary" onClick=${() => go('setup')}>Go to Setup<//>
+          </div><//>`}</div>
+    <div class="col gp-side">
+      ${u.roster && html`<${NowCard} u=${u}/>`}
+      <${BuildsCard} s=${s} n=${u.roster ? '3' : '2'}/>
+    </div>
+  </div>`;
+}
+
+// one club's changes, and a build's release notes (plain text, as GitHub gives it)
+export function Modals() {
+  const l = useSlice('rosterupdate_list');
+  const f = useSlice('patch_notes');
+  const v = useSlice('patch_versions');
+  const rt = useSlice('rosterupdate_ratings');
+  const closeList = () => call('rosterupdate_list', null);
+  const closeNotes = () => call('patch_notes', '');
+  const closeVersions = () => call('patch_versions', '');
+  const closeRatings = () => call('rosterupdate_ratings', false);
+  return html`<div class="gp-modals">
+    ${l && l.open && html`<${Modal} wide title=${`${l.name}: ${l.rows.length} ${l.rows.length === 1 ? 'change' : 'changes'}`} className="gp-list-modal" onClose=${closeList}
+        buttons=${html`<${Button} kind="pick" big onClick=${closeList}>Close<//>`}>
+      ${l.rows.length === 0 ? html`<${Empty} small>Nothing to change here.<//>` : html`<ul class="gp-list">${l.rows.map((r) => html`<li key=${r.key}>
+        <${Checkbox} on=${r.on} disabled=${l.busy} title=${r.on ? 'Leave this one out' : 'Make this change'} onChange=${(on) => call('rosterupdate_pick', r.key, on)}/>
+        <span class="gp-list-name">${r.name}</span><span class="gp-list-pos">${r.position}</span>
+        <span class="gp-list-text">${r.text}${r.reason && html`<span class="faint"> · ${r.reason}</span>`}</span>
+      </li>`)}</ul>`}
+    <//>`}
+    ${f && f.open && html`<${Modal} wide title=${f.title} className="gp-notes-modal" onClose=${closeNotes}
+        buttons=${html`<${Button} big onClick=${() => call('open_link', f.id)} title="Opens GitHub in your browser">GitHub page<//>
+          <${Button} kind="pick" big onClick=${closeNotes}>Close<//>`}>
+      ${f.rows.map((r) => html`<section key=${r.version}><h3>${r.version}<span class="faint"> · ${r.date}</span></h3><pre>${r.text}</pre></section>`)}
+    <//>`}
+    ${v && v.open && html`<${Modal} wide title=${v.title} className="gp-notes-modal" onClose=${closeVersions}
+        buttons=${html`<${Button} kind="pick" big onClick=${closeVersions}>Close<//>`}>
+      <p class="small-note">You have ${v.installed || 'an unknown version'}. Another version replaces only the program files beside nhl24.exe: your game, saves, settings and controls stay. Going back keeps the version you had, so Roll back brings it back.</p>
+      <ul class="gp-vlist">${v.rows.map((r) => html`<li key=${r.tag}>
+        <b>${r.version}</b><span class="faint">${r.date}</span>
+        <span class="sp"></span>
+        ${r.mine ? html`<span class="faint">yours</span>`
+          : html`<${Button} small kind="gold-line" disabled=${v.busy || (v.run && v.run.id === v.id)}
+              onClick=${() => { call('patch_versions', ''); call('patch_update', v.id, r.tag); }}>Install ${r.version}<//>`}
+      </li>`)}</ul>
+    <//>`}
+    ${rt && rt.open && html`<${Modal} wide title="Attribute-based rating refresh (approximate — not EA-accurate)"
+        className="gp-notes-modal gp-ratings-modal" onClose=${closeRatings}
+        buttons=${html`<${Button} kind="pick" big onClick=${closeRatings}>Close<//>`}>
+      <p class="small-note">A guess from up to three seasons of NHL numbers and NHL Edge, by position and playing type — not EA's formula. <b>high</b>: applied when ticked; <b>low</b>: too few games or no Edge numbers, skipped; <b>skipped</b>: too little data or fewer than ten like players, skipped. A high-confidence player can be unticked in his club's list in Changes by club.</p>
+      <div class="gp-rlegend"><span class="gp-rcount">${rt.counts.changed} would change</span><span>${rt.counts.high} high confidence</span><span>${rt.counts.low} low confidence, skipped</span><span>${rt.counts.skipped} skipped, too little data</span></div>
+      <div class="gp-rlist">${rt.rows.map((r) => html`<div key=${r.key} class=${cls('gp-rrow', 'c-' + r.confidence, r.attrs.length && 'has')}>
+        <span class=${cls('gp-rtag', r.confidence)}>${r.confidence}</span>
+        <span class="gp-rname">${r.name}</span>
+        <span class="gp-rpos">${r.team}${r.position ? ` · ${r.position}` : ''}${r.type ? ` · ${r.type}` : ''}</span>
+        <span class="gp-rover">${r.attrs.length ? `${r.overall} → ${r.new_overall}` : r.confidence === 'high' ? `${r.overall}, no change` : `${r.overall} → —`}</span>
+        <span class="gp-rnote">${r.attrs.length ? r.attrs.map((a) => `${a.label} ${a.old} → ${a.new}`).join(', ') : r.reason}</span>
+      </div>`)}</div>
+    <//>`}
+  </div>`;
+}

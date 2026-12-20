@@ -1,0 +1,69 @@
+/* Glass surfaces, soft borders, glow and easing over the orange, the upright heads, the slanted card heads and the hatch.
+   Only colour, background, shadow, blur, radius and transition rules: no layout. The token values
+   are in tokens.css; this file loads last so its rules win over the base ones of the same weight. */
+
+/* the page: darker and calmer, warm orange light low on the left, a cool counter light, NHL 19's dots and hatch kept */
+.backdrop { background:
+    radial-gradient(ellipse 46% 72% at -8% 64%, rgba(255, 93, 84, .24), rgba(226, 84, 30, .08) 55%, transparent 76%),
+    radial-gradient(ellipse 44% 56% at 106% -8%, rgba(255, 138, 61, .13), transparent 70%),
+    radial-gradient(ellipse 44% 60% at 102% 104%, rgba(255, 112, 72, .21), transparent 70%),
+    radial-gradient(ellipse 70% 46% at 50% 112%, rgba(52, 88, 132, .30), transparent 72%),
+    linear-gradient(180deg, #111620, #090C11 72%); }
+.backdrop .dots { opacity: .42; }
+.backdrop .stripes { background: repeating-linear-gradient(118deg, rgba(255, 255, 255, .035) 0 2px, transparent 2px 15px); }
+/* the one moving layer: a slow band of light with a warm bloom, transform only. Still while NHL 24 runs, while the
+   window is not in front or hidden (shell.js Backdrop), and with reduced motion (app.css stops every animation). */
+.backdrop::after { content: ''; position: absolute; inset: -30% -70%; pointer-events: none;
+  background:
+    radial-gradient(ellipse 19% 40% at 44% 56%, rgba(255, 120, 84, .19), transparent 70%),
+    linear-gradient(112deg, transparent 42%, rgba(255, 176, 140, .08) 47%, rgba(255, 255, 255, .135) 50%,
+      rgba(255, 176, 140, .08) 53%, transparent 58%);
+  transform: translate3d(-16%, 0, 0); will-change: transform;
+  animation: look-sheen 24s ease-in-out infinite alternate; }
+.backdrop.bg-still::after { animation-play-state: paused; will-change: auto; }
+@keyframes look-sheen { to { transform: translate3d(16%, 0, 0); } }
+
+/* cards: see-through glass instead of solid slabs. No backdrop-filter here or on the bars (app.css: only the dialogs'
+   dim blurs). The window draws without the GPU (window/main.py --disable-gpu), and blurring the cards over the moving
+   sheen kept a whole CPU core busy and scrolled at about 21 fps; these fills look the same without it (2026-12-11). */
+.card { background: linear-gradient(180deg, rgba(27, 33, 45, .70), rgba(14, 18, 26, .78)); border-radius: 5px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(190, 210, 235, .11), inset 0 1px 0 rgba(255, 255, 255, .07); }
+.card.featured { box-shadow: 0 18px 50px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(190, 210, 235, .11),
+  inset 0 calc(-1 * var(--focus-bar)) 0 var(--metal-flat); }
+/* the head strip: no more grey bar on a dark card; the slanted cut and the hatch stay */
+.card-head { border-radius: 5px 0 0 0; background:
+    repeating-linear-gradient(118deg, rgba(255, 255, 255, .055) 0 3px, transparent 3px 8px) left / 64px 100% no-repeat,
+    linear-gradient(90deg, rgba(255, 255, 255, .105), rgba(255, 255, 255, .04) 55%, rgba(255, 255, 255, .02)); }
+.card-foot { border-top-color: var(--line); }
+
+/* buttons: soft glass, a small lift and the orange underline on hover */
+.btn { border-radius: 3px; background: linear-gradient(180deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .045));
+  box-shadow: inset 0 0 0 1px rgba(210, 225, 245, .14);
+  transition: background-color .18s var(--ease), box-shadow .18s var(--ease), color .18s, transform .18s var(--ease), filter .18s; }
+.btn:hover:not(:disabled), .btn:focus-visible { background: linear-gradient(180deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .08));
+  box-shadow: inset 0 0 0 1px rgba(225, 235, 250, .26), inset 0 calc(-1 * var(--focus-bar)) 0 var(--accent), 0 6px 18px rgba(0, 0, 0, .30);
+  transform: translateY(-1px); }
+.btn.gold, .btn.featured, .btn.primary { background: linear-gradient(180deg, #FF7868, #F04E42);
+  box-shadow: 0 8px 26px rgba(255, 93, 84, .26), inset 0 1px 0 rgba(255, 255, 255, .26); }
+.btn.gold:hover:not(:disabled), .btn.featured:hover:not(:disabled), .btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #FF8A7C, #F45A4E);
+  box-shadow: 0 10px 32px rgba(255, 93, 84, .40), inset 0 1px 0 rgba(255, 255, 255, .32); }
+.btn.gold:disabled, .btn.featured:disabled, .btn.primary:disabled { box-shadow: none; }   /* no glow when it cannot be pressed */
+.btn.gold::before, .btn.featured::before { border-radius: 0 3px 3px 0; }
+.playnow { background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--line-hi); }
+
+/* switches, pickers, chips */
+.toggle { border-radius: 3px; background: rgba(255, 255, 255, .13); box-shadow: inset 0 0 0 1px rgba(210, 225, 245, .10); }
+.toggle.on { background: linear-gradient(180deg, #2DBB76, #1F9E5C); box-shadow: 0 0 14px rgba(49, 199, 120, .22); }
+.toggle::after { border-radius: 2px; background: #F3F6FA; }
+.seg { border-radius: 3px; background: rgba(3, 6, 10, .40); }
+.seg button.on, .seg .thumb { border-radius: 2px; }
+.chip { border-radius: 2px; }
+.tabset .thumb { box-shadow: 0 0 16px rgba(255, 93, 84, .55); }
+
+/* the bars above and below */
+.helpbar { background: rgba(6, 8, 12, .78); box-shadow: 0 -1px 0 rgba(200, 220, 245, .12); }
+
+/* what floats off the cards keeps a solid ground (the see-through tokens assume a card behind them) */
+.info-pop { background: var(--solid-deep); }
+select option, select optgroup { background-color: var(--solid-input); color: var(--text); }

@@ -1,0 +1,487 @@
+"""The Roster tab: the players of the rail's team (or of its league, or everybody), and the picked player's card.
+
+The slice `roster` has the tab's state and the card; the players themselves are fetched with the call roster_rows when
+`rows_key` changes, so a pick does not send a long list again. What is typed on the card lives in the page and is sent here
+shortly after each key (roster_typed): kept for each player until it is applied or dropped, so picking another player loses
+nothing, and Save asks about it. Every change of the roster goes through ctl.edit.
+
+The windows are trade_ctl, newplayer_ctl and sheets_ctl; checks of typed values are in roster_check.
+"""
+import unicodedata
+
+import nhl24_core as core
+from nhl24_core.world import ROW_LIMIT      # how many players fit on a team
+
+from . import roster_check as check, teamlook
+from .registry import Part
+
+SCOPES = ('team', 'league', 'all')
+POSITIONS = {p: i for i, p in enumerate(('C', 'LW', 'RW', 'LD', 'RD', 'G'))}
+LETTERS = {'C': 'Captain', 'A': 'Alternate'}
+NO_LETTER_GOALIE = 'A goalie wears no letter.'
+NO_LETTER_FREE = 'A free agent wears no letter. Move the player to a club first.'
+BAR_NAMES = {'Puck Skills': 'Hands', 'Rebound Control': 'Rebounds', 'Puck Handling': 'Handling'}
+EVERYBODY = 10 ** 6
+
+# the Check roster window: each rule of nhl24_core's problems() in plain words
+RULES = {
+    'lines': ('Lines', 'Open the Lines tab for this team and repair them there.'),
+    'number': ('Two players with one number', 'The game accepts it. To fix it, give one of them a free number on the card.'),
+    'letters': ('Letters', 'A team has one captain and two alternates. Set them on the cards.'),
+    'too_many': ('Too many players', f'Move or release players until {ROW_LIMIT} are left.'),
+    'empty_row': ('Empty places', 'A place on the roster holds nobody.'),
+    'two_clubs': ('On two clubs', 'Use Move / trade to put the player on the right club.'),
+    'wrong_club': ('On the wrong club', 'Use Move / trade to put the player on the right club.'),
+    'no_ratings': ('No ratings', 'A player without ratings cannot play.'),
+    'strategy': ('Strategy', 'Set it again on the Strategy tab.'),
+    'capacity': ('Roster file full', 'Take back the last edits in My edits.'),
+    'row_keys': ('Damaged places', 'Take back the last edits in My edits.'),
+}
+
+
+# letters Unicode does not take apart into a plain one and an accent
+WHOLE_LETTERS = str.maketrans({'ø': 'o', 'Ø': 'O', 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'æ': 'ae', 'Æ': 'AE', 'ı': 'i'})
+
+
+def norm(text):
+    """Letters without accents and case: what a search compares."""
+    text = unicodedata.normalize('NFKD', str(text or '').translate(WHOLE_LETTERS))
+    return ' '.join(''.join(c for c in text if not unicodedata.combining(c)).casefold().split())
+
+
+def named(rows, text):
+    """The rows whose name has every word of a search in it."""
+    words = norm(text).split()
+    if not words:
+        return rows
+    return [p for p in rows if all(w in name for name in (norm(p['name']),) for w in words)]
+
+
+def order(p):
+    return POSITIONS.get(p['position'], 9), -(p['overall'] or 0), p['last'], p['id']
+
+
+class RosterCtl(Part):
+    SLICES = {'roster': 'view'}
+    CALLS = {'roster_rows': 'rows', 'roster_search': 'search', 'roster_pick': 'pick', 'roster_typed': 'keep_typed',
+             'roster_apply': 'apply', 'roster_undo': 'undo', 'roster_check': 'problems', 'roster_show': 'show',
+             'roster_warm': 'warm', 'roster_chips': 'chips'}
+    TAB = 'roster'
+
+    def __init__(self, ctl):
+        super().__init__(ctl)
+        self.reset = 0          # counts up when the page must drop what it holds
+        self.seq = 0            # the newest message of the page: one that was overtaken on the way is left out
+        self._fresh()
+
+    def _fresh(self):
+        self.query, self.scope = '', 'team'
+        self.typed = {}         # {player id: {field: what was typed}}, not applied yet
+        self.mine = {}          # {player id: [(edit id, {field: value before})]}: the edits made on his card
+        self.gone = {}          # {edit id: the edit that put it back}
+        self.seen = None        # the rail team the list last followed
+        self._listed = (None, None)
+        self._all = (None, [])
+        self.reset += 1
+
+    # --- the open roster (under ctl.lock) ------------------------------------------------------------------------------
+    def version(self):
+        """The newest edit's id: another one after every edit, undo and redo."""
+        s = self.ctl.session
+        edits = s.roster.edits() if s else []
+        return edits[0]['id'] if edits else 0
+
+    def chip(self, team, name=''):
+        if team == 0:
+            return {'id': 0, 'code': 'FA', 'name': 'Free agents', 'colours': list(teamlook.GREY)}
+        look = teamlook.read(self.ctl.session.roster)
+        return {'id': team, 'code': look.code(team), 'name': look.name(team) or name, 'colours': look.colours(team)}
+
+    def rows_key(self):
+        c = self.ctl
+        return f'{self.version()}|{self.scope}|{c.league}|{c.team}|{self.query}' if c.session and c.team is not None else ''
+
+    def players(self):
+        """The PlayerRows the list shows, in its first order: a team by position, more than one team by overall."""
+        c = self.ctl
+        key = self.rows_key()
+        if self._listed[0] == key:
+            return self._listed[1]
+        r, text = c.session.roster, self.query
+        if self.scope == 'all':
+            found = named(self.everybody(), text)
+        else:
+            teams = [c.team] if self.scope == 'team' else [t['id'] for t in c.rail.listed(c.league)]
+            rows = {}
+            for team in teams:
+                for p in r.team(team)['players']:
+                    rows.setdefault(p['id'], p)
+            found = named(list(rows.values()), text)
+        found = sorted(found, key=order if self.scope == 'team' else
+                       lambda p: (-(p['overall'] or 0), p['last'], p['id']))
+        self._listed = (key, found)
+        return found
+
+    def everybody(self):
+        """Every PlayerRow, kept until the next edit: reading them takes a moment."""
+        if self._all[0] != self.version():
+            self._all = (self.version(), self.ctl.session.roster.search('', limit=EVERYBODY)['players'])
+        return self._all[1]
+
+    def warm(self):
+        """The player is about to search: read everybody now, so the first letter is answered at once."""
+        with self.ctl.lock:
+            if not self.ctl.rail.why():
+                self.everybody()
+
+    def rows(self):
+        """The list: {key, teams: {number: chip, or its name alone when its chip is not read yet (chips())}, rows: [[id, position, number, name, letter, age, type, type name, overall,
+        team number]]}."""
+        with self.ctl.lock:
+            if self.ctl.rail.why():
+                return {'key': '', 'teams': {}, 'rows': []}
+            found = self.players()
+            teams, look = {p['team']: p['team_name'] for p in found}, teamlook.read(self.ctl.session.roster)
+            return {'key': self.rows_key(), 'teams': {n: self.chip(n, name) if n == 0 or look.knows(n) else name for n, name in teams.items()},
+                    'rows': [[p['id'], p['position'], p['number'], p['name'], p['letter'], p['age'], p['type'],
+                              p['type_name'], p['overall'], p['team']] for p in found]}
+
+    def chips(self, teams):
+        """{teams: {number: chip}} of the teams in view."""
+        with self.ctl.lock:
+            if self.ctl.session is None:
+                return {'teams': {}}
+            return {'teams': {n: self.chip(n) for n in teams[:100]}}
+
+    # --- the rail ------------------------------------------------------------------------------------------------------
+    def follow(self, team):
+        """The rail picked a team: the list shows it and its first player is picked. The same team again (the tab is
+        shown again) keeps the pick."""
+        c = self.ctl
+        with c.lock:
+            if c.session is not None and team is not None and (team != self.seen or c.player is None):
+                self.seen, self.query, self.scope = team, '', 'team'
+                found = self.players()
+                c.player = found[0]['id'] if found else None
+        c.changed('roster')
+
+    def roster_changed(self):
+        self._fresh()
+
+    def _player(self, pid):
+        """The Player, or None when he is not in the roster (his making was taken back)."""
+        try:
+            return self.ctl.session.roster.player(pid)
+        except core.CoreError:
+            return None
+
+    def _drafts(self):
+        """[Player] with typed values; a draft whose player or difference is gone is dropped."""
+        out = []
+        for pid in list(self.typed) if self.ctl.session is not None else ():
+            p = self._player(pid)
+            kept = self._differs(p, self.typed[pid]) if p else {}
+            if kept:
+                self.typed[pid] = kept
+                out.append(p)
+            else:
+                del self.typed[pid]
+        return out
+
+    def dirty(self, team):
+        return bool(self.typed) and any(p['team'] == team for p in self._drafts())
+
+    def drafts(self):
+        with self.ctl.lock:
+            who = [p['name'] for p in self._drafts()]
+        more = f' and {len(who) - 4} more' if len(who) > 4 else ''
+        return f"Typed on the Roster tab and not applied: {', '.join(who[:4])}{more}." if who else ''
+
+    # --- the slice -----------------------------------------------------------------------------------------------------
+    def view(self):
+        c = self.ctl
+        with c.lock:
+            why = c.rail.why()
+            if why:
+                return {'why': why, 'loaded': c.session is not None, 'team': None, 'card': None, 'busy': bool(c.busy)}
+            r = c.session.roster
+            found, team, league = self.players(), self.chip(c.team), dict(c.rail.leagues()).get(c.league, '')
+            pending = {e['id'] for e in c.session.pending() if not e['undone']}
+            info = r.team(c.team)['team'] if self.scope == 'team' else {}
+            if c.player is not None and self._player(c.player) is None:
+                c.player = found[0]['id'] if found else None        # his making was taken back
+            return {'why': '', 'loaded': True, 'busy': bool(c.busy), 'team': team, 'scope': self.scope, 'league': league,
+                    'title': {'team': team['name'], 'all': 'All players', 'league': league}[self.scope],
+                    'query': self.query, 'count': len(found), 'rows_key': self.rows_key(), 'selected': c.player,
+                    'edited': sorted({p for e in r.edits() if e['id'] in pending for p in e['players']}),
+                    'drafts': [p['id'] for p in self._drafts()], 'trouble': info.get('problems', []), 'card': self.card()}
+
+    def card(self):
+        """The picked player's card, or None."""
+        c = self.ctl
+        if c.player is None:
+            return None
+        try:
+            p = c.session.roster.player(c.player)
+        except core.CoreError as err:
+            return {'id': c.player, 'why': str(err)}
+        values = self.values(p)
+        groups = {}
+        for f in p['fields']:
+            if f['section'] == 'attributes':
+                groups.setdefault(f['group'], []).append({k: f[k] for k in ('key', 'label', 'low', 'high')})
+        bars = [{'label': BAR_NAMES.get(title, title), 'value': round(sum(values[f['key']] for f in fs) / len(fs))}
+                for title, fs in groups.items()]
+        back, typed = self._to_undo(p['id']), self.typed.get(p['id'])
+        return {'id': p['id'], 'why': '', 'reset': self.reset, 'version': self.version(), 'title': p['name'],
+                'goalie': p['group'] == 'G',
+                'note': ' \u00b7 '.join(x for x in (p['position'], f"#{p['number']}", LETTERS.get(p['letter'], '')) if x),
+                'sub': ' \u00b7 '.join(x for x in (f"{p['age']} years", p['role_name']) if x),
+                'team': self.chip(p['team'], p['team_name']), 'free': p['team'] == 0,
+                'status': '' if p['team'] == 0 else 'Dressed' if p['dressed'] else 'Scratch',
+                'values': values, 'fields': [f for f in p['fields'] if f['section'] != 'attributes'],
+                'groups': [{'title': title, 'fields': fs} for title, fs in groups.items()], 'bars': bars,
+                'abilities': p['abilities'], 'overall_check': p['overall_check'] or '',
+                'locked': {'letter': NO_LETTER_GOALIE if p['group'] == 'G' else NO_LETTER_FREE if p['team'] == 0 else ''},
+                'edited': p['edited'], 'can_undo': back is not None,
+                'undo_label': f"Take back: {back['message']}" if back else '',
+                'typed': typed, 'check': self._check(p, typed) if typed else None}
+
+    @staticmethod
+    def values(p):
+        return {**{f['key']: f['value'] for f in p['fields']}, 'gold': p['gold'], 'silver': list(p['silver'])}
+
+    # --- typed values --------------------------------------------------------------------------------------------------
+    def _differs(self, p, typed):
+        """What was typed and is not what his card has. An overall typed along with attributes counts in any case: without
+        it the overall moves with them."""
+        now = self.values(p)
+        if not isinstance(typed, dict):
+            return {}
+
+        def same(k):
+            if k == 'silver':
+                return [str(x) for x in typed[k] or [] if str(x or 0) != '0'] == [str(x) for x in now[k]]
+            return str('' if typed[k] is None else typed[k]).strip() == str(now[k])
+        kept = {k: v for k, v in typed.items() if k in now and not same(k)}
+        if 'overall' in typed and self._attributes(p) & set(kept):
+            kept['overall'] = typed['overall']
+        return kept
+
+    @staticmethod
+    def _attributes(p):
+        return {f['key'] for f in p['fields'] if f['section'] == 'attributes'}
+
+    def _parse(self, p, typed):
+        """(changes for edit_player, [{key, text}] of what is wrong)."""
+        known, changes, wrong = {f['key']: f for f in p['fields']}, {}, []
+        for k in known:         # in the card's order: the first one wrong is the one told
+            if k in typed:
+                raw = typed[k]
+                got, text = check.value(known[k], raw)
+                if not text and k == 'number' and got not in p['free_numbers']:
+                    text = check.number_taken(got, p['free_numbers'], self._wearer(p, got))
+                if not text and k == 'letter' and got and p['team']:
+                    text = self._letters_full(p, got)
+                if text:
+                    wrong.append({'key': k, 'text': text})
+                else:
+                    changes[k] = got
+        if 'gold' in typed or 'silver' in typed:
+            gold = check.whole(typed.get('gold', p['gold'])) or 0
+            silver = [x for x in map(check.whole, typed.get('silver', p['silver']) or []) if x]
+            if len({gold, *silver} - {0}) != len(silver) + bool(gold):
+                wrong.append({'key': 'silver', 'text': 'The same X-Factor is picked twice.'})
+            else:
+                changes.update(gold=gold, silver=silver)
+        return changes, wrong
+
+    def _letters_full(self, p, letter):
+        """Why he cannot have a letter: a club has three, and a new C takes the captain's."""
+        worn = [x for x in self.ctl.session.roster.team(p['team'])['players'] if x['letter'] and x['id'] != p['id']]
+        if letter == 'C':
+            captain = next((x for x in worn if x['letter'] == 'C'), None)
+            worn = [x for x in worn if x is not captain]
+        if len(worn) < 3:
+            return ''
+        return f"Three others wear a letter already: {', '.join(x['name'] for x in worn)}. Take one off first."
+
+    def _wearer(self, p, number):
+        return next((x['name'] for x in self.ctl.session.roster.team(p['team'])['players']
+                     if x['number'] == number and x['id'] != p['id']), '') if p['team'] else ''
+
+    def _check(self, p, typed):
+        """{problems, overall, warning} of typed values: what is wrong with them and the overall they would make."""
+        changes, wrong = self._parse(p, typed)
+        attributes = {k: v for k, v in changes.items() if k in self._attributes(p)}
+        overall, warning = changes.get('overall', p['overall']), ''
+        if attributes and 'overall' not in typed:
+            seen = self.ctl.session.roster.preview_overall(p['id'], attributes)
+            overall, warning = seen['overall'], seen['warning'] or ''
+        return {'problems': wrong, 'overall': overall, 'warning': warning}
+
+    def _newer(self, seq):
+        """False for a message of the page that a newer one overtook."""
+        if not isinstance(seq, (int, float)):
+            return True
+        if seq < self.seq:
+            return False
+        self.seq = seq
+        return True
+
+    def _keep(self, pid, values):
+        """Keep what was typed for a player; True when the marks of the list and the rail change."""
+        before, p = set(self.typed), self._player(pid)
+        kept = self._differs(p, values) if p else {}
+        if kept:
+            self.typed[pid] = kept
+        else:
+            self.typed.pop(pid, None)
+        return set(self.typed) != before
+
+    def keep_typed(self, pid, values, seq=None):
+        """The page's typed values of a player, a moment after the last key: {problems, overall, warning}."""
+        c = self.ctl
+        with c.lock:
+            if c.session is None or not self._newer(seq):
+                return None
+            marks = self._keep(pid, values)
+            typed = self.typed.get(pid)
+            reply = self._check(self._player(pid), typed) if typed else {'problems': [], 'overall': None, 'warning': ''}
+        if marks:
+            c.changed('roster', 'rail')
+        return reply
+
+    # --- what the page does --------------------------------------------------------------------------------------------
+    def search(self, text='', scope=None):
+        c = self.ctl
+        with c.lock:
+            self.query = ' '.join(str(text or '').split())[:60]
+            if scope in SCOPES:
+                self.scope = scope
+        c.changed('roster')
+
+    def pick(self, pid, draft=None, seq=None):
+        """Pick a player. draft {id, values}: what is typed for the one before, which is kept."""
+        c = self.ctl
+        left = ''
+        with c.lock:
+            if c.session is None or not self._newer(seq):
+                return
+            if draft:
+                self._keep(draft['id'], draft['values'])
+                if draft['id'] in self.typed and draft['id'] != pid:
+                    left = self._player(draft['id'])['name']
+            c.player = pid
+        if left:
+            c.say(f'The changes typed for {left} are kept but not applied. Go back to that card and press Apply.', 'caution')
+            c.changed('rail')
+        c.changed('roster')
+
+    def show(self, team, pid=None):
+        """Go to a team, and to a player of it."""
+        c = self.ctl
+        with c.lock:
+            if c.session is None:
+                return
+            p = self._player(pid) if pid is not None else None
+            team = p['team'] if p else team
+            self.seen = None                # the list shows the team, whatever was searched
+        c.rail.pick_team(team)
+        if p:
+            with c.lock:
+                c.player = pid
+            c.changed('roster')
+
+    def apply(self, pid, values, seq=None):
+        """Write a card's typed values into the open roster, as one edit: {applied}, or {problems} with nothing changed."""
+        c = self.ctl
+        with c.lock:
+            if c.session is None:
+                return None
+            self._newer(seq)
+            self._keep(pid, values)
+            typed, p = self.typed.get(pid), self._player(pid)
+            if not typed or p is None:
+                return {'applied': False, 'problems': []}
+            changes, wrong = self._parse(p, typed)
+            if wrong:
+                c.say(f"Not applied. {wrong[0]['text']}", 'caution')
+                c.changed('roster')
+                return {'applied': False, 'problems': wrong}
+            before = self.values(p)
+            made = c.edit(lambda r: r.edit_player(pid, changes), team=p['team'], tab='roster')
+            if 'error' in made:
+                return {'applied': False, 'problems': [{'key': '', 'text': made['error']}]}
+            self.typed.pop(pid, None)
+            self.reset += 1
+            if made['changed']:
+                self.mine.setdefault(pid, []).append((made['edit_id'], {k: before[k] for k in {*changes, 'overall'}}))
+        c.changed('roster', 'rail')
+        return {'applied': True, 'problems': []}
+
+    def apply_draft(self, draft):
+        """Save was pressed with values typed on the card: apply them first. {'error'} stops the save."""
+        got = self.apply(draft['id'], draft['values'])
+        return {'error': got['problems'][0]['text']} if got and got['problems'] else None
+
+    def _to_undo(self, pid):
+        """The newest edit made on a player's card that still counts: {id, message, before}, or None."""
+        edits = {e['id']: e for e in self.ctl.session.roster.edits()}
+        for ident, before in reversed(self.mine.get(pid, [])):
+            if ident in edits and self.gone.get(ident) not in edits:
+                return {'id': ident, 'message': edits[ident]['message'], 'before': before}
+        return None
+
+    def undo(self, pid, what='applied', seq=None):
+        """The card's Undo my edit: forget what is typed ('typed'), or take back the newest edit made on his card. When
+        other edits came after it they stay: his values are set back, as an edit of its own."""
+        c = self.ctl
+        with c.lock:
+            if c.session is None:
+                return None
+            self._newer(seq)
+            if what == 'typed':
+                self.typed.pop(pid, None)
+                self.reset += 1
+                c.say('What you typed is dropped.')
+                c.changed('roster', 'rail')
+                return None
+            back, p = self._to_undo(pid), self._player(pid)
+            if back is None or p is None:
+                return {'problems': [{'key': '', 'text': 'There is no edit of this card to take back.'}]}
+            self.typed.pop(pid, None)
+            self.reset += 1
+            waiting = [e['id'] for e in c.session.pending() if not e['undone']]
+            if waiting and waiting[-1] == back['id']:
+                return c.parts['save'].undo()
+            now = self.values(p)
+            changes = {k: v for k, v in back['before'].items() if now[k] != v}
+            if p['team'] == 0 or p['group'] == 'G':
+                changes.pop('letter', None)         # he left the club he wore it for
+            if changes:
+                made = c.edit(lambda r: r.edit_player(pid, changes), team=p['team'], tab='roster')
+                if 'error' in made:
+                    return {'problems': [{'key': '', 'text': made['error']}]}
+                self.gone[back['id']] = made['edit_id']
+            else:
+                self.gone[back['id']] = back['id']
+        c.changed('roster', 'rail')
+        return None
+
+    def problems(self):
+        """The Check roster window: {blocking, warnings}, each [{title, help, rows: [{text, team, player}]}]."""
+        c = self.ctl
+        with c.lock:
+            if c.session is None:
+                return None
+            got = c.session.roster.problems()
+
+        def grouped(rows):
+            out = {}
+            for p in rows:
+                title, words = RULES.get(p['rule'], (p['rule'], ''))
+                out.setdefault(p['rule'], {'title': title, 'help': words, 'rows': []})['rows'].append(
+                    {'text': p['message'], 'team': p['team'], 'player': p['player']})
+            return list(out.values())
+        return {'blocking': grouped(got['blocking']), 'warnings': grouped(got['warnings'])}

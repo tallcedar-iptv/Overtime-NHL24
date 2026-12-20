@@ -1,0 +1,128 @@
+{
+ "hilals": {
+  "aniso_off": {
+   "GPU.anisotropic_filtering": 0,
+   "Launcher.anisotropic_filtering": 0
+  },
+  "aniso_on": {},
+  "balanced": {
+   "GPU.dlss_quality": 2
+  },
+  "borderless": {
+   "GPU.full_screen": true
+  },
+  "dlaa": {
+   "GPU.dlss_quality": 0
+  },
+  "exclusive": {
+   "GPU.full_screen": true,
+   "GPU.full_screen_mode": "Fullscreen"
+  },
+  "fps120": {
+   "GPU.vblank_frequency": 120
+  },
+  "fps_low": {
+   "GPU.vblank_frequency": 30
+  },
+  "lod0": {
+   "GPU.mip_lod_bias": 0,
+   "Launcher.mip_lod_bias": 0
+  },
+  "lod1": {},
+  "lod2": {
+   "GPU.mip_lod_bias": -0.25,
+   "Launcher.mip_lod_bias": -0.25
+  },
+  "merge_off": {
+   "Input.merge_controllers": false
+  },
+  "merge_on": {},
+  "performance": {},
+  "pro_off": {
+   "General.neo_mode": false
+  },
+  "pro_on": {},
+  "quality": {
+   "GPU.dlss_quality": 1
+  },
+  "reshade": {
+   "GPU.dlss_sharpness": 0,
+   "Launcher.sharpen_mode": 1
+  },
+  "reshade_back": {},
+  "same": {},
+  "sharp_dlss": {
+   "GPU.dlss_quality": 1,
+   "GPU.dlss_sharpness": 650,
+   "Launcher.builtin_sharpness": 650
+  },
+  "sharp_fsr": {
+   "GPU.dlss_enabled": false,
+   "GPU.fsr_enabled": true,
+   "GPU.rcas_attenuation": 400,
+   "GPU.rcas_enabled": true
+  },
+  "size": {
+   "GPU.window_height": 1440,
+   "GPU.window_width": 2560
+  },
+  "stretch_off": {
+   "GPU.stretch_to_fill": false
+  },
+  "stretch_on": {},
+  "ultra": {
+   "GPU.dlss_quality": 4
+  },
+  "up_fsr": {
+   "GPU.dlss_enabled": false,
+   "GPU.fsr_enabled": true
+  },
+  "up_fsr_sharp": {
+   "GPU.dlss_enabled": false,
+   "GPU.fsr_enabled": true,
+   "GPU.rcas_enabled": true
+  },
+  "up_off": {
+   "GPU.dlss_enabled": false
+  },
+  "vsync_off": {},
+  "vsync_on": {
+   "GPU.present_mode": "Fifo"
+  },
+  "window": {}
+ },
+ "hajdeo": {
+  "borderless": {
+   "GPU.full_screen": true
+  },
+  "exclusive": {
+   "GPU.full_screen": true,
+   "GPU.full_screen_mode": "Fullscreen"
+  },
+  "merge_off": {
+   "Input.merge_controllers": false
+  },
+  "merge_on": {},
+  "same": {},
+  "sharp_fsr": {
+   "GPU.rcas_attenuation": 400,
+   "GPU.rcas_enabled": true
+  },
+  "size": {
+   "GPU.window_height": 1440,
+   "GPU.window_width": 2560
+  },
+  "up_fsr": {},
+  "up_fsr_sharp": {
+   "GPU.rcas_enabled": true
+  },
+  "up_off": {
+   "GPU.fsr_enabled": false
+  },
+  "vsync_off": {},
+  "vsync_on": {
+   "GPU.present_mode": "Fifo"
+  },
+  "window": {}
+ }
+}

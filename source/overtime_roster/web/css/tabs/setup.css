@@ -1,0 +1,174 @@
+/* Setup tab. Setup's builder owns this file. Rules sit under .tab-setup (the pane) and use the prefix .su-; windows are drawn at
+   #app, outside the pane. Tokens from tokens.css, parts from app.css (docs/CONTRACT.md "Look").
+   Most are Overtime's own rules, so the tab looks the same. */
+
+.tab-setup .columns.su { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); }
+@media (max-width: 1100px) {
+  .tab-setup .columns.su { grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); }
+}
+.tab-setup .su-where .card-body { container-type: inline-size; }
+.tab-setup .su-state { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; line-height: 1.35; color: var(--text-2); }
+.tab-setup .su-st { flex: 1; min-width: 0; }
+.tab-setup .su-state.good { color: var(--good); }
+.tab-setup .su-state.bad { color: #ff4f7b; }
+.tab-setup .su-state.caution { color: var(--caution); }
+.tab-setup .su-state.info { color: var(--text-soft); }
+.tab-setup .su-rosters .card-body.fill { min-height: 0; }
+.tab-setup .su-room { display: flex; align-items: center; gap: 9px; margin-top: 8px; font-size: 12.5px; line-height: 1.35; color: var(--text-2); }
+.tab-setup .su-count { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 9px; font-size: 12px; font-weight: 700;
+  font-variant-numeric: tabular-nums; background: var(--tile); color: var(--text-soft); clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); }
+.tab-setup .su-room.good .su-count { background: rgba(49, 199, 120, .16); color: var(--good); }
+.tab-setup .su-room.caution .su-count { background: rgba(248, 191, 0, .16); color: var(--caution); }
+.tab-setup .su-room.bad .su-count { background: rgba(230, 0, 65, .2); color: #ff6b8f; }
+.tab-setup .su-room.caution .su-room-text { color: var(--caution); }
+.tab-setup .su-room.bad .su-room-text { color: #ff4f7b; }
+.tab-setup .su-room-text { min-width: 0; }
+.tab-setup .su-fl { margin-right: 2px; font-size: 12.5px; color: var(--text-2); }
+.tab-setup .su-list { gap: 4px; }
+.tab-setup .su-row { position: relative; display: flex; align-items: center; gap: 11px; padding: 8px 10px; background: var(--tile);
+  cursor: pointer; outline: none; transition: background-color .12s, box-shadow .12s; }
+.tab-setup .su-row:hover { background: var(--tile-hi); }
+.tab-setup .su-row.sel, .tab-setup .su-row:focus-visible { background: var(--tile-hi); box-shadow: inset 0 calc(-1 * var(--focus-bar)) 0 var(--accent); }
+.tab-setup .su-row.sel { cursor: default; }
+.tab-setup .su-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--text-3);
+  transition: background-color .12s, box-shadow .12s; }
+.tab-setup .su-row:hover .su-dot { box-shadow: inset 0 0 0 2px var(--text-soft); }
+.tab-setup .su-row.sel .su-dot { background: var(--accent); box-shadow: inset 0 0 0 3px var(--tile-hi), 0 0 0 2px var(--accent), 0 0 8px var(--glow); }
+.tab-setup .su-row .main { flex: 1; min-width: 0; }
+.tab-setup .su-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tab-setup .su-name .n { min-width: 0; font-size: 14.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-setup .su-name .chip { flex: none; }
+.tab-setup .su-meta { font-size: 12.5px; line-height: 1.4; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-setup .su-problem { font-size: 12.5px; line-height: 1.35; color: var(--caution); }
+.tab-setup .su-acts { flex: none; display: none; gap: 6px; }
+.tab-setup .su-row:hover .su-acts, .tab-setup .su-row.sel .su-acts, .tab-setup .su-row:focus-within .su-acts { display: flex; }
+@media (max-height: 720px) {
+  .tab-setup .col { gap: 6px; }
+  .tab-setup .su-state { margin-top: 5px; }
+  .tab-setup .su-row { padding: 6px 9px; flex-wrap: wrap; row-gap: 5px; }
+  
+  .tab-setup .su-acts { flex-basis: 100%; justify-content: flex-end; }
+}
+.tab-setup .su-folders { margin-top: 10px; }
+.tab-setup .su-folders > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text-2); text-transform: uppercase;
+  letter-spacing: .04em; padding: 2px 0; user-select: none; }
+.tab-setup .su-folders .su-fsum { margin-left: 6px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text-3); }
+.tab-setup .su-folders .su-fsum.bad { color: var(--bad); }
+.tab-setup .su-folders .su-fsum.caution { color: var(--caution); }
+.tab-setup .su-fgrid { display: grid; gap: 6px; margin-top: 6px; }
+.tab-setup .su-folder { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto auto; align-items: center;
+  gap: 8px; min-width: 0; padding: 6px 10px 6px 14px; background: var(--tile); box-shadow: inset 3px 0 0 var(--good);
+  transition: box-shadow .15s, background-color .15s; }
+.tab-setup .su-folder:hover { background: var(--tile-hi); }
+.tab-setup .su-folder.bad { box-shadow: inset 3px 0 0 var(--bad); }
+.tab-setup .su-folder .su-fl { font-size: 14.5px; font-weight: 700; line-height: 1.3; color: var(--text); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.tab-setup .su-folder .field.path { min-width: 0; height: 28px; font-size: 13px; }
+
+.tab-setup .su-emu, .tab-setup .su-build, .tab-setup .su-res { flex-wrap: wrap; }
+.tab-setup .su-emu .su-st, .tab-setup .su-build .su-st, .tab-setup .su-res .su-st { flex: 0 0 auto; width: 84px; }
+.tab-setup .su-every { margin-left: 6px; color: var(--text); }
+.tab-setup .su-buildpick { flex: 0 1 290px; }
+.emu-ico { width: 17px; height: 14px; flex: none; }
+.modal.emu-modal { width: min(960px, calc(100% - 32px)); }
+.modal.emu-game { height: min(760px, calc(100% - 48px)); }
+.emu-game .m-body { flex: 1; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.emu-modal .m-buttons { align-items: center; }
+.emu-left { margin-right: auto; }
+.emu-msg { flex: 1; min-width: 0; text-align: right; font-size: 12.5px; line-height: 1.3; color: var(--text-2); }
+.emu-msg.good { color: var(--good); }
+.emu-msg.bad { color: #ff4f7b; }
+.emu-wait { color: var(--text-3); }
+.emu-tabs { flex: none; display: flex; flex-wrap: wrap; gap: 2px; box-shadow: inset 0 -1px 0 var(--line); }
+.emu-tab { padding: 7px 12px 8px; border: 0; background: none; color: var(--text-3); font: inherit; font-size: 13px;
+  font-weight: 700; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+.emu-tab:hover { color: var(--text-soft); }
+.emu-tab.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.emu-banner { flex: none; padding: 8px 12px; font-size: 13px; line-height: 1.4; color: var(--text-soft);
+  background: rgba(255, 93, 84, .1); box-shadow: inset 3px 0 0 var(--accent); }
+.emu-banner.soft { background: var(--panel-deep); box-shadow: inset 3px 0 0 var(--text-3); color: var(--text-2); }
+.emu-banner.warn { background: rgba(255, 196, 0, .08); box-shadow: inset 3px 0 0 var(--caution); }
+.emu-groups { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  gap: 10px; align-content: start; padding-right: 2px; }
+.emu-group { padding: 10px 12px 8px; background: var(--panel-deep); }
+.emu-group h4 { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.emu-row { display: grid; grid-template-columns: minmax(120px, 40%) minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  min-height: 34px; margin: 0 -6px; padding: 2px 6px; }
+.emu-row.check { grid-template-columns: minmax(0, 1fr) auto; }
+.emu-row.tip { background: rgba(255, 255, 255, .035); }
+.emu-row .check { font-size: 13.5px; }
+.emu-label { font-size: 13.5px; line-height: 1.3; color: var(--text-2); }
+.emu-tags { display: inline-flex; align-items: center; gap: 6px; }
+.emu-select, .emu-num, .emu-text { height: 30px; font-size: 13px; }
+.emu-num { max-width: 160px; }
+.emu-slider { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.emu-slider input, .emu-zone input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.emu-slider b, .emu-zone b { min-width: 30px; text-align: right; font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.emu-help { flex: none; min-height: 58px; padding: 9px 12px; font-size: 13px; line-height: 1.45; color: var(--text-2); background: var(--panel-deep); }
+.emu-help b { margin-right: 4px; color: var(--text); }
+.emu-help i { font-style: normal; color: var(--text-3); }
+.emu-help i.warn { color: var(--caution); }
+.emu-file { font-size: 13px; color: var(--text-2); }
+.emu-file code { font-size: 12px; color: var(--text-3); word-break: break-all; }
+.emu-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.emu-cols > div { display: flex; flex-direction: column; gap: 12px; }
+.emu-map { display: grid; grid-template-columns: minmax(110px, 42%) minmax(0, 1fr); gap: 5px 10px; align-items: center; }
+.emu-small { margin: 6px 0 0 !important; font-size: 12.5px; line-height: 1.4; color: var(--text-3); }
+.emu-zones { display: grid; grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 6px; }
+.emu-zone { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--text-2); }
+.emu-color { width: 44px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; }
+.emu-color:disabled { opacity: .4; cursor: default; }
+.emu-keys { display: flex; flex-direction: column; gap: 4px; }
+.emu-krow { display: grid; grid-template-columns: minmax(110px, 34%) minmax(0, 1fr); gap: 10px; align-items: center; }
+.emu-kslots { display: flex; flex-wrap: wrap; gap: 5px; }
+.emu-slot { flex: 1 1 0; min-width: 76px; height: 28px; padding: 0 8px; border: 0; background: var(--input); color: var(--text-3);
+  font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--line); }
+.emu-slot.set { color: var(--text); }
+.emu-slot:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-hi); }
+.emu-slot:disabled { opacity: .45; cursor: default; }
+.emu-slot.emu-grab { color: var(--accent); background: rgba(255, 93, 84, .14); box-shadow: inset 0 0 0 1px var(--accent); animation: emu-blink 1s ease-in-out infinite; }
+@keyframes emu-blink { 50% { box-shadow: inset 0 0 0 1px transparent; } }
+.emu-hotkeys { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; font-size: 13px; color: var(--text-2); }
+.emu-hotkeys kbd { padding: 1px 7px; font: inherit; font-size: 12px; font-weight: 600; color: var(--text); background: var(--input);
+  box-shadow: inset 0 0 0 1px var(--line); }
+@media (max-width: 760px) {
+  .emu-cols { grid-template-columns: minmax(0, 1fr); }
+  .emu-groups { grid-template-columns: minmax(0, 1fr); }
+}
+.tab-setup .su-pathrow { align-items: center; }
+.tab-setup .su-paths { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.tab-setup .su-path { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tab-setup .su-path > :last-child { flex: 1; min-width: 0; }
+.tab-setup .su-pl { flex: none; width: 74px; font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+.tab-setup .su-checkrow { justify-content: space-between; }
+.tab-setup .su-boost .card-body > .su-build:first-child { margin-top: 0; }
+.tab-setup .su-bacts { display: inline-flex; align-items: center; gap: 6px; margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line-hi); }
+.tab-setup .su-bal { font-size: 12.5px; color: var(--text-3); }
+
+
+/* --- NHL 24's own rows --------------------------------------------------------------------------------------------------- */
+.tab-setup .su-news { margin: 3px 0 0 92px; font-size: 12px; line-height: 1.35; color: var(--text-3); }
+.tab-setup .su-news.caution, .tab-setup .su-news .caution { color: var(--caution); }
+.tab-setup .su-news code { font-size: 11px; word-break: break-word; }
+.tab-setup .su-vers { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 5px 0 0 84px; }
+.tab-setup .su-get { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0 0 84px; font-size: 12.5px; color: var(--text-2); }
+.tab-setup .su-get .su-gl { color: var(--text-3); }
+.tab-setup .su-st.info { color: var(--text-soft); }
+.tab-setup .su-res .switch-row { color: var(--text); }
+.tab-setup .su-res .su-view { margin-left: 14px; color: var(--text-2); }
+.tab-setup .su-sharp { flex: 0 1 300px; }
+.tab-setup .su-sharp input { height: 26px; }
+.tab-setup .su-rlist { margin-top: 10px; }
+.tab-setup .su-row { flex-wrap: wrap; row-gap: 5px; }
+.tab-setup .su-row .main { flex: 1 1 130px; }
+.su-copy p.sub { margin-top: 10px; }
+.su-copy .list { margin: 4px 0 8px; max-height: 260px; overflow-y: auto; }
+.su-copy .item .field.path { height: 22px; padding: 0; background: none; box-shadow: none; font-size: 12.5px; color: var(--text-2); }
+.su-copy .check { margin-top: 8px; font-size: 14px; }
+.su-copy .su-warn { color: var(--caution); }
+.emu-ask { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-soft); }
+.emu-hotkeys .emu-slot { min-width: 130px; height: 26px; }
+@media (max-width: 1100px) {
+  .tab-setup .seg button { padding-left: 9px; padding-right: 9px; }
+}

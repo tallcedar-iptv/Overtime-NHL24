@@ -1,0 +1,20 @@
+{
+ "repository": "https://github.com/hilals/nhl24-roster-tool",
+ "commit": "7310d0e55ea18865d15b5c9356e26f87a3c76607",
+ "commit_date": "2026-12-13T21:14:52-06:00",
+ "licence": "the upstream repository has no licence file",
+ "sha256_with_lf_line_ends": {
+  "tool/edb.py": "c2224d4aadfb8b52d08517e66e17aa2df57aa3099f2f53ac9c8e23fa036cc20c",
+  "tool/rostermod.py": "86b5d6aa1d6e189b4a23d8115555b723705bb29fe474fa558b4585189ee7a9b1",
+  "tool/sync.py": "5dd34d27c24fe6590f412b6b165daee66950b32778174141c91dc8adba939696",
+  "tool/leagues.py": "02ab929ad053b200ce5ddd1c0a622ab4b93153b315fdc10fcb9ddc1a1f90d18a",
+  "tool/slotmap.py": "433d2d05b56dae2256af8739008f44ef271abc7b5a44c8fd7aa8c35cfd9865a7",
+  "tool/eaattr.py": "c51bd42867304b97e3d89dc6cb556801aa103b98b87c3a6f682666d113981591",
+  "tool/ovr_calc.py": "ca0a4f969e4f11f1e0bd8e51d0ce1b9b4a03c6b62e753f6cb4faa5a9f601673c",
+  "tool/xfdata.py": "423554db533f9f2dfe13f91e6fd8972dd99112a066b9b75b29dfa2fe0fe4fafd",
+  "tool/nhlsave.py": "21e1a91399b2e1bfd2e67d25fdea40d35a944101f55406f5ec5d8dcfd63413ea",
+  "tool/verify_crc.py": "600352d388acc6955c774ced36a55b8e4575bcd1b2f7866004b2b0c3a22125c6",
+  "tool/lineup.py": "cca11c2e68b2015fb79500e4b23c6d59870e38c63bab491905c210d69f24339e",
+  "data/xfactors.json": "bad382f3f95c9aebf49c79ebbc83c344ffa23384ceed9d4b80fa82b1f4e53ee6"
+ }
+}

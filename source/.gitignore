@@ -1,0 +1,58 @@
+# --- Never commit game data or anything extracted from it ---
+*.bin
+*.bin-decrypted
+*.big
+*.viv
+*.prx
+*.sprx
+*.elf
+*.self
+*.pkg
+*.sfo
+*.plt
+*.gpr
+*.rep/
+
+# Saves and rosters pulled from a real game
+saves/
+*.roster
+SAVEDATA/
+RosterCustom*/
+*.db
+
+# Secrets
+.env
+*.pem
+*.key
+*.token
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/
+build/
+dist/
+dist/*.exe
+.venv-build/
+*.spec.bak
+
+# Runtime data
+*.sqlite
+*.sqlite3
+*.db-journal
+/data/
+logs/
+*.log
+
+# OS / editors
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# Local dev certificates and state
+.dev/

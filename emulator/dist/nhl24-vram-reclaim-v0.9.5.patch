@@ -1,0 +1,642 @@
+diff --git a/src/common/diag_log.cpp b/src/common/diag_log.cpp
+index fc05b391..a4badbb6 100644
+--- a/src/common/diag_log.cpp
++++ b/src/common/diag_log.cpp
+@@ -259,6 +259,7 @@ struct State {
+     GuestMemProbe guest_probe;
+     WindowProbe window_probe;
+     HostCacheProbe host_cache_probe;
++    VramDetailProbe vram_detail_probe;
+     GpuRefreshProbe gpu_refresh_probe;
+     std::thread gpu_poll;
+     std::atomic<bool> gpu_poll_stop{false};
+@@ -796,11 +797,13 @@ std::string MemoryLine(State& s, const ProcMem& pm, u64 pf_delta, double interva
+     VramProbe vram;
+     GuestMemProbe guest;
+     HostCacheProbe host;
++    VramDetailProbe detail;
+     {
+         std::scoped_lock lk{s.probe_mutex};
+         vram = s.vram_probe;
+         guest = s.guest_probe;
+         host = s.host_cache_probe;
++        detail = s.vram_detail_probe;
+     }
+     if (vram) {
+         const auto [used, budget] = vram();
+@@ -816,6 +819,9 @@ std::string MemoryLine(State& s, const ProcMem& pm, u64 pf_delta, double interva
+         const auto [bytes, images] = host();
+         out += fmt::format(" | texture cache {} MB in {} images", bytes >> 20, images);
+     }
++    if (detail) {
++        out += " | " + detail();
++    }
+     return out;
+ }
+ 
+@@ -1275,7 +1281,7 @@ void Init() {
+         "NHLPORT_GPU_CLOCK",   "NHLPORT_READBACK_DRAIN", "NHLPORT_STREAMED",
+         "NHLPORT_MIP_MEMO",    "NHLPORT_GPU_INVAL_SMALL", "NHLPORT_META_ERASE",
+         "NHLPORT_WRITEDATA_FAULT", "NHLPORT_VTX_KILL",   "NHLPORT_DIAG_FRAMES",
+-        "NHLPORT_DIAG_INTERVAL",
++        "NHLPORT_DIAG_INTERVAL", "NHLPORT_VRAM_GC",
+     };
+     std::string env_line;
+     for (const char* name : env_names) {
+@@ -1650,6 +1656,12 @@ void SetHostCacheProbe(HostCacheProbe probe) {
+     s.host_cache_probe = std::move(probe);
+ }
+ 
++void SetVramDetailProbe(VramDetailProbe probe) {
++    State& s = S();
++    std::scoped_lock lk{s.probe_mutex};
++    s.vram_detail_probe = std::move(probe);
++}
++
+ void SetGpuRefreshProbe(GpuRefreshProbe probe) {
+     State& s = S();
+     std::scoped_lock lk{s.probe_mutex};
+diff --git a/src/common/diag_log.h b/src/common/diag_log.h
+index 1df88d4f..2d49ea16 100644
+--- a/src/common/diag_log.h
++++ b/src/common/diag_log.h
+@@ -145,6 +145,8 @@ void SetVramProbe(VramProbe probe);
+ void SetGuestMemProbe(GuestMemProbe probe);
+ void SetWindowProbe(WindowProbe probe);
+ void SetHostCacheProbe(HostCacheProbe probe);
++using VramDetailProbe = std::function<std::string()>; ///< where the video memory went
++void SetVramDetailProbe(VramDetailProbe probe);
+ /// Polled every 2 ms by a diag thread so GPU completions are observed promptly (busy estimate).
+ void SetGpuRefreshProbe(GpuRefreshProbe probe);
+ 
+diff --git a/src/common/interval_set.h b/src/common/interval_set.h
+index e1fc5f77..4e8b0012 100644
+--- a/src/common/interval_set.h
++++ b/src/common/interval_set.h
+@@ -86,6 +86,30 @@ public:
+         Coalesce(at, m);
+     }
+ 
++    /// Removes a range from the interval set, splitting the intervals at its ends.
++    void Remove(u64 start, u64 end) {
++        if (start >= end) [[unlikely]] {
++            return;
++        }
++        auto first = std::ranges::upper_bound(intervals, start, {}, &IV::end);
++        auto last = first;
++        while (last != intervals.end() && last->start < end) {
++            ++last;
++        }
++        if (first == last) {
++            return;
++        }
++        IV out[2];
++        std::size_t m = 0;
++        if (first->start < start) {
++            out[m++] = first->SubRange(first->start, start);
++        }
++        if (const auto prev = std::prev(last); prev->end > end) {
++            out[m++] = prev->SubRange(end, prev->end);
++        }
++        Splice(first, last, out, m);
++    }
++
+     /// Returns immutable iterator to an interval that contains provided address.
+     const_iterator Find(u64 addr) const {
+         auto it = std::ranges::upper_bound(intervals, addr, {}, &IV::end);
+diff --git a/src/common/lru_cache.h b/src/common/lru_cache.h
+index c0fecbac..97820092 100644
+--- a/src/common/lru_cache.h
++++ b/src/common/lru_cache.h
+@@ -60,7 +60,7 @@ public:
+     template <typename Func>
+     void ForEachItemBelow(TickType tick, Func&& func) {
+         static constexpr bool RETURNS_BOOL =
+-            std::is_same_v<std::invoke_result<Func, ObjectType>, bool>;
++            std::is_same_v<std::invoke_result_t<Func, ObjectType&>, bool>;
+         Node* it = first;
+         while (it) {
+             if (static_cast<s64>(tick) - static_cast<s64>(it->tick) < 0) {
+diff --git a/src/video_core/buffer_cache/buffer_cache.cpp b/src/video_core/buffer_cache/buffer_cache.cpp
+index a626dab0..c7c5ce24 100644
+--- a/src/video_core/buffer_cache/buffer_cache.cpp
++++ b/src/video_core/buffer_cache/buffer_cache.cpp
+@@ -22,6 +22,7 @@
+ #include "video_core/renderer_vulkan/vk_runtime.h"
+ #include "video_core/renderer_vulkan/vk_scheduler.h"
+ #include "video_core/texture_cache/texture_cache.h"
++#include "video_core/vram_reclaim.h"
+ 
+ #include <vk_mem_alloc.h>
+ 
+@@ -111,6 +112,8 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
+     block_shift = std::bit_width(block_size) - 1;
+     blocks_per_arena_page = ARENA_PAGE_SIZE / block_size;
+     blocks_per_arena_page_shift = ARENA_PAGE_BITS - block_shift;
++    ASSERT_MSG(block_shift <= USE_WINDOW_BITS, "Unexpected sparse block size {:#x}", block_size);
++    arena_last_used.resize(u64{1} << (ADDRESS_SPACE_BITS - USE_WINDOW_BITS));
+     arena_memory_type_index =
+         FindMemoryType(instance.GetMemoryProperties(), vk::MemoryPropertyFlagBits::eDeviceLocal,
+                        reqs.memoryTypeBits)
+@@ -131,6 +134,98 @@ void BufferCache::TickFrame() {
+     if (std::exchange(fault_process_pending, false)) {
+         fault_manager->ProcessFaultBuffer();
+     }
++    ++frame_counter;
++    ReclaimArena();
++}
++
++void BufferCache::TouchArena(u64 first_block, u64 last_block) {
++    const u32 shift = USE_WINDOW_BITS - block_shift;
++    for (u64 window = first_block >> shift; window <= last_block >> shift; ++window) {
++        arena_last_used[window] = frame_counter;
++    }
++}
++
++// nhlport: guest memory the GPU reads or writes as a buffer is mirrored in the sparse arena. Upstream
++// allocates that mirror on first use and never frees it, so it grows with every asset address a
++// session touches. Blocks nobody used for a while whose newest data is in guest memory are unbound
++// and freed; the next use allocates and uploads them again.
++void BufferCache::ReclaimArena() {
++    static constexpr u32 INTERVAL = 32;
++    static constexpr u32 IDLE_FRAMES = 1800;
++    static constexpr size_t MAX_CHECKS = 512;
++    static constexpr size_t MAX_FREES = 64;
++    if (!VramReclaim::Enabled(VramReclaim::Arena) || dma_used || frame_counter <= IDLE_FRAMES ||
++        frame_counter < next_reclaim_frame || arena_allocations.empty() ||
++        !instance.CanReportMemoryUsage()) {
++        return;
++    }
++    // Binds that wait for a submission (new blocks, an arena migration) may name the ranges freed
++    // here, and the order of binds inside one batch is not defined. Try again next frame.
++    if (!pending_binds.empty()) {
++        return;
++    }
++    next_reclaim_frame = frame_counter + INTERVAL;
++    if (instance.GetDeviceMemoryUsage() < instance.GetTotalMemoryBudget() * 6 / 10) {
++        return;
++    }
++    const u32 shift = USE_WINDOW_BITS - block_shift;
++    u64 gpu_owned_bytes = 0;
++    size_t num_frees = 0;
++    const size_t num_checks = std::min(MAX_CHECKS, arena_allocations.size());
++    for (size_t i = 0; i < num_checks && num_frees < MAX_FREES; ++i) {
++        if (reclaim_cursor >= arena_allocations.size()) {
++            reclaim_cursor = 0;
++        }
++        auto& allocation = arena_allocations[reclaim_cursor];
++        bool idle = true;
++        bool gpu_owned = false;
++        for (const auto& range : allocation.ranges) {
++            for (u64 window = range.start >> shift; window <= (range.end - 1) >> shift; ++window) {
++                idle &= frame_counter - arena_last_used[window] > IDLE_FRAMES;
++            }
++            const VAddr address = range.start << block_shift;
++            const u64 size = (range.end - range.start) << block_shift;
++            gpu_owned |= idle && (IsRegionGpuModified(address, size) ||
++                                  gpu_modified_ranges.Intersects(address, size));
++        }
++        if (!idle || gpu_owned) {
++            gpu_owned_bytes += idle ? allocation.size : 0;
++            ++reclaim_cursor;
++            continue;
++        }
++        for (const auto& range : allocation.ranges) {
++            const VAddr address = range.start << block_shift;
++            const u64 size = (range.end - range.start) << block_shift;
++            const auto* arena = address_space[address >> ARENA_PAGE_BITS];
++            // The next use has to upload the range from guest memory again.
++            memory_tracker->MarkRegionAsCpuModified(address, size);
++            resident_ranges.Remove(range.start, range.end);
++            BindsForArena(arena)->binds.push_back(vk::SparseMemoryBind{
++                .resourceOffset = arena->Offset(address),
++                .size = size,
++            });
++            runtime.FillBuffer(bda_pagetable_buffer.get(), range.start * sizeof(vk::DeviceAddress),
++                               (range.end - range.start) * sizeof(vk::DeviceAddress), 0u);
++        }
++        // Runs once the submission that waits for the unbind has completed.
++        scheduler.DeferOperation([device = instance.GetDevice(), memory = allocation.memory] {
++            device.freeMemory(memory);
++        });
++        VramReclaim::arena_freed_bytes.fetch_add(allocation.size, std::memory_order_relaxed);
++        VramReclaim::arena_bytes.fetch_sub(allocation.size, std::memory_order_relaxed);
++        VramReclaim::arena_allocations.fetch_sub(1, std::memory_order_relaxed);
++        if (reclaim_cursor + 1 != arena_allocations.size()) {
++            allocation = std::move(arena_allocations.back());
++        }
++        arena_allocations.pop_back();
++        ++num_frees;
++    }
++    VramReclaim::arena_gpu_owned_bytes.store(gpu_owned_bytes, std::memory_order_relaxed);
++    if (num_frees != 0) {
++        // Submit now: one sparse bind batch must not hold an unbind and a new bind of one range.
++        Vulkan::SubmitInfo info{};
++        scheduler.Flush(info);
++    }
+ }
+ 
+ void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_locks) {
+@@ -221,6 +316,7 @@ bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
+         return true;
+     }
+     const auto* arena = GetArena(first_block, last_block);
++    TouchArena(first_block, last_block);
+     runtime.InlineData(arena, arena->Offset(address), data, num_bytes);
+     if (VideoCore::Perf::draw_trace.load(std::memory_order_relaxed)) {
+         VideoCore::Perf::DrawLog(fmt::format("inline f{} addr {:#x} size {} gpu-patched",
+@@ -437,6 +533,7 @@ bool BufferCache::IsRegionGpuModified(VAddr addr, size_t size) {
+ }
+ 
+ void BufferCache::SynchronizeDmaBuffers() {
++    dma_used = true;
+     fault_process_pending = true;
+     for (const auto& range : resident_ranges) {
+         const u64 page = range.start >> (ARENA_PAGE_BITS - block_shift);
+@@ -501,6 +598,7 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
+ }
+ 
+ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_block) {
++    TouchArena(first_block, last_block);
+     u32 resident_blocks{};
+     IntervalList bind_ranges;
+     resident_ranges.ForEachGap(first_block, last_block + 1, [&](u64 start, u64 end) {
+@@ -521,6 +619,13 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
+         .memoryTypeIndex = arena_memory_type_index,
+     };
+     const auto device_memory = Vulkan::Check(instance.GetDevice().allocateMemory(alloc_info));
++    auto& allocation =
++        arena_allocations.emplace_back(ArenaAllocation{device_memory, alloc_info.allocationSize, {}});
++    for (const auto& range : bind_ranges) {
++        allocation.ranges.push_back(range);
++    }
++    VramReclaim::arena_bytes.fetch_add(alloc_info.allocationSize, std::memory_order_relaxed);
++    VramReclaim::arena_allocations.fetch_add(1, std::memory_order_relaxed);
+ 
+     boost::container::small_vector<vk::BufferCopy, 8> copies;
+     const auto staging =
+@@ -690,13 +795,22 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
+     const u64 signal_tick = memory_semaphore.NextTick();
+     const auto signal_sema = memory_semaphore.Handle();
+ 
++    // nhlport: separate bind batches may complete out of order. With the arena reclaim an unbind
++    // and a later bind can name the same range, so each batch waits for the previous one.
++    const u64 wait_tick = signal_tick - 1;
++    const u32 num_waits = VramReclaim::Enabled(VramReclaim::Arena) && wait_tick != 0 ? 1u : 0u;
++
+     const vk::TimelineSemaphoreSubmitInfo timeline_si = {
++        .waitSemaphoreValueCount = num_waits,
++        .pWaitSemaphoreValues = &wait_tick,
+         .signalSemaphoreValueCount = 1u,
+         .pSignalSemaphoreValues = &signal_tick,
+     };
+ 
+     const vk::BindSparseInfo sparse_info = {
+         .pNext = &timeline_si,
++        .waitSemaphoreCount = num_waits,
++        .pWaitSemaphores = &signal_sema,
+         .bufferBindCount = static_cast<u32>(buffer_binds.size()),
+         .pBufferBinds = buffer_binds.data(),
+         .signalSemaphoreCount = 1u,
+diff --git a/src/video_core/buffer_cache/buffer_cache.h b/src/video_core/buffer_cache/buffer_cache.h
+index d641230b..a90472e8 100644
+--- a/src/video_core/buffer_cache/buffer_cache.h
++++ b/src/video_core/buffer_cache/buffer_cache.h
+@@ -126,6 +126,10 @@ private:
+ 
+     void DownloadMemory(const Buffer* arena, VAddr device_addr, u64 size);
+ 
++    /// nhlport: frees arena memory that has not been used for a while (see vram_reclaim.h).
++    void ReclaimArena();
++    void TouchArena(u64 first_block, u64 last_block);
++
+     bool SynchronizeMemory(const Buffer* arena, VAddr device_addr, u32 size, bool is_written,
+                            bool is_texel_buffer);
+ 
+@@ -174,6 +178,21 @@ private:
+     };
+     IntervalList<Backing> resident_ranges;
+ 
++    /// nhlport: every device memory allocation behind the arenas and the frame that last used each
++    /// 2 MB of guest address space.
++    struct ArenaAllocation {
++        vk::DeviceMemory memory;
++        u64 size;
++        boost::container::small_vector<Interval, 2> ranges; ///< in blocks
++    };
++    static constexpr u64 USE_WINDOW_BITS = 21;
++    std::vector<ArenaAllocation> arena_allocations;
++    std::vector<u32> arena_last_used;
++    size_t reclaim_cursor{};
++    u32 frame_counter{};
++    u32 next_reclaim_frame{};
++    bool dma_used{}; ///< shaders read the arenas by raw address: usage is unknown, never reclaim
++
+     u32 arena_memory_type_index{};
+     u32 block_size{};
+     u32 block_shift{};
+diff --git a/src/video_core/renderer_vulkan/vk_presenter.cpp b/src/video_core/renderer_vulkan/vk_presenter.cpp
+index 7f5d3fc5..20a395bf 100644
+--- a/src/video_core/renderer_vulkan/vk_presenter.cpp
++++ b/src/video_core/renderer_vulkan/vk_presenter.cpp
+@@ -26,6 +26,7 @@
+ #include "video_core/renderer_vulkan/vk_presenter.h"
+ #include "video_core/renderer_vulkan/vk_rasterizer.h"
+ #include "video_core/texture_cache/image.h"
++#include "video_core/vram_reclaim.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -508,6 +509,7 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
+                                    static_cast<u32>(window.GetHeight())};
+     });
+     Diag::SetHostCacheProbe([this] { return texture_cache.GetDiagUsage(); });
++    Diag::SetVramDetailProbe(&VideoCore::VramReclaim::DiagLine);
+     Diag::SetGpuRefreshProbe([this] { draw_scheduler.GetWorkSemaphore()->Refresh(); });
+ }
+ 
+diff --git a/src/video_core/texture_cache/image.cpp b/src/video_core/texture_cache/image.cpp
+index 38f76d7f..ae73769d 100644
+--- a/src/video_core/texture_cache/image.cpp
++++ b/src/video_core/texture_cache/image.cpp
+@@ -121,6 +121,9 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
+                vk::to_string(vk::Result{result}));
+     image = vk::Image{unsafe_image};
+     size_bytes = alloc_info.size;
++    VkMemoryPropertyFlags memory_flags{};
++    vmaGetMemoryTypeProperties(allocator, alloc_info.memoryType, &memory_flags);
++    in_system_memory = (memory_flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == 0;
+ }
+ 
+ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
+diff --git a/src/video_core/texture_cache/image.h b/src/video_core/texture_cache/image.h
+index 47affd95..907d5ae0 100644
+--- a/src/video_core/texture_cache/image.h
++++ b/src/video_core/texture_cache/image.h
+@@ -48,12 +48,15 @@ struct UniqueImage {
+     UniqueImage(UniqueImage&& other)
+         : allocator{std::exchange(other.allocator, VK_NULL_HANDLE)},
+           allocation{std::exchange(other.allocation, VK_NULL_HANDLE)},
+-          image{std::exchange(other.image, VK_NULL_HANDLE)}, image_ci{std::move(other.image_ci)} {}
++          image{std::exchange(other.image, VK_NULL_HANDLE)}, image_ci{std::move(other.image_ci)},
++          size_bytes{other.size_bytes}, in_system_memory{other.in_system_memory} {}
+     UniqueImage& operator=(UniqueImage&& other) {
+         image = std::exchange(other.image, VK_NULL_HANDLE);
+         allocator = std::exchange(other.allocator, VK_NULL_HANDLE);
+         allocation = std::exchange(other.allocation, VK_NULL_HANDLE);
+         image_ci = std::move(other.image_ci);
++        size_bytes = other.size_bytes;
++        in_system_memory = other.in_system_memory;
+         return *this;
+     }
+ 
+@@ -76,6 +79,7 @@ public:
+     vk::Image image{};
+     vk::ImageCreateInfo image_ci{};
+     vk::DeviceSize size_bytes{};
++    bool in_system_memory{}; ///< nhlport: allocated outside the device local heap
+ };
+ 
+ struct Image : public Common::LRUNode<> {
+@@ -164,6 +168,8 @@ public:
+     bool cp_written{};              ///< filled by WRITE_DATA inside the command stream
+     bool streamed{};
+     u64 streamed_refresh_frame{~u64{0}};
++    u64 reclaim_check_tick{};  ///< nhlport: last GC tick that looked at reclaiming this image
++    u64 gpu_write_tick{};      ///< nhlport: last GC tick this image was bound for writing
+ 
+     struct {
+         u32 texture : 1;
+diff --git a/src/video_core/texture_cache/texture_cache.cpp b/src/video_core/texture_cache/texture_cache.cpp
+index c080b714..c178a207 100644
+--- a/src/video_core/texture_cache/texture_cache.cpp
++++ b/src/video_core/texture_cache/texture_cache.cpp
+@@ -31,6 +31,7 @@
+ #include "video_core/texture_cache/texture_cache.h"
+ #include <vulkan/vulkan_format_traits.hpp>
+ #include "video_core/texture_cache/tile_manager.h"
++#include "video_core/vram_reclaim.h"
+ 
+ namespace VideoCore {
+ 
+@@ -913,6 +914,7 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
+     Image& image = slot_images[image_id];
+     if (desc.type == BindingType::Storage) {
+         image.flags |= ImageFlagBits::GpuModified;
++        image.gpu_write_tick = gc_tick;
+         if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8) &&
+             image.info.guest_address != 0) {
+             std::unique_lock lk{download_images_mutex};
+@@ -926,6 +928,7 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
+ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& desc) {
+     Image& image = slot_images[image_id];
+     image.flags |= ImageFlagBits::GpuModified;
++    image.gpu_write_tick = gc_tick;
+     if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8)) {
+         std::unique_lock lk{download_images_mutex};
+         download_images.emplace(image_id);
+@@ -948,6 +951,7 @@ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& des
+ ImageView& TextureCache::FindDepthTarget(ImageId image_id, const ImageDesc& desc) {
+     Image& image = slot_images[image_id];
+     image.flags |= ImageFlagBits::GpuModified;
++    image.gpu_write_tick = gc_tick;
+     image.usage.depth_target = 1u;
+     UpdateImage(image_id);
+ 
+@@ -1422,10 +1426,107 @@ void TextureCache::GarbageCollectSamplers() {
+ void TextureCache::RunGarbageCollector() {
+     CollectStaleAliases();
+     GarbageCollectImages();
++    ReclaimGpuImages();
+     GarbageCollectSamplers();
+     ++gc_tick;
+ }
+ 
++// nhlport: GarbageCollectImages cannot free a tiled image the GPU wrote: its only copy is in video
++// memory. Such an image is dropped here once a newer GPU-written image took over most of the same
++// guest memory: on the console those bytes are gone, so the old image is no longer valid. Every
++// other GPU-written image stays.
++static constexpr u64 SUPERSEDED_IDLE_TICKS = 60;
++static constexpr u64 RECLAIM_INTERVAL = 8;
++static constexpr u64 RECLAIM_RECHECK_TICKS = 120;
++static constexpr u32 RECLAIM_CHECKS_PER_PASS = 64;
++
++void TextureCache::ReclaimGpuImages() {
++    if (Diag::Enabled() && gc_tick % 300 == 0) {
++        UpdateImageCensus();
++    }
++    if (!VramReclaim::Enabled(VramReclaim::Superseded) || gc_tick % RECLAIM_INTERVAL != 0 ||
++        gc_tick <= SUPERSEDED_IDLE_TICKS || total_used_memory < pressure_gc_memory) {
++        return;
++    }
++    u32 checks = RECLAIM_CHECKS_PER_PASS;
++    image_lru_cache.ForEachItemBelow(gc_tick - SUPERSEDED_IDLE_TICKS, [&](Image& image) -> bool {
++        if (!image.SafeToDownload() || !image.info.IsTiled() || image.binding.is_bound ||
++            image.binding.is_target ||
++            (image.reclaim_check_tick != 0 &&
++             gc_tick - image.reclaim_check_tick < RECLAIM_RECHECK_TICKS)) {
++            return false;
++        }
++        if (checks-- == 0) {
++            return true;
++        }
++        image.reclaim_check_tick = gc_tick;
++        const ImageId image_id = slot_images.GetSlotId(image);
++        if (IsSuperseded(image_id, image)) {
++            VramReclaim::superseded_images.fetch_add(1, std::memory_order_relaxed);
++            VideoCore::Perf::NoteFree(VideoCore::Perf::FreeGc);
++            FreeImage(image_id);
++        }
++        return false;
++    });
++}
++
++bool TextureCache::IsSuperseded(ImageId image_id, const Image& image) {
++    const auto& info = image.info;
++    const VAddr image_begin = info.guest_address;
++    const VAddr image_end = image_begin + info.guest_size;
++    bool superseded = false;
++    ForEachImageInRegion(image_begin, info.guest_size, [&](ImageId other_id, Image& other) {
++        // The other image must have been bound for writing after this one was last used at all.
++        if (other_id == image_id || other.gpu_write_tick <= image.tick || !other.SafeToDownload() ||
++            !other.Overlaps(image_begin, info.guest_size)) {
++            return;
++        }
++        // A mip or slice of the same surface shares the contents instead of replacing them.
++        if (other.info.MipOf(info) >= 0 || info.MipOf(other.info) >= 0) {
++            return;
++        }
++        // MipOf does not recognise views with several levels or another format, so when one image
++        // lies inside the other, only plain single-level images of one format count.
++        const VAddr other_begin = other.info.guest_address;
++        const VAddr other_end = other_begin + other.info.guest_size;
++        const bool nested = (other_begin >= image_begin && other_end <= image_end) ||
++                            (image_begin >= other_begin && image_end <= other_end);
++        const auto is_plain = [](const ImageInfo& i) {
++            return i.resources.levels == 1 && i.resources.layers == 1;
++        };
++        if (nested && (!is_plain(info) || !is_plain(other.info) ||
++                       info.pixel_format != other.info.pixel_format)) {
++            return;
++        }
++        const u64 overlap = std::min(image_end, other_end) - std::max(image_begin, other_begin);
++        superseded |= overlap * 2 >= info.guest_size;
++    });
++    return superseded;
++}
++
++void TextureCache::UpdateImageCensus() {
++    u64 bytes = 0;
++    u64 system_bytes = 0;
++    u64 stuck_bytes = 0;
++    u64 stuck_count = 0;
++    image_lru_cache.ForEachItemBelow(gc_tick, [&](Image& image) {
++        u64 image_size = 0;
++        for (const auto& backing : image.backing_images) {
++            image_size += backing.image.size_bytes;
++            system_bytes += backing.image.in_system_memory ? backing.image.size_bytes : 0;
++        }
++        bytes += image_size;
++        if (image.SafeToDownload() && image.info.IsTiled() && gc_tick - image.tick > 300) {
++            stuck_bytes += image_size;
++            ++stuck_count;
++        }
++    });
++    VramReclaim::image_bytes.store(bytes, std::memory_order_relaxed);
++    VramReclaim::image_system_bytes.store(system_bytes, std::memory_order_relaxed);
++    VramReclaim::image_stuck_bytes.store(stuck_bytes, std::memory_order_relaxed);
++    VramReclaim::image_stuck_count.store(stuck_count, std::memory_order_relaxed);
++}
++
+ // nhlport: NHL 24 (Frostbite) hands the same CMASK / HTILE memory to several render targets
+ // that alias each other in its transient pool (e.g. the 1080p UI target and a scene-sized
+ // GBuffer target at one base address). Upstream erased the metadata entry whenever ANY image
+diff --git a/src/video_core/texture_cache/texture_cache.h b/src/video_core/texture_cache/texture_cache.h
+index 8d326b0b..8597b822 100644
+--- a/src/video_core/texture_cache/texture_cache.h
++++ b/src/video_core/texture_cache/texture_cache.h
+@@ -403,6 +403,12 @@ private:
+     void GarbageCollectImages();
+     void GarbageCollectSamplers();
+ 
++    /// nhlport: frees idle GPU-written tiled images whose memory a newer one took over;
++    /// GarbageCollectImages skips them (see vram_reclaim.h).
++    void ReclaimGpuImages();
++    bool IsSuperseded(ImageId image_id, const Image& image);
++    void UpdateImageCensus();
++
+     /// Remembers an image left alive beside a newer image at the same address.
+     void NoteStaleAlias(ImageId image_id);
+ 
+diff --git a/src/video_core/vram_reclaim.h b/src/video_core/vram_reclaim.h
+new file mode 100644
+index 00000000..68fe8e69
+--- /dev/null
++++ b/src/video_core/vram_reclaim.h
+@@ -0,0 +1,66 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <atomic>
++#include <cstdlib>
++#include <string>
++#include <fmt/format.h>
++#include "common/logging/log.h"
++#include "common/types.h"
++
++// nhlport: optional reclaim of video memory that upstream never gives back.
++// NHLPORT_VRAM_GC is a bit mask of the features below, default 5; 0 restores the behaviour of
++// v0.9.5. Bit 2 belonged to a removed feature and is ignored.
++namespace VideoCore::VramReclaim {
++
++enum Feature : u32 {
++    Superseded = 1 << 0, ///< drop GPU-written images whose memory a newer GPU-written image took over
++    Arena = 1 << 2,      ///< unbind and free idle blocks of the sparse buffer arena
++};
++
++inline u32 Mask() {
++    static const u32 mask = [] {
++        const char* env = std::getenv("NHLPORT_VRAM_GC");
++        constexpr u32 supported = Superseded | Arena;
++        const u32 requested =
++            env && *env ? static_cast<u32>(std::strtoul(env, nullptr, 0)) : supported;
++        if (requested & ~supported) {
++            LOG_WARNING(Render, "NHLPORT_VRAM_GC={}: unsupported bits ignored, using {}", requested,
++                        requested & supported);
++        }
++        return requested & supported;
++    }();
++    return mask;
++}
++
++inline bool Enabled(Feature feature) {
++    return (Mask() & feature) != 0;
++}
++
++// Written by the GPU thread, read by the diagnostic log.
++inline std::atomic<u64> superseded_images{0};
++inline std::atomic<u64> arena_bytes{0};
++inline std::atomic<u64> arena_allocations{0};
++inline std::atomic<u64> arena_freed_bytes{0};
++inline std::atomic<u64> arena_gpu_owned_bytes{0}; ///< idle, but the GPU copy is the only one
++// Census of the live images (host allocation sizes), refreshed every few seconds.
++inline std::atomic<u64> image_bytes{0};
++inline std::atomic<u64> image_system_bytes{0}; ///< memory type chosen at creation, not driver spill
++inline std::atomic<u64> image_stuck_bytes{0};  ///< idle > 300 ticks and skipped by the collector
++inline std::atomic<u64> image_stuck_count{0};
++
++inline std::string DiagLine() {
++    const auto mb = [](const std::atomic<u64>& v) { return v.load(std::memory_order_relaxed) >> 20; };
++    const auto n = [](const std::atomic<u64>& v) { return v.load(std::memory_order_relaxed); };
++    return fmt::format(
++        "vram detail (NHLPORT_VRAM_GC={}): images {} MB (allocated in system RAM at creation {} MB, "
++        "idle but not collectable {} MB in {}), buffer arena {} MB in {} allocations (idle "
++        "GPU-owned {} MB) | reclaimed: superseded {} images, arena {} MB",
++        Mask(), mb(image_bytes), mb(image_system_bytes), mb(image_stuck_bytes),
++        n(image_stuck_count), mb(arena_bytes), n(arena_allocations), mb(arena_gpu_owned_bytes),
++        n(superseded_images), mb(arena_freed_bytes));
++}
++
++} // namespace VideoCore::VramReclaim

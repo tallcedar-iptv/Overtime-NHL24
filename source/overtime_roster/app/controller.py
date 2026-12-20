@@ -1,0 +1,194 @@
+"""The app's shared state: the lock, the builds, the open roster, the busy flag, the status line, the settings. What each
+tab does is in its own part (registry.py); window/api.py dispatches the page's calls to `calls`.
+
+Python pushes a slice again whenever a part says it changed (ctl.changed); window/host.py sends it. docs/CONTRACT.md.
+"""
+import contextlib
+import threading
+
+import nhl24_core as core
+
+from . import builds, jobs, paths, registry, settings
+from .shell import TEAM_TABS
+
+
+class Busy(RuntimeError):
+    """Another job runs (the message names it)."""
+
+
+class Controller:
+    def __init__(self, host, reopen=True):
+        self.host = host
+        self.lock = threading.RLock()
+        self.prefs = settings.load()
+        core.use_cache_dir(paths.app_dir(paths.CACHE))
+        self.builds = builds.Builds(self)
+        self.session = None         # the open roster (session.RosterSession), or None
+        self.busy = None            # what the running job does, in words
+        self.status = {'text': '', 'tone': 'info', 'progress': None}
+        self.tab_name = 'setup'
+        self.league = None          # the rail's league and team (rail.py sets them)
+        self.team = None
+        self.player = None          # the player picked on the Roster tab (roster_ctl.py sets it)
+        self.parts = {}
+        self.calls = registry.attach(self)
+        self.tab_parts = registry.tab_parts(self)
+        self.shell, self.rail = self.parts['shell'], self.parts['rail']
+        jobs.set_context(self.error_context)
+        for part in self.parts.values():
+            part.started()
+        if reopen:
+            self.parts['save'].reopen()
+
+    # --- the page ----------------------------------------------------------------------------------------------------
+    def changed(self, *names):
+        """Push these slices again. A name no part registers is ignored."""
+        self.host.changed(*names)
+
+    def changed_all(self):
+        self.host.changed(*registry.slices())
+
+    def say(self, text, tone='info', progress=None, amount=None):
+        """The Help bar's line. tone: info | good | caution | bad; progress 0..1 (< 0: running, no end known); amount:
+        a short count beside the % ("312 of 640 MB")."""
+        status = {'text': text, 'tone': tone, 'progress': progress}
+        if amount:
+            status['amount'] = amount
+        self.status = status
+        self.changed('status')
+
+    def toast(self, text, tone='info'):
+        """A short note over the page that goes away by itself. tone as in say."""
+        self.host.send('toast', {'text': text, 'tone': tone})
+
+    def goto(self, tab):
+        """Show another tab."""
+        self.host.send('goto', tab)
+
+    # --- work --------------------------------------------------------------------------------------------------------
+    @contextlib.contextmanager
+    def working(self, text):
+        """Hold the busy flag around work in this thread. Busy when another job holds it."""
+        self._claim(text)
+        try:
+            yield
+        finally:
+            self._release()
+
+    def job(self, text, work, done=None, failed=None, expected=()):
+        """work() in a background thread with the busy flag held and `text` on the Help bar. Then done(result), or
+        failed(message); without `failed` the message goes to the Help bar in red. `expected`: exception types whose
+        text is already plain words (anything else is written to error.log first). Returns the thread; raises Busy
+        when another job runs."""
+        self._claim(text)
+        self.say(text, 'info', -1)
+
+        def good(result):
+            self._release()
+            if self.status['text'] == text:     # the job said nothing of its own: the line must not stay
+                self.say('')
+            if done:
+                done(result)
+
+        def bad(message):
+            self._release()
+            (failed or (lambda m: self.say(m, 'bad')))(message)
+        try:
+            return jobs.run(work, good, bad, expected)
+        except BaseException:
+            self._release()
+            raise
+
+    def _claim(self, text):
+        with self.lock:
+            if self.busy:
+                raise Busy(f'Wait for this to finish first: {self.busy}')
+            self.busy = text
+        self._busy_changed()
+
+    def _release(self):
+        with self.lock:
+            self.busy = None
+        self._busy_changed()
+
+    def _busy_changed(self):
+        self.changed('status', 'app', 'save', 'rosters', 'rosterupdate',
+                     *(p.TAB for p in self.parts.values() if p.TAB))
+
+    # --- the settings ------------------------------------------------------------------------------------------------
+    def remember(self, **kv):
+        """Keep these settings (settings.json). Keys in use: docs/CONTRACT.md "Settings"."""
+        with self.lock:
+            self.prefs.update(kv)
+            ok = settings.save(self.prefs)
+        if not ok:
+            self.host.log('Settings could not be saved: settings.json cannot be written.')
+
+    # --- the builds and the open roster --------------------------------------------------------------------------------
+    def pick_build(self, ident):
+        """Make another build the current one. Its saves are its own, so the open roster closes: unsaved edits are
+        asked about first."""
+        if self.busy:
+            raise Busy(f'Wait for this to finish first: {self.busy}')
+        now = self.builds.current
+        if now is not None and now.id == ident:
+            return None
+
+        def go():
+            with self.lock:
+                self.builds.pick(ident)
+                self.parts['save'].close()
+            self.builds_changed()
+            self.parts['save'].reopen()
+        return self.shell.ask_unsaved('switch the build', go=go)
+
+    def edit(self, work, team=None, tab=None, slices=(), in_job=False):
+        """How every tab changes the open roster: work(roster) calls one of nhl24_core's editing methods and returns its
+        Edit (docs/CORE24.md), one step for Undo. `team`: the team number it belongs to (My edits, the rail's dot); None:
+        no one team. Says the Edit's message, logs its changes and pushes what shows the roster, and `slices`. Refused
+        while a job runs, unless it is that job's own (in_job). Returns the Edit, or {'error': text} with nothing
+        changed."""
+        try:
+            with self.lock:
+                if self.session is None:
+                    raise core.EditError('Pick a roster in Setup first.')
+                if self.busy and not in_job:
+                    raise core.EditError(f'Wait for this to finish first: {self.busy}')
+                made = self.session.edit(work, tab or self.tab_name, team)
+        except core.CoreError as err:
+            self.say(str(err), 'bad')
+            return {'error': str(err)}
+        if made['changed']:
+            self.host.log(made['message'], *(f'  {line}' for line in made['changes']))
+            self.edited(*slices)
+        self.say(made['message'], 'good' if made['changed'] else 'info')
+        return made
+
+    def edited(self, *slices):
+        """The open roster is another one than before (an edit, Undo, Save): push what shows it."""
+        with self.lock:
+            self.rail.edited()
+        self.changed('save', 'rail', *TEAM_TABS, *slices)
+
+    def builds_changed(self):
+        """A build was picked, found, moved or updated: every part hears of it."""
+        with self.lock:
+            for part in self.parts.values():
+                part.build_changed()
+        self.changed_all()
+
+    def open_changed(self):
+        """Another roster is open (or none): the rail starts over and every part drops what it kept."""
+        with self.lock:
+            self.player = None
+            for part in self.parts.values():
+                part.roster_changed()
+        self.changed_all()
+
+    def error_context(self):
+        """What every error-log block says about the app (read without the lock: the failing job may hold it)."""
+        s, b = self.session, self.builds.current
+        return [('Job', self.busy or '-', False), ('Roster', s.slot if s else '(none open)', False),
+                ('Tab', self.tab_name, False), ('Build', b.name if b else '(none found)', False),
+                ('Folder', b.root if b else '', True), ('Saves', b.save_dir if b else '', True),
+                ('App data', paths.app_home(), True)]

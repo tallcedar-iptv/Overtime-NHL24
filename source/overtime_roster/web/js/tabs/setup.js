@@ -1,0 +1,319 @@
+// Setup: which NHL 24 build you play, how it looks and runs, and which roster you work on. Overtime's SetupTab for the two
+// NHL 24 builds. Setup's builder owns this file and emusettings.js.
+// Slices: `setup` (app/setup_ctl.py, docs/SETUP.md) and `rosters` (save_ctl.py; docs/CONTRACT.md "rosters").
+// A control shows only when the build in use has it: the card leaves out what it does not (emusettings.card).
+import { html, cls, useState, useEffect, useRef } from '../lib.js';
+import { useSlice } from '../store.js';
+import { call } from '../bridge.js';
+import { Card, Button, PathText, Empty, Info, Modal, Segmented, Select, Switch, Checkbox, Tag } from '../ui.js';
+import { GameSettings, Controllers, Keyboard, GEAR_ICON, PAD_ICON, KEYS_ICON } from './emusettings.js';
+
+export const tip = 'Pick the build you play and the roster you work on. Everything else follows them.';
+
+const LOOK = 4000;          // ms between looks at what may change outside the app (the game, a settings file, memory)
+
+// the window for copying a roster and the one that sets up the memory fix; they are drawn over every tab (Modals)
+const windows = { open: null };
+const openWindow = (what) => windows.open && windows.open(what);
+
+// --- 1 Where is NHL 24? ---------------------------------------------------------------------------------------------------
+const WHERE_INFO = [
+  { head: 'Find game', items: ["Pick the folder the game is in (the one with eboot.bin). All the builds play the game from that one folder; it is not copied.",
+    'Each build keeps its own saves, settings and controls apart, in its own user folder.'] },
+  { head: 'Get a build', items: ["Download hilals or HajDEO from its GitHub page into this app's folder. A build brings no game.",
+    'The memory-fix build (HajDEO with our changes) is already in this folder and is the one picked first.'] },
+  { head: 'Folders', items: ['Where the build, the game, its settings and its rosters are.',
+    'Auto undoes a folder you picked.'] },
+  { head: 'Memory', items: ['NHL 24 takes about 8 GB from Windows at its start. With little free, Windows uses the disk instead and the game slows down.',
+    'If the game gets slow after a few games, close it and start it again: that gives the memory back.'] },
+];
+
+// Windows' folder picker; in a browser (no window to show it in) Python answers {type: true} and the path is typed
+async function findGame(path) {
+  const reply = await call('setup_find');
+  if (!reply || !reply.type) return;
+  const typed = window.prompt("The full path of NHL 24's game folder (with eboot.bin) or of a build (with nhl24.exe):", path || '');
+  if (typed && typed.trim()) call('setup_find_set', typed.trim());
+}
+
+function Folders({ b, busy }) {
+  const gone = b.folders.filter((f) => !f.path).length;
+  const mine = b.folders.filter((f) => f.custom).length;
+  return html`<details class="su-folders">
+    <summary>Folders <span class=${cls('su-fsum', gone && 'caution')}>${[mine && `${mine} set by you`, gone && `${gone} not there yet`].filter(Boolean).join(', ') || 'all found'}</span></summary>
+    <div class="su-fgrid">${b.folders.map((f) => html`<div key=${f.label} class=${cls('su-folder', !f.path && 'bad')}>
+      <span class="su-fl">${f.label}</span>
+      <${PathText} path=${f.path} unset="Not there yet"/>
+      ${f.custom ? html`<${Button} small disabled=${busy} onClick=${() => call('setup_auto', f.key)} title="Undo the folder you picked">Auto<//>`
+        : html`<span></span>`}
+      <${Button} small disabled=${!f.path} onClick=${() => call('open_path', f.path)}>Open<//>
+    </div>`)}</div>
+  </details>`;
+}
+
+function WhereCard({ s }) {
+  const b = s.build;
+  const g = b && b.game;
+  const off = s.busy || s.running;
+  const version = g && g.folder && [g.version && `NHL 24 version ${g.version}`, g.update && `update ${g.update}`, g.region].filter(Boolean).join(', ');
+  return html`<${Card} n="1" title="Where is NHL 24?" className="su-where"
+      aside=${html`<${Info} title="Where is NHL 24?" sections=${WHERE_INFO}/>`}>
+    <div class="card-body">
+      <div class="row su-pathrow">
+        <div class="su-paths"><div class="su-path"><span class="su-pl">Game</span>
+          <${PathText} path=${g && g.folder} unset=${b ? 'Not found' : 'No NHL 24 build was found'}/></div></div>
+        <${Button} kind=${g && g.folder ? 'ghost' : 'primary'} disabled=${off} onClick=${() => findGame(g && g.folder)}
+          title="Pick the folder with eboot.bin, or a build's folder">Find game...<//>
+      </div>
+      ${b && html`<div class="su-meta su-vers"><span>${version || 'No game yet'}</span><span>${b.name}${b.id === 'hajdeo-vram' && b.version ? `, version ${b.version}` : ''}</span></div>`}
+      ${(s.get || []).some((g) => !g.have) && html`<div class="su-get">
+        <span class="su-gl">Get a build from GitHub:</span>
+        ${s.get.filter((g) => !g.have).map((g) => html`<${Button} small disabled=${off} onClick=${() => call('setup_download', g.id)}
+          title=${`${g.about}. The newest release is downloaded into this app's folder. The game is not copied: all builds play the one game folder.`}>Download ${g.name}<//>`)}
+      </div>`}
+      ${b && html`<${Folders} b=${b} busy=${off}/>`}
+      ${!b && html`<div class="su-state caution"><span class="su-st">No build yet: download hilals or HajDEO above, or press Find game and pick the folder of a build you already have.</span></div>`}
+      ${s.problems.map((p) => html`<div key=${p.text} class=${cls('su-state', p.tone)} role=${p.stop ? 'alert' : undefined}><span class="su-st">${p.text}</span></div>`)}
+      ${s.ram && s.ram_low && html`<div class="su-state caution"><span class="su-st">${s.ram}</span></div>`}
+      <div class="su-state su-checkrow">
+        ${s.running ? html`<span class="su-st info">NHL 24 is running. Settings can be changed when it is closed.</span>`
+          : html`<span class="su-st">${b && !s.problems.some((p) => p.stop) ? 'Ready to play. ' : ''}${s.ram_low ? '' : s.ram}</span>`}
+        <${Button} small disabled=${s.busy} onClick=${() => call('setup_refresh')}>Check again<//>
+      </div>
+    </div>
+  <//>`;
+}
+
+// --- Boost performance ------------------------------------------------------------------------------------------------------
+const BOOST_INFO = [
+  { head: 'Build', items: ["Both builds are shadPS4, changed for NHL 24. Each has its own settings, rosters and saves.",
+    'HajDEO: the steadier one. FSR, 60 FPS.', 'hilals: based on it, with DLSS, frame rates above 60, PS4 Pro mode and texture options.',
+    { vram: 'HajDEO + memory fix (experimental): HajDEO with changes of ours that give graphics memory back in long sessions. It was never tested with the game.' }] },
+  { head: 'Output size', items: ['NHL 24 always draws at 1920 x 1080, as on the PS4. The output size is the size that picture is scaled to, not how finely the game draws.',
+    'A larger size costs a little for the scaling only.'] },
+  { head: 'Upscaler', items: ['How the 1920 x 1080 picture is scaled up. Off: plain scaling. FSR: sharper edges, on any card.',
+    { dlss: "DLSS: NVIDIA's, on RTX cards. The quality mode only tells DLSS how to work; the game draws at 1920 x 1080 in each one. DLAA is meant for an output of 1920 x 1080." },
+    'Sharpness: to the right is sharper. Too much gives bright edges.'] },
+  { need: 'fps', head: 'Frame rate', items: ['The most frames a second. Above 60 needs a fast processor. With uneven frames, try 60 or 90.'] },
+  { head: 'V-Sync', items: ['On: no tearing, a little more delay. Off: the newest finished frame is shown, with little delay.'] },
+  { need: 'pro', head: 'PS4 Pro mode', items: ['The game runs as on a PS4 Pro, with finer shadows and reflections. Experimental, and it needs plenty of graphics memory: leave it off on a card with 8 GB or less if the game slows down.'] },
+  { need: 'lod', head: 'Textures', items: ['Subtle and Sharp show more detail on jerseys and ice. Sharp can shimmer.', '16x filtering keeps ice and boards sharp at an angle.'] },
+  { head: 'F9 overlay', items: ['F9 in the game shows FPS, graphics card, memory and more: off, compact, detailed.',
+    "FPS comes from the emulator's own log. Show FPS turns that log on for the game with the variables shown there. It writes about 50 MB an hour; the file starts again with every game.",
+    'With Display on Fullscreen the overlay can stay hidden. Borderless shows it.'] },
+];
+function boostInfo(s) {
+  const c = s.card || {};
+  const has = { vram: s.builds.some((b) => b.value === 'hajdeo-vram'), dlss: c.upscalers && c.upscalers.some((u) => u.value === 'dlss') };
+  return BOOST_INFO.filter((x) => !x.need || x.need in c).map((x) => ({ head: x.head,
+    items: x.items.map((t) => (typeof t === 'string' ? t : Object.entries(t).map(([k, v]) => has[k] && v)[0])).filter(Boolean) }));
+}
+
+// 0 to 1000 as a percentage; written once the slider is let go
+function Sharpness({ sharp, off, onSet }) {
+  const [now, setNow] = useState(sharp.value);
+  const held = useRef(false);
+  useEffect(() => { if (!held.current) setNow(sharp.value); }, [sharp.value, sharp.id]);
+  const done = () => { if (!held.current) return; held.current = false; if (now !== sharp.value) onSet(sharp.id, sharp.flip ? 1000 - now : now); };
+  return html`<span class="emu-slider su-sharp"><input type="range" min="0" max="1000" step="10" value=${now} disabled=${off || sharp.off}
+      aria-label="Sharpness" onInput=${(e) => { held.current = true; setNow(Number(e.target.value)); }}
+      onPointerUp=${done} onKeyUp=${done} onBlur=${done}/><b>${Math.round(now / 10)} %</b></span>`;
+}
+
+function Row({ label, title, note, tone, children }) {
+  return html`<div class="su-state su-res" title=${title}><span class="su-st">${label}</span>${children}</div>
+    ${note && html`<div class=${cls('su-news', tone)}>${note}</div>`}`;
+}
+
+function Choices({ c, off }) {
+  const set = (id, v) => call('setup_set', id, v, c.rev);
+  return html`
+    <${Row} label="Output size" note=${html`The game draws at 1920 x 1080 and is scaled to ${c.mode === 'window' ? `this size (${c.size.replace('x', ' x ')})` : 'your screen'}.${c.size_note && html` <span class=${c.size_tone}>${c.size_note}</span>`}`}>
+      <${Segmented} options=${c.sizes} value=${c.size} disabled=${off} onChange=${(v) => set('size', v)}/><//>
+    <${Row} label="Display">
+      <${Segmented} options=${c.modes} value=${c.mode} disabled=${off} onChange=${(v) => set('mode', v)}/>
+      <span class="su-every" title=${c.present === 'Immediate' ? 'Present mode is Immediate (Game settings): frames can tear' : 'On: no tearing, a little more delay'}>
+        <${Switch} on=${c.vsync} disabled=${off} onChange=${(v) => set('vsync', v)}>V-Sync<//></span><//>
+    ${'fps' in c && html`<${Row} label="Frame rate"><${Segmented} options=${c.rates} value=${c.fps} disabled=${off}
+      onChange=${(v) => set('GPU.vblank_frequency', v)}/><//>`}
+    <${Row} label="Upscaler" note=${c.dlss_why} tone="caution">
+      <${Segmented} options=${c.upscalers} value=${c.upscaler} disabled=${off} onChange=${(v) => set('upscaler', v)}/><//>
+    ${c.qualities && html`<${Row} label="DLSS quality"><${Segmented} options=${c.qualities} value=${c.quality} disabled=${off}
+      onChange=${(v) => set('GPU.dlss_quality', v)}/><//>`}
+    ${c.sharp && html`<${Row} label="Sharpness" note=${c.sharp.off && 'ReShade does the sharpening (Game settings, Graphics).'}>
+      <${Sharpness} sharp=${c.sharp} off=${off} onSet=${set}/><//>`}
+    ${'lod' in c && html`<${Row} label="Textures"><${Segmented} options=${c.lods} value=${c.lod} disabled=${off}
+        onChange=${(v) => set('GPU.mip_lod_bias', v)}/>
+      <span class="su-every"><${Switch} on=${c.aniso} disabled=${off} onChange=${(v) => set('GPU.anisotropic_filtering', v)}>16x filtering<//></span><//>`}
+    ${('stretch' in c || 'pro' in c) && html`<${Row} label="Picture">
+      ${'stretch' in c && html`<span title="No black bars on a screen that is not 16:9, but shapes get wider or taller">
+        <${Switch} on=${c.stretch} disabled=${off} onChange=${(v) => set('GPU.stretch_to_fill', v)}>Stretch to fill<//></span>`}
+      ${'pro' in c && html`<span class="su-every" title="Experimental: finer shadows and reflections, needs more graphics memory">
+        <${Switch} on=${c.pro} disabled=${off} onChange=${(v) => set('General.neo_mode', v)}>PS4 Pro mode<//></span>`}<//>`}`;
+}
+
+const VIEWS = [{ value: 'off', label: 'Off', title: 'Hidden until you press F9' }, { value: 'compact', label: 'Compact' }, { value: 'detailed', label: 'Detailed' }];
+
+function OverlayRow({ s }) {
+  const p = s.perf;
+  return html`<${Row} label="F9 overlay" note=${p.on && (p.fps ? html`The game starts with <code>${s.perf_env.join(' ')}</code> for the FPS.` : 'Without FPS: the game starts as its own launcher starts it.')}>
+    <${Switch} on=${p.on} label="F9 overlay" onChange=${(v) => call('setup_perf', 'on', v)}/>
+    ${p.on && html`<span class="su-every su-view">At the start</span><${Segmented} options=${VIEWS} value=${p.view} onChange=${(v) => call('setup_perf', 'view', v)}/>
+      <span class="su-every"><${Switch} on=${p.fps} onChange=${(v) => call('setup_perf', 'fps', v)}>Show FPS<//></span>`}
+  <//>`;
+}
+
+function BoostCard({ s }) {
+  const [view, setView] = useState(null);     // 'game' | 'pad' | 'keys': the open settings window
+  const c = s.card;
+  const v = s.vram;
+  const off = s.busy || s.running;
+  const shut = () => setView(null);
+  const none = !c || !!c.error;
+  return html`<${Card} title="Boost performance" className="su-boost"
+      aside=${html`<${Info} title="Boost performance" sections=${boostInfo(s)}/>`}>
+    <div class="card-body">
+      ${s.builds.length === 0 ? html`<${Empty} small>No NHL 24 build was found beside this app.<//>` : html`
+      <div class="su-state su-build"><span class="su-st">Build</span>
+        <${Select} className="su-buildpick" options=${s.current ? s.builds : [{ value: '', label: 'Pick a build' }, ...s.builds]} value=${s.current || ''} disabled=${off}
+          title=${(s.builds.find((b) => b.value === s.current) || {}).title} onChange=${(id) => id && id !== s.current && call('setup_build', id)}/>
+        ${v && html`<${Button} small kind=${v.ready ? 'ghost' : 'primary'} disabled=${off} onClick=${() => openWindow({ vram: true })}>${v.ready ? 'Set up again' : 'Set it up'}<//>`}
+      </div>
+      ${s.build && html`<div class="su-news">${s.build.about}. It has its own settings, rosters and saves.</div>`}
+      ${c && c.error && html`<div class="su-state bad"><span class="su-st">${c.error}</span></div>`}
+      ${v && html`<${Row} label="Memory fix" note="Off: the build works like plain HajDEO 0.9.5, to compare the two.">
+        <${Switch} on=${v.gc} disabled=${off} onChange=${(on) => call('setup_vram_gc', on)}>Give graphics memory back<//><//>`}
+      ${!none && html`<${Choices} c=${c} off=${off}/>`}
+      <${OverlayRow} s=${s}/>
+      <div class="su-state su-emu"><span class="su-st">Settings</span>
+        <${Button} small disabled=${none} onClick=${() => setView('game')}>${GEAR_ICON}Game settings<//>
+        <${Button} small disabled=${none} onClick=${() => setView('pad')}>${PAD_ICON}Controllers<//>
+        <${Button} small disabled=${none} onClick=${() => setView('keys')}>${KEYS_ICON}Keyboard<//>
+      </div>`}
+    </div>
+    ${view === 'game' && html`<${GameSettings} onClose=${shut}/>`}
+    ${view === 'pad' && html`<${Controllers} onClose=${shut}/>`}
+    ${view === 'keys' && html`<${Keyboard} onClose=${shut}/>`}
+  <//>`;
+}
+
+// --- 2 Which roster do you work on? ---------------------------------------------------------------------------------------------
+const ROSTER_INFO = [
+  { head: 'Your rosters', items: ['The custom rosters saved in the build you picked. Click one to work on it: Roster, Lines, Strategy and Patch change that one.',
+    'Make a new one in NHL 24 under Customize Rosters, or here with Save as a new roster.'] },
+  { head: 'Copy to another build', items: ['Each build has its own rosters. Copy puts one into a slot you pick; the original stays.', 'A roster that is in that slot goes to the backups folder first.'] },
+];
+const onKey = (run) => (e) => {
+  if (e.target === e.currentTarget && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); run(); }
+};
+
+function Rosters({ s, r }) {
+  const others = s.builds.some((b) => b.value !== s.current);
+  return html`<${Card} n="2" title="Which roster do you work on?" grow className="su-rosters"
+      aside=${html`<${Info} title="Which roster do you work on?" sections=${ROSTER_INFO}/>`}>
+    <div class="card-body fill">
+      ${r.rows.length > 0 && html`<div class="su-room good"><span class="su-count">${r.rows.length} saved</span>
+        <span class="su-room-text">${s.build ? `in ${s.build.name}` : ''}</span></div>`}
+      ${r.rows.length === 0 ? html`<${Empty}>${r.empty}<//>`
+        : html`<div class="scroll su-rlist"><div class="list su-list" role="radiogroup" aria-label="Your rosters">
+        ${r.rows.map((x) => { const open = () => !x.open && call('rosters_open', x.id); return html`<div key=${x.id} class=${cls('su-row', x.open && 'sel')}
+            role="radio" aria-checked=${x.open} tabindex="0" onClick=${open} onKeyDown=${onKey(open)}>
+          <span class="su-dot"></span>
+          <div class="main"><div class="su-name"><span class="n">${x.name}</span></div>
+            ${x.problem && html`<div class="su-problem">${x.problem}</div>`}
+            <div class="su-meta">${[x.place !== x.name && x.place, x.saved && `Saved ${x.saved}`].filter(Boolean).join(', ')}</div></div>
+          <div class="su-acts" onClick=${(e) => e.stopPropagation()}>
+            <${Button} small onClick=${() => call('open_path', x.folder)}>Open folder<//>
+            ${others && !x.problem && html`<${Button} small disabled=${s.busy || s.running} title=${s.running ? 'Close NHL 24 first' : 'Copy this roster to another build'}
+              onClick=${() => openWindow({ copy: x })}>Copy...<//>`}
+          </div>
+        </div>`; })}</div></div>`}
+    </div>
+  <//>`;
+}
+
+function CopyWindow({ roster, onClose }) {
+  const [data, setData] = useState(null);
+  const [to, setTo] = useState(null);         // {build, slot}
+  useEffect(() => { call('setup_copy_targets', roster.id).then((d) => {
+    setData(d || { error: 'The app did not answer.' });
+    const first = d && d.targets && (d.targets.find((t) => t.id !== 'hajdeo-vram') || d.targets[0]);
+    if (first) setTo({ build: first.id, slot: first.free || null });
+  }); }, [roster.id]);
+  const list = (data && data.targets) || [];
+  const target = to && list.find((t) => t.id === to.build);
+  const slot = target && target.slots.find((x) => x.id === to.slot);
+  const go = () => { onClose(); call('setup_copy', roster.id, to.build, to.slot); };
+  return html`<${Modal} title="Copy to another build" onClose=${onClose} className="su-copy"
+      buttons=${html`<${Button} big onClick=${onClose}>Cancel<//>
+        <${Button} kind="primary" big disabled=${!slot || !!data.blocked} onClick=${go}>${slot && slot.taken ? 'Write over it...' : 'Copy'}<//>`}>
+    <p>Copy <b>${roster.name}</b>. The original stays where it is.</p>
+    ${data && (data.error || data.blocked) && html`<p class="su-warn">${data.error || data.blocked}</p>`}
+    ${data && data.unsaved > 0 && html`<p class="su-warn">Your ${data.unsaved} unsaved ${data.unsaved === 1 ? 'edit is' : 'edits are'} not in the copy. Save first to take them along.</p>`}
+    ${list.length > 1 && html`<${Segmented} options=${list.map((t) => ({ value: t.id, label: t.name }))} value=${to && to.build}
+      onChange=${(id) => setTo({ build: id, slot: list.find((t) => t.id === id).free || null })}/>`}
+    ${target && html`<p class="sub">Slot in ${target.name}:</p>
+      <div class="list" role="radiogroup" aria-label="Slots">${target.slots.map((x) => { const pick = () => setTo({ build: to.build, slot: x.id }); return html`<div key=${x.id}
+          class=${cls('item', x.id === to.slot && 'sel')} role="radio" aria-checked=${x.id === to.slot} tabindex="0" onClick=${pick} onKeyDown=${onKey(pick)}>
+        <div class="main"><div class="title">${x.label}</div>${x.taken && x.name && x.name !== 'Custom Roster' && html`<div class="sub">${x.name}</div>`}</div>
+        <${Tag} tone=${x.taken ? 'caution' : 'good'}>${x.taken ? 'In use: backed up, then replaced' : 'Free'}<//></div>`; })}</div>`}
+  <//>`;
+}
+
+function VramWindow({ s, onClose }) {
+  const v = s.vram;
+  const now = s.build && s.build.game.folder;
+  const [game, setGame] = useState(now || (v && v.games[0] && v.games[0].path) || '');
+  const [settings, setSettings] = useState(!(v && v.ready));
+  const [rosters, setRosters] = useState(false);
+  const [error, setError] = useState('');
+  if (!v) return null;
+  const games = [...v.games];
+  if (game && !games.some((g) => g.path === game)) games.push({ path: game, label: 'The folder in use' });
+  const other = async () => {
+    const reply = await call('pick_folder', game);
+    const path = reply && reply.type ? window.prompt("The full path of NHL 24's game folder (with eboot.bin):", game) : reply && reply.path;
+    if (path && path.trim()) setGame(path.trim());
+  };
+  const go = async () => {
+    const r = await call('setup_vram', game, settings, rosters);
+    if (r && r.error) setError(r.error); else onClose();
+  };
+  return html`<${Modal} title="Set up the memory fix" onClose=${onClose} className="su-copy"
+      buttons=${html`<${Button} big onClick=${onClose}>Cancel<//><${Button} kind="primary" big disabled=${!game || s.running || s.busy} onClick=${go}>Set it up<//>`}>
+    <p>This is HajDEO's build with changes of ours against the slowdown after a few games. <b>It is experimental and was never tested
+      with the game.</b> Your other builds stay as they are.</p>
+    <p>It has its own settings, rosters and saves. It uses a game folder you already have, so nothing large is copied.</p>
+    <p class="sub">Game folder:</p>
+    <div class="list" role="radiogroup" aria-label="Game folder">${games.map((g) => { const pick = () => setGame(g.path); return html`<div key=${g.path}
+        class=${cls('item', g.path === game && 'sel')} role="radio" aria-checked=${g.path === game} tabindex="0" onClick=${pick} onKeyDown=${onKey(pick)}>
+      <div class="main"><div class="title">${g.label}</div><${PathText} path=${g.path}/></div></div>`; })}</div>
+    <p><${Button} small onClick=${other}>Another folder...<//></p>
+    ${v.twin && html`<${Checkbox} on=${settings} onChange=${setSettings}>Copy the settings and controls of ${v.twin}<//>`}
+    ${v.twin && v.rosters > 0 && html`<${Checkbox} on=${rosters} onChange=${setRosters}>Copy its ${v.rosters === 1 ? 'roster' : `${v.rosters} rosters`} too (the originals stay)<//>`}
+    ${error && html`<p class="su-warn" role="alert">${error}</p>`}
+  <//>`;
+}
+
+export function Modals() {
+  const s = useSlice('setup');
+  const [open, setOpen] = useState(null);
+  windows.open = setOpen;
+  useEffect(() => {
+    const look = () => { if (!document.hidden && document.hasFocus()) call('setup_look'); };
+    const timer = setInterval(look, LOOK);
+    window.addEventListener('focus', look);
+    return () => { clearInterval(timer); window.removeEventListener('focus', look); };
+  }, []);
+  const shut = () => setOpen(null);
+  if (!open || !s) return null;
+  return open.copy ? html`<${CopyWindow} roster=${open.copy} onClose=${shut}/>` : html`<${VramWindow} s=${s} onClose=${shut}/>`;
+}
+
+export default function Setup() {
+  const s = useSlice('setup');
+  const r = useSlice('rosters');
+  if (!s || !r) return null;
+  return html`<div class="columns su"><div class="col"><${WhereCard} s=${s}/><${BoostCard} s=${s}/></div>
+    <div class="col"><${Rosters} s=${s} r=${r}/></div></div>`;
+}

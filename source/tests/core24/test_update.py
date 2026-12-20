@@ -1,0 +1,644 @@
+"""The update to today's NHL, with made-up web pages: no test uses the network. The made-up NHL is the open roster's own, with
+known differences, so what the update must find is known."""
+import json
+import pickle
+import re
+import urllib.error
+
+import pytest
+
+import nhl24_core as core
+from helpers import diff, sound
+from nhl24_core import players, sources, update
+from nhl24_core.world import NUMBERS, World
+
+MADE = {}
+REAL_GET = sources._get
+POS = {'C': 'C', 'LW': 'L', 'RW': 'R', 'LD': 'D', 'RD': 'D', 'G': 'G'}
+
+
+class FakeWeb:
+    """Answers for every page the update reads, made from a roster."""
+
+    def __init__(self, r):
+        self.clubs, self.letters, self.asked, self.broken = {}, {}, [], {}
+        self.pages, self.ahl = {}, {}
+        self.ovr, self.no_edge, self.thin = {}, set(), {}      # for the rating refresh's numbers
+        for code, number in NUMBERS.items():
+            rows = []
+            for p in r.team(number)['players']:
+                card = {f['key']: f['value'] for f in r.player(p['id'])['fields']}
+                self.ovr[8000000 + p['id']] = card['overall']
+                rows.append({'nhl': 8000000 + p['id'], 'id': p['id'], 'first': p['first'], 'last': p['last'],
+                             'birth': card['birth'], 'number': p['number'], 'position': POS[p['position']], 'hand': p['hand'],
+                             'height': card['height'], 'weight': card['weight']})
+                if p['letter']:
+                    self.letters.setdefault(code, []).append((p['number'], f"{p['first']} {p['last']}".upper(), p['letter']))
+            self.clubs[code] = rows
+            units = {u['key']: u['players'] for u in r.lines(number)['units']} or r.auto_lines(number)['units']
+            name = {p['id']: p['name'] for p in r.lines(number)['players']}
+            self.pages[code] = (
+                [(name[w], f'f{i // 3 + 1}', ('lw', 'c', 'rw')[i % 3], None) for i, w in enumerate(units['F'])]
+                + [(name[w], f'd{i // 2 + 1}', ('ld', 'rd')[i % 2], None) for i, w in enumerate(units['D'])]
+                + [(name[w], 'g', f'g{i + 1}', None) for i, w in enumerate(units['G'])]
+                + [(name[w], k.lower(), f'sk{i + 1}', None) for k in ('PP1', 'PP2', 'PK1', 'PK2')
+                   for i, w in enumerate(units[k])])
+
+    def find(self, w):
+        return next((code, p) for code, rows in self.clubs.items() for p in rows if p['id'] == w)
+
+    def season_stats(self, code, season):
+        """Made-up numbers of a club's season: they rise with the player's overall, so a bucket has a spread."""
+        out = {'season': season, 'skaters': [], 'goalies': []}
+        at = {20262027: 0, 20252026: 1, 20242025: 2}.get(season, 0)
+        for p in self.clubs[code]:
+            gp = self.thin[p['nhl']][at] if p['nhl'] in self.thin else (30 if season == 20262027 else 82)
+            skill = max(0.0, (self.ovr.get(p['nhl'], 70) - 68) / 10.0)
+            if p['position'] == 'G':
+                sa = round(gp * (26 + 4 * skill))
+                svpct = min(0.95, 0.88 + 0.006 * skill)
+                saves = round(sa * svpct)
+                out['goalies'].append({
+                    'playerId': p['nhl'], 'gamesPlayed': gp, 'gamesStarted': gp, 'wins': round(gp * min(0.7, 0.3 + 0.1 * skill)),
+                    'losses': 0, 'overtimeLosses': 0, 'goalsAgainst': sa - saves, 'shotsAgainst': sa, 'saves': saves,
+                    'shutouts': 0, 'timeOnIce': gp * 3400, 'savePercentage': svpct,
+                    'goalsAgainstAverage': (sa - saves) * 3400 / max(1, gp * 3400) * 60, 'goals': 0, 'assists': 0,
+                    'points': 0, 'penaltyMinutes': 0})
+            else:
+                goals, assists = round(gp * (0.05 + 0.07 * skill), 2), round(gp * (0.08 + 0.10 * skill), 2)
+                out['skaters'].append({
+                    'playerId': p['nhl'], 'positionCode': p['position'], 'gamesPlayed': gp, 'goals': goals,
+                    'assists': assists, 'points': goals + assists, 'shots': round(gp * (1.0 + 0.8 * skill), 2),
+                    'powerPlayGoals': round(gp * (0.01 + 0.02 * skill), 2), 'shorthandedGoals': 0, 'gameWinningGoals': 0,
+                    'overtimeGoals': 0, 'plusMinus': round(gp * (-0.1 + 0.15 * skill), 2),
+                    'penaltyMinutes': round(gp * 0.4, 2), 'avgTimeOnIcePerGame': 60 * (10 + 5 * skill),
+                    'avgShiftsPerGame': 20, 'faceoffWinPctg': min(0.65, 0.40 + 0.05 * skill),
+                    'shootingPctg': 0.08})
+        return out
+
+    def edge_for(self, nhl):
+        skill = max(0.0, (self.ovr.get(nhl, 70) - 68) / 10.0)
+        return {'player': {'id': nhl},
+                'skatingSpeedDetails': {'maxSkatingSpeed': {'imperial': 20 + 0.8 * skill},
+                                        'burstsOver22': int(10 * skill), 'bursts20To22': int(20 * skill)},
+                'shotSpeedDetails': {'topShotSpeed': {'imperial': 82 + 4 * skill}, 'avgShotSpeed': {'imperial': 45 + 4 * skill}},
+                'zoneTimeDetails': {'defensiveZonePctg': max(0.2, 0.48 - 0.03 * skill)}}
+
+    def move(self, w, to):
+        code, p = self.find(w)
+        self.clubs[code].remove(p)
+        self.pages[code] = [x for x in self.pages[code] if x[0] != f"{p['first']} {p['last']}"]
+        if to:
+            self.clubs[to].append(p)
+
+    def get(self, url):
+        self.asked.append(url)
+        for part, e in self.broken.items():
+            if part in url:
+                if isinstance(e, Exception):
+                    raise e
+                return e
+        if m := re.search(r'/roster/(\w+)/current$', url):
+            groups = {'forwards': [], 'defensemen': [], 'goalies': []}
+            for p in self.clubs[m[1]]:
+                groups[{'D': 'defensemen', 'G': 'goalies'}.get(p['position'], 'forwards')].append({
+                    'id': p['nhl'], 'firstName': {'default': p['first']}, 'lastName': {'default': p['last']},
+                    'sweaterNumber': p['number'], 'positionCode': p['position'], 'shootsCatches': p['hand'],
+                    'heightInInches': p['height'], 'weightInPounds': p['weight'], 'birthDate': p['birth'],
+                    'birthCity': {'default': 'Testville'}, 'birthCountry': 'CAN'})
+            return json.dumps(groups).encode()
+        if m := re.search(r'/edge/skater-comparison/(\d+)/(\d{8})/2$', url):
+            nhl = int(m[1])
+            if nhl in self.no_edge:
+                raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
+            return json.dumps(self.edge_for(nhl)).encode()
+        if m := re.search(r'/club-stats/(\w+)/(now|\d{8})(?:/2)?$', url):
+            season = 20262027 if m[2] == 'now' else int(m[2])
+            return json.dumps(self.season_stats(m[1], season)).encode()
+        if m := re.search(r'/club-schedule-season/(\w+)/now$', url):
+            n = NUMBERS[m[1]]
+            return json.dumps({'games': [
+                {'id': 2026020100 + n, 'season': 20262027, 'gameType': 2, 'gameDate': '2026-12-18', 'gameState': 'OFF'},
+                {'id': 2026020900, 'season': 20262027, 'gameType': 2, 'gameDate': '2026-12-20', 'gameState': 'FUT'},
+                {'id': 2026010001, 'season': 20262027, 'gameType': 1, 'gameDate': '2026-12-19', 'gameState': 'OFF'}]}).encode()
+        if m := re.search(r'/20262027/RO020(\d+)\.HTM$', url):
+            code = next(c for c, n in NUMBERS.items() if n == int(m[1]) - 100)
+            rows = ''.join(f'<tr><td>{i}</td>\n<td>C</td>\n<td align="left" class="">{n}  ({x})</td></tr>'
+                           for i, n, x in self.letters[code])
+            return f'<td class="teamHeading + border">X</td>{rows}<td>NO LETTER</td>'.encode('latin1', 'xmlcharrefreplace')
+        if m := re.search(r'/teams/([\w-]+)/line-combinations$', url):
+            code = next(c for c, s in sources.SLUGS.items() if s == m[1])
+            body = {'props': {'pageProps': {'combinations': {'updatedAt': '2026-12-18T10:00:00Z', 'players': [
+                {'name': n, 'groupIdentifier': u, 'positionIdentifier': s, 'injuryStatus': h}
+                for n, u, s, h in self.pages[code]]}}}}
+            return f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(body)}</script>'.encode()
+        if 'view=bootstrap' in url:
+            return ('(' + json.dumps({'current_season_id': '94', 'teams': [{'id': -1, 'name': 'All Teams'}, *(
+                {'id': str(i), 'name': n} for i, n in enumerate(AHL))]}) + ')').encode()
+        if m := re.search(r'view=roster&season_id=94&team_id=(\d+)$', url):
+            rows = self.ahl.get(AHL[int(m[1])]) or [dict(FILLER, name=f'Nobody Fillerman{m[1]}x{i}') for i in range(12)]
+            return ('(' + json.dumps({'roster': [{'sections': [
+                {'title': 'Forwards', 'data': [{'row': x} for x in rows]},
+                {'title': 'Team Personnel', 'data': [{'row': {'name': 'A Coach', 'role': 'Head Coach'}}]}]}]}) + ')').encode()
+        raise AssertionError(url)
+
+
+FILLER = {'position': 'F', 'birthdate': '1890-01-01', 'shoots': 'L', 'height_hyphenated': '6-1', 'w': '190',
+          'tp_jersey_number': '9'}
+AHL = ['Laval Rocket', 'Hamilton Hammers', 'Wilkes-Barre/Scranton Penguins', 'Calgary Wranglers',
+       *(f'Somewhere {i}' for i in range(20))]
+
+
+@pytest.fixture
+def web(roster, real_slot, monkeypatch):
+    if real_slot not in MADE:                   # the same for every test of a slot: made once, copied
+        MADE[real_slot] = pickle.dumps(FakeWeb(roster))
+    w = pickle.loads(MADE[real_slot])
+    monkeypatch.setattr(sources, '_get', w.get)
+    monkeypatch.setattr(sources.time, 'sleep', lambda s: None)
+    return w
+
+
+def ids(r, code):
+    return {p['id'] for p in r.team(code)['players']}
+
+
+def pick(r, code, group='F', n=0, dressed=True):
+    return [p for p in r.team(code)['players'] if p['group'] == group and p['dressed'] == dressed][n]
+
+
+def kinds(u, kind):
+    return [c for c in u['changes'] if c['kind'] == kind]
+
+
+def test_a_roster_that_is_today_s_needs_nothing(roster, web):
+    u = roster.preview_update()
+    over = {c for c in NUMBERS if sum(p['letter'] != '' for p in roster.team(c)['players']) > 3}     # more than may be
+    assert u['conflicts'] == []
+    assert [c for c in u['changes'] if c['kind'] not in ('number', 'lines') and not (c['kind'] == 'letter' and c['team'] in over)
+            ] == []
+    assert all(t['matching'] == t['after'] == t['real'] for t in u['teams']) and len(u['teams']) == 32
+    assert not roster.dirty and not roster.can_undo
+    json.dumps(u)
+
+
+def test_moves_new_players_releases_numbers_letters_and_lines(roster, web, backups):
+    r = roster
+    traded, gone, hurt = pick(r, 'MTL'), pick(r, 'MTL', 'D'), pick(r, 'TOR', 'F', 1)
+    renumbered, captain = pick(r, 'BOS'), pick(r, 'BOS', 'F', 2)
+    ratings = {p['id']: (p['overall'], p['type'], p['role']) for c in NUMBERS for p in r.team(c)['players']}
+    web.move(traded['id'], 'TOR')
+    web.move(gone['id'], None)
+    # hurt: not on NHL.com's roster, but Daily Faceoff lists him as out with his club
+    web.move(hurt['id'], None)
+    web.pages['TOR'].append((hurt['name'], 'ir', 'ir1', 'ir'))
+    free = next(n for n in range(1, 99) if n not in {p['number'] for p in web.clubs['BOS']})
+    web.find(renumbered['id'])[1]['number'] = free
+    web.letters['BOS'] = [(captain['number'], captain['name'].upper(), 'C')]
+    rookie = {'nhl': 8999999, 'id': None, 'first': 'Rémi', 'last': 'Nouveau', 'birth': '2007-03-04', 'number': 77,
+              'position': 'D', 'hand': 'R', 'height': 73, 'weight': 190}
+    web.clubs['MTL'] = [p for p in web.clubs['MTL'] if p['number'] != 77] + [p for p in web.clubs['MTL'] if p['number'] == 77]
+    for p in web.clubs['MTL']:
+        if p['number'] == 77:
+            p['number'] = None
+    web.clubs['MTL'].append(rookie)
+    old = web.pages['MTL']
+    web.pages['MTL'] = [x for x in old if x[1] != 'f1'] + [(x[0], 'f1', s, None) for x, s in zip(
+        sorted((x for x in old if x[1] == 'f1'), key=lambda x: x[2], reverse=True), ('lw', 'c', 'rw'))]
+
+    before, steps = bytes(r._db), []
+    u = r.preview_update(progress=lambda *a: steps.append(a))
+    assert bytes(r._db) == before and steps[0][1] == 0 and steps[-1][1] == steps[-1][2]
+    assert all(0 <= done <= total for _t, done, total in steps)
+    assert [(c['id'], c['team']) for c in kinds(u, 'move') if c['id'] == traded['id']] == [(traded['id'], 'TOR')]
+    assert gone['id'] in {c['id'] for c in kinds(u, 'release')} and hurt['id'] not in {c['id'] for c in kinds(u, 'release')}
+    assert [(c['name'], c['team'], c['position'], c['id']) for c in kinds(u, 'create')] == [('Rémi Nouveau', 'MTL', 'RD', None)]
+
+    edit = r.apply_update()
+    assert edit['changed'] and edit['failed'] == [] and edit['done']['create'] == 1 and len(r.edits()) == 1
+    assert traded['id'] in ids(r, 'TOR') and gone['id'] not in ids(r, 'MTL') and hurt['id'] in ids(r, 'TOR')
+    assert hurt['id'] not in {w for x in r.lines('TOR')['units'] for w in x['players']}         # he is hurt: not dressed
+    new = r.search('nouveau')['players'][0]
+    assert (new['team_code'], new['number'], new['hand'], new['birth_year']) == ('MTL', 77, 'R', 2007)
+    assert 60 <= new['overall'] <= update.CAP
+    assert r.player(renumbered['id'])['number'] == free
+    assert [p['name'] for p in r.team('BOS')['players'] if p['letter'] == 'C'] == [captain['name']]
+    for w, was in ratings.items():
+        now = r.player(w)
+        assert (now['overall'], now['type'], now['role']) == was
+    for code in NUMBERS:
+        numbers = [p['number'] for p in r.team(code)['players']]
+        assert len(numbers) == len(set(numbers)), code
+    assert r.problems()['blocking'] == []
+    nobody_twice(r, before)
+    again = r.preview_update(refresh=False)
+    assert again['changes'] == []                                       # nothing is left to do
+    r.save(backups=backups)
+    sound(r.folder)
+    after = core.open_slot(r.savedata, r.slot)
+    assert all(ids(after, c) == ids(r, c) for c in NUMBERS)
+    r.undo()
+    assert bytes(r._db) == before
+
+
+def test_the_lines_are_the_page_s(roster, web):
+    r = roster
+    f = [x for x in web.pages['EDM'] if x[1][0] == 'f']
+    turned = [(b[0], a[1], a[2], None) for a, b in zip(f, f[3:] + f[:3])]           # line 2 is the first now
+    web.pages['EDM'] = turned + [x for x in web.pages['EDM'] if x[1][0] != 'f']
+    only = {k: False for k in update.DEFAULTS}
+    u = r.preview_update({**only, 'lines': True}, teams=['EDM'])
+    assert [c['key'] for c in u['changes']] == ['lines:EDM'] and [t['code'] for t in u['teams']] == ['EDM']
+    r.apply_update()
+    name = {p['id']: p['name'] for p in r.lines('EDM')['players']}
+    assert [name[w] for w in r.lines('EDM')['units'][0]['players']] == [x[0] for x in turned]
+
+
+def test_switches_skip_and_teams(roster, web):
+    r = roster
+    a, b = pick(r, 'MTL'), pick(r, 'MTL', 'F', 3)
+    web.move(a['id'], 'TOR')
+    web.move(b['id'], 'TOR')
+    assert not kinds(r.preview_update({'moves': False, 'releases': False}), 'move')
+    u = r.preview_update(refresh=False)
+    key = next(c['key'] for c in u['changes'] if c['id'] == a['id'] and c['kind'] == 'move')
+    r.apply_update(skip=[key])
+    assert a['id'] in ids(r, 'MTL') and b['id'] in ids(r, 'TOR') and r.problems()['blocking'] == []
+    r.undo()
+    u = r.preview_update(refresh=False, teams=['SEA'])
+    assert not kinds(u, 'move') and {c['team'] for c in u['changes']} <= {'SEA'}
+    for bad in ({'nonsense': True},):
+        with pytest.raises(core.EditError):
+            r.preview_update(bad)
+    with pytest.raises(core.EditError):
+        r.preview_update(teams=['Laval'])
+
+
+def nobody_twice(r, before):
+    """No two players share name and birth date who did not before."""
+    def twins(world):
+        seen = {}
+        for w in world.named():
+            seen.setdefault((update.norm(world.name(w)), players.birth(world, w)), []).append(w)
+        return {k: len(v) for k, v in seen.items() if len(v) > 1}
+    old, new = twins(World(bytearray(before))), twins(r._world)
+    assert all(new[k] <= old.get(k, 1) for k in new), new
+
+
+def test_called_up_and_still_on_the_farm_s_list(roster, web):
+    """He is on his AHL club's list too, and plays there in the game: he moves up, nobody is made."""
+    r, before = roster, bytes(roster._db)
+    kid = pick(r, 50)
+    card = {f['key']: f['value'] for f in r.player(kid['id'])['fields']}
+    up = {'nhl': 8111111, 'id': kid['id'], 'first': kid['first'], 'last': kid['last'], 'birth': card['birth'], 'number': None,
+          'position': POS[kid['position']], 'hand': kid['hand'], 'height': 72, 'weight': 190}
+    web.clubs['MTL'].append(up)
+    web.ahl['Laval Rocket'] = [{**FILLER, 'name': kid['name'], 'birthdate': card['birth']},
+                               *(dict(FILLER, name=f'Nobody Else{i}', birthdate='') for i in range(10))]
+    for options in (None, {'ahl': True, 'ahl_create': True}):
+        u = r.preview_update(options)
+        assert not [c for c in kinds(u, 'create') if 'fillerman' not in c['name'].lower()]
+        r.apply_update(skip=[c['key'] for c in kinds(u, 'create')])
+        assert r.player(kid['id'])['team_code'] == 'MTL'
+        nobody_twice(r, before)
+        r.undo()
+
+
+def test_nobody_is_made_who_is_in_the_game(roster, web):
+    """The same man under another position than the game can match: said, not doubled."""
+    r, before = roster, bytes(roster._db)
+    p = pick(r, 50)
+    card = {f['key']: f['value'] for f in r.player(p['id'])['fields']}
+    web.clubs['MTL'].append({'nhl': 8111112, 'id': None, 'first': p['first'], 'last': p['last'], 'birth': card['birth'],
+                             'number': None, 'position': 'G', 'hand': 'L', 'height': 72, 'weight': 190})
+    u = r.preview_update()
+    assert kinds(u, 'create') == [] and any(p['last'] in n and 'not made' in n for n in u['notes'])
+    r.apply_update()
+    nobody_twice(r, before)
+
+
+def test_a_brother_born_the_same_day_is_another_man(roster, web):
+    r = roster
+    p = pick(r, 'MTL')
+    code, real = web.find(p['id'])
+    web.clubs[code].remove(real)
+    web.clubs['TOR'].append({**real, 'nhl': 8111113, 'id': None, 'first': 'Zebulon', 'number': None})
+    u = r.preview_update()
+    assert [(c['name'], c['team']) for c in kinds(u, 'create')] == [(f"Zebulon {p['last']}", 'TOR')]
+    assert p['id'] not in {c['id'] for c in kinds(u, 'move')}
+
+
+def test_releases_wait_for_the_injury_list(roster, web):
+    r, gone = roster, pick(roster, 'MTL')
+    web.move(gone['id'], None)
+    web.broken['montreal-canadiens'] = b'<html>new look</html>'
+    u = r.preview_update()
+    held = [c for c in u['conflicts'] if c['id'] == gone['id']]
+    assert [c['key'] for c in held] == [f"release:{gone['id']}"] and 'Held back' in held[0]['reason']
+    assert gone['id'] not in {c['id'] for c in kinds(u, 'release')}
+    r.apply_update()
+    assert gone['id'] in ids(r, 'MTL')
+    r.undo()
+    r.apply_update(take=[held[0]['key']])
+    assert gone['id'] not in ids(r, 'MTL')
+
+
+@pytest.mark.parametrize('what', ['no goalies', 'cut', 'twin'])
+def test_club_lists_that_cannot_be_right(roster, web, what):
+    edm = web.clubs['EDM']
+    web.clubs['EDM'] = {'no goalies': [p for p in edm if p['position'] != 'G'], 'cut': edm[:16],
+                        'twin': [dict(p) for p in web.clubs['TOR']]}[what]
+    with pytest.raises(core.SyncError) as e:
+        roster.preview_update()
+    assert e.value.code == 'format' and 'Nothing was changed' in str(e.value)
+
+
+def test_a_number_given_by_hand_is_a_conflict(roster, web):
+    r = roster
+    mine, real = pick(r, 'MTL'), pick(r, 'MTL', 'D')
+    free = next(n for n in r.player(mine['id'])['free_numbers'] if n not in {p['number'] for p in r.team('MTL')['players']})
+    r.edit_player(mine['id'], {'number': free})
+    web.move(mine['id'], None)
+    web.pages['MTL'].append((mine['name'], 'ir', 'ir1', 'ir'))          # on no list with a number of his own
+    web.find(real['id'])[1]['number'] = free
+    u = r.preview_update()
+    key = f"number:{mine['id']}"
+    assert key in {c['key'] for c in u['conflicts']} and key not in {c['key'] for c in u['changes']}
+    r.apply_update()
+    assert r.player(mine['id'])['number'] == free != r.player(real['id'])['number']
+    r.undo()
+    r.apply_update(take=[key])
+    assert r.player(real['id'])['number'] == free != r.player(mine['id'])['number']
+    numbers = [p['number'] for p in r.team('MTL')['players']]
+    assert len(set(numbers)) == len(numbers)
+
+
+def test_what_was_done_by_hand_stays(roster, web, backups):
+    """B: hand edits are kept or reported, in this session and the next."""
+    r = roster
+    moved, worn = pick(r, 'MTL'), pick(r, 'BOS')
+    number = next(n for n in r.player(worn['id'])['free_numbers'] if n != worn['number'])
+    r.move_player(moved['id'], 'TOR')
+    r.edit_player(worn['id'], {'number': number})
+    f = r.lines('SEA')['units'][0]['players']
+    r.set_lines('SEA', {'F': f[3:] + f[:3]})
+    made = r.create_player({'first': 'My', 'last': 'Self', 'position': 'C', 'birth': '2000-01-01', 'overall': 99,
+                            'team': 'NYR'})['id']
+
+    def check(r):
+        u = r.preview_update(refresh=False)
+        keys = {c['key']: c for c in u['conflicts']}
+        assert {f"move:{moved['id']}", f"number:{worn['id']}", 'lines:SEA', f'release:{made}'} <= set(keys), sorted(keys)
+        assert all(c['reason'] for c in u['conflicts'])
+        return keys
+    r.preview_update()
+    check(r)
+    r.apply_update()
+    assert moved['id'] in ids(r, 'TOR') and made in ids(r, 'NYR') and r.player(worn['id'])['number'] == number
+    r.save(backups=backups)
+    later = core.open_slot(r.savedata, r.slot)          # another day
+    check(later)
+    later.apply_update(take=[f"move:{moved['id']}"])
+    assert moved['id'] in ids(later, 'MTL') and made in ids(later, 'NYR')
+    assert f"move:{moved['id']}" not in {c['key'] for c in later.preview_update(refresh=False)['conflicts']}
+
+
+def test_the_ahl(roster, web, backups):
+    r = roster
+    star, kid = pick(r, 50), {**FILLER, 'name': 'Petit Nouveau', 'birthdate': '2006-01-02'}
+    card = {f['key']: f['value'] for f in r.player(star['id'])['fields']}
+    web.ahl['Calgary Wranglers'] = [{**FILLER, 'name': star['name'], 'birthdate': card['birth'], 'tp_jersey_number': '98'}, kid,
+                                    *(dict(FILLER, name=f'Nobody Else{i}', birthdate='') for i in range(10))]
+    u = r.preview_update({'ahl': True})
+    assert [c['text'] for c in u['changes'] if c['id'] == star['id'] and c['kind'] == 'move'] == ['Laval (AHL) -> Calgary (AHL)']
+    assert not [c for c in u['changes'] if c['name'] == 'Petit Nouveau']
+    r.preview_update({'ahl': True, 'ahl_create': True}, refresh=False)
+    r.apply_update(skip=[c['key'] for c in r.preview_update({'ahl': True, 'ahl_create': True}, refresh=False)['changes']
+                         if 'fillerman' in c['name'].lower()])
+    assert r.player(star['id'])['team'] == 61 and r.player(star['id'])['number'] == 98
+    assert r.search('petit nouveau')['players'][0]['team'] == 61
+    assert r.problems()['blocking'] == []
+    r.save(backups=backups)
+    sound(r.folder)
+
+
+# --- trouble with the sources ----------------------------------------------------------------------
+OFFLINE = urllib.error.URLError('getaddrinfo failed')
+
+
+def test_offline(roster, web):
+    web.broken[''] = OFFLINE
+    with pytest.raises(core.SyncError) as e:
+        roster.preview_update()
+    assert e.value.code == 'network' and 'Nothing was changed' in str(e.value)
+    assert 'getaddrinfo' not in str(e.value) and 'getaddrinfo' in e.value.detail
+    with pytest.raises(core.SyncError) as e:
+        roster.apply_update()
+    assert e.value.code == 'preview'
+    with pytest.raises(core.SyncError):
+        roster.preview_update(refresh=False)
+    web.broken.clear()
+    roster.preview_update()
+    asked = len(web.asked)
+    roster.preview_update()
+    assert len(web.asked) == asked                              # ten minutes old at most: not asked again
+
+
+def test_saved_copies_are_used_offline(roster, web, monkeypatch):
+    roster.preview_update()
+    real = sources.time.time
+    monkeypatch.setattr(sources.Web.__init__, '__defaults__', (True, lambda: real() + 3600))
+    web.broken[''] = OFFLINE
+    u = roster.preview_update()
+    assert all(s['saved'] and 'saved copy' in s['problem'] and s['as_of'] for s in u['sources'])
+    assert all('getaddrinfo' not in s['problem'] and 'getaddrinfo' in s['detail'] for s in u['sources'])
+
+
+def test_old_and_damaged_cache_files_are_read_again(roster, web, tmp_path):
+    r = roster
+    good = r.preview_update()
+    files = sorted((tmp_path / 'cache' / 'web').iterdir())
+    for i, path in enumerate(files):
+        d = json.loads(path.read_text(encoding='utf-8'))
+        if i % 4 == 0:                                  # as the first version of this module wrote them
+            path.write_text(json.dumps({'url': d['url'], 'at': d['at'], 'body': {'SOME NAME': 'C'}}), encoding='utf-8')
+        elif i % 4 == 1:
+            path.write_text(path.read_text(encoding='utf-8')[:60], encoding='utf-8')
+        elif i % 4 == 2:
+            path.write_text(json.dumps({**d, 'body': [[1]]}), encoding='utf-8')
+        else:
+            path.write_text(json.dumps({**d, 'version': 1}), encoding='utf-8')
+    web.asked.clear()
+    again = r.preview_update()
+    assert len(web.asked) == len(files) and again['changes'] == good['changes']
+    assert all(s['problem'] == '' for s in again['sources'])
+
+
+@pytest.mark.parametrize('part, page, key, code', [
+    ('/roster/BOS', b'{"players": []}', 'nhl', 'format'), ('/roster/BOS', b'<html>Moved</html>', 'nhl', 'format'),
+    ('/roster/BOS', b'{"forwards": [], "defensemen": [], "goalies": []}', 'nhl', 'format'),
+    ('dailyfaceoff', b'<html>new look</html>', 'lines', None), ('htmlreports', b'<html></html>', 'letters', None),
+    ('club-stats', b'[]', 'stats', None), ('hockeytech', b'({"nothing": 1})', 'ahl', None)])
+def test_a_source_that_changed_its_format(roster, web, part, page, key, code):
+    web.broken[part] = page
+    if code:
+        with pytest.raises(core.SyncError) as e:
+            roster.preview_update()
+        assert e.value.code == code
+        return
+    u = roster.preview_update({'ahl': True})
+    source = next(s for s in u['sources'] if s['key'] == key)
+    assert 'changed the page' in source['problem'] or 'no letters' in source['problem']
+    roster.apply_update()
+    assert roster.problems()['blocking'] == []
+
+
+def test_a_cancelled_update_changes_nothing(roster, web):
+    class Stop(Exception):
+        pass
+
+    def stop(text, done, total):
+        raise Stop
+    with pytest.raises(Stop):
+        roster.preview_update(progress=stop)
+    web.move(pick(roster, 'MTL')['id'], 'TOR')
+    roster.preview_update()
+    before = bytes(roster._db)
+    with pytest.raises(Stop):
+        roster.apply_update(progress=stop)
+    assert bytes(roster._db) == before and not roster.can_undo
+    roster.apply_update()
+
+
+# --- without a save --------------------------------------------------------------------------------
+def test_names():
+    assert update.norm('Øystein Müller-Straße') == 'oysteinmullerstrasse'
+    for a, b in (('matthew', 'matt'), ('alexander', 'alex'), ('jj', 'janis'), ('mitchell', 'mitch'), ('aleksei', 'alexey'),
+                 ('alexei', 'aleksey'), ('yegor', 'egor'), ('nikolai', 'nikolay'), ('filip', 'phillip')):
+        assert update.same_first(a, b) and update.same_first(b, a)
+    assert not update.same_first('paul', 'peter') and not update.same_first('', 'x')
+
+
+def test_redirects_and_slow_pages(monkeypatch):
+    import http.server
+    import threading
+    import time
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if self.path == '/away':
+                self.send_response(302)
+                self.send_header('Location', f'http://localhost:{self.server.server_port}/drip')
+                return self.end_headers()
+            self.send_response(200)
+            self.end_headers()
+            for _ in range(30 if self.path == '/drip' else 1):
+                self.wfile.write(b'x')
+                time.sleep(.05)
+    site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    at = f'http://127.0.0.1:{site.server_port}'
+    try:
+        assert REAL_GET(at + '/page') == b'x'
+        with pytest.raises(sources.FormatError):
+            REAL_GET(at + '/away')
+        monkeypatch.setattr(sources, 'WHOLE', .3)
+        start = time.monotonic()
+        with pytest.raises(OSError):
+            REAL_GET(at + '/drip')
+        assert time.monotonic() - start < 1.2
+    finally:
+        site.shutdown()
+
+
+def test_pages_are_checked():
+    with pytest.raises(sources.FormatError):
+        sources.parse_report(b'<td class="teamHeading">A</td><td>NOBODY</td>')
+    assert sources.parse_report('<td class="teamHeading">A</td><td>4</td><td>C</td><td align="left">JEAN BÉLIVEAU  (C)</td>'.encode(
+        'latin1')) == [[4, 'JEAN BÉLIVEAU', 'C']]
+    assert sources.parse_schedule(b'{"games": []}') is None
+    with pytest.raises(sources.FormatError):
+        sources.parse_lines(b'<html></html>')
+
+
+def test_only_named_hosts_are_ever_asked():
+    text = open(sources.__file__, encoding='utf-8').read()
+    assert set(re.findall(r'https://([\w.-]+)', text)) == {'api-web.nhle.com', 'www.nhl.com', 'www.dailyfaceoff.com',
+                                                         'lscluster.hockeytech.com'}
+    assert sources.USER_AGENT == 'overtime-nhl24'
+
+
+def test_the_options_are_described():
+    assert [o['key'] for o in core.update_options()] == list(update.DEFAULTS)
+    json.dumps([core.update_options(), core.create_options(), core.strategy_layout(), core.player_fields('G')])
+
+
+# --- the attribute-based rating refresh (off by default; approximate, not EA's formula)
+def rating_options():
+    return {**{k: False for k in update.DEFAULTS}, 'ratings': True}
+
+
+def test_the_rating_refresh_is_off_by_default_and_changes_nothing(roster, web):
+    r = roster
+    before = bytes(r._db)
+    u = r.preview_update({k: False for k in update.DEFAULTS})
+    assert u['ratings'] == [] and u['counts']['ratings'] == 0 and not kinds(u, 'rating')
+    assert bytes(r._db) == before and not any('/edge/' in asked or '/2' in asked for asked in web.asked)
+
+
+def three_centres(r, web):
+    """Three centres of one club in buckets big enough: their numbers can be made thin or missing on purpose."""
+    picked = [p for p in r.team('MTL')['players'] if p['position'] == 'C' and p['type'] in ('TWF', 'PLY')][:3]
+    by_id = {p['id']: p for p in web.clubs['MTL']}
+    return [by_id[p['id']] for p in picked]
+
+
+def test_the_rating_refresh_previews_then_writes_attributes_only(roster, web, backups):
+    r = roster
+    before = bytes(r._db)
+    full, thin, rookie = three_centres(r, web)
+    web.no_edge.add(full['nhl'])               # low: no NHL Edge numbers
+    web.thin[thin['nhl']] = [20, 20, 5]        # low: 45 games over two seasons (under 82)
+    web.thin[rookie['nhl']] = [30, 10, 10]     # skipped: one season only
+    u = r.preview_update(rating_options())
+    assert bytes(r._db) == before
+    rated = {x['id']: x for x in u['ratings']}
+    changes = [c for c in u['changes'] if c['kind'] == 'rating']
+    assert u['counts']['ratings'] == len(changes) > 0
+    for p, flag in ((full, 'low'), (thin, 'low'), (rookie, 'skipped')):
+        x = rated[p['id']]
+        assert x['confidence'] == flag and x['attrs'] == [] and x['new_overall'] == x['overall'] and x['reason']
+    world = World(bytearray(r._db))
+    for c in changes:
+        x = rated[c['id']]
+        assert x['confidence'] == 'high' and x['attrs']
+        assert c['text'].startswith(f"Overall {x['overall']} -> {x['new_overall']}")
+        said = players.overall_after(world, c['id'], {a['key']: a['new'] for a in x['attrs']})
+        assert x['new_overall'] == said and all(abs(a['new'] - a['old']) >= 3 for a in x['attrs'])
+    was = {w: r.player(w) for w in rated}
+    out = r.apply_update()
+    assert out['done'].get('ratings') == len(changes) and out['failed'] == []
+    d = diff(before, bytes(r._db))
+    assert set(d) == {'dSvy', 'mHuy'} and all(v['rows'] <= set(rated) for v in d.values())
+    for w, x in rated.items():
+        now = r.player(w)
+        assert (now['type'], now['role'], now['position'], now['potential'], now['gold'], now['silver']) == \
+               (was[w]['type'], was[w]['role'], was[w]['position'], was[w]['potential'], was[w]['gold'], was[w]['silver'])
+        if x['attrs']:
+            card = {f['key']: f['value'] for f in now['fields']}
+            assert now['overall'] == x['new_overall'] and all(card[a['key']] == a['new'] for a in x['attrs'])
+        else:
+            assert now['overall'] == was[w]['overall']
+    r.undo()
+    assert bytes(r._db) == before
+    # unticking one player leaves only him as he was; the rest stays through Save
+    r.preview_update(rating_options(), refresh=False)
+    r.apply_update(skip=[f"rating:{changes[0]['id']}"])
+    assert r.player(changes[0]['id'])['overall'] == was[changes[0]['id']]['overall']
+    assert r.player(changes[1]['id'])['overall'] == rated[changes[1]['id']]['new_overall']
+    r.save(backups=backups)
+    assert core.open_slot(r.savedata, r.slot).player(changes[1]['id'])['overall'] == rated[changes[1]['id']]['new_overall']
+    sound(r.folder)

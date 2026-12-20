@@ -1,0 +1,26 @@
+# Your NHL 24 game files: add them under game\; never commit them
+/game/
+
+# Emulator builds you add or download (the included one is emulator/dist)
+/NHL24-PC-*/
+/hilals/
+/hajdeo/
+
+# The built app (packaging\build.ps1 puts it here)
+/OvertimeNHL24.exe
+/source/build/
+/source/dist/
+/source/.venv-build/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Runtime data, saves and logs
+*.log
+*.rar
+*.zip
+*.pkg
+*.roster
+RosterCustom*/

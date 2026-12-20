@@ -1,0 +1,409 @@
+"""The Patch tab's Roster update card: today's NHL rosters and lines put into the open roster, through nhl24_core's
+update_options, preview_update and apply_update (docs/CORE24.md "Update to today's NHL").
+
+    Check   downloads and compares. Nothing changes.
+    Apply   makes the changes that are ticked, in the open roster, as one step for Undo.
+    Save    is the app's own Save (save_ctl.py): only it writes the roster.
+
+Nothing is looked up at the app's start, only when the player presses Check. The download runs on a copy of the roster read
+for it alone, so ctl.lock is free and the window stays alive; the comparison with the open roster (under a second) then works
+from what was downloaded. docs/CONTRACT.md.
+"""
+import re
+import threading
+import time
+
+import nhl24_core as core
+
+from .registry import Part
+from .shell import friendly_date
+
+ELSEWHERE = 'Other clubs'
+WORDS = {'moves': 'on the move', 'create': 'new', 'releases': 'leaving', 'numbers': 'numbers', 'letters': 'letters',
+         'lines': 'lines', 'ahl': 'AHL moves', 'ahl_create': 'new in the AHL', 'ratings': 'rating refresh'}
+
+
+PLAIN = {'network': "Today's NHL rosters could not be downloaded. Check the internet connection, then try again. Nothing was "
+                    'changed.',
+         'format': "NHL.com changed its pages, so this version of the app cannot read today's rosters. Nothing was changed."}
+
+
+class Stopped(Exception):
+    """The player pressed Cancel."""
+
+
+class RosterUpdateCtl(Part):
+    SLICES = {'rosterupdate': 'view', 'rosterupdate_list': 'list_view', 'rosterupdate_ratings': 'ratings_view'}
+    CALLS = {'rosterupdate_check': 'check', 'rosterupdate_cancel': 'cancel', 'rosterupdate_option': 'set_option',
+             'rosterupdate_club': 'pick_club', 'rosterupdate_pick': 'pick', 'rosterupdate_take': 'take_conflict',
+             'rosterupdate_list': 'open_list', 'rosterupdate_ratings': 'open_ratings', 'rosterupdate_apply': 'apply',
+             'rosterupdate_undo': 'undo'}
+
+    def __init__(self, ctl):
+        super().__init__(ctl)
+        self._stop = threading.Event()
+        self._facts = (None, None)      # (the roster's state, what is in it)
+        self.running = ''               # '' | 'check' | 'apply'
+        self._forget()
+
+    def _forget(self):
+        self.plan = None                # the last comparison (preview_update's Update, and `when`, `state`)
+        self.skip, self.take = set(), set()
+        self.applied = None             # {id, count, failed, saved, before} of the update made in this roster
+        self.problem = ''
+        self.listing = None             # the club whose changes are shown
+        self.ratings_open = False       # the rating refresh window is open
+
+    def _push(self):
+        self.ctl.changed('rosterupdate', 'rosterupdate_list', 'rosterupdate_ratings', 'patch')
+
+    def roster_changed(self):
+        self._forget()
+        self._push()
+
+    def tab_shown(self):
+        """The Patch tab shows: a comparison made before other edits is made again, from what was downloaded."""
+        c = self.ctl
+        with c.lock:
+            old = self.plan and c.session and self.plan['state'] != self._state()
+        if old and not c.busy:
+            self._look(False)
+
+    # --- what is remembered
+    def _prefs(self):
+        return self.ctl.prefs.get('rosterupdate') or {}
+
+    def _remember(self, **kv):
+        self.ctl.remember(rosterupdate={**self._prefs(), **kv})
+
+    def options(self):
+        kept = self._prefs().get('options') or {}
+        return {o['key']: bool(kept.get(o['key'], o['default'])) for o in core.update_options()}
+
+    def _state(self):
+        """What tells one state of the open roster from another. Under ctl.lock."""
+        s = self.ctl.session
+        return id(s), tuple(e['id'] for e in s.roster.edits())
+
+    @staticmethod
+    def _place(session):
+        return f'{session.build_id}/{session.slot}'
+
+    # --- looking
+    def check(self):
+        """Download today's rosters and compare the open roster with them."""
+        return self._look(True)
+
+    def _look(self, fresh):
+        c = self.ctl
+        with c.lock:
+            session, folder = c.session, c.session.folder if c.session else ''
+        if session is None:
+            return self._refuse('Pick a roster in Setup first.')
+        options = self.options()
+        if not any(options.values()):
+            return self._refuse('Switch on at least one part of the update first.')
+
+        def progress(text, done, total):
+            if self._stop.is_set():
+                raise Stopped
+            c.say(f'{text}...', 'info', done / total if total else -1)
+
+        def work():
+            try:
+                sources = None
+                if fresh:
+                    sources = core.open_folder(folder).preview_update(options, refresh=True, progress=progress)['sources']
+                with c.lock:
+                    self._compare(session, options, sources)
+                return True
+            except Stopped:
+                return False
+            except core.SyncError as err:       # the core's own text, with the technical part, goes to error.log
+                raise core.SyncError(PLAIN.get(err.code, str(err)), err.code) from err
+
+        def done(good):
+            self._end()
+            if not good:
+                c.say('Cancelled. Nothing was changed.')
+            elif fresh:
+                n = len(self.plan['changes']) + len(self.plan['conflicts'])
+                c.say(f"{session.name}: {_count(n, 'difference')} from today's NHL." if n else
+                      f"{session.name} has today's NHL rosters already.", 'good')
+        return self._job('check', "Getting today's NHL rosters..." if fresh else 'Comparing the roster...', work, done)
+
+    def _compare(self, session, options, sources=None):
+        """Compare the open roster with what is downloaded. Under ctl.lock, in a job."""
+        plan = session.roster.preview_update(options, refresh=False)
+        plan['sources'] = sources or (self.plan or {}).get('sources') or plan['sources']
+        plan['when'], plan['state'] = time.time(), self._state()
+        self.plan = plan
+
+    def _job(self, kind, text, work, done):
+        c = self.ctl
+
+        def failed(message):
+            self.problem = message
+            self._end()
+            c.say(message, 'bad')
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        self._stop.clear()
+        self.problem, self.running = '', kind
+        try:
+            c.job(text, work, done, failed, expected=(core.CoreError,))
+        except BaseException:
+            self.running = ''
+            raise
+        return None
+
+    def _end(self):
+        self.running = ''
+        self._push()
+
+    def cancel(self):
+        self._stop.set()
+
+    def _refuse(self, why):
+        self.ctl.say(why, 'caution')
+        return {'error': why}
+
+    # --- what to change
+    def set_option(self, key, on):
+        """A switch of the update. With a comparison on the page it is made again, without a new download."""
+        options = self.options()
+        if key not in options:
+            return {'error': 'There is no such switch.'}
+        if self.ctl.busy:
+            return self._refuse(f'Wait for this to finish first: {self.ctl.busy}')
+        options[key] = bool(on)
+        self._remember(options=options)
+        if self.plan and any(options.values()):
+            return self._look(False)
+        self.plan = None
+        self._push()
+        return None
+
+    def _club_keys(self, code):
+        return {x['key'] for x in self.plan['changes'] if x['team'] == code} if self.plan else set()
+
+    def pick_club(self, code, on):
+        keys = self._club_keys(code)
+        self.skip = self.skip - keys if on else self.skip | keys
+        self._push()
+
+    def pick(self, key, on):
+        self.skip = self.skip - {key} if on else self.skip | {key}
+        self._push()
+
+    def take_conflict(self, key, on):
+        self.take = self.take | {key} if on else self.take - {key}
+        self._push()
+
+    def open_list(self, code=None):
+        self.listing = code
+        self.ctl.changed('rosterupdate_list')
+
+    def open_ratings(self, on=True):
+        """Open the window that lists every player the rating refresh looked at (or close it)."""
+        self.ratings_open = bool(on)
+        self.ctl.changed('rosterupdate_ratings')
+
+    def _rating_rows(self):
+        out = []
+        for r in (self.plan or {}).get('ratings') or []:
+            key = f"rating:{r['id']}"
+            out.append({'key': key, 'id': r['id'], 'name': r['name'], 'team': r['team'], 'team_name': r.get('team_name', ''),
+                        'position': r['position'], 'type': r.get('type', ''), 'overall': r['overall'],
+                        'new_overall': r['new_overall'], 'confidence': r['confidence'], 'reason': r['reason'],
+                        'attrs': r['attrs'], 'on': key not in self.skip})
+        return out
+
+    def ratings_view(self):
+        rows = self._rating_rows()
+        rows.sort(key=lambda r: (0 if r['attrs'] else 1 if r['confidence'] == 'high' else
+                                 2 if r['confidence'] == 'low' else 3, r['team'], r['name']))
+        counts = {k: sum(1 for r in rows if r['confidence'] == k) for k in ('high', 'low', 'skipped')}
+        counts['changed'] = sum(1 for r in rows if r['attrs'])
+        return {'open': bool(self.ratings_open and self.plan), 'rows': rows, 'counts': counts, 'busy': bool(self.ctl.busy),
+                'when': friendly_date(self.plan['when']) if self.plan else ''}
+
+    def _chosen(self):
+        if not self.plan:
+            return 0
+        return (sum(x['key'] not in self.skip for x in self.plan['changes'])
+                + sum(x['key'] in self.take for x in self.plan['conflicts']))
+
+    # --- changing the open roster
+    def apply(self):
+        """Make the ticked changes in the open roster: one step for Undo, nothing written."""
+        c = self.ctl
+        if c.session is None or not self._chosen():
+            return self._refuse('There is nothing to apply. Press Check first.')
+        session, skip, take = c.session, sorted(self.skip), sorted(self.take)
+
+        def work():
+            with c.lock:
+                made = c.edit(lambda r: r.apply_update(skip=skip, take=take), tab='patch', in_job=True)
+                if 'error' in made:
+                    raise core.CoreError(made['error'])
+                if made['changed']:
+                    self.applied = {'id': made['edit_id'], 'count': sum(made['done'].values()), 'failed': list(made['failed']),
+                                    'saved': False, 'before': None}
+                self._compare(session, self.plan['options'])
+            return made
+
+        def done(made):
+            self._end()
+            if not made['changed']:
+                c.say('Nothing had to be changed.')
+                return
+            n, bad = sum(made['done'].values()), len(made['failed'])
+            c.say(f"{_count(n, 'change')} made in {session.name}. Press Save to keep them."
+                  + (f" {_count(bad, 'change')} could not be made." if bad else ''), 'good')
+        return self._job('apply', f'Updating {session.name}...', work, done)
+
+    def _can_undo(self):
+        """The update is the newest edit and is not saved yet. Under ctl.lock."""
+        s = self.ctl.session
+        if not (s and self.applied and s.can_undo):
+            return False
+        live = [e['id'] for e in s.pending() if not e['undone']]
+        return bool(live) and live[-1] == self.applied['id']
+
+    def undo(self):
+        """Take the whole update back."""
+        c = self.ctl
+        with c.lock:
+            if c.busy or not self._can_undo():
+                return self._refuse('The update is not the newest edit, or it is saved already.')
+            reply = c.parts['save'].undo()
+        if reply.get('error'):
+            return reply
+        self.applied = None
+        return self._look(False)
+
+    def _note_saved(self):
+        """Remember when this roster was last updated, once the player saved the update. Under ctl.lock."""
+        s, mine = self.ctl.session, self.applied
+        if not (s and mine):
+            return
+        here = {e['id'] for e in s.roster.edits()}
+        waiting = {e['id'] for e in s.pending()}
+        kept = dict(self._prefs().get('done') or {})
+        place = self._place(s)
+        if not mine['saved'] and mine['id'] in here and mine['id'] not in waiting:
+            mine.update(saved=True, before=kept.get(place))
+            kept[place] = {'when': time.time(), 'count': mine['count']}
+        elif mine['saved'] and mine['id'] not in here and not waiting:      # taken back, and saved like that
+            kept.pop(place, None)
+            if mine['before']:
+                kept[place] = mine['before']
+            self.applied = None
+        else:
+            return
+        self._remember(done=kept)
+
+    # --- the page
+    def next_step(self):
+        """What Enter does on the tab: 'check', 'apply' or ''."""
+        with self.ctl.lock:
+            if self.ctl.session is None or self.ctl.busy:
+                return ''
+            return 'apply' if self._chosen() else '' if self.applied and not self.applied['saved'] else 'check'
+
+    def view(self):
+        c = self.ctl
+        with c.lock:
+            s = c.session
+            self._note_saved()
+            options = self.options()
+            out = {'roster': {'id': s.slot, 'name': s.name, 'place': s.label} if s else None, 'busy': bool(c.busy),
+                   'run': {'kind': self.running, 'can_cancel': self.running == 'check'} if self.running else None,
+                   'switches': [{'key': o['key'], 'title': o['label'], 'sub': o['note'], 'source': o['source'],
+                                 'on': options[o['key']] and (o['key'] != 'ahl_create' or options['ahl']),
+                                 'locked': o['key'] == 'ahl_create' and not options['ahl']} for o in core.update_options()]}
+            if s is None:
+                return out
+            waiting = bool(self.applied) and any(e['id'] == self.applied['id'] for e in s.pending() if not e['undone'])
+            return {**out, 'state': self._words(s, waiting), 'plan': self._plan_view(), 'chosen': self._chosen(),
+                    'waiting': waiting, 'can_undo': self._can_undo(), 'unsaved': len(s.pending()), 'now': self._now(s, waiting),
+                    'failed': self.applied['failed'][:20] if self.applied else []}
+
+    def _words(self, s, waiting):
+        p = self.plan
+        if self.running:
+            return {'tone': 'info', 'text': "Getting today's NHL rosters. Nothing is changed." if self.running == 'check'
+                    else f'Updating {s.name}...'}
+        if self.problem:
+            return {'tone': 'bad', 'text': self.problem}
+        if waiting:
+            return {'tone': 'caution', 'text': f'{s.name} is updated here but not saved yet. The game sees it after Save.'}
+        if not p:
+            return {'tone': '', 'text': f"Press Check to compare {s.name} with today's NHL. Looking changes nothing."}
+        n = len(p['changes']) + len(p['conflicts'])
+        if not n:
+            return {'tone': 'good', 'text': f"{s.name} has today's NHL rosters."}
+        return {'tone': 'caution', 'text': f"{s.name}: {_count(n, 'difference')} from today's NHL. Apply makes the ticked ones."}
+
+    def _plan_view(self):
+        p = self.plan
+        if not p:
+            return None
+        clubs = {t['code']: {'code': t['code'], 'name': t['name'], 'real': t['real'], 'matching': t['matching'],
+                             'after': t['after'], 'counts': {}, 'total': 0, 'on': 0} for t in p['teams']}
+        for x in p['changes']:
+            club = clubs.setdefault(x['team'], {'code': x['team'], 'name': ELSEWHERE if not x['team'] else x['team'], 'real': 0,
+                                                'matching': 0, 'after': 0, 'counts': {}, 'total': 0, 'on': 0})
+            club['counts'][x['switch']] = club['counts'].get(x['switch'], 0) + 1
+            club['total'] += 1
+            club['on'] += x['key'] not in self.skip
+        rows = []
+        for club in clubs.values():
+            club['text'] = ', '.join(f'{club["counts"][k]} {w}' if k != 'lines' else w
+                                     for k, w in WORDS.items() if club['counts'].get(k))
+            rows.append(club)
+        options = core.update_options()
+        ratings = self._rating_rows()
+        rating_counts = {k: sum(1 for r in ratings if r['confidence'] == k) for k in ('high', 'low', 'skipped')}
+        rating_counts['changed'] = sum(1 for r in ratings if r['attrs'])
+        return {'clubs': rows, 'total': len(p['changes']), 'when': friendly_date(p['when']),
+                'counts': [{'key': o['key'], 'title': 'Rating refresh' if o['key'] == 'ratings' else o['label'],
+                           'n': p['counts'].get(o['key'], 0)} for o in options if p['counts'].get(o['key'])],
+                'conflicts': [{'key': x['key'], 'name': x['name'], 'team': x['team'], 'text': x['text'], 'reason': x['reason'],
+                               'on': x['key'] in self.take} for x in p['conflicts']],
+                'notes': p['notes'], 'sources': [{'name': x['name'], 'as_of': friendly_date(x['as_of']), 'saved': x['saved'],
+                                                  'problem': re.sub(r' \([^()]*\)', '', x['problem'])} for x in p['sources']],
+                'ratings': ratings, 'rating_counts': rating_counts,
+                'old': p['state'] != self._state()}
+
+    def _now(self, s, waiting):
+        """What is in the open roster: counted from it, not from the last comparison."""
+        state = self._state()
+        if self._facts[0] != state:
+            nhl = s.roster.teams('nhl')
+            self._facts = state, {'clubs': len(nhl), 'nhl': sum(t['players'] for t in nhl),
+                                  'free': s.roster.team(0)['team']['players'], 'all': s.roster.info().get('players', 0)}
+        p, last = self.plan, (self._prefs().get('done') or {}).get(self._place(s))
+        out = {**self._facts[1], 'waiting': waiting, 'updated': friendly_date(last['when']) if last else '',
+               'updated_count': last['count'] if last else 0, 'left': None}
+        if p:
+            out['left'] = {'total': len(p['changes']) + len(p['conflicts']), 'when': friendly_date(p['when']),
+                           'old': p['state'] != state, 'real': sum(t['real'] for t in p['teams']),
+                           'matching': sum(t['matching'] for t in p['teams'])}
+        return out
+
+    def list_view(self):
+        """The changes of one club (the window behind its name)."""
+        with self.ctl.lock:
+            if self.listing is None or not self.plan:
+                return {'open': False}
+            code = self.listing
+            name = next((t['name'] for t in self.plan['teams'] if t['code'] == code), '') or code or ELSEWHERE
+            return {'open': True, 'code': code, 'name': name, 'busy': bool(self.ctl.busy),
+                    'rows': [{**{k: x[k] for k in ('key', 'switch', 'name', 'position', 'text', 'reason')},
+                              'on': x['key'] not in self.skip} for x in self.plan['changes'] if x['team'] == code]}
+
+
+def _count(n, word):
+    return f'{n:,} {word}' if n == 1 else f'{n:,} {word}s'

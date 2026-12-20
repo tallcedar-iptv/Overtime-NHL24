@@ -1,0 +1,189 @@
+/* Roster tab. Roster's builder owns this file. Rules sit under .tab-roster (the pane) and use the prefix .ro-; windows are drawn at
+   #app, outside the pane. Tokens from tokens.css, parts from app.css (docs/CONTRACT.md "Look"). */
+
+.tab-roster .ro-tab { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 27vw, 340px);
+  gap: var(--gap); }
+.tab-roster .ro-tab > .card { min-height: 0; }
+.tab-roster .ro-find { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; flex: none; min-width: 0; }
+.tab-roster .ro-search { flex: 0 1 260px; min-width: 150px; height: 32px; padding-left: 32px; background-repeat: no-repeat;
+  background-position: 11px 50%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Ccircle cx='6' cy='6' r='4.4' fill='none' stroke='%23838E96' stroke-width='1.7'/%3E%3Cpath d='M9.3 9.3 13 13' stroke='%23838E96' stroke-width='1.7'/%3E%3C/svg%3E"); }
+.tab-roster .ro-table { padding: 0; }
+.tab-roster .ro-table .th.r { padding-right: 3px; }
+.tab-roster .card-head .aside .code { margin-right: 2px; }
+.tab-roster .ro-nm { overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .ro-letter { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-left: 7px; padding: 0 3px;
+  vertical-align: 1px; font-family: var(--font-head); font-stretch: var(--head-stretch); font-style: var(--head-style);
+  font-size: 11.5px; font-weight: 700; color: #0B0D10; background: var(--text-soft); }
+.tab-roster .ro-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-left: 7px; vertical-align: 1px;
+  background: var(--blue-soft); transform: skewX(var(--slant)); }
+.tab-roster .ro-card .card-head .aside { font-size: 12px; }
+.tab-roster .ro-unsaved { color: var(--blue-soft); }
+.tab-roster .ro-card-body { display: flex; flex-direction: column; gap: 7px; }
+.tab-roster .ro-hero { display: flex; align-items: center; gap: 13px; flex: none; }
+.tab-roster .ro-ovr { flex: none; width: 60px; height: 60px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; background: var(--tile-hi); box-shadow: inset 0 -4px 0 var(--team, var(--accent)); }
+.tab-roster .ro-ovr b { font-family: var(--font-head); font-stretch: var(--head-stretch); font-style: var(--head-style);
+  font-size: 30px; line-height: 1; color: var(--text); }
+.tab-roster .ro-ovr span { font-family: var(--font-head); font-style: var(--head-style); font-weight: 700; font-size: 10.5px;
+  letter-spacing: .1em; color: var(--text-2); }
+.tab-roster .ro-who { min-width: 0; flex: 1; }
+.tab-roster .ro-photo { position: relative; flex: none; width: 92px; height: 64px; }
+.tab-roster .ro-sub { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .ro-strong { font-size: 14px; font-weight: 600; color: var(--text); }
+.tab-roster .ro-teamline { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.tab-roster .ro-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; flex: none; }
+.tab-roster .ro-bar { display: grid; grid-template-columns: 58px minmax(0, 1fr) 20px; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-2); }
+.tab-roster .ro-bar > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .ro-bar b { text-align: right; font-size: 12.5px; color: var(--text); font-variant-numeric: tabular-nums; }
+.tab-roster .ro-track { height: 5px; background: var(--tile); }
+.tab-roster .ro-track i { display: block; height: 100%; background: linear-gradient(90deg, var(--bar), var(--accent)); }
+.tab-roster .ro-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: none; }
+.tab-roster .ro-sec { flex: none; display: flex; align-items: baseline; gap: 8px; margin-top: 5px; padding-bottom: 3px;
+  font-size: 13.5px; color: var(--text); border-bottom: 1px solid var(--line-hi); }
+.tab-roster .ro-sec .faint { font-size: 12px; }
+.tab-roster .ro-form { display: flex; flex-direction: column; gap: 3px; flex: none; }
+.tab-roster .ro-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
+  font-size: 12.5px; color: var(--text-2); }
+.tab-roster .ro-lab { display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
+.tab-roster .ro-lab .ro-dot { margin-left: 5px; }
+.tab-roster .ro-ctl { display: flex; min-width: 0; }
+.tab-roster .ro-row .field { height: 28px; padding: 0 9px; font-size: 13.5px; }
+.tab-roster .ro-row select.field { padding-right: 24px; }
+.tab-roster .ro-aside { min-width: 40px; text-align: right; font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.tab-roster .ro-row .ro-problem { grid-column: 2 / -1; margin: 1px 0 3px; }
+.tab-roster .ro-problem { font-size: 12px; line-height: 1.35; color: #ff4f7b; }
+.tab-roster .ro-row.bad .field, .tab-roster .ro-rt.bad .field { box-shadow: inset 0 -2px 0 var(--bad); }
+.tab-roster .ro-row.typed .field, .tab-roster .ro-row.typed .ro-seg, .tab-roster .ro-rt.typed .field {
+  box-shadow: inset 0 -2px 0 var(--caution); }
+.tab-roster .ro-seg { display: flex; width: 100%; }
+.tab-roster .ro-seg button { flex: 1; padding: 3px 4px; font-size: 12.5px; }
+.tab-roster .ro-hint { margin: 0 0 2px 96px; }
+.tab-roster .ro-group { flex: none; margin-top: 3px; font-size: 12px; color: var(--text-3); }
+.tab-roster .ro-ratings { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; flex: none; }
+.tab-roster .ro-rt { display: grid; grid-template-columns: minmax(0, 1fr) 38px; align-items: center; gap: 6px; font-size: 12px;
+  color: var(--text-2); }
+.tab-roster .ro-rt > span { display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
+.tab-roster .ro-rt .ro-dot { margin-left: 4px; }
+.tab-roster .ro-rt .field { height: 25px; padding: 0 2px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tab-roster .ro-foot { flex-wrap: nowrap; }
+.tab-roster .ro-enter { font-size: 12px; white-space: nowrap; }
+.tab-roster .ro-tab.busy .ro-card-body { opacity: .75; }
+@container (max-width: 860px) {
+  .tab-roster .ro-tab { grid-template-columns: minmax(0, 1fr) 264px; }
+  .tab-roster .ro-row { grid-template-columns: 78px minmax(0, 1fr) auto; }
+  .tab-roster .ro-hint { margin-left: 86px; }
+  .tab-roster .ro-sum { column-gap: 10px; }
+  .tab-roster .ro-bar { grid-template-columns: 50px minmax(0, 1fr) 18px; gap: 4px; font-size: 11.5px; }
+  .tab-roster .ro-ratings { grid-template-columns: 1fr; }
+  .tab-roster .ro-rt { grid-template-columns: minmax(0, 1fr) 44px; }
+  .tab-roster .ro-enter { display: none; }
+}
+@media (max-height: 720px) {
+  .tab-roster .ro-find { padding: 7px 10px 6px; }
+  .tab-roster .ro-search { height: 28px; }
+  .tab-roster .ro-card-body { gap: 6px; }
+  .tab-roster .ro-ovr { width: 50px; height: 50px; }
+  .tab-roster .ro-ovr b { font-size: 25px; }
+  .tab-roster .ro-row .field { height: 26px; }
+  .tab-roster .ro-rt .field { height: 23px; }
+}
+.modal .ro-mnote { margin-right: auto; font-size: 13px; color: var(--caution); }
+@media (max-width: 1000px) {
+  .modal .ro-mnote { display: none; }
+}
+.tab-roster .ro-new-btn { flex: none; }
+.ro-tr-drop { margin-left: auto; width: 24px; height: 24px; border: 0; font: inherit; font-size: 16px; line-height: 1;
+  color: var(--text-3); background: transparent; cursor: pointer; }
+.ro-tr-drop:hover:not(:disabled) { color: var(--text); background: var(--tile-hi); }
+.modal.ro-trade .m-body { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; }
+.modal.ro-trade .m-body > p { margin: 0; }
+.modal.ro-trade .m-buttons { align-items: center; flex-wrap: wrap; }
+.ro-trade .ro-tr-row { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; background: rgba(255, 255, 255, .03);
+  box-shadow: inset 0 0 0 1px var(--line); }
+.ro-trade .ro-tr-row.open { box-shadow: inset 0 0 0 1px rgba(248, 191, 0, .4); }
+.ro-trade .ro-tr-where { display: inline-flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.ro-trade .ro-tr-league { width: 170px; }
+.ro-trade .ro-tr-team { width: 220px; }
+.modal.ro-newplayer .m-body { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; }
+.modal.ro-newplayer .m-body > p, .modal.ro-newplayer .note { margin: 0; }
+.modal.ro-newplayer .m-buttons { align-items: center; flex-wrap: wrap; }
+.ro-newplayer .ro-np-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.ro-newplayer .ro-np-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ro-newplayer .ro-np-row:last-child { grid-column: 1 / -1; }
+.ro-newplayer .ro-np-ctl { display: flex; min-width: 0; }
+.ro-newplayer .ro-np-ctl > .field { width: 100%; }
+.ro-newplayer .ro-np-row.bad .field { box-shadow: inset 0 0 0 1px var(--bad); }
+.ro-newplayer .ro-problem { font-size: 12.5px; color: var(--bad); }
+@media (max-width: 560px) {
+  .ro-newplayer .ro-np-grid { grid-template-columns: 1fr; }
+}
+.tab-roster .ro-find { flex-wrap: wrap; }
+.tab-roster .ro-sheet-btn { flex: none; }
+.modal.ro-sheets .m-body { display: flex; flex-direction: column; gap: 8px; max-height: 74vh; overflow-y: auto; }
+.modal.ro-sheets .m-body > * { flex: none; }
+.modal.ro-sheets .m-buttons { align-items: center; flex-wrap: wrap; }
+.ro-sheets .ro-sheet-h { margin: 6px 0 0; font-size: 14px; }
+.ro-sheets .ro-sheet-list { margin: 0; padding-left: 18px; max-height: 22vh; overflow-y: auto; overflow-wrap: anywhere; }
+.ro-sheets .ro-sheet-refused { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ro-sheets .ro-sheet-refused th, .ro-sheets .ro-sheet-refused td { text-align: left; padding: 4px 6px;
+  vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.ro-sheets .ro-sheet-refused td:last-child { min-width: 120px; }
+@media (max-width: 600px) {
+  .ro-sheets .ro-sheet-refused thead { display: none; }
+  .ro-sheets .ro-sheet-refused, .ro-sheets .ro-sheet-refused tbody, .ro-sheets .ro-sheet-refused tr, .ro-sheets .ro-sheet-refused td { display: block; width: 100%; }
+  .ro-sheets .ro-sheet-refused tr { border-bottom: 1px solid var(--line); padding: 4px 0; }
+  .ro-sheets .ro-sheet-refused td { border: 0; padding: 1px 0; }
+}
+
+/* the list: only the rows in view are drawn (roster-table.js) */
+.tab-roster .ro-rows:focus-visible { box-shadow: inset 0 0 0 1px var(--line-hi); }
+.tab-roster .ro-all { position: relative; overflow: hidden; }
+.tab-roster .ro-seen { position: absolute; left: 0; right: 0; top: 0; }
+.tab-roster .ro-dot.typed { background: var(--caution); }
+.tab-roster .ro-scope { flex: none; }
+.tab-roster .ro-scope button { padding: 4px 11px; font-size: 12.5px; }
+.tab-roster .ro-trouble { flex: none; padding: 5px 9px; background: rgba(248, 191, 0, .08); margin: 0 12px 8px; border: 0; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .ro-trouble:hover { background: var(--tile-hi); }
+
+.tab-roster .ro-photo { background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); }
+.tab-roster .ro-photo svg { display: block; width: 100%; height: 100%; fill: var(--line-hi); }
+.tab-roster .ro-status { margin-left: auto; font-size: 12px; }
+.tab-roster .ro-overall { flex: none; }
+.tab-roster .ro-overall i { margin-left: 6px; font-style: normal; font-size: 11.5px; }
+.tab-roster .ro-overall .field { height: 28px; }
+.tab-roster .ro-hint { flex: none; margin: 0; }
+.tab-roster .ro-teamline span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.ro-trade .ro-tr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
+.ro-trade .ro-tr-grid { align-items: start; }
+.ro-trade .ro-tr-side select.field { flex: none; height: 34px; }
+.ro-trade .ro-tr-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ro-trade .ro-tr-one { flex-direction: row; align-items: center; gap: 8px; min-height: 36px; padding: 5px 11px; color: var(--text); }
+.ro-trade .ro-tr-one .faint { font-size: 12.5px; }
+.ro-trade .ro-tr-club { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; }
+.ro-trade .ro-tr-club .small-note { margin: 0; }
+.ro-trade .ro-tr-size { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.ro-trade .ro-tr-size .faint { font-size: 12.5px; }
+.ro-trade .ro-tr-lines { columns: 2; column-gap: 22px; max-height: none; font-size: 12.5px; color: var(--text-2); }
+.ro-trade .ro-tr-out { margin: 0; min-height: 60px; }
+.ro-trade .ro-tr-where .ro-tr-team { flex: 1 1 200px; }
+.ro-newplayer .ro-np-grid { grid-template-columns: 1fr 1fr 1fr; align-items: start; }
+.ro-newplayer .ro-np-row:last-child { grid-column: auto; }
+.ro-newplayer .ro-np-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ro-newplayer .ro-np-where, .ro-newplayer .ro-tr-where { display: flex; flex: 1; gap: 6px; min-width: 0; }
+.ro-newplayer .ro-tr-where .field { flex: 1 1 0; width: auto; min-width: 0; }
+.ro-newplayer .ro-seg { display: flex; width: 100%; }
+.ro-newplayer .ro-seg button { flex: 1; }
+.ro-newplayer .hint { font-size: 12px; color: var(--text-3); }
+@media (max-width: 760px) { .ro-newplayer .ro-np-grid, .ro-trade .ro-tr-grid { grid-template-columns: 1fr; } }
+
+.ro-sheets .ro-sheet-scroll { max-height: 26vh; overflow-y: auto; }
+.ro-sheet-h { margin: 6px 0 0; font-size: 14px; }
+.ro-sheet-list { margin: 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+.modal.ro-checks .m-body { display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto; }
+.modal.ro-checks .m-body > * { flex: none; margin: 0; }
+.ro-checks .ro-ck-group p { margin: 2px 0 4px; }
+.modal.ro-path .field { width: 100%; }

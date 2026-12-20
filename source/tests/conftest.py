@@ -1,0 +1,48 @@
+"""Every test runs on made-up builds in a temp folder: no test can reach a real install, the player's settings, or the
+internet."""
+import os
+import shutil
+import socket
+import tempfile
+
+import pytest
+
+from fake_builds import make_build
+
+RUN = tempfile.mkdtemp(prefix='ot24-tests-')
+# set for the whole run and never put back, so a background job that ends after its test still writes here
+os.environ['OT24_APP_DIR'] = os.path.join(RUN, 'app')
+os.environ['OT24_HILALS_ROOT'] = os.path.join(RUN, 'none-hilals')
+os.environ['OT24_HAJDEO_ROOT'] = os.path.join(RUN, 'none-hajdeo')
+os.environ['OT24_VRAM_ROOT'] = os.path.join(RUN, 'none-vram')
+
+
+def pytest_unconfigure(config):
+    shutil.rmtree(RUN, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def own_app_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv('OT24_APP_DIR', str(tmp_path / 'app'))
+
+
+@pytest.fixture(autouse=True)
+def no_internet(monkeypatch):
+    """Only this PC can be reached; anything else fails the test that tried."""
+    real = socket.socket.connect
+
+    def connect(self, address):
+        if self.family in (socket.AF_INET, socket.AF_INET6) and address[0] not in ('127.0.0.1', 'localhost', '::1'):
+            raise AssertionError(f'a test tried to reach {address}')
+        return real(self, address)
+    monkeypatch.setattr(socket.socket, 'connect', connect)
+
+
+@pytest.fixture
+def two_builds(tmp_path, monkeypatch):
+    """(hilals root, HajDEO root) of made-up installs, and the app pointed at them."""
+    hilals = make_build(tmp_path / 'NHL24-PC-v1.0.2', 'hilals')
+    hajdeo = make_build(tmp_path / 'NHL24-PC-v0.9.5', 'hajdeo')
+    monkeypatch.setenv('OT24_HILALS_ROOT', str(hilals))
+    monkeypatch.setenv('OT24_HAJDEO_ROOT', str(hajdeo))
+    return hilals, hajdeo
