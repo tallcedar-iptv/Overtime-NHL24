@@ -28,7 +28,7 @@ when the app starts.
         README.md    about that build and how to rebuild it
       game\          your NHL 24 game files (you add these)
       NHL24-PC-v...  hilals / HajDEO builds you add or download
-      OvertimeNHL24.exe   built by source\packaging\build.ps1
+      OvertimeNHL24.exe   the app, ready to run (source\packaging\build.ps1 rebuilds it)
 
 The app looks for builds only inside this folder: a subfolder with `nhl24.exe` is hilals' build when `bbport_dlss.dll`
 is beside it, HajDEO's without; `emulator\dist\` is the memory-fix build, which is picked first. Every build plays the
@@ -36,14 +36,17 @@ one game in `game\` and keeps its own saves, settings and shader cache in its ow
 
 ## Run it
 
-From source (Python 3.12):
+`OvertimeNHL24.exe` in this folder is ready to run (Windows 10/11 x64): start it. It was built from `source\` with
+PyInstaller; `source\packaging\build.ps1` rebuilds it.
+
+Or run it from source (Python 3.12):
 
     cd source
     py -3.12 -m pip install pywebview==6.2.1 certifi lz4 xxhash
     py -3.12 -m overtime_roster              # its own window
     py -3.12 -m overtime_roster --browser    # or in your browser
 
-Or build `OvertimeNHL24.exe` into this folder (one level above `source\`):
+Or rebuild `OvertimeNHL24.exe` into this folder (one level above `source\`):
 
     cd source
     powershell -ExecutionPolicy Bypass -File packaging\build.ps1

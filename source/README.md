@@ -15,7 +15,8 @@ To run against made-up builds and a folder of your own for settings, logs and ba
 
     powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 
-It writes `OvertimeNHL24.exe` into the folder above `source\`, beside the builds. Without `-Python` it makes its own
+It writes `OvertimeNHL24.exe` into the folder above `source\`, beside the builds. A build of it is already in the
+repository at `..\OvertimeNHL24.exe`. Without `-Python` it makes its own
 environment (`.venv-build`) and installs the packages.
 
 ## Tests

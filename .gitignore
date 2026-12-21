@@ -6,8 +6,7 @@
 /hilals/
 /hajdeo/
 
-# The built app (packaging\build.ps1 puts it here)
-/OvertimeNHL24.exe
+# Build output of the app (the repository's OvertimeNHL24.exe is tracked)
 /source/build/
 /source/dist/
 /source/.venv-build/
