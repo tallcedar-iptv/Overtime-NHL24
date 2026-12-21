@@ -31,6 +31,7 @@ class Controller:
         self.team = None
         self.player = None          # the player picked on the Roster tab (roster_ctl.py sets it)
         self.parts = {}
+        self.close_app = None       # set by the window/browser runner: closes the app without asking (app update)
         self.calls = registry.attach(self)
         self.tab_parts = registry.tab_parts(self)
         self.shell, self.rail = self.parts['shell'], self.parts['rail']

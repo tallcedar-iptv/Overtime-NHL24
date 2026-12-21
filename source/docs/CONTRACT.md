@@ -16,6 +16,7 @@ with the same class names looks the same at once.
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
 | **Performance overlay (F9)** | reserved: the new package `overtime_roster/perf/`, and `overtime_roster/hud/` | its switch goes on Setup, through Setup's builder |
+| **About: app updates** | `update_ctl.py` | `js/shell.js` (AboutWindow), `css/app.css` |
 
 `nhl24_core/` and `tests/core24/` belong to the core's builder. Shared, changed only with care and additions at the end:
 `controller.py`, `registry.py`, `shell.py`, `rail.py`, `jobs.py`, `paths.py`, `settings.py`, `net.py`, `durable.py`,

@@ -505,6 +505,11 @@ select.field option { background: var(--panel); color: var(--text-soft); }
 }
 
 /* --- the About window and the toasts --- */
+.about-update { display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin: 8px 0 4px; background: var(--tile); }
+.about-update .main { flex: 1; min-width: 0; }
+.about-update .sub { font-size: 13px; color: var(--text-2); }
+.about-update .sub.faint { color: var(--text-3); font-size: 12px; margin-top: 2px; }
+.about-update-buttons { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .about-list { display: flex; flex-direction: column; gap: 3px; margin: 10px 0 12px; }
 .about-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; background: var(--tile); }
 .about-row .main { flex: 1; min-width: 0; }

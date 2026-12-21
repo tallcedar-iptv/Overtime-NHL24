@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- About → **Check for updates**: reads the app's GitHub repository (`tallcedar-iptv/Overtime-NHL24`, main branch),
+  downloads the newer `OvertimeNHL24.exe`, checks it and replaces only the app exe.
+
 ## 0.1.0
 
 The first version for NHL 24, made from Overtime 1.05.0 for NHL 19.

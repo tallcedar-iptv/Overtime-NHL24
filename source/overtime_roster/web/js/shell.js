@@ -2,7 +2,7 @@
 import { html, cls, useRef, useLayoutEffect, useState, useEffect } from './lib.js';
 import { ProgressBar, Button, Modal, Keycap } from './ui.js';
 import { call } from './bridge.js';
-import { useLog, onEvent } from './store.js';
+import { useLog, onEvent, useSlice } from './store.js';
 import { LogsButton } from './logs.js';
 
 // The page behind everything: dark blue-black, a red-orange glow at the left, diagonal stripes and streaks. The slow
@@ -55,11 +55,23 @@ export function Header({ meta, play, onAbout }) {
   </header>`;
 }
 
-// whose work this is built on (Python: app/about.py, in `meta`)
+// whose work this is built on (Python: app/about.py, in `meta`) and the app's own update (app/update_ctl.py)
 export function AboutWindow({ meta, onClose }) {
+  const u = useSlice('appupdate');
   return html`<${Modal} title="About" wide onClose=${onClose}
     buttons=${html`<${Button} kind="pick" big onClick=${onClose}>Close<//>`}>
     <p><b>${meta.app_name} ${meta.version}</b></p>
+    ${u && html`<div class="about-update">
+      <div class="main"><b>App updates</b>
+        <div class="sub" role="status">${u.text}${u.checked && u.latest && !u.newer ? ` Checked ${u.checked}.` : ''}</div>
+        <div class="sub faint">Only ${meta.app_name} is replaced: builds, the game, saves, rosters and settings are not touched.</div>
+      </div>
+      <div class="about-update-buttons">
+        <${Button} small disabled=${u.busy || !u.can_check} onClick=${() => call('appupdate_check')}>${u.checked ? 'Check again' : 'Check for updates'}<//>
+        ${u.can_install && html`<${Button} small kind="primary" disabled=${u.busy} onClick=${() => call('appupdate_install')}
+          title="Downloads the newer app from its GitHub repository, then the app closes and starts it again">Update to ${u.latest}<//>`}
+      </div>
+    </div>`}
     <div class="about-list">${(meta.credits || []).map((c) => html`<div key=${c.id} class="about-row">
       <div class="main"><b>${c.name}</b> <span class="chip">${c.licence}</span><div class="sub">${c.text}</div></div>
       <${Button} small onClick=${() => call('open_link', c.id)} title=${c.url}>Open page<//></div>`)}</div>

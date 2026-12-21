@@ -173,6 +173,28 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 - **F9** in the game — an overlay with FPS, frame time, 1% lows, GPU use, temperature, video memory, CPU, RAM and
   memory growth, colour-coded near the limits, and a session log in the app folder.
 
+## Updating the app itself
+
+Open **About** (top left) and press **Check for updates**. The app reads its own GitHub repository
+([tallcedar-iptv/Overtime-NHL24](https://github.com/tallcedar-iptv/Overtime-NHL24), `main` branch): the version in
+`source/overtime_roster/__init__.py` and `OvertimeNHL24.exe` at the top. If the version there is newer, **Update to X**
+downloads that exe, checks its size and GitHub's file hash, puts it beside OvertimeNHL24.exe, then the app closes,
+replaces itself and starts the new version.
+
+Only the app exe is replaced: builds, the game folder, saves, rosters, settings and backups are never touched. If you run
+from source (`py -3.12 -m overtime_roster`), the button only tells you when a newer version exists — update with
+`git pull` (or build the exe).
+
+### Publishing a new version (maintainer)
+
+1. Change `VERSION` in `source/overtime_roster/__init__.py` (for example `0.1.1` → `0.1.2`).
+2. Build the exe: `cd source` then `powershell -ExecutionPolicy Bypass -File packaging\build.ps1` (it writes
+   `OvertimeNHL24.exe` into the repository folder).
+3. Commit both the source change and `OvertimeNHL24.exe`, and push to `main`.
+
+That's all: the next *Check for updates* in the app sees the new version and the new exe in the repository. (No GitHub
+Release is needed, though you can still create one for people to download the exe from the Releases page.)
+
 ## What it writes
 
 - Its own folder, `%LOCALAPPDATA%\OvertimeNHL24`: settings, logs, cache, and backups of a roster before each Save.

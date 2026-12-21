@@ -8,7 +8,7 @@ import sys
 import threading
 import webbrowser
 
-from .. import APP_NAME, BRAND, SUBTITLE, VERSION
+from .. import APP_NAME, BRAND, REPO, SUBTITLE, VERSION
 from . import startlog, startup, watchdog, webview2
 from .server import QUEUE, WEB
 
@@ -57,7 +57,7 @@ def meta():
     """What the header and the About window show (the page's `meta`)."""
     from ..app import about
     return {'app_name': APP_NAME, 'version': VERSION, 'title': [BRAND, SUBTITLE, VERSION],
-            'credits': [dict(c) for c in about.CREDITS], 'note': about.NOTE}
+            'repo': f'https://github.com/{REPO}', 'credits': [dict(c) for c in about.CREDITS], 'note': about.NOTE}
 
 
 def build(reopen=True):
@@ -104,6 +104,7 @@ def closing_guard(ctl, destroy):
             return True
         ctl.shell.ask_unsaved('close the program', go=go)
         return False
+    closing.go = go        # closes the app at once, without asking again (for a part that already asked)
     return closing
 
 
@@ -140,6 +141,9 @@ def run_browser(host, api, port=0, open_browser=True, ready=None, quit=None, why
         threading.Timer(0.3, webbrowser.open, (url,)).start()
     if quit is not None:
         quit.fn = lambda: os._exit(0)
+    ctl = getattr(api, '_c', None)
+    if ctl is not None and quit is not None:
+        ctl.close_app = quit
     if HEADLESS:        # no console to press Ctrl+C in: a box is the way to stop
         server.serve_background()
         webview2.message(APP_NAME, f'{APP_NAME} is open in your browser:\n{url}\n\n'
@@ -276,7 +280,10 @@ def run_window(host, api, quit=None, ctl=None):
         startlog.note('page loaded')
     window.events.shown += shown
     window.events.loaded += loaded
-    window.events.closing += closing_guard(ctl, window.destroy)
+    closing = closing_guard(ctl, window.destroy)
+    window.events.closing += closing
+    if ctl is not None:
+        ctl.close_app = closing.go
     if quit is not None:
         quit.fn = window.destroy
     dog.start()
