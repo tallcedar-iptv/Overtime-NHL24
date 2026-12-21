@@ -106,9 +106,9 @@ written to disk only when you press **Save**. Your rosters are never touched whi
    - **What's in your roster now** (right) — the counts from the open roster itself, and how far it is from today's NHL.
 5. Press **Apply N changes**. The changes go into the open roster as one undo step; **Undo the update** takes the whole
    update back. Nothing is on disk yet: the game does not see it until you save.
-6. Press **Save** (the Save row under the update, or the bottom Save bar, or Ctrl+S). **Update this roster** writes over
-   the open roster; choose **Save as a new roster**, type a name and press **Save as new** to keep the original and
-   write a new slot. Before writing, the app keeps a backup copy of the slot in `%LOCALAPPDATA%\OvertimeNHL24\backups`,
+6. Press **Save**: the Save row directly under the update on Patch, or the Save bar at the bottom of Roster / Lines /
+   Strategy (Ctrl+S also saves). **Update this roster** writes over the open roster; choose **Save as a new roster**,
+   type a name and press **Save as new** to keep the original and write a new slot. Before writing, the app keeps a backup copy of the slot in `%LOCALAPPDATA%\OvertimeNHL24\backups`,
    writes, reads back and checks. It will not save while NHL 24 is running.
 7. In NHL 24 go to **Customize Rosters** and load the custom roster so the game uses it.
 
@@ -156,10 +156,11 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 ## The other tabs
 
 - **Roster** — the team's players; edit a player's card (attributes, overall, number, position, type, role, potential,
-  X-Factors), make a new player, move/trade/release, export/import a spreadsheet. Edits wait in the open roster: press
-  **Apply** on the card, then **Save**. **My edits** shows every change and can undo it.
+  X-Factors), make a new player, move/trade/release, export/import a spreadsheet. Press **Apply** on the card, then
+  save; **My edits** (bottom bar) shows every change and can undo it.
 - **Lines** — even strength, power play, penalty kill, 4-on-4, 3-on-3, extra attacker, shootout and letters; click a
-  spot, then a player. **Deal all lines** fills them; **Fill from Daily Faceoff** uses the preview then applies.
+  place, then a player. **Deal all lines again** fills them; **Fill from Daily Faceoff** shows what the site lists,
+  then applies it. Press **Apply** on the tab, then save.
 - **Strategy** — team, forward line and defence pair strategies. Only fields with solid evidence are shown; penalty
   kill and power play are not editable and keep their values. Apply and save as above.
 - **F9** in the game — an overlay with FPS, frame time, 1% lows, GPU use, temperature, video memory, CPU, RAM and
