@@ -443,8 +443,8 @@ class PatchCtl(Part):
         row = {'id': b.id, 'name': b.label, 'installed': have, 'folder': b.root, 'newest': '', 'date': '', 'state': '',
                'tone': '', 'can_update': False, 'rollback': None, 'broken': False, 'local': b.id not in gh.REPOS, 'notes': False}
         if row['local']:
-            row['state'] = (f"Experimental. Built on this PC from HajDEO {have or '(version unknown)'} with a memory fix; GitHub "
-                            'has no updates for it.')
+            row['state'] = (f"Built on this PC: combined fork (HajDEO {have or '(version unknown)'} + hilals 1.0.2 + our "
+                            'memory fix); GitHub has no updates for it.')
             other = self._usable('hajdeo')
             if other and have and gh.version_key(other['tag']) > gh.version_key(have):
                 row['state'] += f" HajDEO {other['version']} is out: this one has to be built again to get it."

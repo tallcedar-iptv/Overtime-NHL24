@@ -31,13 +31,13 @@ def test_both_builds_from_the_environment(two_builds):
     hilals, hajdeo = two_builds
     b = B.Builds(Ctl())
     assert [(x.id, x.label, x.root, x.version, x.version_from) for x in b.all()] == [
-        ('hilals', 'hilals', str(hilals), '1.0.2', 'folder'), ('hajdeo', 'HajDEO', str(hajdeo), '0.9.5', 'folder')]
+        ('hilals', 'Hilals', str(hilals), '1.0.2', 'folder'), ('hajdeo', 'Hajdeo', str(hajdeo), '0.9.5', 'folder')]
     one = b.get('hilals')
     assert one.exe == str(hilals / 'nhl24.exe') and one.user_dir == str(hilals / 'user')
     assert one.config == str(hilals / 'user' / 'config.json')
     assert one.save_dir == str(hilals / 'user' / 'home' / '1000' / 'savedata' / 'CUSA37933')
     assert one.eboot == str(hilals / 'game' / 'eboot.bin') and one.playable
-    assert one.name == 'hilals 1.0.2' and one.as_dict()['name'] == 'hilals 1.0.2'
+    assert one.name == 'Hilals' and one.as_dict()['name'] == 'Hilals'
     assert b.current.id == 'hilals'
 
 
@@ -95,7 +95,7 @@ def test_a_wrong_folder_is_refused_in_words(tmp_path, no_env):
     b = B.Builds(Ctl(), parents=[])
     with pytest.raises(ValueError, match='no nhl24.exe'):
         b.set_root('hilals', str(tmp_path))
-    with pytest.raises(ValueError, match='holds the HajDEO build'):
+    with pytest.raises(ValueError, match='holds the Hajdeo build'):
         b.set_root('hilals', str(other))
     assert b.all() == []
 

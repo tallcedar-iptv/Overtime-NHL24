@@ -35,14 +35,14 @@ def perf_settings(prefs):
 
 
 def vram_gc(prefs):
-    """The memory fix's switch (hajdeo-vram): on unless the player turned it off."""
+    """The memory fix's switch (hajdeo-vram, our combined fork): on unless the player turned it off."""
     return (prefs.get('setup') or {}).get('vram_gc', True) is not False
 
 
 def build_env(build, cfg, prefs):
     """{variable: text, or None to take it out}: what is added to the environment of this build."""
     out = {}
-    if build.id == 'hilals':
+    if build.id in ('hilals', builds.VRAM):
         if not emusettings.get_reshade(cfg):
             out['DISABLE_VK_LAYER_reshade_1'] = '1'         # ReShade's own switch: never on top of the built-in sharpening
         out['NHLPORT_FORCE_ANISO'] = '16' if emusettings.get_aniso(cfg) else '0'

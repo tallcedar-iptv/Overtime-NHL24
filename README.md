@@ -5,7 +5,7 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and an optional,
 clearly approximate attribute-based rating refresh is included.
 
-Current version: **0.1.4** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.5** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
 
@@ -20,8 +20,8 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
 
 1. **Get the app.**
    - **Easiest — everything in one ZIP:** on the repository page press **Code → Download ZIP**, extract it. The ZIP
-     contains `OvertimeNHL24.exe`, the included emulator build (`emulator\dist\`, HajDEO v0.9.5 with a video-memory
-     fix) and the source. Then skip to step 3.
+     contains `OvertimeNHL24.exe`, the included emulator build (`emulator\dist\`, our combined fork: HajDEO v0.9.5 +
+     hilals v1.0.2 + the video-memory fix) and the source. Then skip to step 3.
    - **Or just the app:** download `OvertimeNHL24.exe` from the
      [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases) into its own folder. You will then
      download a build from inside the app in step 4.
@@ -30,7 +30,7 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
 3. **Start `OvertimeNHL24.exe`.** Windows SmartScreen may warn because the exe is unsigned: **More info → Run anyway**.
 4. **In Setup:**
    - press **Find game…** and pick your `game\` folder (this points every build at the one game folder);
-   - pick a build in the list — *HajDEO + memory fix (experimental)* is included and picked first — or press
+   - pick a build in the list — *Combined fork (HajDEO + hilals)* is included and picked first — or press
      **Download hilals** / **Download HajDEO** to fetch one of those builds from GitHub into this folder (needs the
      internet). With the hilals build installed, Setup also shows **Get Utah Mammoth pack** (see below);
    - open a roster under **Which roster do you work on?** (if the list is empty, start NHL 24 once, go to **Customize
@@ -47,9 +47,9 @@ updates itself, and how to rebuild it.
 - Windows 10/11 (x64).
 - Your own dumped NHL 24 game files in `game\` in this folder: `game\eboot.bin` must be there. No game files are in
   this repository.
-- An emulator build. One is included: `emulator\dist\` (HajDEO v0.9.5 with a video-memory fix, experimental; see
-  `emulator\README.md`). hilals' DLSS build and HajDEO's own build can be downloaded from their GitHub pages inside
-  the app (Setup, *Download hilals* / *Download HajDEO*).
+- An emulator build. One is included: `emulator\dist\` (our combined fork: HajDEO v0.9.5 + hilals v1.0.2 + the
+  video-memory fix; see `emulator\README.md`). hilals' DLSS build and HajDEO's own build can be downloaded from their
+  GitHub pages inside the app (Setup, *Download hilals* / *Download HajDEO*).
 
 ## Folder layout
 
@@ -57,15 +57,16 @@ updates itself, and how to rebuild it.
       OvertimeNHL24.exe   the app, ready to run (source\packaging\build.ps1 rebuilds it)
       source\        the app's source (Python 3.12, pywebview, React + htm)
       emulator\
-        dist\        the included build: nhl24.exe, its DLLs, a clean user\ template, licences, source patch
-        src\         the source of that build (GPL-2.0-or-later)
-        README.md    about that build and how to rebuild it
+        dist\        the included combined fork: nhl24.exe, its DLLs, user\ (settings, patches, Utah textures), licences, source patch
+        src\         the earlier HajDEO memory-fix baseline source (GPL-2.0-or-later)
+        README.md    about the included combined fork and its source
       game\          your NHL 24 game files (you add these)
       NHL24-PC-v...  hilals / HajDEO builds you add or download
 
 The app looks for builds only inside this folder: a subfolder with `nhl24.exe` is hilals' build when `bbport_dlss.dll`
-is beside it, HajDEO's without; `emulator\dist\` is the memory-fix build, which is picked first. Every build plays the
-one game in `game\` and keeps its own saves, settings and shader cache in its own `user\` folder.
+is beside it, HajDEO's without; `emulator\dist\` (with its `combined-fork.txt` marker) is our combined fork, which is
+picked first. Every build plays the one game in `game\` and keeps its own saves, settings and shader cache in its own
+`user\` folder.
 
 ## Run it
 
@@ -77,7 +78,7 @@ was built from `source\` with PyInstaller; `source\packaging\build.ps1` rebuilds
 1. Put your dumped NHL 24 game files in `game\` (`game\eboot.bin` must be there).
 2. Start `OvertimeNHL24.exe` and open **Setup**.
 3. Press **Find game…** and pick the `game\` folder. This points every build at that one game folder.
-4. Pick the build in the build list: *HajDEO + memory fix (experimental)* is included and picked first; press
+4. Pick the build in the build list: *Combined fork (HajDEO + hilals)* is included and picked first; press
    **Download hilals** or **Download HajDEO** to fetch one of those builds from GitHub into this folder.
 5. Open a roster (Setup → **Which roster do you work on?**) — see the roster guide below — or press **Play NHL 24**.
 
@@ -294,9 +295,10 @@ GitHub.
 ## Licences and credits
 
 The app's source is licensed under **GPL-2.0-or-later** (`LICENSE`). It is built on Overtime (MIT), hilals' NHL 24 Roster
-Tool, hilals' and HajDEO's NHL 24 PC builds, shadPS4 (GPL-2.0-or-later), React, htm and Titillium Web. The memory-fix
-build under `emulator\` is a modified HajDEO build, distributed under GPL-2.0-or-later with its source in
-`emulator\src\`. See `NOTICE.md` for the full list.
+Tool, hilals' and HajDEO's NHL 24 PC builds, shadPS4 (GPL-2.0-or-later), React, htm and Titillium Web. The combined
+fork under `emulator\dist\` is a modified HajDEO + hilals build, distributed under GPL-2.0-or-later with its source
+patch in `emulator\dist\nhl24-combined-fork.patch` (full source tree on this PC in
+`C:\Apps\hajdeo-memfix-utah-textures\work\nhl24-combined`). See `NOTICE.md` for the full list.
 
 ## How the code is put together
 

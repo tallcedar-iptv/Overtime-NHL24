@@ -104,7 +104,7 @@ def test_no_control_for_what_a_build_lacks(tmp_path):
         ids = {f['id'] for f in E.view(b)['fields']}
         card = E.card(b, None, {'name': 'RTX', 'rtx': 50, 'dlss': True})
         ups = {u['value'] for u in card['upscalers']}
-        if ident == 'hilals':
+        if ident in ('hilals', B.VRAM):
             assert only <= ids and 'dlss' in ups and {'fps', 'stretch', 'pro', 'lod', 'aniso', 'quality'} <= set(card)
             continue
         assert not only & ids and 'dlss' not in ups and not {'fps', 'stretch', 'pro', 'lod', 'aniso', 'quality'} & set(card)

@@ -228,7 +228,7 @@ def test_the_local_build_is_only_shown(app, web, tmp_path, monkeypatch):
     checked(ctl, api)
     r = row(ctl, 'hajdeo-vram')
     assert r['local'] and not r['can_update'] and r['rollback'] is None and not r['notes']
-    assert r['state'].startswith('Experimental. Built on this PC from HajDEO 0.9.5') and '0.9.6 is out' in r['state']
+    assert r['state'].startswith('Built on this PC: combined fork (HajDEO 0.9.5') and '0.9.6 is out' in r['state']
     assert 'error' in api.patch_update('hajdeo-vram') and 'error' in api.patch_rollback('hajdeo-vram')
 
 
@@ -495,7 +495,7 @@ def test_a_running_game_or_this_builds_launcher_is_in_the_way(app, web, monkeypa
     fails(app, web, 'NHL 24 is running')
     monkeypatch.setattr(procs, 'processes', lambda: [(8, 'launcher.exe')])
     monkeypatch.setattr(patch_ctl, 'program_path', lambda pid: str(root / 'Launcher.exe'))
-    fails(app, web, "HajDEO's launcher is open")
+    fails(app, web, "Hajdeo's launcher is open")
     monkeypatch.setattr(patch_ctl, 'program_path', lambda pid: '')
     fails(app, web, 'does not say whose')
     monkeypatch.setattr(procs, 'processes', lambda: (_ for _ in ()).throw(OSError('no')))
@@ -627,7 +627,7 @@ def test_any_version_on_github_can_be_installed_from_the_list(app, web):
     checked(ctl, api)
     api.patch_versions('hajdeo')
     v = view(ctl, 'patch_versions')
-    assert v['open'] and v['installed'] == '0.9.5' and v['title'] == 'HajDEO: versions on GitHub'
+    assert v['open'] and v['installed'] == '0.9.5' and v['title'] == 'Hajdeo: versions on GitHub'
     assert [(r['version'], r['mine']) for r in v['rows']] == [('0.9.6', False), ('0.9.5', True), ('0.9.4', False)]
     # a version GitHub does not list, or the one already installed, is refused in words
     assert 'does not list' in api.patch_update('hajdeo', '0.1.0')['error']

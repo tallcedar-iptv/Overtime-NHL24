@@ -62,7 +62,7 @@ def test_a_missing_build_is_downloaded_into_the_app_folder(fresh):
     api.setup_download('hilals')
     settle(ctl)
     assert ctl.status['tone'] == 'good', ctl.status
-    made = home / 'NHL24-PC-v1.0.2'
+    made = home / 'NHL24-PC-v1.0.2-Hilals'
     assert made.is_dir() and (made / 'nhl24.exe').read_bytes() == b'MZ hilals'
     assert (made / 'bbport_dlss.dll').exists() and (made / 'user' / 'config.json').read_bytes() == b'{"default": 1}'
     build = ctl.builds.get('hilals')
@@ -215,7 +215,7 @@ def test_the_utah_pack_is_installed_into_hilals_in_one_step(fresh, web, monkeypa
 def test_the_utah_pack_needs_the_hilals_build(fresh):
     home, hajdeo, ctl, api = fresh
     reply = api.setup_utah()
-    assert 'hilals build is not here' in reply['error'] and not ctl.busy
+    assert 'not here yet' in reply['error'] and not ctl.busy
 
 
 def test_the_utah_pack_is_refused_while_nhl24_runs(fresh, web, monkeypatch):

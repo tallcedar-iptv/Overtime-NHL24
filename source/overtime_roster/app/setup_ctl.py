@@ -70,15 +70,15 @@ class SetupCtl(Part):
             {'key': '', 'label': 'Settings and controls', 'path': now.user_dir if os.path.isdir(now.user_dir) else ''},
             {'key': '', 'label': 'Rosters', 'path': now.save_dir if os.path.isdir(now.save_dir) else ''},
             {'key': '', 'label': "Overtime's backups", 'path': paths.app_dir(paths.BACKUPS)}]}
-        hilals = c.builds.get('hilals')
+        target = c.builds.get(builds.VRAM) or c.builds.get('hilals')
         utah = (c.prefs.get('setup') or {}).get('utah') or {}
-        out['utah'] = {'have': hilals is not None, 'build': hilals.root if hilals else '',
+        out['utah'] = {'have': target is not None, 'build': target.root if target else '',
                        'installed': bool(utah), 'tag': utah.get('tag', ''), 'when': utah.get('when', ''),
                        'textures': utah.get('textures', 0), 'slot': utah.get('slot', ''), 'name': utah.get('name', '')}
         out['problems'] = launch.problems(now)
         out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())
         if now.id == builds.VRAM:
-            twin = c.builds.get('hajdeo')
+            twin = c.builds.get('hajdeo') or c.builds.get('hilals')
             games = {}
             for b in sorted(c.builds.all(), key=lambda b: b.id != 'hajdeo'):
                 if b.id != now.id and b.eboot:
@@ -320,15 +320,15 @@ class SetupCtl(Part):
         self.ctl.remember(setup={**(self.ctl.prefs.get('setup') or {}), 'vram_gc': bool(on)})
         self.ctl.changed('setup')
 
-    # --- the build with the memory fix -----------------------------------------------------------------------------------
+    # --- the combined fork (hajdeo-vram) ---------------------------------------------------------------------------------
     def setup_vram(self, folder, settings=False, rosters=False):
-        """Make it ready: point it at a game that is there, and copy what the player ticked from HajDEO's build. Everything goes
-        into its own user folder; nothing is moved and the other build is only read."""
+        """Make it ready: point it at a game that is there, and copy what the player ticked from HajDEO's build (or hilals').
+        Everything goes into its own user folder; nothing is moved and the other build is only read."""
         c = self.ctl
-        build, twin = c.builds.get(builds.VRAM), c.builds.get('hajdeo')
+        build, twin = c.builds.get(builds.VRAM), c.builds.get('hajdeo') or c.builds.get('hilals')
         try:
             if build is None:
-                raise configfile.SettingsError('The build with the memory fix is not on this PC.')
+                raise configfile.SettingsError('The combined fork is not on this PC.')
             self._use_game_all(folder)
             if settings and twin:
                 for source, dest in ((twin.config, build.config),
@@ -398,12 +398,13 @@ class SetupCtl(Part):
         home = builds.app_folder()
         if not home or not os.path.isdir(home):
             raise gh.ReleaseError('The app cannot tell which folder it is in, so nothing was downloaded.')
-        for name in (f'NHL24-PC-v{version}', f'NHL24-PC-v{version}-{ident}'):
+        maker = builds.LABELS[ident]
+        for name in (f'NHL24-PC-v{version}-{maker}', f'NHL24-PC-v{version}-{maker}-{ident}'):
             path = os.path.join(home, name)
             if not os.path.exists(path):
                 return path
-        raise gh.ReleaseError(f'There is already a folder called NHL24-PC-v{version} in {home}. Rename or remove it, then try '
-                              'again.')
+        raise gh.ReleaseError(f'There is already a folder called NHL24-PC-v{version}-{maker} in {home}. Rename or remove it, '
+                              'then try again.')
 
     def download(self, ident):
         """Fetch the newest release of hilals' or HajDEO's build from GitHub and put it in a new folder in this app's
@@ -482,12 +483,12 @@ class SetupCtl(Part):
         c = self.ctl
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
-        hilals = c.builds.get('hilals')
-        if hilals is None:
-            return self._refuse('The hilals build is not here yet. Download it first (Download hilals above), then get '
-                                'the Utah Mammoth pack.')
-        if not os.path.isdir(hilals.user_dir):
-            return self._refuse('The hilals build has no user folder yet. Start it once, press Check again, then try.')
+        target = c.builds.get(builds.VRAM) or c.builds.get('hilals')
+        if target is None:
+            return self._refuse('The combined fork (or the hilals build) is not here yet. Get the build first, then '
+                                'get the Utah Mammoth pack.')
+        if not os.path.isdir(target.user_dir):
+            return self._refuse('The combined fork has no user folder yet. Start it once, press Check again, then try.')
         if configfile.blocked():
             return self._refuse('NHL 24 is running. Close it first, then get the Utah Mammoth pack.')
         top = paths.app_dir(paths.CACHE, 'download')
@@ -519,7 +520,7 @@ class SetupCtl(Part):
                     save = slots.read(pack['slot'])
                 except core.CoreError as err:
                     raise gh.ReleaseError(f"The roster in hilals' Utah pack cannot be read: {err}. Nothing was changed.") from err
-                textures = os.path.join(hilals.user_dir, 'texture_override')
+                textures = os.path.join(target.user_dir, 'texture_override')
                 try:
                     os.makedirs(textures, exist_ok=True)
                     for src in pack['textures']:
@@ -527,11 +528,11 @@ class SetupCtl(Part):
                 except OSError as err:
                     raise gh.file_problem(err, 'the Utah textures') from err
                 slot, slot_name = '', ''
-                rostercopy.make_home(hilals)
-                free = core.next_free_slot(hilals.save_dir)
+                rostercopy.make_home(target)
+                free = core.next_free_slot(target.save_dir)
                 if free:
                     try:
-                        made = slots.write(save, save.db, hilals.save_dir, free, paths.app_dir(paths.BACKUPS),
+                        made = slots.write(save, save.db, target.save_dir, free, paths.app_dir(paths.BACKUPS),
                                            reason="hilals' Utah Mammoth pack")
                     except core.CoreError as err:
                         raise gh.ReleaseError(f'The Utah roster could not be added: {err}') from err
@@ -552,7 +553,7 @@ class SetupCtl(Part):
             c.changed('setup', 'rosters')
             where = (f"roster in {result['slot']}" + (f" ({result['name']})" if result['name'] else '')
                      if result['slot'] else 'no free roster slot, so textures only')
-            c.say(f"Utah Mammoth pack {result['tag']} installed in {hilals.name}: {result['textures']} textures, {where}.",
+            c.say(f"Utah Mammoth pack {result['tag']} installed in {target.name}: {result['textures']} textures, {where}.",
                   'good')
 
         def failed(message):

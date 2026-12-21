@@ -26,10 +26,10 @@ class P { static int Main(string[] a) {
 
 def install(root, ident):
     """A made-up install with a copy of a real build's settings."""
-    root = make_build(root, 'hilals' if ident == 'hilals' else 'hajdeo', game=ident != B.VRAM)
-    for name in B.RUNTIME + ((B.DLSS_FILE,) if ident == 'hilals' else ()):
+    root = make_build(root, 'hilals' if ident in ('hilals', B.VRAM) else 'hajdeo', game=ident != B.VRAM)
+    for name in B.RUNTIME + ((B.DLSS_FILE,) if ident in ('hilals', B.VRAM) else ()):
         (root / name).write_bytes(b'MZ')
-    shutil.copy(DATA / ('hilals.json' if ident == 'hilals' else 'hajdeo.json'), root / 'user' / 'config.json')
+    shutil.copy(DATA / ('hilals.json' if ident in ('hilals', B.VRAM) else 'hajdeo.json'), root / 'user' / 'config.json')
     (root / 'user' / 'input_config').mkdir()
     for name in ('default.ini', 'global.ini'):
         shutil.copy(DATA / name, root / 'user' / 'input_config' / name)

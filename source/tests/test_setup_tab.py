@@ -61,7 +61,7 @@ def test_the_memory_fix_is_the_default_build(app, monkeypatch):
     monkeypatch.setenv(B.ENV['hajdeo'], 'gone')
     ctl.builds.refresh()
     assert [b.id for b in ctl.builds.all()] == [B.VRAM] and ctl.builds.current.id == B.VRAM
-    assert ctl.builds.get(B.VRAM).label == 'HajDEO + memory fix (experimental)'
+    assert ctl.builds.get(B.VRAM).label == 'Tallcedar'
     os.remove(ctl.roots[B.VRAM] / 'nhl24.exe')          # the folder is there, the program is not (yet)
     ctl.builds.refresh()
     assert ctl.builds.all() == [] and ctl.parts['setup'].view()['builds'] == []
@@ -81,7 +81,7 @@ def test_setting_up_the_memory_fix(app):
     api.setup_build(B.VRAM)
     view = ctl.parts['setup'].view()
     assert not view['vram']['ready'] and str(twin / 'game') in [g['path'] for g in view['vram']['games']]
-    assert 'no game yet' in view['problems'][0]['text'] and 'fps' not in view['card']
+    assert 'no game yet' in view['problems'][0]['text'] and 'fps' in view['card']
     (twin / 'user' / 'config.json').write_bytes((twin / 'user' / 'config.json').read_bytes().replace(b'"volume_slider": 100', b'"volume_slider": 55'))
     before = tree(twin, ctl.roots['hilals'])
     assert 'error' in api.setup_vram(str(vram), True, False)            # no game there
