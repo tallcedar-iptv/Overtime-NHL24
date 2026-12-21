@@ -136,9 +136,10 @@ class Matcher:
 
 
 class Run:
-    def __init__(self, world, data, options, clubs, hand, skip=(), take=()):
+    def __init__(self, world, data, options, clubs, hand, skip=(), take=(), bases=None):
         self.world, self.data, self.on, self.clubs = world, data, {**DEFAULTS, **options}, list(clubs)
         self.hand, self.skip, self.take = hand, set(skip), set(take)
+        self.bases = bases            # {str(player id): [rating before the first refresh, what it wrote]}
         self.changes, self.conflicts, self.notes, self.failed = [], [], [], []
         self.touched = set()            # teams that lost or won a player
         self.unhand = {'club': set(), 'number': set(), 'letter': set(), 'lines': set()}
@@ -584,7 +585,7 @@ class Run:
         (never set on its own). Each player is one tickable change."""
         world = self.world
         try:
-            planned = rating_refresh.plan(world, self.place, self.data.get('ratings'))
+            planned = rating_refresh.plan(world, self.place, self.data.get('ratings'), self.bases)
         except (KeyError, TypeError, ValueError, AttributeError) as e:  # a roster this does not read: fail closed
             self.notes.append(f'Rating refresh skipped: {e}. Nothing in it was changed.')
             return

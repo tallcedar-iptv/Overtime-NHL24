@@ -5,7 +5,7 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and an optional,
 clearly approximate attribute-based rating refresh is included.
 
-Current version: **0.1.2** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.3** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
 
@@ -75,7 +75,17 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 ### The steps (Patch tab)
 
 1. Open **Patch**. The **Roster update** card is the big one at the left.
-2. Under **Parts of the update**, choose what the update may change:
+2. Under **What to patch**, pick one of the two:
+   - **Roster update** — today's NHL rosters, lines and numbers only. Nobody's existing rating is changed (a new
+     player's overall is still an estimate from this season's numbers).
+   - **Roster + ratings** — the same, plus the attribute-based rating refresh (approximate — not EA-accurate). Once
+     it is applied, a later Check finds it already applied and says the roster is up to date instead of offering it
+     again; roster and line changes that appear later still apply. The app remembers each roster's ratings from before
+     the refresh (per build and slot), so the refresh does not stack on itself. If you change a player's rating by
+     hand or restore an older backup, that rating becomes his new starting point and the refresh can apply to him
+     again.
+
+   Then, under **Parts of the update**, choose what the roster update may change:
 
    | Part | Default | What it does |
    |---|---|---|
@@ -87,9 +97,11 @@ written to disk only when you press **Save**. Your rosters are never touched whi
    | Real lines | on | Lines, defence pairs, goalies, power play and penalty kill as Daily Faceoff last listed them. What it does not list is dealt. Source: Daily Faceoff. |
    | AHL clubs | off | Puts players the game has on the AHL club that lists them. Source: theahl.com. |
    | New AHL players | off | Also makes the AHL players the game does not have (a few hundred, estimated ratings). Needs AHL clubs. |
-   | Attribute-based rating refresh (approximate — not EA-accurate) | off | Rewrites attributes behind the overall of NHL players from this season's and the last two seasons' numbers; see below. Sources: NHL.com season numbers, NHL Edge. |
 
-   You can change the switches at any time; with a comparison on the page it is made again without downloading again.
+   The attribute-based rating refresh is not in this list: the **What to patch** mode above chooses it (see the
+   section below). You can change the switches at any time; with a comparison on the page it is made again without
+   downloading again.
+   The rating refresh is not in this list: the two modes above choose it.
 3. Press **Check**. The app downloads today's numbers and compares the open roster with them. **Nothing has changed
    yet.** Where the numbers come from: NHL.com rosters, season numbers and game reports; Daily Faceoff lines and
    injuries; theahl.com when AHL is on; and for the rating refresh NHL Edge. They are cached for 10 minutes (the first
@@ -102,10 +114,12 @@ written to disk only when you press **Save**. Your rosters are never touched whi
      gave a number or letter, set a club's lines). They are kept unless you tick **Change it**.
    - **Changes by club** — press a club's name to see each change and untick single ones; the tick beside the club
      leaves the whole club as it is.
-   - **Attribute-based rating refresh (approximate — not EA-accurate)** — shown when you switched it on: how many
-     players would change and how many were skipped and why. Press **See every player's old and new overall** for the
-     whole list: old → new overall, every attribute that would change, and a confidence tag (`high`, `low`, `skipped`).
-     Only `high` players change; untick a player in his club's list to leave him out.
+   - **Attribute-based rating refresh (approximate — not EA-accurate)** — shown in the Roster + ratings mode: how
+     many players would change and how many were skipped and why, or that no rating changes are left (already
+     applied — up to date). Press **See every player's old and new overall** for the whole list: old →
+     new overall, every attribute that would change, and a confidence tag (`high`, `low`, `skipped`). Players with
+     enough games change (`high` and `low`); `skipped` players are left as they are, unless they are under 75 (then
+     they are raised to 75 and marked `low`). Untick a player in his club's list to leave him out.
    - **To know** — warnings and notes from the download.
    - **What's in your roster now** (right) — the counts from the open roster itself, and how far it is from today's NHL.
 5. Press **Apply N changes**. The changes go into the open roster as one undo step; **Undo the update** takes the whole
@@ -118,21 +132,33 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 
 ### The attribute-based rating refresh (approximate — not EA-accurate)
 
-- Off by default. On the default path **no existing player's rating is changed**; only new players get the estimated
-  overall above.
+- Off by default: the default mode is **Roster update**, which changes no existing rating; only new players get the
+  estimated overall above. Choose **Roster + ratings** to include it. A refresh is not stacked on itself: after it is
+  applied, the next Check asks for no rating change and the roster shows **up to date — changes already applied**.
 - It is a guess from numbers, **not EA's ratings formula**, and does not claim to reproduce it.
 - **What it reads:** what a player does *per 60 minutes of ice time* over up to three seasons (the current one and the
   two before, weighted 0.5 / 0.3 / 0.2): points, goals, assists, shots and power-play goals per 60, plus ice time per
   game, plus/minus, face-offs, and NHL Edge (skating speed, speed bursts per 60, shot speed, defensive-zone share).
   Rate stats put a 13-minute third-liner on the same scale as a 20-minute first-liner. Goalies: save percentage, goals
   against per 60, shots against per game, starts and wins — used only to nudge them: save percentage alone cannot
-  tell a good goalie from a busy one, so a goalie's stored rating keeps most of the weight (at most ±4 points).
+  tell a good goalie from a busy one, so a goalie's stored rating keeps most of the weight (at most ±4 points plus
+  the age curve's pull). Goalies have their own age curve, declining from 33 and steep after 35: an old goalie on a
+  poor year drops further, while a starter in his prime keeps his rating.
 - **Small samples are pulled toward the league rate** (per-60 rates by minutes played, save percentage by shots), so a
   hot streak in a handful of games cannot make a superstar; a player needs at least one season of 20 NHL games (10 for
   goalies) to be rated at all. Playing time counts too, and so does **age**: a young player on a rising rate gets a
   few points more (around +4 at 21–22, +3 at 24, falling to 0 by 27–28 and a little less past 30) — that is why
   young players are no longer stuck at an old low rating. So a top young scorer can sit near the stars, and an
   ordinary season barely moves a settled player.
+- **Defencemen keep much of their stored rating.** Their defensive play (positioning, blocks, matchups) is not in the
+  numbers read here, so the model may only pull them so far: 85% of the model at 23 and under, 50% at 24–28, 35% at
+  29 and over. A refresh lifts a defenceman at most 15 points (10 at 24 and over) and drops him at most 4 points (3
+  at 24–28, 2 at 29 and over). A big offensive season lifts a defenceman without making him the league's best; a
+  good defensive defenceman such as a top-pair shutdown player cannot be buried by a low-scoring year.
+- **Nobody on an NHL club roster ends below 75.** A target under 75 is lifted to 75. A player the numbers cannot rate
+  (too few NHL games, no type or numbers, too few peers) but who is on an NHL roster is lifted to 75 too, by the same
+  attribute shift, and marked `low` with the reason "below the 75 roster minimum". AHL and free-agent players are not
+  touched by this.
 - Players are compared inside their position group (forwards, defencemen, goalies); a group under 10 players with
   enough data is skipped. Playing type (Sniper, Playmaker, Two-way forward, Power forward, Grinder, Enforcer,
   Offensive / Defensive / Two-way / Enforcer defenceman; goalies) decides which attributes carry the change and how the
@@ -146,15 +172,21 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 - **Confidence flags** in the preview:
   - `high` — two or more seasons, a full season's games over them (82 skaters, 40 goalies), and NHL Edge for skaters.
   - `low` — fewer games, one season, or no NHL Edge numbers. Computed the same way and **applied too** when ticked,
-    but listed as low confidence so you know the sample is thin (or you can untick him).
+    but listed as low confidence so you know the sample is thin (or you can untick him). **No NHL Edge numbers** is not
+    a skip: Edge is only the skating and shot-speed supplement, so without it he is still rated from his NHL.com
+    season numbers (missing Edge inputs count as neutral). A player with too few NHL games (under 20 in every season,
+    or 10 for goalies — usually a rookie or a first few games) is `skipped` instead and keeps his stored rating, except
+    that the 75 floor lifts him if he is under it: a stored 77 stays 77.
   - `skipped` — too few NHL games to rate (no season of 20 for skaters, 10 for goalies), no type in the roster, or the
-    roster is not the format this reads. Nothing is written for him, and the reason is shown.
+    roster is not the format this reads. Nothing is written for him, and the reason is shown — except the roster floor:
+    if he is on an NHL club roster and under 75 he becomes `low` and is raised to 75.
 
 ### What the roster update does not change
 
 - Contracts and salaries (not in this kind of save), injuries (the game stores none in a roster), player photos, and
   leagues other than the NHL and the AHL.
-- Existing players' ratings — unless the rating refresh switch is on.
+- Existing players' ratings — unless you chose **Roster + ratings**; and then a Check after applying finds no rating
+  changes left.
 - Anything on disk before you press Save.
 
 ### If something looks wrong
@@ -179,7 +211,8 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 
 ## Updating the app itself
 
-Open **About** (top left) and press **Check for updates**. The app asks GitHub for the newest **published Release**
+Press **Check for updates** in the bottom bar on any tab (its left end also shows the version you have), or open
+**About** (top left) and press **Check for updates** there. The app asks GitHub for the newest **published Release**
 of its repository ([tallcedar-iptv/Overtime-NHL24](https://github.com/tallcedar-iptv/Overtime-NHL24/releases)) that has
 `OvertimeNHL24.exe` attached. If that release's version is newer than the one running, **Update to X** downloads the
 asset, checks its size and the release's sha256, puts it beside OvertimeNHL24.exe, then the app closes, replaces itself

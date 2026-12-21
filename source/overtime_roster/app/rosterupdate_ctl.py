@@ -89,6 +89,31 @@ class RosterUpdateCtl(Part):
     def _place(session):
         return f'{session.build_id}/{session.slot}'
 
+    # --- rating bases: the rating each player had before the refresh first wrote his new one, per roster slot
+    def _bases(self, session):
+        """{str(player id): [rating before the refresh, what it wrote]} remembered for this roster. Under ctl.lock.
+        Handed to the core so a roster the refresh already changed is found up to date instead of refreshed again."""
+        return dict(((self._prefs().get('bases') or {}).get(self._place(session))) or {})
+
+    def _keep_bases(self, session, rows, skip=()):
+        """Remember the bases after a rating refresh was applied: base = the prior used, written = the new overall.
+        Under ctl.lock. A later hand edit makes the current rating differ from `written`, so it becomes the base."""
+        skipped = {x for x in skip}
+        all_bases = dict(self._prefs().get('bases') or {})
+        place = self._place(session)
+        here = dict(all_bases.get(place) or {})
+        for r in rows or ():
+            if not r.get('attrs') or f"rating:{r['id']}" in skipped:
+                continue
+            k = str(r['id'])
+            entry = here.get(k)
+            base = entry[0] if isinstance(entry, (list, tuple)) and len(entry) == 2 and entry[1] == r['overall'] \
+                else r['overall']
+            here[k] = [base, r['new_overall']]
+        if here != (all_bases.get(place) or {}):
+            all_bases[place] = here
+            self._remember(bases=all_bases)
+
     # --- looking
     def check(self):
         """Download today's rosters and compare the open roster with them."""
@@ -98,9 +123,11 @@ class RosterUpdateCtl(Part):
         c = self.ctl
         with c.lock:
             session, folder = c.session, c.session.folder if c.session else ''
+            if session is not None:
+                options = self.options()
+                bases = self._bases(session)
         if session is None:
             return self._refuse('Pick a roster in Setup first.')
-        options = self.options()
         if not any(options.values()):
             return self._refuse('Switch on at least one part of the update first.')
 
@@ -113,7 +140,8 @@ class RosterUpdateCtl(Part):
             try:
                 sources = None
                 if fresh:
-                    sources = core.open_folder(folder).preview_update(options, refresh=True, progress=progress)['sources']
+                    sources = core.open_folder(folder).preview_update(options, refresh=True, progress=progress,
+                                                                      bases=bases)['sources']
                 with c.lock:
                     self._compare(session, options, sources)
                 return True
@@ -134,7 +162,7 @@ class RosterUpdateCtl(Part):
 
     def _compare(self, session, options, sources=None):
         """Compare the open roster with what is downloaded. Under ctl.lock, in a job."""
-        plan = session.roster.preview_update(options, refresh=False)
+        plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session))
         plan['sources'] = sources or (self.plan or {}).get('sources') or plan['sources']
         plan['when'], plan['state'] = time.time(), self._state()
         self.plan = plan
@@ -249,7 +277,9 @@ class RosterUpdateCtl(Part):
                     raise core.CoreError(made['error'])
                 if made['changed']:
                     self.applied = {'id': made['edit_id'], 'count': sum(made['done'].values()), 'failed': list(made['failed']),
-                                    'saved': False, 'before': None}
+                                    'saved': False, 'before': None, 'had_ratings': bool(made['done'].get('ratings'))}
+                    if self.applied['had_ratings']:
+                        self._keep_bases(session, (self.plan or {}).get('ratings'), skip)
                 self._compare(session, self.plan['options'])
             return made
 
@@ -318,11 +348,14 @@ class RosterUpdateCtl(Part):
             s = c.session
             self._note_saved()
             options = self.options()
+            mode = {'ratings': bool(options.get('ratings', False))} if 'ratings' in options else None
             out = {'roster': {'id': s.slot, 'name': s.name, 'place': s.label} if s else None, 'busy': bool(c.busy),
                    'run': {'kind': self.running, 'can_cancel': self.running == 'check'} if self.running else None,
+                   'mode': mode,
                    'switches': [{'key': o['key'], 'title': o['label'], 'sub': o['note'], 'source': o['source'],
                                  'on': options[o['key']] and (o['key'] != 'ahl_create' or options['ahl']),
-                                 'locked': o['key'] == 'ahl_create' and not options['ahl']} for o in core.update_options()]}
+                                 'locked': o['key'] == 'ahl_create' and not options['ahl']}
+                                for o in core.update_options() if o['key'] != 'ratings']}
             if s is None:
                 return out
             waiting = bool(self.applied) and any(e['id'] == self.applied['id'] for e in s.pending() if not e['undone'])
@@ -343,7 +376,7 @@ class RosterUpdateCtl(Part):
             return {'tone': '', 'text': f"Press Check to compare {s.name} with today's NHL. Looking changes nothing."}
         n = len(p['changes']) + len(p['conflicts'])
         if not n:
-            return {'tone': 'good', 'text': f"{s.name} has today's NHL rosters."}
+            return {'tone': 'good', 'text': f'{s.name} is up to date — changes already applied.'}
         return {'tone': 'caution', 'text': f"{s.name}: {_count(n, 'difference')} from today's NHL. Apply makes the ticked ones."}
 
     def _plan_view(self):

@@ -20,12 +20,19 @@ const ABOUT = [
     'Apply makes the ticked changes in the open roster. Undo takes all of them back.',
     'Save writes the roster, after a backup. Until then NHL 24 does not see the update.',
   ] },
+  { head: 'What to patch', items: [
+    "Roster update puts in today's NHL only: moves, new players, releases, numbers, captains and real lines. Nobody's existing rating is changed; a new player's overall is an estimate from this season's numbers.",
+    'Roster + ratings also runs the attribute-based rating refresh (approximate, not EA-accurate). Once it is applied, a later Check finds it already applied and says the roster is up to date instead of offering it again.',
+  ] },
   { head: 'What it does not do', items: [
-    "On the default path nobody's ratings are changed. A new player's overall is an estimate from this season's numbers.",
-    'The attribute-based rating refresh is off by default. It is a guess from numbers: approximate, not EA-accurate.',
     'What you changed by hand is left alone, unless you tick it.',
     'Contracts, salaries and injuries are not in it.',
   ] },
+];
+
+const MODES = [
+  { value: 'roster', label: 'Roster update', title: "Today's NHL rosters and lines only. Existing ratings stay as they are." },
+  { value: 'ratings', label: 'Roster + ratings', title: "Today's NHL rosters and lines plus the attribute-based rating refresh (approximate)." },
 ];
 
 const FOLDS = 'overtime24.patch.open';
@@ -144,6 +151,14 @@ function RosterCard({ u, save, go }) {
       <${SaveRow} u=${u} save=${save}/>
     </div>
     <div class="card-body gp-layers">
+      ${u.mode && html`<div class="gp-mode">
+        <span class="field-label">What to patch</span>
+        <${Segmented} options=${MODES} value=${u.mode.ratings ? 'ratings' : 'roster'} disabled=${busy}
+          onChange=${(v) => call('rosterupdate_option', 'ratings', v === 'ratings')}/>
+        <span class="small-note">${u.mode.ratings
+          ? "Today's NHL rosters and lines plus the attribute-based rating refresh (approximate). Already applied? Check says the roster is up to date."
+          : "Today's NHL rosters and lines only. Existing ratings stay as they are."}</span>
+      </div>`}
       <div class="gp-layers-head">
         <span class="field-label">What the update puts in</span>
         <span class="small-note gp-hint">${p ? `Compared ${p.when}` : 'Looking changes nothing.'}</span>
@@ -160,16 +175,16 @@ function RosterCard({ u, save, go }) {
           open=${open === 'changes'} onOpen=${(v) => set('changes', v)}><${Clubs} p=${p} busy=${busy}/><//>`}
       ${p && p.rating_counts && (p.rating_counts.high + p.rating_counts.low + p.rating_counts.skipped > 0) && html`<${Group} id="ratingrefresh"
           title="Attribute-based rating refresh (approximate — not EA-accurate)" on=${p.rating_counts.changed > 0}
-          count=${`${p.rating_counts.changed} would change`}
-          sub=${`${p.rating_counts.high} high confidence, ${p.rating_counts.low} low confidence (applied too, with care), ${p.rating_counts.skipped} skipped for too little data`}
+          count=${p.rating_counts.changed > 0 ? `${p.rating_counts.changed} would change` : 'already applied — up to date'}
+          sub=${p.rating_counts.changed > 0 ? `${p.rating_counts.high} high confidence, ${p.rating_counts.low} low confidence (applied too, with care), ${p.rating_counts.skipped} skipped for too little data` : 'No rating changes to make: this roster already has the refresh.'}
           open=${open === 'ratingrefresh'} onOpen=${(v) => set('ratingrefresh', v)}>
         <div class="gp-rsum">
-          <p class="small-note">A guess from NHL numbers — points, shots and NHL Edge numbers per 60 minutes over up to three seasons (small samples shrunk toward the league rate), plus ice time and age — by position and playing type, not EA's formula. Only attributes are written; the overall follows them. A player changes only when an attribute would move by 2 points or more. Goalies are only nudged (at most 4 points): save percentage alone cannot tell a good goalie from a busy one.</p>
+          <p class="small-note">A guess from NHL numbers — points, shots and NHL Edge numbers per 60 minutes over up to three seasons (small samples shrunk toward the league rate), plus ice time and age — by position and playing type, not EA's formula. Only attributes are written; the overall follows them. A player changes only when an attribute would move by 2 points or more. Defencemen keep much of their stored rating (their defensive play is not in these numbers) and goalies are only nudged (at most 4 points). Nobody on an NHL roster ends under 75.</p>
           <${Button} small onClick=${() => call('rosterupdate_ratings', true)}>See every player's old and new overall<//>
         </div>
       <//>`}
       <${Group} id="parts" title="Parts of the update" count=${`${on} of ${u.switches.length} on`} on=${on > 0}
-          sub="Clubs, new players, numbers, letters, lines, AHL, rating refresh." open=${open === 'parts'}
+          sub="Clubs, new players, numbers, letters, lines, AHL." open=${open === 'parts'}
           onOpen=${(v) => set('parts', v)}><${Parts} u=${u} busy=${busy}/><//>
       ${(u.failed.length > 0 || (p && p.notes.length > 0)) && html`<${Group} id="notes" title="To know"
           count=${u.failed.length + (p ? p.notes.length : 0)} sub=${u.failed[0] || p.notes[0]} open=${open === 'notes'}

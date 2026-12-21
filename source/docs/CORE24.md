@@ -187,10 +187,14 @@ id, first and last name match the open roster.
 
 One pair of calls brings the open roster up to today's real rosters: `preview_update` downloads, works everything out and
 changes nothing; `apply_update` does it as one undo step. On the default path nobody's ratings are changed; the
-`ratings` switch (off by default) is the one exception, see Rating refresh below. Write it with `save()` as
-any other edit (backup, read back, verify).
+`ratings` switch (off by default) is the one exception, see Rating refresh below. The app presents the switch as two
+modes (**Roster update** / **Roster + ratings**). `preview_update` takes an optional `bases` map
+(`{str(player id): [rating before the refresh, what it wrote]}`) that the app keeps per build/slot and player; the core
+uses it so defencemen and goalies keep their anchor across runs and an already-refreshed roster plans no rating change
+(up to date). A hand edit or a restored backup makes the current rating differ from `written`, so it becomes the new
+base. Write it with `save()` as any other edit (backup, read back, verify).
 
-`preview_update(options=None, refresh=True, teams=None, progress=None)` -> `Update`
+`preview_update(options=None, refresh=True, teams=None, progress=None, bases=None)` -> `Update`
 `apply_update(skip=(), take=(), progress=None)` -> Edit plus `done: {switch: count}` and `failed: [str]`
 
 - `options`: `{switch: bool}`; a switch left out has its default. `core.update_options()` ->
@@ -213,7 +217,7 @@ any other edit (backup, read back, verify).
 | `lines` | on | The real lines, pairs, goalies, PP1-2 and PK1-2. Spots nobody real is found for, and the units the site does not list, are dealt. Clubs with no usable page get dealt lines. | Daily Faceoff |
 | `ahl` | off | Puts players who are in the game on the AHL club that lists them | theahl.com's feed |
 | `ahl_create` | off | Also makes the AHL players the game does not have (a few hundred, estimated ratings); needs `ahl` | same |
-| `ratings` | off | **Attribute-based rating refresh (approximate — not EA-accurate).** Rewrites the attributes behind the overall of matched NHL players from up to three seasons of NHL.com numbers and NHL Edge, by position and playing type; the overall follows them. Skipped when a player has too little data, is low confidence, or fewer than ten like players exist. See Rating refresh below. | NHL.com, NHL Edge |
+| `ratings` | off | **Attribute-based rating refresh (approximate — not EA-accurate).** Rewrites the attributes behind the overall of matched NHL players from up to three seasons of NHL.com numbers and NHL Edge, by position and playing type; the overall follows them. Defencemen keep much of their stored rating (trust 85/60/50% by age, cap 15/10); nobody on an NHL club roster ends under 75 (skipped players under it are lifted to 75, marked low); goalies have their own age curve. Skipped when a player has too little data or fewer than ten like players exist. See Rating refresh below. | NHL.com, NHL Edge |
 
 **Update**: `{options, sources: [{key, name, as_of, saved, problem, detail}], changes: [Change], conflicts: [Change], notes: [str],
 teams: [{code, name, game, real, matching, after}], counts: {switch: n}, ratings: [Rating]}`. `matching` is how many of the `real` players are on
@@ -242,15 +246,25 @@ shots for save %) for small samples, plus ice time, power-play usage, plus/minus
 too), and an age curve that lifts young players and trims older ones. That becomes a target overall; attributes get a
 metric-driven profile and a uniform shift weighted by position and playing type, solved so `ovr_calc` values them at
 the target. An attribute is written only when it would move by at least 2 points. A group under 10 players is skipped.
-Goalie numbers only nudge the stored rating (`GOALIE_TRUST` 0.3 of the gap, at most `GOALIE_MAX_MOVE` 4 points): save
-percentage alone does not say how much of it is the goalie and how much is the defence in front of him.
+Defencemen keep much of their stored rating (`D_TRUST_AGE`: 85% model at 23 and under, 50% at 24-28, 35% at 29+;
+`D_CAP_AGE`: lifts at most 15 / 10; `D_DROP_AGE`: drops at most 4 / 3 / 2) because their defensive value is not in
+these numbers. Goalie numbers
+only nudge the stored rating (`GOALIE_TRUST` 0.3 of the gap, at most `GOALIE_MAX_MOVE` 4 points) plus their own age
+curve (`GOALIE_AGE_TABLE`, declining from 33 and steep after 35): save percentage alone does not say how much of it is
+the goalie and how much is the defence in front of him. Both anchors are relative to the rating before the first
+refresh (`bases`, falling back to the current rating when it no longer equals what the refresh wrote). A target under
+`FLOOR` (75) is lifted to 75, and a skipped player on an NHL club roster under 75 is lifted to 75 as well by the same
+attribute shift and reported as `low` reason "below the 75 roster minimum". A roster of another format fails closed
+and is not floor-lifted. Attribute shares (`_weights_for`) depend only on numbers and playing type, never on the
+current attributes, so running the refresh again over a roster it already changed plans no change.
 
 **Rating**: `{id, name, team, team_name, position, type, bucket, overall, new_overall, confidence, reason, attrs: [{key, label,
 old, new}]}`. `confidence`: `'high'` (two or more seasons of enough games, a full season's games — 82 skaters, 40
 goalies — and NHL Edge numbers for skaters), `'low'` (at least one season of enough games but fewer games, one season or
 no Edge numbers; computed the same way and written when ticked), `'skipped'` (no season of 20 NHL games for skaters,
 10 for goalies, no type or ratings, or a roster format this does not read; nothing written). `reason` says why for
-`low` and `skipped`, and `new_overall == overall` when nothing changes. Sources: the current season's and the two
+`low` and `skipped`, and `new_overall == overall` when nothing changes. A `skipped` player raised to the 75 roster
+floor is reported `low` with the floor reason. Sources: the current season's and the two
 before it (`club-stats/<club>/<season>/2`), and NHL Edge (`edge/skater-comparison/<id>/<season>/2`) for the current
 season.
 

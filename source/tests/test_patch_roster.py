@@ -12,6 +12,7 @@ from overtime_roster.window import main as app_main
 
 SWITCHES = [{'key': k, 'label': k.title(), 'note': 'n', 'default': k not in ('ahl', 'ahl_create'), 'source': 'NHL.com'}
             for k in ('moves', 'create', 'releases', 'numbers', 'letters', 'lines', 'ahl', 'ahl_create')]
+SWITCHES.append({'key': 'ratings', 'label': 'Rating refresh', 'note': 'n', 'default': False, 'source': 'NHL.com'})
 RATINGS = [
     {'id': 11, 'name': 'Full Season', 'team': 'ANA', 'team_name': 'Anaheim', 'position': 'C', 'type': 'Playmaker',
      'bucket': 'C-PLY', 'overall': 84, 'new_overall': 86, 'confidence': 'high', 'reason': '',
@@ -44,7 +45,7 @@ class Roster(fake_core.Roster):
         mine = [{**rows[0], 'key': 'letter:1', 'reason': 'You moved him'}] if hand and rows else []
         return rows, mine
 
-    def preview_update(self, options=None, refresh=True, teams=None, progress=None):
+    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None):
         w = self.web
         w.options = options
         if refresh:
@@ -58,9 +59,19 @@ class Roster(fake_core.Roster):
                 raise w.error
         self.planned = True
         rows, mine = self._changes() if options['moves'] else ([], [])
+        if options.get('ratings') and not getattr(self.fake, 'ratings_applied', False):
+            ratings = RATINGS
+        elif options.get('ratings'):            # already applied: every player matches his rating
+            ratings = [{**r, 'new_overall': r['overall'], 'attrs': []} for r in RATINGS]
+        else:
+            ratings = []
+        self.rating_rows = ratings
+        counts = {'moves': len(rows)}
+        if ratings:
+            counts['ratings'] = sum(1 for r in ratings if r['attrs'])
         return {'options': options, 'sources': [{'key': 'nhl', 'name': 'NHL.com rosters', 'as_of': '2026-12-19 09:00',
                                                  'saved': bool(w.problem), 'problem': w.problem if refresh else ''}],
-                'changes': rows, 'conflicts': mine, 'notes': [], 'counts': {'moves': len(rows)}, 'ratings': RATINGS,
+                'changes': rows, 'conflicts': mine, 'notes': [], 'counts': counts, 'ratings': ratings,
                 'teams': [{'code': c, 'name': n, 'game': 20, 'real': 20, 'matching': 20 - len(rows), 'after': 20}
                           for c, n in (('ANA', 'Anaheim'), ('WPG', 'Winnipeg'))]}
 
@@ -70,7 +81,12 @@ class Roster(fake_core.Roster):
         made = self.add(n)
         if n:
             made['kind'] = self.done[-1]['kind'] = 'update'
-        return {**made, 'message': f"Updated to today's NHL: {n} changes.", 'done': {'moves': n} if n else {}, 'failed': []}
+        done = {'moves': n} if n else {}
+        hit = sum(1 for r in getattr(self, 'rating_rows', []) if r['attrs'] and f"rating:{r['id']}" not in skip)
+        if hit:
+            done['ratings'] = hit
+            self.fake.ratings_applied = True
+        return {**made, 'message': f"Updated to today's NHL: {n} changes.", 'done': done, 'failed': []}
 
 
 @pytest.fixture
@@ -262,6 +278,7 @@ def test_an_update_the_core_refuses_leaves_the_roster_alone(app, monkeypatch):
 def test_the_rating_refresh_preview_lists_every_player_and_can_be_unticked(app, web):
     """The preview shows old and new overall, the attributes and the confidence flag for each player looked at."""
     ctl, api, fake = app
+    run(ctl, api.rosterupdate_option, 'ratings', True)
     run(ctl, api.rosterupdate_check)
     s = view(ctl)
     assert s['plan']['rating_counts'] == {'high': 1, 'low': 1, 'skipped': 1, 'changed': 1}
@@ -284,3 +301,48 @@ def test_the_rating_refresh_preview_lists_every_player_and_can_be_unticked(app, 
     assert view(ctl, 'rosterupdate_ratings')['rows'][0]['on'] is True
     api.rosterupdate_ratings(False)
     assert view(ctl, 'rosterupdate_ratings')['open'] is False
+
+
+def test_the_two_modes_choose_whether_ratings_are_part_of_the_patch(app, web):
+    """Roster update takes raw updates only; Roster + ratings adds the attribute-based rating refresh."""
+    ctl, api, _fake = app
+    s = view(ctl)
+    assert s['mode'] == {'ratings': False}
+    assert 'ratings' not in [w['key'] for w in s['switches']]      # the mode picks it, not the parts list
+    run(ctl, api.rosterupdate_check)
+    assert view(ctl)['plan']['ratings'] == [] and view(ctl)['mode']['ratings'] is False
+    run(ctl, api.rosterupdate_option, 'ratings', True)
+    s = view(ctl)
+    assert s['mode']['ratings'] is True and s['plan']['rating_counts']['changed'] == 1
+    assert s['chosen'] == 9                                     # rating refresh is not one of the ticked moves
+    run(ctl, api.rosterupdate_option, 'ratings', False)
+    assert view(ctl)['plan']['ratings'] == []
+
+
+def test_after_a_rating_update_the_next_check_says_already_applied_up_to_date(app, web):
+    """Once the rating refresh is applied, the bases are kept and a later Check finds no rating changes, offering no
+    Apply: the roster says it is up to date."""
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_option, 'ratings', True)
+    run(ctl, api.rosterupdate_check)
+    assert view(ctl)['plan']['rating_counts']['changed'] == 1
+    run(ctl, api.rosterupdate_apply)
+    part = ctl.parts['rosterupdate']
+    assert part.applied['had_ratings'] is True
+    place = part._place(ctl.session)
+    bases = (ctl.prefs.get('rosterupdate', {}).get('bases') or {}).get(place)
+    assert bases == {'11': [84, 86]}            # id 11: rating before the refresh, and what it wrote
+    run(ctl, api.save)
+    run(ctl, api.rosterupdate_check)
+    s = view(ctl)
+    assert s['plan']['total'] == 0 and s['plan']['rating_counts']['changed'] == 0
+    assert 'up to date' in s['state']['text'] and 'already applied' in s['state']['text']
+    assert s['state']['tone'] == 'good' and view(ctl, 'patch')['next'] == 'check'
+    # raw moves appearing later are still found and applied, at zero rating changes
+    with ctl.lock:
+        ctl.session.roster.undo()               # the roster looks like it did before the moves
+    run(ctl, api.rosterupdate_check)
+    s = view(ctl)
+    assert s['plan']['total'] == 9 and s['plan']['rating_counts']['changed'] == 0
+    run(ctl, api.rosterupdate_apply)
+    assert ctl.session.roster.value == 10 and part.applied['had_ratings'] is False

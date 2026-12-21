@@ -26,31 +26,41 @@ overall is worked out from them (`ovr_calc`).
    - Forwards: 81.3 + 2.4 x pts/60 + 3.0 x ice time + 0.8 x PP goals/60 + 0.3 x plus/minus, each as its z-score,
      plus the age adjustment.
    - Defencemen: 80.0 + 2.5 x pts/60 + 2.5 x ice time + 0.8 x PP goals/60 + 0.3 x plus/minus + 0.5 x defensive-zone
-     share, plus the age adjustment.
-   - Goalies: 83.0 + 4.5 x save % + 1.0 x starts + 0.8 x win share + 0.6 x goals against/60 (saves are better) + the age adjustment,
-     then pulled toward 80 for fewer games than a full season (`FULL_GP`). Save percentage alone cannot tell a good
-     goalie from a busy one (no shot-quality or team-defence numbers here), so the stored rating keeps most of the
-     weight: the numbers only nudge a goalie by `GOALIE_TRUST` (30% of the gap) and at most `GOALIE_MAX_MOVE` (4)
-     points either way. An ordinary starter stays where he is; a genuinely poor or fine run moves him a little.
+     share, plus the age adjustment. A defenceman's defensive value (positioning, blocks, matchups) is not in these
+     numbers, so his stored rating keeps a large share of the weight (`D_TRUST_AGE`: 85% model at 23 and under, 50%
+     at 24-28, 35% at 29 and over), a rise is capped at `D_CAP_AGE` (15 points young, 10 after) and a fall at
+     `D_DROP_AGE` (4 points young, 3 at 24-28, 2 at 29 and over) from where he was. A big offensive season lifts him
+     without turning him into the league's best; a bad one cannot bury a good defensive defenceman.
+   - Goalies: 83.0 + 4.5 x save % + 1.0 x starts + 0.8 x win share + 0.6 x goals against/60 (saves are better) + the
+     goalie age curve (`GOALIE_AGE_TABLE`, steep from 33 on: an old goalie is fading), then pulled toward 80 for fewer
+     games than a full season (`FULL_GP`). Save percentage alone cannot tell a good goalie from a busy one (no
+     shot-quality or team-defence numbers here), so the stored rating keeps most of the weight: the numbers only
+     nudge a goalie by `GOALIE_TRUST` (30% of the gap) and at most `GOALIE_MAX_MOVE` (4) points either way, plus the
+     age curve's pull (Vasilevskiy stays near the top, a 38-year-old who is slipping drops further).
    - Age adjustment (`AGE_TABLE`): young players get a few points (about +4 at 21-22, +3 at 24, falling to 0 at
      27-28, then a little less for players past 30). A 22-year-old scoring at an ordinary third-line rate per 60 is
      rated on his trajectory, not just his totals.
    - z-scores are capped at 2.5; anything above is compressed (`_soft`) so the top of the league stays near 98-99.
-6. **Attributes.** Each attribute gets two parts:
-   - a metric-driven profile (`F_ATTRS`, `D_ATTRS` for skaters by position; `G_ATTRS` for goalies): the same z-scores
-     weighted per attribute, scaled by `PROFILE` (2.5 points per z, capped at 10). A sniper's wrist shot accuracy
-     rises with his goals and shooting percentage; a defenceman's defensive awareness with defensive usage and
-     plus/minus; a goalie's angles and rebound control with his save percentage and workload. Playing type (`SENS`)
-     says how much a Sniper, Playmaker, Two-way forward, Power forward, Grinder, Enforcer, Offensive / Defensive /
-     Two-way / Enforcer defenceman answers to each attribute group;
-   - a uniform shift, the same for all of the player's attributes scaled by the player's **importance** for his
-     position and playing type (`_importance`), solved so that `ovr_calc`'s fitted formula makes the new attributes
-     worth the target overall. A playmaker's passing and puck skills carry most of the rise; his body checking carries
-     little. Goalies' own attributes carry theirs.
-   An attribute is written only when it would move by at least `MIN_CHANGE` (2) points; values stay in 1-99. The stored
-   overall then moves by what those same attributes are worth in `ovr_calc` (`players.overall_after`), as when the
-   attributes are edited on a player's card. It is never set on its own. Playing type, role, position, potential and
-   X-Factors are left untouched.
+   - **Floor.** Nobody on an NHL club roster is rated under `FLOOR` (75): a target below it is lifted to 75. A player
+     the numbers could not rate (too few NHL games, no type, no numbers, too few peers) but who is on an NHL roster is
+     lifted to 75 as well, by the same attribute shift, marked low confidence with that reason: the roster floor is
+     not a guess from numbers. A roster of another format (`_format_ok` False) is still left alone.
+6. **Attributes.** The target overall is reached by moving the player's attributes together along **shares** that
+   depend only on numbers, position and playing type, never on his current attributes (so running the refresh again
+   on a roster it already refreshed asks for no change). Each attribute's share is its **importance** for the
+   position and playing type (`_importance`: a Sniper's shooting and a Playmaker's hands carry more; body checking,
+   fighting and so on carry little or nothing; goalies' own attributes carry theirs) tilted by the stat z-scores
+   (`_weights_for`, `PROFILE_MIX` x the weighted z-score of the numbers that speak to the attribute, by group: a big
+   shooter's wrist shot accuracy gets a little more of the change). One shift scales all shares, solved so that
+   `ovr_calc`'s fitted formula makes the new attributes worth the target overall; attributes that would move less
+   than `MIN_CHANGE` (2) are dropped and the shift solved again on the rest, so the saved attributes are worth the
+   target. Values stay in 1-99. The stored overall then moves by what those same attributes are worth in `ovr_calc`
+   (`players.overall_after`), as when the attributes are edited on a player's card. It is never set on its own.
+   Playing type, role, position, potential and X-Factors are left untouched.
+   Defencemen and goalies are anchored to their **stored rating before the first refresh** (`data['bases']`, kept by
+   the app per roster slot and player): so a second Check finds them already at their target and asks for no change.
+   If the stored rating no longer equals what the refresh wrote (edited by hand, a backup restored), the current
+   rating is the base again.
 
 Confidence:
   high     two or more seasons of enough games, a full season's games over them (82 skaters, 40 goalies), and for
@@ -77,10 +87,17 @@ SHRINK_MINUTES = 450.0                 # minutes a per-60 rate is shrunk toward 
 K_SV = 150.0                           # shots a save percentage is shrunk toward 0.905 with
 LEAGUE_SV = 0.905
 Z_CAP = 2.5
-PROFILE = 2.5                          # points of attribute per z in the metric-driven profile
-MAX_PROFILE = 10.0
+PROFILE_MIX = 0.35                     # how far a metric z tilts its attribute's share of the change (0: none)
 AGE_TABLE = ((21, 3.6), (22, 4.2), (23, 3.6), (24, 3.0), (25, 2.2), (26, 1.2), (28, 0.0), (29, -0.2),
              (30, -0.4), (31, -0.6), (32, -0.8), (33, -1.4), (34, -2.0), (35, -2.6), (99, -3.5))
+# goalies: their own curve, declining from 33 and steep after 35 (not the skater curve scaled down)
+GOALIE_AGE_TABLE = ((21, 2.0), (22, 2.4), (23, 2.0), (24, 1.6), (25, 1.0), (26, 0.4), (28, 0.0), (29, -0.4),
+                    (30, -0.8), (31, -1.2), (32, -1.8), (33, -2.4), (34, -3.2), (35, -4.0), (36, -4.8),
+                    (37, -5.6), (38, -6.4), (39, -7.2), (99, -7.2))
+FLOOR = 75                             # nobody on an NHL club roster is rated below this
+D_TRUST_AGE = ((23, 0.85), (28, 0.50), (99, 0.35))   # how far the model may pull a defenceman from his stored rating
+D_CAP_AGE = ((23, 15), (28, 10), (99, 10))            # the most a refresh may lift him
+D_DROP_AGE = ((23, 4), (28, 3), (99, 2))              # the most it may drop him (defensive play is not in these numbers)
 F_TARGET = (81.3, 2.4, 3.0, 0.8, 0.3)              # base, pts/60, ice time, PP goals/60, plus-minus
 D_TARGET = (80.0, 2.5, 2.5, 0.8, 0.3, 0.5)         # base, pts/60, ice time, PP goals/60, plus-minus, d-zone share
 G_TARGET = (83.0, 4.5, 1.0, 0.8, 0.6)              # base, save %, starts, win share, goals against/60
@@ -175,8 +192,9 @@ def _soft(z, cap=Z_CAP, k=0.6):
 
 
 def _age_bonus(age, goalie):
-    v = next((b for limit, b in AGE_TABLE if age <= limit), AGE_TABLE[-1][1])
-    return v * (0.6 if goalie else 1.0)
+    if goalie:
+        return next(b for limit, b in GOALIE_AGE_TABLE if age <= limit)
+    return next((b for limit, b in AGE_TABLE if age <= limit), AGE_TABLE[-1][1])
 
 
 def _format_ok(world):
@@ -301,8 +319,14 @@ def _target(rec, stats):
             + plus * _z(rec, s, 'plusp') + age
     elif grp == 'D':
         base, p60, toi, pp, plus, dz = D_TARGET
-        v = base + p60 * _soft(_z(rec, s, 'p60', cap=4.5)) + toi * _z(rec, s, 'toi') + pp * _z(rec, s, 'pp60') \
+        model = base + p60 * _soft(_z(rec, s, 'p60', cap=4.5)) + toi * _z(rec, s, 'toi') + pp * _z(rec, s, 'pp60') \
             + plus * _z(rec, s, 'plusp') + dz * _z(rec, s, 'dzone') + age
+        old = rec['prior']
+        trust = next(t for limit, t in D_TRUST_AGE if rec['age'] <= limit)
+        rise = next(c for limit, c in D_CAP_AGE if rec['age'] <= limit)
+        drop = next(c for limit, c in D_DROP_AGE if rec['age'] <= limit)
+        v = old + trust * (model - old)
+        v = max(old - drop, min(old + rise, v))
     else:
         base, sv, starts, win, gaa = G_TARGET
         v = base + sv * _soft(_z(rec, s, 'svpct', cap=3.5), 2.0) + starts * _z(rec, s, 'starts') + win * _z(rec, s, 'winpct') \
@@ -311,10 +335,11 @@ def _target(rec, stats):
         v = base + (v - base) * rel
         # A save percentage cannot tell a good goalie from a busy one: there are no shot-quality numbers here (high-
         # danger chances, the defence in front of him). So the stored rating keeps most of the weight and the numbers
-        # only nudge a goalie, at most GOALIE_MAX_MOVE points.
-        v = rec['overall'] + GOALIE_TRUST * (v - rec['overall'])
-        v = max(rec['overall'] - GOALIE_MAX_MOVE, min(rec['overall'] + GOALIE_MAX_MOVE, v))
-    return v
+        # only nudge a goalie, at most GOALIE_MAX_MOVE points, from the rating he had before the first refresh.
+        prior = rec['prior']
+        v = prior + GOALIE_TRUST * (v - prior)
+        v = max(prior - GOALIE_MAX_MOVE, min(prior + GOALIE_MAX_MOVE, v))
+    return max(v, float(FLOOR))
 
 
 def _importance(rec, old):
@@ -331,76 +356,119 @@ def _importance(rec, old):
     return imp
 
 
-def _profile(rec, stats):
-    """{attribute: points}: the metric-driven part of each attribute's change."""
+def _weights_for(rec, stats, old):
+    """{attribute: share} of the change: importance by position and playing type, tilted by the attribute's stat
+    z-score (`PROFILE_MIX`). Depends only on numbers and type, never on the current rating, so the result is stable:
+    running the refresh again on a refreshed roster asks for no change."""
+    imp = _importance(rec, old)
     goalie = rec['group'] == 'G'
     weights_of = G_ATTRS if goalie else (D_ATTRS if rec['position'] in ('LD', 'RD') else F_ATTRS)
-    type_code = rec.get('type_code')
+    s = stats.get(rec['group'], {})
     out = {}
-    for a, weights in weights_of.items():
-        if not goalie:
-            if a == 'aggression' and type_code not in ('ENF', 'PWF', 'GRN'):
-                continue
-            if a == 'faceoffs' and rec['position'] != 'C':
-                continue
-            if not SENS.get(type_code, SENS['TWF']).get(GROUPS.get(a, ''), 0.0):
-                continue
-        num = den = 0.0
-        for mk, weight in weights.items():
-            if mk in stats and isinstance(rec['m'].get(mk), (int, float)):
-                num += weight * _z(rec, stats, mk, neg=(mk in NEGATE))
-                den += abs(weight)
-        if den:
-            out[a] = max(-MAX_PROFILE, min(MAX_PROFILE, PROFILE * (num / den)))
+    for k in old:
+        base = imp.get(k, 0.0)
+        if base <= 0:
+            out[k] = 0.0
+            continue
+        z = 0.0
+        w = weights_of.get(k)
+        if w:
+            num = den = 0.0
+            for mk, weight in w.items():
+                if mk in s and isinstance(rec['m'].get(mk), (int, float)):
+                    num += weight * _z(rec, s, mk, neg=(mk in NEGATE))
+                    den += abs(weight)
+            if den:
+                z = max(-2.0, min(2.0, num / den))
+        out[k] = base * (1.0 + PROFILE_MIX * z)
     return out
 
 
 def _attributes(world, rec, stats, target):
-    """({attribute: new value}, new overall) for one player: the profile, then the uniform shift that makes the
-    attributes worth the target overall in ovr_calc's fitted formula."""
+    """({attribute: new value}, new overall) for one player: each attribute moves by its share (`_weights_for`) times
+    one shift, solved so that `ovr_calc`'s fitted formula makes the attributes worth the target overall. Attributes
+    whose move would stay under `MIN_CHANGE` are dropped and the shift solved again on the rest, so the overall the
+    saved attributes are actually worth lands on the target (a second run over the same roster asks for no change)."""
     w = rec['w']
     goalie = rec['group'] == 'G'
-    group = 'G' if goalie else 'S'
-    tags = players.tags(group)
+    tags = players.tags('G' if goalie else 'S')
     old = {k: world.rating(w, t) for k, t in tags.items()}
     pos = rec['position']
     try:
         weights = ovr_calc.WEIGHTS[pos][1]
     except KeyError:
         return {}, rec['overall']
-    imp = _importance(rec, old)
-    prof = _profile(rec, stats.get(rec['group'], {}))
-    base = {k: old[k] + prof.get(k, 0.0) for k in old}
+    share = _weights_for(rec, stats, old)
+    active = {k for k in old if share.get(k, 0.0) > 0}
 
     def value(k, x):
-        return max(1, min(99, base[k] + x * imp.get(k, 0.0)))
+        return max(1, min(99, int(round(old[k] + x * share.get(k, 0.0)))))
 
-    def derived(x):
-        return ovr_calc.derive_raw(pos, {k: max(1, min(99, int(round(value(k, x))))) for k in old})
+    def derived(x, keys):
+        return ovr_calc.derive_raw(pos, {k: (value(k, x) if k in keys else old[k]) for k in old})
 
     d_old = ovr_calc.derive_raw(pos, old)
     want = target + (d_old - rec['overall'])
     x = 0.0
-    for _ in range(12):
-        diff = want - derived(x)
-        if abs(diff) < 0.03:
+    for _outer in range(8):
+        best_x, best = x, abs(want - derived(x, active))
+        for _ in range(30):
+            diff = want - derived(x, active)
+            if abs(diff) < 0.02:
+                break
+            slope = 0.0
+            for k in active:
+                wt = weights.get(k, 0.0)
+                v = old[k] + x * share.get(k, 0.0)
+                if (diff > 0 and v < 99) or (diff < 0 and v > 1):
+                    slope += wt * share.get(k, 0.0)
+            if slope <= 1e-6:
+                break
+            x += diff / slope
+            d = abs(want - derived(x, active))
+            if d < best:
+                best, best_x = d, x
+            if d < 0.02:
+                break
+        x = best_x
+        if best > 0.08:                        # rounded attributes can land between two values: scan nearby shifts
+            for step in range(-20, 21):
+                cand = best_x + step * 0.01
+                d = abs(want - derived(cand, active))
+                if d < best:
+                    best, x = d, cand
+        if best > 0.3:
+            return {}, rec['overall']          # cannot get near it with these attributes
+        keep = {k for k in active if abs(value(k, x) - old[k]) >= MIN_CHANGE}
+        if keep == active:
             break
-        slope = 0.0
-        for k, wt in weights.items():
-            v = value(k, x)
-            if (diff > 0 and v < 99) or (diff < 0 and v > 1):
-                slope += wt * imp.get(k, 0.0)
-        if slope <= 1e-6:
-            break
-        x += diff / slope
-    final = {k: max(1, min(99, int(round(value(k, x))))) for k in old}
-    changes = {k: n for k, n in final.items() if n != old[k] and abs(n - old[k]) >= MIN_CHANGE}
+        active = keep
+        if not active:
+            return {}, rec['overall']
+    changes = {k: value(k, x) for k in active if value(k, x) != old[k]}
     if not changes:
         return {}, rec['overall']
     try:
         new_overall = players.overall_after(world, w, changes)
     except (KeyError, ValueError, TypeError):
         return {}, rec['overall']
+    return changes, new_overall
+
+
+def _with_floor(world, rec, stats, target):
+    """_attributes, nudged up until the rounded attributes are worth at least FLOOR (attribute rounding can leave a
+    75 target at 74); only ever for a target at or over the floor."""
+    changes, new_overall = _attributes(world, rec, stats, target)
+    for _ in range(6):
+        if changes and new_overall >= FLOOR:
+            break
+        if not changes:
+            if rec['overall'] >= FLOOR:
+                break
+            target += 1                      # already at the formula's value: nudge it over the floor
+        else:
+            target += FLOOR - new_overall
+        changes, new_overall = _attributes(world, rec, stats, target)
     return changes, new_overall
 
 
@@ -412,10 +480,13 @@ def _result(rec, confidence, reason='', attrs=None, new_overall=None):
     return d
 
 
-def plan(world, placed, data):
+def plan(world, placed, data, bases=None):
     """Every matched NHL player (placed: {player id: (real player, team number)}) with what the model makes of him:
-    old and new overall, the attributes it would change, and a confidence flag. Does not write anything."""
+    old and new overall, the attributes it would change, and a confidence flag. Does not write anything.
+    `bases`: optional {str(player id): [rating before the first refresh, what the refresh wrote]} from the app, so
+    defencemen and goalies keep the same anchor across runs and a re-run asks for no change."""
     data = data or {}
+    bases = bases or {}
     seasons = [int(s) for s in (data.get('seasons') or [])]
     stats_by_id, edge = data.get('players') or {}, data.get('edge') or {}
     failed = not _format_ok(world)
@@ -429,10 +500,15 @@ def plan(world, placed, data):
         type_code = None if group == 'G' else TYPE_OF.get(code)
         type_name = (GOALIE_TYPES.get(code, '') or 'Goalie') if group == 'G' else TYPES.get(type_code or '', '')
         bucket = 'G' if group == 'G' else (f'{"D" if group == "D" else pos}-{type_code}' if type_code else '')
+        overall = world.overall(w)
+        entry = bases.get(str(w))
+        prior = overall
+        if isinstance(entry, (list, tuple)) and len(entry) == 2 and entry[1] == overall:
+            prior = entry[0]                   # still what the refresh wrote: anchor to the rating before it
         rec = {'w': w, 'name': world.name(w), 'position': pos, 'group': group, 'type_code': type_code,
                'type_name': type_name, 'team': CODES.get(number, '') if number else '',
                'team_name': world.team_name(number) if number else '', 'bucket': bucket,
-               'overall': world.overall(w), 'age': players.age(players.birth(world, w))}
+               'overall': overall, 'prior': prior, 'age': players.age(players.birth(world, w))}
         result = _result(rec, 'skipped', 'this roster is not the format the rating refresh reads'
                          if failed else 'not on an NHL list today')
         results.append((rec, result))
@@ -489,7 +565,7 @@ def plan(world, placed, data):
         kept.append(rec)
     for rec in kept:
         r = rec['result']
-        target = max(40, min(99, int(round(_target(rec, stats)))))
+        target = max(FLOOR, min(99, int(round(_target(rec, stats)))))
         high = rec['nseasons'] >= 2 and rec['gp'] >= FULL_GP[rec['group']] and rec['has_edge']
         conf = 'high' if high else 'low'
         bits = []
@@ -501,7 +577,7 @@ def plan(world, placed, data):
             if not rec['has_edge']:
                 bits.append('no NHL Edge numbers')
         reason = '; '.join(bits)
-        changes, new_overall = _attributes(world, rec, stats, target)
+        changes, new_overall = _with_floor(world, rec, stats, target)
         if changes:
             tags = players.tags('G' if rec['group'] == 'G' else 'S')
             attrs = [{'key': k, 'label': LABELS.get(k, k), 'old': world.rating(rec['w'], tags[k]), 'new': n}
@@ -510,4 +586,20 @@ def plan(world, placed, data):
         else:
             r.update(confidence=conf, reason=(reason + '; ' if reason else '') + 'no change: his numbers match his rating',
                      attrs=[], new_overall=rec['overall'])
+    # The roster floor: a player on an NHL club roster who was skipped (too few games or numbers, no type, too few
+    # peers) but is rated under FLOOR is raised to it by the same attribute shift, so the floor is not a bare overall.
+    if not failed:
+        for rec, r in results:
+            if r['confidence'] != 'skipped' or rec['overall'] >= FLOOR:
+                continue
+            changes, new_overall = _with_floor(world, rec, {}, FLOOR)
+            if not changes:
+                continue
+            tags = players.tags('G' if rec['group'] == 'G' else 'S')
+            attrs = [{'key': k, 'label': LABELS.get(k, k), 'old': world.rating(rec['w'], tags[k]), 'new': n}
+                     for k, n in changes.items()]
+            old_reason = r['reason']
+            r.update(confidence='low', attrs=attrs, new_overall=new_overall,
+                     reason=f'below the {FLOOR} roster minimum, raised to {FLOOR}'
+                            + (f' ({old_reason})' if old_reason else ''))
     return [r for _rec, r in results]

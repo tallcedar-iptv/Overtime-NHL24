@@ -184,3 +184,7 @@
   .tab-patch .gp-layers:has(.gp-group.open) .gp-group:not(.open) .gp-group-sub { display: none; }
   .tab-patch .gp-order { display: none; }
 }
+
+/* what to patch: roster update only, or with the attribute-based rating refresh */
+.gp-mode { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 0 10px; }
+.gp-mode .small-note { flex: 1 1 220px; min-width: 0; }

@@ -43,6 +43,7 @@ class Roster:
         self._seal = save.seal
         self._world = World(self._db)
         self._steps, self._undone, self._next = [], [], 1
+        self._bases = None                          # the app's per-player rating bases for the rating refresh
         self._saved_steps = []                      # the steps that lead to what is on the disk
         self._clubs = {n for n, rows in self._world.teams.items() if rows and self._world.league(n).roster_rules}
         self._start = None                          # problems that were in the file when it was opened
@@ -603,7 +604,7 @@ class Roster:
                 out[k] = (out[k] - s.unhand[k]) | s.hand[k]
         return out
 
-    def preview_update(self, options=None, refresh=True, teams=None, progress=None):
+    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None):
         on = dict(update.DEFAULTS)
         for k, v in (options or {}).items():
             if k not in on:
@@ -620,6 +621,8 @@ class Roster:
         data = sources.gather(parts, clubs, refresh, progress)
         sources.check_clubs(data['nhl'])
         self._update = data, on, clubs
+        if bases is not None:
+            self._bases = bases
         run = self._plan(World(bytearray(self._db)))
         counts = {k: 0 for k in on}
         for c in run.changes:
@@ -629,7 +632,7 @@ class Roster:
 
     def _plan(self, world, skip=(), take=()):
         data, on, clubs = self._update
-        return update.Run(world, data, on, clubs, self._hand_now(), skip, take).run()
+        return update.Run(world, data, on, clubs, self._hand_now(), skip, take, bases=self._bases).run()
 
     def apply_update(self, skip=(), take=(), progress=None):
         if self._update is None:

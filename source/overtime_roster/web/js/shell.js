@@ -106,6 +106,21 @@ export function TabBar({ tabs, tab, onTab }) {
   </nav>`;
 }
 
+// the app's own update, in the bottom left of the window on every tab: Check for updates asks GitHub (published
+// releases only, app/update_ctl.py); when a newer one is out the same button offers to install it.
+function UpdateButton() {
+  const u = useSlice('appupdate');
+  if (!u) return null;
+  return html`<span class="help-update">
+    <span class="help-ver" title=${`You have version ${u.version}${u.checked ? `; last checked ${u.checked}` : ''}`}>v${u.version}</span>
+    ${u.can_install
+      ? html`<${Button} small kind="primary" disabled=${u.busy} onClick=${() => call('appupdate_install')}
+          title=${`Downloads the newer app from ${u.repo} and starts it again. Only the app exe is replaced.`}>Update to ${u.latest}<//>`
+      : html`<${Button} small disabled=${u.busy || !u.can_check} onClick=${() => call('appupdate_check')}
+          title=${`${u.text}${u.checked ? ` Checked ${u.checked}.` : ''} Repository: ${u.repo}`}>${u.busy ? 'Checking…' : 'Check for updates'}<//>`}
+  </span>`;
+}
+
 // progress, the status (its own slice, pushed first: it never waits for the others), the keys.
 // status: {text, tone, busy, progress: 0..1 | < 0 (running, no end known) | null, amount: a short count beside the %, or
 // none}; tip: shown when the status is empty; enter: what Enter does on this tab, or null
@@ -117,6 +132,7 @@ export function HelpBar({ status, tip, enter, detailsOpen, onDetails, onEnter })
   const value = has && !indeterminate ? p : 0;
   const text = s.text || tip || '';
   return html`<footer class="helpbar">
+    <${UpdateButton}/>
     ${(s.busy || (has && value < 1)) && html`<${ProgressBar} value=${value} active=${!!s.busy && !indeterminate} indeterminate=${indeterminate}/>`}
     ${(s.busy || (has && value < 1)) && html`<span class="pct">${has && !indeterminate ? Math.round(value * 100) + '%' : ''}</span>`}
     ${!s.busy && s.tone === 'good' && html`<span class="done-tick">✓</span>`}

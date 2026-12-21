@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.3
+
+- Patch's Roster update card has **What to patch**: **Roster update** (today's NHL rosters, numbers and lines only —
+  existing ratings stay as they are) or **Roster + ratings** (also the attribute-based rating refresh, approximate).
+- **Check for updates** now also sits in the bottom bar on every tab, with the version you have beside it (the About
+  window keeps its button too). It reads published GitHub Releases only, as before, and turns into **Update to X**
+  when a newer one is out.
+- Once a change is applied, a later Check says the roster is **up to date — changes already applied** instead of
+  offering the same changes again. The rating refresh remembers each roster's ratings from before the refresh (per
+  build and slot, in the app's settings, matching only while the rating is still what the refresh wrote): the
+  attributes are now computed from shares that do not depend on the current attributes, so a second Check plans no
+  rating change. A rating edited by hand or restored from a backup becomes the new starting point and is refreshed
+  again.
+- Rating model: defencemen keep much of their stored rating (85% of the model at 23 and under, 50% at 24-28, 35% at
+  29 and over; a refresh lifts them at most 15 / 10 points and drops them at most 4 / 3 / 2) because a defenceman's
+  defensive value is not in the numbers read here — a big offensive season lifts one without making him the league's
+  best, and a good defensive defenceman (Slavin, K'Andre Miller, Pesce, Carlo) is no longer buried by a low-scoring
+  year.
+- **Nobody on an NHL club roster ends below 75.** A player the numbers cannot rate (too few NHL games, no type, no
+  numbers, too few peers) but who is on an NHL roster is raised to 75 as well, with the same attribute shift and a low
+  confidence note; it is never a bare overall.
+- Goalies have their own age curve (declining from 33 and steep after 35), so an old goalie on a poor year drops
+  further while a starter in his prime keeps his rating.
+
 ## 0.1.2
 
 - About → **Check for updates** now reads **published GitHub Releases** only (the newest release with

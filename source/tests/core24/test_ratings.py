@@ -59,9 +59,14 @@ def test_points_per_60_lift_a_player_not_just_his_totals(roster, monkeypatch):
     b = rr.plan(world, placed, high)[0]
     assert a['confidence'] == b['confidence'] == 'high'
     assert b['new_overall'] > a['new_overall'] + 6
-    # the high scorer's attributes support his new overall, and every move is at least the minimum
+    # whichever of them differs from his stored rating changes by attributes only, every move at least the minimum; a
+    # player whose rating already matches his numbers is left alone
+    assert a['attrs'] or b['attrs']
     for x in (a, b):
-        assert x['attrs'] and all(abs(d['new'] - d['old']) >= rr.MIN_CHANGE for d in x['attrs'])
+        if not x['attrs']:
+            assert x['new_overall'] == x['overall']
+            continue
+        assert all(abs(d['new'] - d['old']) >= rr.MIN_CHANGE for d in x['attrs'])
         said = players.overall_after(world, x['id'], {d['key']: d['new'] for d in x['attrs']})
         assert x['new_overall'] == said
 
@@ -160,7 +165,12 @@ def test_a_group_under_ten_players_is_skipped_whole(roster, monkeypatch):
     monkeypatch.setattr(rr.players, 'age', lambda born: 27)
     out = rr.plan(world, placed_for(small), flat_data(small))
     assert len(out) == 9
-    assert all(x['confidence'] == 'skipped' and 'fewer than 10' in x['reason'] and x['attrs'] == [] for x in out)
+    assert all('fewer than 10' in x['reason'] for x in out)       # not rated as a group
+    for x in out:
+        if x['overall'] >= rr.FLOOR:
+            assert x['confidence'] == 'skipped' and x['attrs'] == [] and x['new_overall'] == x['overall']
+        else:                                                      # the roster floor still lifts him to 75
+            assert x['confidence'] == 'low' and x['attrs'] and x['new_overall'] >= rr.FLOOR
 
 
 def test_a_roster_of_another_format_fails_closed(roster, monkeypatch):
@@ -200,6 +210,78 @@ def test_a_goalie_bucket_uses_goalie_attributes_only(roster, monkeypatch):
     assert all(x['confidence'] in ('high', 'low') for x in out)
     moved = [x for x in out if x['attrs']]
     assert moved and all(d['key'] in players.GOALIE_TAGS for x in moved for d in x['attrs'])
-    # save percentage alone cannot judge a goalie: his stored rating keeps most of the weight, at most 4 points either way
-    assert all(abs(x['new_overall'] - x['overall']) <= rr.GOALIE_MAX_MOVE for x in out)
+    # save percentage alone cannot judge a goalie: his stored rating keeps most of the weight, at most 4 points either
+    # way; a goalie under the roster floor is lifted to 75
+    assert all(abs(x['new_overall'] - x['overall']) <= rr.GOALIE_MAX_MOVE or (x['overall'] < rr.FLOOR <= x['new_overall'])
+               for x in out)
     assert any(x['new_overall'] != x['overall'] for x in out)
+
+
+def test_a_defenceman_keeps_much_of_his_stored_rating(roster, monkeypatch):
+    """A defenceman's defensive play is not in these numbers: a big offensive season cannot lift him past the cap, and
+    an established one does not sink far on a poor year."""
+    members = [m for m in members_of(roster, 'LD', 'OFD')[:14] or members_of(roster, 'RD', 'TWD')[:14]]
+    world = World(bytearray(roster._db))
+    monkeypatch.setattr(rr.players, 'age', lambda born: 27)
+    data = flat_data(members)
+    for k in range(len(members)):
+        for s in SEASONS:
+            data['players'][str(9000000 + k)][s] = skater_row(p60=1.0 + 0.35 * k)
+    out = rr.plan(world, placed_for(members), data)
+    for x in out:
+        assert x['confidence'] in ('high', 'low')
+        assert abs(x['new_overall'] - x['overall']) <= 10 + rr.MIN_CHANGE      # trust 60% / cap 10 at 27
+    moves = [x['new_overall'] - x['overall'] for x in out]
+    assert moves and max(abs(m) for m in moves) > 0
+
+
+def test_nobody_on_an_nhl_roster_ends_under_75(roster, monkeypatch):
+    """Even a player the numbers cannot rate (too few games) is lifted to 75 when he is on an NHL club's roster."""
+    low, high = [], []
+    for number in list(NUMBERS.values()) + [0]:
+        for p in roster.team(number)['players']:
+            (low if p['overall'] < rr.FLOOR else high).append((p['id'], number))
+    assert low and high
+    members = (low[:8] + high[:6])
+    world = World(bytearray(roster._db))
+    monkeypatch.setattr(rr.players, 'age', lambda born: 27)
+    data = flat_data(members)
+    for k in range(len(members)):
+        for s in SEASONS:
+            data['players'][str(9000000 + k)][s] = skater_row(gp=10)       # never enough games: skipped
+    out = {x['id']: x for x in rr.plan(world, placed_for(members), data)}
+    for w, _n in members:
+        x = out[w]
+        assert x['new_overall'] >= rr.FLOOR
+        if x['overall'] < rr.FLOOR:
+            assert x['confidence'] == 'low' and x['attrs'] and 'roster minimum' in x['reason']
+            assert x['new_overall'] == players.overall_after(world, w, {d['key']: d['new'] for d in x['attrs']})
+        else:
+            assert x['confidence'] == 'skipped' and x['attrs'] == [] and x['new_overall'] == x['overall']
+
+
+def test_a_refreshed_defenceman_asks_for_no_change_again(roster, monkeypatch):
+    """With the app's base map (`bases`) an anchored defenceman the refresh already changed is left alone."""
+    members = members_of(roster, 'LD', 'TWD')[:14] or members_of(roster, 'RD', 'TWD')[:14]
+    world = World(bytearray(roster._db))
+    monkeypatch.setattr(rr.players, 'age', lambda born: 27)
+    data = flat_data(members)
+    for k in range(len(members)):
+        for s in SEASONS:
+            data['players'][str(9000000 + k)][s] = skater_row(p60=1.0 + 0.35 * k)
+    first = rr.plan(world, placed_for(members), data)
+    bases = {}
+    for x in first:
+        if x['attrs']:
+            players.set_attributes(world, x['id'], {a['key']: a['new'] for a in x['attrs']})
+            world.set_rating(x['id'], 'hFLF', x['new_overall'])
+            bases[str(x['id'])] = [x['overall'], x['new_overall']]
+    assert bases
+    again = rr.plan(world, placed_for(members), data, bases)
+    assert all(x['attrs'] == [] and x['new_overall'] == x['overall'] for x in again)
+
+
+def test_goalies_have_their_own_age_curve():
+    assert rr._age_bonus(38, True) < rr._age_bonus(28, True) - 5
+    assert rr._age_bonus(38, True) < rr._age_bonus(38, False)
+    assert rr._age_bonus(22, True) > rr._age_bonus(30, True)
