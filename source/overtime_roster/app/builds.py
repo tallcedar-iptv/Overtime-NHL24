@@ -4,9 +4,10 @@ into a build's folder or starts a program.
 The kinds, told apart by their files (all are shadPS4-based and call their program nhl24.exe):
     hilals        has NVIDIA's DLSS bridge (bbport_dlss.dll) beside nhl24.exe
     hajdeo        has none
-    hajdeo-vram   our combined fork: HajDEO v0.9.5 + hilals v1.0.2 + this project's memory fix, built into
-                  ..\\emulator\\dist. It has the DLSS bridge too, so a marker file (combined-fork.txt) tells it from
-                  hilals' build. It comes without a game: Setup points it at another build's (game_path.txt)
+    hajdeo-vram   the Tallcedar-native build: HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + this
+                  project's memory fix, built into ..\\emulator\\dist. It has the DLSS bridge too, so a marker
+                  file (tallcedar-native.txt) tells it from hilals' build. It comes without a game: Setup points
+                  it at another build's (game_path.txt)
 
 Where they are looked for, first hit wins for each kind:
     1. OT24_HILALS_ROOT / OT24_HAJDEO_ROOT / OT24_VRAM_ROOT. When any is set, only these are used: tests and development
@@ -33,12 +34,12 @@ from .procs import GAME_EXE
 TITLE_ID = 'CUSA37933'
 LAUNCHER_EXE = 'launcher.exe'
 DLSS_BRIDGE = 'bbport_dlss.dll'
-COMBINED = 'combined-fork.txt'      # marks our combined fork (HajDEO + hilals + memory fix) beside nhl24.exe
+TALL_NATIVE = 'tallcedar-native.txt'   # marks the Tallcedar-native build (HajDEO + hilals + memory fix) beside nhl24.exe
 VRAM = 'hajdeo-vram'
 IDS = ('hilals', 'hajdeo', VRAM)
-LABELS = {'hilals': 'Hilals', 'hajdeo': 'Hajdeo', VRAM: 'Tallcedar'}
+LABELS = {'hilals': 'Hilals', 'hajdeo': 'Hajdeo', VRAM: 'Tallcedar-native'}
 ABOUT = {'hilals': 'DLSS, output up to 4K and ultrawide, up to 144 FPS', 'hajdeo': 'FSR, 60 FPS',
-         VRAM: 'HajDEO 0.9.5 + hilals 1.0.2 + our memory fix: DLSS, up to 144 FPS, PS4 Pro, Utah Mammoth, texture overrides'}
+         VRAM: 'HajDEO 0.9.5 + hilals 1.0.2 + Utah Mammoth + our memory fix: DLSS, up to 144 FPS, PS4 Pro, texture overrides'}
 ENV = {'hilals': 'OT24_HILALS_ROOT', 'hajdeo': 'OT24_HAJDEO_ROOT', VRAM: 'OT24_VRAM_ROOT'}
 RUNTIME = ('msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')     # both packages bring these
 DLSS_FILE = 'nvngx_dlss.dll'
@@ -104,11 +105,11 @@ def version_key(text):
 
 
 def kind_of(root):
-    """'hilals', 'hajdeo', 'hajdeo-vram' (our combined fork), or None when the folder has no nhl24.exe, or one that must
+    """'hilals', 'hajdeo', 'hajdeo-vram' (the Tallcedar-native build), or None when the folder has no nhl24.exe, or one that must
     not be used (workshop)."""
     if not root or workshop(root) or not os.path.isfile(os.path.join(root, GAME_EXE)):
         return None
-    if os.path.isfile(os.path.join(root, COMBINED)):
+    if os.path.isfile(os.path.join(root, TALL_NATIVE)):
         return VRAM
     return 'hilals' if os.path.isfile(os.path.join(root, DLSS_BRIDGE)) else 'hajdeo'
 

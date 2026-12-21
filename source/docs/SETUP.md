@@ -16,7 +16,7 @@
 
 Only inside the app's own folder: the subfolders beside `OvertimeNHL24.exe` (or beside `source` when run from source). The
 newest version of each kind is taken (hilals: a `bbport_dlss.dll` beside `nhl24.exe`; HajDEO: no such DLL); `hajdeo-vram` is
-our combined fork, marked by `combined-fork.txt` beside `nhl24.exe`, and `emulator\dist` of the same folder. Nothing above
+the Tallcedar-native build, marked by `tallcedar-native.txt` beside `nhl24.exe`, and `emulator\dist` of the same folder. Nothing above
 or beside that folder is searched, so the app stays self-contained if other folders move or go. A folder picked in Setup
 (`setup_find_set`) is remembered in `settings.json` and used before the search.
 
@@ -46,16 +46,16 @@ launcher's controls and calls its `SaveConfig()` on copies of real files: `tests
 | Upscaler: Off | `GPU.fsr_enabled`, `rcas_enabled` (and `dlss_enabled`) false | all |
 | Upscaler: FSR | `fsr_enabled` true, the others false | all |
 | Upscaler: FSR + sharpening | `fsr_enabled`, `rcas_enabled` true | all |
-| Upscaler: DLSS | `dlss_enabled` true, the others false | hilals, combined |
-| DLSS quality | `GPU.dlss_quality`: DLAA 0, Quality 1, Balanced 2, Performance 3, Ultra Performance 4 | hilals, combined |
+| Upscaler: DLSS | `dlss_enabled` true, the others false | hilals, Tallcedar-native |
+| DLSS quality | `GPU.dlss_quality`: DLAA 0, Quality 1, Balanced 2, Performance 3, Ultra Performance 4 | hilals, Tallcedar-native |
 | Sharpness (FSR) | `GPU.rcas_attenuation` 0 to 1000. 0 is the sharpest, so the card's slider shows it turned round | all |
-| Sharpness (DLSS) | `GPU.dlss_sharpness` and `Launcher.builtin_sharpness` 0 to 1000 | hilals, combined |
-| DLSS sharpening by ReShade | `Launcher.sharpen_mode` 1, `GPU.dlss_sharpness` 0; the built-in value stays in `Launcher.builtin_sharpness` | hilals, combined |
-| Frame rate | `GPU.vblank_frequency` 30 to 240 | hilals, combined (HajDEO's launcher always writes 60) |
-| Stretch to fill | `GPU.stretch_to_fill` | hilals, combined |
-| Textures | `GPU.mip_lod_bias` and `Launcher.mip_lod_bias`: 0, -0.1, -0.25 | hilals, combined |
-| 16x filtering | `GPU.anisotropic_filtering` and `Launcher.anisotropic_filtering`: 16 or 0 | hilals, combined |
-| PS4 Pro mode | `General.neo_mode` | hilals, combined |
+| Sharpness (DLSS) | `GPU.dlss_sharpness` and `Launcher.builtin_sharpness` 0 to 1000 | hilals, Tallcedar-native |
+| DLSS sharpening by ReShade | `Launcher.sharpen_mode` 1, `GPU.dlss_sharpness` 0; the built-in value stays in `Launcher.builtin_sharpness` | hilals, Tallcedar-native |
+| Frame rate | `GPU.vblank_frequency` 30 to 240 | hilals, Tallcedar-native (HajDEO's launcher always writes 60) |
+| Stretch to fill | `GPU.stretch_to_fill` | hilals, Tallcedar-native |
+| Textures | `GPU.mip_lod_bias` and `Launcher.mip_lod_bias`: 0, -0.1, -0.25 | hilals, Tallcedar-native |
+| 16x filtering | `GPU.anisotropic_filtering` and `Launcher.anisotropic_filtering`: 16 or 0 | hilals, Tallcedar-native |
+| PS4 Pro mode | `General.neo_mode` | hilals, Tallcedar-native |
 | Every controller is player 1 | `Input.merge_controllers` | all |
 
 Where this app differs on purpose:
@@ -78,10 +78,10 @@ is written before Save.
 
 | Variable | When |
 |---|---|
-| `DISABLE_VK_LAYER_reshade_1=1` | hilals and combined, sharpening by the build |
-| `NHLPORT_FORCE_ANISO`, `NHLPORT_LOD_BIAS` | hilals and combined, from their settings |
+| `DISABLE_VK_LAYER_reshade_1=1` | hilals and the Tallcedar-native build, sharpening by the build |
+| `NHLPORT_FORCE_ANISO`, `NHLPORT_LOD_BIAS` | hilals and the Tallcedar-native build, from their settings |
 | `NHLPORT_DIAG`, `_FRAMES`, `_INTERVAL`, `_F1_CS` | the F9 overlay is on with Show FPS (`docs/PERF.md`); shown on the card |
-| `NHLPORT_VRAM_GC=0` | the combined fork's memory fix is off; on means not set |
+| `NHLPORT_VRAM_GC=0` | the Tallcedar-native build's memory fix is off; on means not set |
 
 Never started: while the app is busy (a build update, a save, a copy), a build without its own `user` folder (it would use `%APPDATA%\shadPS4`), without the game, with DLLs missing, or while
 another `nhl24.exe` runs. Asked about first: unsaved edits, and less than 5 GB of free RAM or less free commit than the 8.2 GB the
@@ -101,11 +101,12 @@ saves (`paths.BACKUPS` gets a backup if anything were ever replaced; the slot is
 runs; the pack's own scripts are never executed; `game\` and the other builds' `user\` folders are untouched. The
 result is remembered in `setup.utah` (`tag, textures, slot, name, when`) and shown on the Setup card.
 
-## Our combined fork (`hajdeo-vram`)
+## The Tallcedar-native build (`hajdeo-vram`)
 
-`emulator\dist`, when its `nhl24.exe` is there: HajDEO v0.9.5 + hilals v1.0.2 + the VRAM reclaim memory fix, with
-hilals' DLSS/FPS/Pro options, Utah Mammoth branding and `user\texture_override` loader. Because it has the same
-`bbport_dlss.dll` as hilals' build, `combined-fork.txt` beside `nhl24.exe` marks it as the combined fork. Its set-up
+`emulator\dist`, when its `nhl24.exe` is there: HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + the VRAM
+reclaim memory fix, with hilals' DLSS/FPS/Pro options, Utah Mammoth branding and `user\texture_override` loader.
+Because it has the same `bbport_dlss.dll` as hilals' build, `tallcedar-native.txt` beside `nhl24.exe` marks it as the
+Tallcedar-native build. Its set-up
 writes `user\game_path.txt` with the game folder the player picks, and copies HajDEO's (or hilals') settings, controls and
 rosters when ticked. Nothing is moved. No other folder under `emulator` is ever taken for a build, not even when picked by
 hand: `emulator\records` holds an unsafe old exe.

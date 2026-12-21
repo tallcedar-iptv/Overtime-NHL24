@@ -22,7 +22,7 @@ from .configfile import SettingsError
 
 # What only hilals' source has: GPU.dlss_*, GPU.stretch_to_fill (emulator_settings.h), NHLPORT_FORCE_ANISO and NHLPORT_LOD_BIAS
 # (sampler.cpp). `fps`: HajDEO's launcher always writes 60. `pro`: hilals' launcher has the switch and its texture cache the fix
-# for Pro mode's black screen; HajDEO's has neither. Our combined fork is based on hilals' source, so it has them too.
+# for Pro mode's black screen; HajDEO's has neither. The Tallcedar-native build is based on hilals' source, so it has them too.
 _FULL = frozenset(('dlss', 'stretch', 'textures', 'fps', 'pro'))
 NEEDS = {'hilals': _FULL, 'hajdeo': frozenset(), builds.VRAM: _FULL}
 SIZES = ((1280, 720, '720p'), (1600, 900, '900p'), (1920, 1080, '1080p'), (2560, 1440, '1440p'), (3440, 1440, 'Ultrawide'),

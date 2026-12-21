@@ -118,7 +118,7 @@ run from source); nothing above it is searched, see `docs/SETUP.md` "Where the b
 | `set_root(id, folder)` | a folder picked by hand, checked; `ValueError` in plain words. Then call `ctl.builds_changed()` |
 | `refresh()` | look at the disk again (after an update). Then call `ctl.builds_changed()` |
 
-**Build** (frozen): `id` (`'hilals'`, `'hajdeo'`, `'hajdeo-vram'`: HajDEO with our memory fix, in `emulator\dist`, experimental; it is the default build when it is there, `current` falls back to hilals then HajDEO), `label`, `root`, `exe`, `version` (`'1.0.2'`), `version_from` (`'exe'`:
+**Build** (frozen): `id` (`'hilals'`, `'hajdeo'`, `'hajdeo-vram'`: the Tallcedar-native build, HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + our memory fix, in `emulator\dist`; it is the default build when it is there, `current` falls back to hilals then HajDEO), `label`, `root`, `exe`, `version` (`'1.0.2'`), `version_from` (`'exe'`:
 the program's own file version; `'folder'`: the folder's name; `''`), `user_dir`, `config`, `save_dir`, `eboot` (`''`: no
 game), `name` (`'hilals 1.0.2'`), `playable`, `as_dict()`. `builds.version_key(text)` compares versions.
 
@@ -250,14 +250,14 @@ watched; `tests/conftest.py` fails any test that reaches outside this PC.
 ```
 set OT24_HILALS_ROOT=<a made-up or copied build folder>
 set OT24_HAJDEO_ROOT=<another, or a folder that does not exist>
-set OT24_VRAM_ROOT=<the build with the memory fix, or a folder that does not exist>
+set OT24_VRAM_ROOT=<the Tallcedar-native build, or a folder that does not exist>
 set OT24_APP_DIR=<a folder for settings, logs and backups>
 py -3.12 -m overtime_roster --browser            (--no-open prints the address only, --port N)
 py -3.12 -m pytest -q
 ```
 
 When any `OT24_..._ROOT` is set, only those are used and no real install is looked for. A made-up build is a folder
-with `nhl24.exe` (any bytes), `bbport_dlss.dll` for hilals, `game\eboot.bin`, and copied saves in
+with `nhl24.exe` (any bytes), `bbport_dlss.dll` for hilals and the Tallcedar-native build, `tallcedar-native.txt` for the Tallcedar-native build (`hajdeo-vram`), `game\eboot.bin`, and copied saves in
 `user\home\1000\savedata\CUSA37933`; `tests/fake_builds.py` has `make_build`, `tests/conftest.py` the fixture `two_builds`.
 `tests/fake_core.py` stands in for an open roster; `tests/test_real_save.py` uses the real core when `OT24_TEST_SAVES` names a
 folder with a copied `RosterCustom0`. Other switches: `OT24_DEVTOOLS=1` (the window's developer tools),

@@ -34,6 +34,7 @@ def install(root, ident):
     for name in ('default.ini', 'global.ini'):
         shutil.copy(DATA / name, root / 'user' / 'input_config' / name)
     if ident == B.VRAM:
+        (root / B.TALL_NATIVE).write_text('Tallcedar-native build', encoding='utf-8')
         shutil.rmtree(root / 'user' / 'home')
     return root
 

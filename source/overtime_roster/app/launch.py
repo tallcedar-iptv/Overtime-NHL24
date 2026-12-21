@@ -35,7 +35,7 @@ def perf_settings(prefs):
 
 
 def vram_gc(prefs):
-    """The memory fix's switch (hajdeo-vram, our combined fork): on unless the player turned it off."""
+    """The memory fix's switch (hajdeo-vram, the Tallcedar-native build): on unless the player turned it off."""
     return (prefs.get('setup') or {}).get('vram_gc', True) is not False
 
 

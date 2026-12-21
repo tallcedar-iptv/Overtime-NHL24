@@ -12,18 +12,21 @@ version (`LICENSE`). Parts keep their own licences, whose notices are kept in th
 |---|---|---|---|
 | [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) | MatusRiedl / Iksperial | MIT (`source/LICENSES/Overtime-MIT.txt`) | The app this is a fork of: the window, the look, the shared code and the app icon |
 | [NHL 24 Roster Tool](https://github.com/hilals/nhl24-roster-tool) | hilals | no licence file in its repository | The roster save code in `source/nhl24_core/vendor/rostertool` (commit 7310d0e55ea1, recorded in `source/nhl24_core/vendor/SOURCE.json`) |
-| [NHL24 PC](https://github.com/hilals/nhl24pc) | hilals | GPL-2.0-or-later | Not included. The app can download a release from its GitHub page and start it |
-| [NHL24 PC](https://github.com/HajDEO/nhl24pc) | HajDEO | GPL-2.0-or-later | The basis of the memory-fix build in `emulator\dist` (v0.9.5, commit 035d65c9) |
-| [shadPS4](https://github.com/shadps4-emu/shadPS4) | the shadPS4 team | GPL-2.0-or-later | The emulator the builds are made from |
+| [NHL24 PC](https://github.com/hilals/nhl24pc) | hilals | GPL-2.0-or-later | The DLSS/FPS/PS4 Pro features and Utah Mammoth work merged into the Tallcedar-native build in `emulator\dist` (v1.0.2); the app can also download its releases and start them |
+| [NHL24 PC](https://github.com/HajDEO/nhl24pc) | HajDEO | GPL-2.0-or-later | The base of the Tallcedar-native build in `emulator\dist` (v0.9.5, commit 035d65c9) |
+| [shadPS4](https://github.com/shadps4-emu/shadPS4) | the shadPS4 team | GPL-2.0-or-later | The emulator all the builds are made from |
 | React, htm | Meta, Jason Miller | MIT, Apache-2.0 | `source/overtime_roster/web/vendor` (`LICENSES.txt`) |
 | Titillium Web | Accademia di Belle Arti di Urbino | OFL 1.1 | `source/overtime_roster/web/fonts` (`OFL.txt`) |
 
-## The memory-fix build (`emulator\`)
+## The Tallcedar-native build (`emulator\`)
 
-`emulator\dist\nhl24.exe` is a modified build of HajDEO's NHL24 PC v0.9.5 (commit 035d65c9; itself a shadPS4 fork),
-distributed under GPL-2.0-or-later. Its corresponding source is in `emulator\src\`, and the changes as a patch in
-`emulator\dist\nhl24-vram-reclaim-v0.9.5.patch`. Third-party licence texts are in `emulator\dist\LICENSES\` and
-`emulator\src\LICENSES\`. See `emulator\README.md`.
+`emulator\dist\nhl24.exe` is the Tallcedar-native build: HajDEO's NHL24 PC v0.9.5 (commit 035d65c9; itself a shadPS4
+fork) with hilals' v1.0.2 features (DLSS, frame-rate cap, PS4 Pro mode, Utah Mammoth, `user\texture_override`) and the
+VRAM reclaim memory fix, distributed under GPL-2.0-or-later. Its source patch is
+`emulator\dist\nhl24-tallcedar-native.patch` (full source tree on this PC in
+`C:\Apps\hajdeo-memfix-utah-textures\work\nhl24-tallcedar-native`). `emulator\src\` keeps the earlier HajDEO
+memory-fix baseline source. Third-party licence texts are in `emulator\dist\LICENSES\` and `emulator\src\LICENSES\`.
+See `emulator\README.md`.
 
 ## Game files
 

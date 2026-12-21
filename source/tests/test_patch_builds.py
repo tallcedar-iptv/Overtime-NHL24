@@ -228,7 +228,7 @@ def test_the_local_build_is_only_shown(app, web, tmp_path, monkeypatch):
     checked(ctl, api)
     r = row(ctl, 'hajdeo-vram')
     assert r['local'] and not r['can_update'] and r['rollback'] is None and not r['notes']
-    assert r['state'].startswith('Built on this PC: combined fork (HajDEO 0.9.5') and '0.9.6 is out' in r['state']
+    assert r['state'].startswith('Built on this PC: Tallcedar-native build (HajDEO 0.9.5') and '0.9.6 is out' in r['state']
     assert 'error' in api.patch_update('hajdeo-vram') and 'error' in api.patch_rollback('hajdeo-vram')
 
 

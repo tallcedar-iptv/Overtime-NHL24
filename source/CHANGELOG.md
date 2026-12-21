@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+- The included emulator build is now the **Tallcedar-native build**: HajDEO v0.9.5 with hilals' v1.0.2 features
+  (DLSS, frame-rate cap, PS4 Pro, Utah Mammoth, texture overrides) and the VRAM reclaim memory fix, bundled in
+  `emulator\dist` and picked first. Setup can still download hilals' or HajDEO's own build on demand.
+- Renamed the earlier working name to **Tallcedar-native** throughout the app, docs and marker file.
+
 ## 0.1.4
 
 - Setup's **Get Utah Mammoth pack** for the hilals build: downloads hilals' separate Utah Mammoth release asset from

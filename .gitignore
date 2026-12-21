@@ -17,6 +17,7 @@ __pycache__/
 .pytest_cache/
 
 # Runtime data, saves and logs
+emulator/dist/user/game_path.txt
 *.log
 *.rar
 *.zip

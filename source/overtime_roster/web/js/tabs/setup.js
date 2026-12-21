@@ -12,7 +12,7 @@ export const tip = 'Pick the build you play and the roster you work on. Everythi
 
 const LOOK = 4000;          // ms between looks at what may change outside the app (the game, a settings file, memory)
 
-// the window for copying a roster and the one that sets up our combined fork; they are drawn over every tab (Modals)
+// the window for copying a roster and the one that sets up the Tallcedar-native build; they are drawn over every tab (Modals)
 const windows = { open: null };
 const openWindow = (what) => windows.open && windows.open(what);
 
@@ -21,7 +21,7 @@ const WHERE_INFO = [
   { head: 'Find game', items: ["Pick the folder the game is in (the one with eboot.bin). All the builds play the game from that one folder; it is not copied.",
     'Each build keeps its own saves, settings and controls apart, in its own user folder.'] },
   { head: 'Get a build', items: ["Download hilals or HajDEO from its GitHub page into this app's folder. A build brings no game.",
-    'Our combined fork (HajDEO + hilals + memory fix) is already in this folder and is the one picked first.',
+    'Our Tallcedar-native build (HajDEO + hilals + Utah Mammoth + memory fix) is already in this folder and is the one picked first.',
     "With the hilals build, Get Utah Mammoth pack installs hilals' Utah textures and roster into that build's own user folder."] },
   { head: 'Folders', items: ['Where the build, the game, its settings and its rosters are.',
     'Auto undoes a folder you picked.'] },
@@ -75,10 +75,10 @@ function WhereCard({ s }) {
       ${s.utah && s.utah.have && html`<div class="su-get su-utah">
         <span class="su-gl">hilals build extras:</span>
         <${Button} small disabled=${off} onClick=${() => call('setup_utah')}
-          title="Downloads hilals' Utah Mammoth pack from GitHub and installs it into the hilals build: the Mammoth jersey/logo textures go into its user\\texture_override and the Utah roster goes into a free custom roster slot. Your own rosters are not replaced and nothing in game\\ or the other builds is touched.">Get Utah Mammoth pack<//>
+          title="Downloads hilals' Utah Mammoth pack from GitHub and installs it into the Tallcedar-native build (or the hilals build): the Mammoth jersey/logo textures go into its user\\texture_override and the Utah roster goes into a free custom roster slot. Your own rosters are not replaced and nothing in game\\ or the other builds is touched.">Get Utah Mammoth pack<//>
         <span class="small-note">${s.utah.installed
           ? `Installed ${s.utah.tag}${s.utah.when ? ` (${s.utah.when})` : ''}: ${s.utah.textures} textures${s.utah.slot ? `, roster in ${s.utah.slot}` : ''}.`
-          : "hilals' Mammoth textures and his Utah roster, into the hilals build in one step. Adds a new roster slot; yours are kept."}</span>
+          : "hilals' Mammoth textures and his Utah roster, into the Tallcedar-native build (or the hilals build) in one step. Adds a new roster slot; yours are kept."}</span>
       </div>`}
       ${b && html`<${Folders} b=${b} busy=${off}/>`}
       ${!b && html`<div class="su-state caution"><span class="su-st">No build yet: download hilals or HajDEO above, or press Find game and pick the folder of a build you already have.</span></div>`}
@@ -97,7 +97,7 @@ function WhereCard({ s }) {
 const BOOST_INFO = [
   { head: 'Build', items: ["Both builds are shadPS4, changed for NHL 24. Each has its own settings, rosters and saves.",
     'HajDEO: the steadier one. FSR, 60 FPS.', 'hilals: based on it, with DLSS, frame rates above 60, PS4 Pro mode and texture options.',
-    { vram: 'Combined fork: HajDEO 0.9.5 with hilals 1.0.2 (DLSS, up to 144 FPS, PS4 Pro, Utah Mammoth, texture overrides) and our memory fix that gives graphics memory back in long sessions.' }] },
+    { vram: 'Tallcedar-native build: HajDEO 0.9.5 with hilals 1.0.2 (DLSS, up to 144 FPS, PS4 Pro, Utah Mammoth, texture overrides) and our memory fix that gives graphics memory back in long sessions.' }] },
   { head: 'Output size', items: ['NHL 24 always draws at 1920 x 1080, as on the PS4. The output size is the size that picture is scaled to, not how finely the game draws.',
     'A larger size costs a little for the scaling only.'] },
   { head: 'Upscaler', items: ['How the 1920 x 1080 picture is scaled up. Off: plain scaling. FSR: sharper edges, on any card.',
@@ -190,7 +190,7 @@ function BoostCard({ s }) {
       </div>
       ${s.build && html`<div class="su-news">${s.build.about}. It has its own settings, rosters and saves.</div>`}
       ${c && c.error && html`<div class="su-state bad"><span class="su-st">${c.error}</span></div>`}
-      ${v && html`<${Row} label="Memory fix" note="Off: the combined fork runs without our memory fix, to compare the two.">
+      ${v && html`<${Row} label="Memory fix" note="Off: the Tallcedar-native build runs without our memory fix, to compare the two.">
         <${Switch} on=${v.gc} disabled=${off} onChange=${(on) => call('setup_vram_gc', on)}>Give graphics memory back<//><//>`}
       ${!none && html`<${Choices} c=${c} off=${off}/>`}
       <${OverlayRow} s=${s}/>
@@ -288,9 +288,9 @@ function VramWindow({ s, onClose }) {
     const r = await call('setup_vram', game, settings, rosters);
     if (r && r.error) setError(r.error); else onClose();
   };
-  return html`<${Modal} title="Set up the combined fork" onClose=${onClose} className="su-copy"
+  return html`<${Modal} title="Set up the Tallcedar-native build" onClose=${onClose} className="su-copy"
       buttons=${html`<${Button} big onClick=${onClose}>Cancel<//><${Button} kind="primary" big disabled=${!game || s.running || s.busy} onClick=${go}>Set it up<//>`}>
-    <p>This is our combined fork: HajDEO 0.9.5 with hilals 1.0.2 (DLSS, up to 144 FPS, PS4 Pro, Utah Mammoth, texture overrides)
+    <p>This is the Tallcedar-native build: HajDEO 0.9.5 with hilals 1.0.2 (DLSS, up to 144 FPS, PS4 Pro, Utah Mammoth, texture overrides)
       and our memory fix against the slowdown after a few games. Your other builds stay as they are.</p>
     <p>It has its own settings, rosters and saves. It uses a game folder you already have, so nothing large is copied.</p>
     <p class="sub">Game folder:</p>

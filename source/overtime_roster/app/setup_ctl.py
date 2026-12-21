@@ -320,7 +320,7 @@ class SetupCtl(Part):
         self.ctl.remember(setup={**(self.ctl.prefs.get('setup') or {}), 'vram_gc': bool(on)})
         self.ctl.changed('setup')
 
-    # --- the combined fork (hajdeo-vram) ---------------------------------------------------------------------------------
+    # --- the Tallcedar-native build (hajdeo-vram) --------------------------------------------------------------------------
     def setup_vram(self, folder, settings=False, rosters=False):
         """Make it ready: point it at a game that is there, and copy what the player ticked from HajDEO's build (or hilals').
         Everything goes into its own user folder; nothing is moved and the other build is only read."""
@@ -328,7 +328,7 @@ class SetupCtl(Part):
         build, twin = c.builds.get(builds.VRAM), c.builds.get('hajdeo') or c.builds.get('hilals')
         try:
             if build is None:
-                raise configfile.SettingsError('The combined fork is not on this PC.')
+                raise configfile.SettingsError('The Tallcedar-native build is not on this PC.')
             self._use_game_all(folder)
             if settings and twin:
                 for source, dest in ((twin.config, build.config),
@@ -485,10 +485,10 @@ class SetupCtl(Part):
             return self._refuse(f'Wait for this to finish first: {c.busy}')
         target = c.builds.get(builds.VRAM) or c.builds.get('hilals')
         if target is None:
-            return self._refuse('The combined fork (or the hilals build) is not here yet. Get the build first, then '
-                                'get the Utah Mammoth pack.')
+            return self._refuse('The Tallcedar-native build (or the hilals build) is not here yet. Get the build first, '
+                                'then get the Utah Mammoth pack.')
         if not os.path.isdir(target.user_dir):
-            return self._refuse('The combined fork has no user folder yet. Start it once, press Check again, then try.')
+            return self._refuse('The Tallcedar-native build has no user folder yet. Start it once, press Check again, then try.')
         if configfile.blocked():
             return self._refuse('NHL 24 is running. Close it first, then get the Utah Mammoth pack.')
         top = paths.app_dir(paths.CACHE, 'download')

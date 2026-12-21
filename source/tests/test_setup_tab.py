@@ -61,7 +61,7 @@ def test_the_memory_fix_is_the_default_build(app, monkeypatch):
     monkeypatch.setenv(B.ENV['hajdeo'], 'gone')
     ctl.builds.refresh()
     assert [b.id for b in ctl.builds.all()] == [B.VRAM] and ctl.builds.current.id == B.VRAM
-    assert ctl.builds.get(B.VRAM).label == 'Tallcedar'
+    assert ctl.builds.get(B.VRAM).label == 'Tallcedar-native'
     os.remove(ctl.roots[B.VRAM] / 'nhl24.exe')          # the folder is there, the program is not (yet)
     ctl.builds.refresh()
     assert ctl.builds.all() == [] and ctl.parts['setup'].view()['builds'] == []
