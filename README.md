@@ -13,6 +13,35 @@ It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtim
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet
 when the app starts.
 
+## Download and first-time setup (start here)
+
+**You need:** Windows 10/11 (64-bit), your own dumped NHL 24 game files (no game files are in this repository or
+linked from it), and the downloaded folder somewhere you can write to (for example `C:\Apps\PC Gaming\Overtime-NHL24`).
+
+1. **Get the app.**
+   - **Easiest — everything in one ZIP:** on the repository page press **Code → Download ZIP**, extract it. The ZIP
+     contains `OvertimeNHL24.exe`, the included emulator build (`emulator\dist\`, HajDEO v0.9.5 with a video-memory
+     fix) and the source. Then skip to step 3.
+   - **Or just the app:** download `OvertimeNHL24.exe` from the
+     [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases) into its own folder. You will then
+     download a build from inside the app in step 4.
+2. **Put your game files in `game\`.** Inside the extracted folder create `game\` (if it is not there) and copy your
+   dumped NHL 24 game files into it. `game\eboot.bin` must be there. No game files are included.
+3. **Start `OvertimeNHL24.exe`.** Windows SmartScreen may warn because the exe is unsigned: **More info → Run anyway**.
+4. **In Setup:**
+   - press **Find game…** and pick your `game\` folder (this points every build at the one game folder);
+   - pick a build in the list — *HajDEO + memory fix (experimental)* is included and picked first — or press
+     **Download hilals** / **Download HajDEO** to fetch one of those builds from GitHub into this folder (needs the
+     internet);
+   - open a roster under **Which roster do you work on?** (if the list is empty, start NHL 24 once, go to **Customize
+     Rosters** and save a custom roster), or press **Play NHL 24**.
+5. **To update rosters to today's NHL:** open **Patch** → choose **Roster update** (raw updates only) or
+   **Roster + ratings** (also the approximate rating refresh) → **Check** → **Apply** → **Save**. The full walk-through
+   is below under *Update your rosters to today's NHL*.
+
+Everything after this section is the detailed reference: folder layout, every setting, the rating model, how the app
+updates itself, and how to rebuild it.
+
 ## You need
 
 - Windows 10/11 (x64).
