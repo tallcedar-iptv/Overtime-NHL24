@@ -1,20 +1,21 @@
-"""Updating the app itself from its own GitHub repository (`tallcedar-iptv/Overtime-NHL24`).
+"""Updating the app itself from a published Release of its GitHub repository (`tallcedar-iptv/Overtime-NHL24`).
 
-The About window has the button. It reads the repository's `main` branch: the version in
-`source/overtime_roster/__init__.py` and `OvertimeNHL24.exe` at the top. When the version there is newer than the one
-running, *Update* downloads that exe, checks its size and git blob hash against GitHub's API, and replaces only the
+Only **published releases** count. A push to `main` does not reach users: the newest Release (not a draft, not a
+pre-release) that has `OvertimeNHL24.exe` attached is the offer. Releasing one is: bump the version, build the exe,
+commit and push, tag `vX.Y.Z`, then make a GitHub Release for that tag with `OvertimeNHL24.exe` attached.
+
+The About window has the button. When the release's version is newer than the running app, *Update* downloads that
+asset, checks its size and sha256 against the release's description (GitHub's API digest), and replaces only the
 running exe: builds, the game folder, saves, rosters, settings and backups are never touched. A small PowerShell
 helper waits for this process to end, puts the new file in its place and starts it again near the old one.
 
 Nothing runs at the app's start: a look at GitHub follows the player's click. Requests go through net.py and say
-nothing about the player (User-Agent only). A run from source (`python -m overtime_roster`) can check but cannot replace
-itself; it is told to use git pull.
+nothing about the player (User-Agent only). A run from source (`python -m overtime_roster`) can check but cannot
+replace itself; it is told to use git pull.
 """
 import hashlib
 import http.client
-import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -28,15 +29,12 @@ from . import ghrelease as gh, net, paths
 from .registry import Part
 from .shell import friendly_date
 
-RAW = 'https://raw.githubusercontent.com/{repo}/main/'
-API = 'https://api.github.com/repos/{repo}/contents/'
 TIMEOUT = 30
 EXE_MAX = 80 << 20           # bytes: the app exe is about 16 MB; anything far bigger is not it
 CLOSE_DELAY = 1.0            # seconds between starting the helper and closing the app (the page shows the message)
-_VERSION = re.compile(r"^\s*VERSION\s*=\s*['\"]([^'\"]+)['\"]", re.M)
 
 
-# --- talking to GitHub (the one place that uses the network; tests replace _read) --------------------------------------
+# --- talking to GitHub (the network is in _published and _read; tests replace both) -------------------------------------
 def _read(url, limit, progress=None):
     """(the bytes, the length GitHub said) of a URL. ReleaseError in plain words on any failure."""
     req = net.request(url, {'Cache-Control': 'no-cache'})
@@ -54,7 +52,7 @@ def _read(url, limit, progress=None):
             return b''.join(parts), total
     except urllib.error.HTTPError as err:
         if err.code == 404:
-            raise gh.ReleaseError("GitHub does not have that file in the repository's main branch any more.") from err
+            raise gh.ReleaseError('GitHub does not have that file any more (it may have been taken down).') from err
         raise gh.ReleaseError(f'GitHub answered with an error ({err.code}). Try again later.') from err
     except (OSError, http.client.HTTPException, TimeoutError) as err:
         if net.certificate_failed(err):
@@ -63,28 +61,23 @@ def _read(url, limit, progress=None):
         raise gh.ReleaseError('GitHub did not answer. Check the internet connection, then try again.') from err
 
 
-def blob_sha(data):
-    """The git blob hash of some bytes: what GitHub's contents page gives as `sha` for a file."""
-    return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+def _published():
+    """Every finished release of the app's repository (ghrelease.releases; drafts and pre-releases left out)."""
+    return gh.releases(REPO)
 
 
 def latest():
-    """{'version', 'exe_sha', 'size'} of what the repository's main branch holds. ReleaseError when it, or the exe, is
-    not there or cannot be read."""
-    raw = _read(RAW.format(repo=REPO) + 'source/overtime_roster/__init__.py', 1 << 16)[0].decode('utf-8', 'replace')
-    m = _VERSION.search(raw)
-    if not m:
-        raise gh.ReleaseError("The repository's version could not be read, so the app cannot tell whether it is newer.")
-    version = gh.version_text(m.group(1)) or m.group(1).strip()
-    body = _read(API.format(repo=REPO) + f'{EXE_NAME}?ref=main', 1 << 20)[0]
-    try:
-        meta = json.loads(body)
-    except ValueError as err:
-        raise gh.ReleaseError("GitHub's answer about the app file could not be read. Try again later.") from err
-    sha, size = meta.get('sha'), meta.get('size')
-    if not isinstance(sha, str) or not isinstance(size, int) or size <= 0:
-        raise gh.ReleaseError(f'The repository has no {EXE_NAME} yet, so there is nothing to download.')
-    return {'version': version, 'exe_sha': sha, 'size': size}
+    """The newest published release that has OvertimeNHL24.exe attached:
+    {'version', 'tag', 'size', 'sha256', 'url', 'date'}. ReleaseError when there is none."""
+    releases = _published()
+    for rel in releases:
+        asset = next((a for a in rel['assets'] if a['name'].lower() == EXE_NAME.lower()), None)
+        if asset:
+            return {'version': rel['version'], 'tag': rel['tag'], 'size': asset['size'], 'sha256': asset['sha256'],
+                    'url': asset['url'], 'date': rel['date']}
+    if releases:
+        raise gh.ReleaseError(f'The newest release has no {EXE_NAME} attached, so there is nothing to download yet.')
+    raise gh.ReleaseError('The repository has no published release yet. Nothing was changed.')
 
 
 def _newer(info, current=VERSION):
@@ -207,6 +200,9 @@ class UpdateCtl(Part):
             return self._refuse('Press Check for updates first.')
         if not _newer(self.info):
             return self._refuse('You already have the newest version.')
+        if not self.info.get('sha256'):
+            return self._refuse('GitHub gives no checksum for the new version, so the app will not install what it '
+                                'cannot check.')
         if not self._frozen():
             return self._refuse('This is a run from source, so the app cannot replace itself. Use git pull, or build the '
                                 'exe with source\\packaging\\build.ps1.')
@@ -229,15 +225,13 @@ class UpdateCtl(Part):
             folder = tempfile.mkdtemp(prefix='get-', dir=top)
             new = target + '.ot24-new'
             try:
-                url = RAW.format(repo=REPO) + EXE_NAME
-
                 def progress(got, total):
                     c.say(f'Downloading version {info["version"]}...', 'info', got / total if total else -1,
                           f'{got >> 20} of {info["size"] >> 20} MB')
-                data, _said = _read(url, EXE_MAX, progress)
-                if len(data) != info['size'] or blob_sha(data) != info['exe_sha']:
-                    raise gh.ReleaseError('The download is not the file GitHub describes (its size or checksum is wrong). '
-                                          'Nothing was changed. Try again.')
+                data, _said = _read(info['url'], EXE_MAX, progress)
+                if len(data) != info['size'] or hashlib.sha256(data).hexdigest() != info['sha256']:
+                    raise gh.ReleaseError('The download is not the file the release describes (its size or checksum is '
+                                          'wrong). Nothing was changed. Try again.')
                 if data[:2] != b'MZ':
                     raise gh.ReleaseError('The download is not a program. Nothing was changed.')
                 try:

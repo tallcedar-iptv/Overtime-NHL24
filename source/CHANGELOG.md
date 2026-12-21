@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- About → **Check for updates** now reads **published GitHub Releases** only (the newest release with
+  `OvertimeNHL24.exe` attached); a push to `main` no longer reaches users until it is released. The download is
+  checked against the release's sha256.
+
 ## 0.1.1
 
 - About → **Check for updates**: reads the app's GitHub repository (`tallcedar-iptv/Overtime-NHL24`, main branch),

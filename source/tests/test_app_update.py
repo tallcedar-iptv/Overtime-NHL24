@@ -1,7 +1,7 @@
-"""The app's own update button (app/update_ctl.py): reads the repository's main branch, compares versions, downloads
-only the app exe to a temporary folder, checks it, and leaves a helper script that replaces the exe and restarts.
+"""The app's own update button (app/update_ctl.py): reads only published GitHub Releases, compares versions, downloads
+only the app exe, checks size and sha256, and leaves a helper script that replaces the exe and restarts.
 No test reaches GitHub; the helper script is never run."""
-import json
+import hashlib
 import os
 import time
 
@@ -11,6 +11,7 @@ from overtime_roster.app import ghrelease as gh, update_ctl as U
 from overtime_roster.window import main as app_main
 
 NEW_EXE = b'MZ' + b'\x90' * 4096 + b'new version'
+URL = 'https://github.com/tallcedar-iptv/Overtime-NHL24/releases/download/v9.9.9/OvertimeNHL24.exe'
 
 
 def settle(ctl):
@@ -21,19 +22,18 @@ def settle(ctl):
     assert not ctl.busy
 
 
-def repo(version='9.9.9', exe=NEW_EXE, sha=None, size=None):
-    """What update_ctl._read answers for the repository's main branch."""
-    files = {
-        U.RAW.format(repo=U.REPO) + 'source/overtime_roster/__init__.py':
-            f"\"\"\"doc\"\"\"\nAPP_NAME = 'Overtime NHL 24'\nVERSION = '{version}'\n".encode(),
-        U.API.format(repo=U.REPO) + f'{U.EXE_NAME}?ref=main':
-            json.dumps({'name': U.EXE_NAME, 'sha': sha or U.blob_sha(exe), 'size': len(exe) if size is None else size}).encode(),
-        U.RAW.format(repo=U.REPO) + U.EXE_NAME: exe,
-    }
-    seen = []
+def release(version='9.9.9', exe=NEW_EXE, name='OvertimeNHL24.exe', sha=None, size=None):
+    return {'tag': 'v' + version, 'version': version, 'date': '2026-12-20T00:00:00Z', 'notes': '',
+            'assets': [{'name': name, 'size': len(exe) if size is None else size,
+                        'sha256': hashlib.sha256(exe).hexdigest() if sha is None else sha, 'url': URL}]}
+
+
+def publish(monkeypatch, *releases, exe=NEW_EXE):
+    """GitHub's releases list, newest first, and a _read that serves `exe` at URL."""
+    monkeypatch.setattr(U, '_published', lambda: list(releases))
+    files = {URL: exe}
 
     def read(url, limit, progress=None):
-        seen.append(url)
         if url not in files:
             raise AssertionError(url)
         data = files[url]
@@ -42,8 +42,7 @@ def repo(version='9.9.9', exe=NEW_EXE, sha=None, size=None):
         if progress:
             progress(len(data), len(data))
         return data, len(data)
-    read.seen, read.files = seen, files
-    return read
+    monkeypatch.setattr(U, '_read', read)
 
 
 @pytest.fixture
@@ -52,30 +51,49 @@ def app(monkeypatch):
     return ctl, api
 
 
-def test_the_about_window_can_check_for_a_newer_version(app, monkeypatch):
+def test_the_about_window_can_check_for_a_newer_release(app, monkeypatch):
     ctl, api = app
     u = ctl.parts['appupdate']
     assert u.view()['text'].startswith('Check whether a newer version')
-    fake = repo('0.1.99')
-    monkeypatch.setattr(U, '_read', fake)
+    publish(monkeypatch, release('0.1.99'))
     api.appupdate_check()
     settle(ctl)
     v = ctl.host.sources['appupdate']()
-    assert v['latest'] == '0.1.99' and v['newer'] and v['checked'] and v['text'].startswith('Version 0.1.99 is out. You have 0.1.1.')
+    assert v['latest'] == '0.1.99' and v['newer'] and v['checked']
+    assert v['text'].startswith(f'Version 0.1.99 is out. You have {U.VERSION}.')
     assert v['can_install'] is False              # a run from source cannot replace itself
     assert 'run from source' in v['text'] and 'git pull' in v['text']
-    # not newer: the same or an older one
-    monkeypatch.setattr(U, '_read', repo('0.0.1'))
+    # not newer: the same or an older release
+    publish(monkeypatch, release('0.0.1'))
     api.appupdate_check()
     settle(ctl)
     v = ctl.host.sources['appupdate']()
     assert not v['newer'] and v['can_install'] is False and 'newest version' in v['text']
-    assert u.install()['error'] and 'Check' not in ''
+
+
+def test_only_published_releases_with_the_exe_count(app, monkeypatch):
+    ctl, api = app
+    publish(monkeypatch)                          # no release at all
+    api.appupdate_check()
+    settle(ctl)
+    assert 'no published release yet' in ctl.host.sources['appupdate']()['text']
+    publish(monkeypatch, release('0.1.99', name='something-else.zip'))
+    api.appupdate_check()
+    settle(ctl)
+    v = ctl.host.sources['appupdate']()
+    assert 'no OvertimeNHL24.exe attached' in v['text'] and not v['newer']
+    # a release without a checksum is seen as newer, but never installed
+    publish(monkeypatch, release('0.1.99', sha=''))
+    api.appupdate_check()
+    settle(ctl)
+    assert ctl.host.sources['appupdate']()['newer']
+    reply = api.appupdate_install()
+    assert 'no checksum' in reply['error']
 
 
 def test_install_from_source_is_refused_in_words(app, monkeypatch):
     ctl, api = app
-    monkeypatch.setattr(U, '_read', repo('9.9.9'))
+    publish(monkeypatch, release('9.9.9'))
     api.appupdate_check()
     settle(ctl)
     reply = api.appupdate_install()
@@ -85,9 +103,9 @@ def test_install_from_source_is_refused_in_words(app, monkeypatch):
 def test_a_failed_check_says_why(app, monkeypatch):
     ctl, api = app
 
-    def read(url, limit, progress=None):
+    def broken():
         raise gh.ReleaseError('GitHub did not answer. Check the internet connection, then try again.')
-    monkeypatch.setattr(U, '_read', read)
+    monkeypatch.setattr(U, '_published', broken)
     api.appupdate_check()
     settle(ctl)
     v = ctl.host.sources['appupdate']()
@@ -111,9 +129,9 @@ def frozen_app(app, monkeypatch, tmp_path):
     return ctl, api, exe, folder, events
 
 
-def test_a_newer_version_downloads_checks_and_writes_the_new_exe_beside_it(app, monkeypatch, tmp_path):
+def test_a_newer_release_downloads_checks_and_writes_the_new_exe_beside_it(app, monkeypatch, tmp_path):
     ctl, api, exe, folder, events = frozen_app(app, monkeypatch, tmp_path)
-    monkeypatch.setattr(U, '_read', repo('0.2.0'))
+    publish(monkeypatch, release('0.2.0'))
     api.appupdate_check()
     settle(ctl)
     v = ctl.host.sources['appupdate']()
@@ -134,17 +152,12 @@ def test_a_newer_version_downloads_checks_and_writes_the_new_exe_beside_it(app, 
     text = open(script, encoding='utf-8-sig').read()
     assert str(exe) in text and str(new) in text and 'Start-Process' in text
     assert 'The app closes and starts the new version' in ctl.status['text']
-    # the exe was asked for once, from the repository's main branch
-    assert ctl.parts['appupdate'].info['version'] == '0.2.0'
 
 
 def test_a_tampered_or_incomplete_download_is_refused_and_leaves_nothing(app, monkeypatch, tmp_path):
     ctl, api, exe, folder, events = frozen_app(app, monkeypatch, tmp_path)
-    good = repo('0.2.0', exe=NEW_EXE)
-    bad_bytes = b'MZ tampered!'
-    # GitHub describes NEW_EXE; the raw file delivers something else
-    good.files[U.RAW.format(repo=U.REPO) + U.EXE_NAME] = bad_bytes
-    monkeypatch.setattr(U, '_read', good)
+    # the release describes NEW_EXE (size and sha256), but the download delivers other bytes
+    publish(monkeypatch, release('0.2.0'), exe=b'MZ tampered!')
     api.appupdate_check()
     settle(ctl)
     api.appupdate_install()
@@ -152,14 +165,14 @@ def test_a_tampered_or_incomplete_download_is_refused_and_leaves_nothing(app, mo
     assert ctl.status['tone'] == 'bad' and 'checksum' in ctl.status['text']
     assert events['closed'] == 0 and events['scripts'] == []
     assert not exe.with_name(exe.name + '.ot24-new').exists()
-    # not a program at all
+    # a matching file that is not a program
     other = b'PK' + b'\x00' * 50
-    fake = repo('0.2.0', exe=other)
-    fake.files[U.RAW.format(repo=U.REPO) + U.EXE_NAME] = b'\x00' + other[1:]
-    monkeypatch.setattr(U, '_read', fake)
+    publish(monkeypatch, release('0.2.0', exe=other), exe=other)
+    api.appupdate_check()
+    settle(ctl)
     api.appupdate_install()
     settle(ctl)
-    assert ctl.status['tone'] == 'bad' and events['closed'] == 0
+    assert ctl.status['tone'] == 'bad' and 'not a program' in ctl.status['text'] and events['closed'] == 0
     assert not exe.with_name(exe.name + '.ot24-new').exists()
 
 
@@ -169,5 +182,26 @@ def test_install_before_a_check_is_refused(app, monkeypatch, tmp_path):
     assert 'Press Check' in reply['error'] and events['closed'] == 0
 
 
-def test_the_sha_is_the_git_blob_hash_of_the_bytes():
-    assert U.blob_sha(b'hello\n') == 'ce013625030ba8dba906f756967f9e9ca394464a'
+def test_drafts_and_pre_releases_are_not_offered(app, monkeypatch):
+    """ghrelease.releases leaves them out; the updater only ever looks at finished releases."""
+    ctl, api = app
+    raw = [
+        {'tag_name': 'v9.9.9', 'draft': True, 'prerelease': False, 'published_at': '2026-12-20T00:00:00Z',
+         'assets': [{'name': 'OvertimeNHL24.exe', 'size': len(NEW_EXE), 'state': 'uploaded',
+                     'browser_download_url': URL, 'digest': 'sha256:' + hashlib.sha256(NEW_EXE).hexdigest()}]},
+        {'tag_name': 'v9.9.8', 'draft': False, 'prerelease': True, 'published_at': '2026-12-20T00:00:00Z',
+         'assets': [{'name': 'OvertimeNHL24.exe', 'size': len(NEW_EXE), 'state': 'uploaded',
+                     'browser_download_url': URL, 'digest': 'sha256:' + hashlib.sha256(NEW_EXE).hexdigest()}]},
+    ]
+    import json
+
+    def ask(path, missing_ok=False):
+        if path.endswith('/releases?per_page=100'):
+            return raw
+        if missing_ok:
+            return None
+        raise AssertionError(path)
+    monkeypatch.setattr(gh, '_ask', ask)
+    assert U._published() == []
+    with pytest.raises(gh.ReleaseError, match='no published release'):
+        U.latest()

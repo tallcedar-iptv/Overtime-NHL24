@@ -5,7 +5,7 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and an optional,
 clearly approximate attribute-based rating refresh is included.
 
-Current version: **0.1.1** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.2** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
 
@@ -179,11 +179,12 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 
 ## Updating the app itself
 
-Open **About** (top left) and press **Check for updates**. The app reads its own GitHub repository
-([tallcedar-iptv/Overtime-NHL24](https://github.com/tallcedar-iptv/Overtime-NHL24), `main` branch): the version in
-`source/overtime_roster/__init__.py` and `OvertimeNHL24.exe` at the top. If the version there is newer, **Update to X**
-downloads that exe, checks its size and GitHub's file hash, puts it beside OvertimeNHL24.exe, then the app closes,
-replaces itself and starts the new version.
+Open **About** (top left) and press **Check for updates**. The app asks GitHub for the newest **published Release**
+of its repository ([tallcedar-iptv/Overtime-NHL24](https://github.com/tallcedar-iptv/Overtime-NHL24/releases)) that has
+`OvertimeNHL24.exe` attached. If that release's version is newer than the one running, **Update to X** downloads the
+asset, checks its size and the release's sha256, puts it beside OvertimeNHL24.exe, then the app closes, replaces itself
+and starts the new version. Drafts, pre-releases and ordinary commits to `main` are not offered: only a published
+release goes out.
 
 Only the app exe is replaced: builds, the game folder, saves, rosters, settings and backups are never touched. If you run
 from source (`py -3.12 -m overtime_roster`), the button only tells you when a newer version exists — update with
@@ -192,17 +193,18 @@ from source (`py -3.12 -m overtime_roster`), the button only tells you when a ne
 ### Publishing a new version (maintainer)
 
 1. Change `VERSION` in `source/overtime_roster/__init__.py` and `version` in `source/pyproject.toml` (for example
-   `0.1.1` → `0.1.2`), and add a line for it at the top of `source/CHANGELOG.md`.
+   `0.1.2` → `0.1.3`), and add a line for it at the top of `source/CHANGELOG.md`.
 2. Build the exe: `cd source` then `powershell -ExecutionPolicy Bypass -File packaging\build.ps1` (it writes
    `OvertimeNHL24.exe` into the repository folder).
 3. Commit the source change and `OvertimeNHL24.exe` with the version in the message, and push to `main`.
-4. Tag it and push the tag: `git tag -a v0.1.2 -m "Overtime NHL 24 0.1.2"` then `git push origin v0.1.2`.
-5. Make a GitHub Release for the tag (Releases → Draft a new release → tag `v0.1.2` → attach `OvertimeNHL24.exe` →
-   Publish).
+4. Tag it and push the tag: `git tag -a v0.1.3 -m "Overtime NHL 24 0.1.3"` then `git push origin v0.1.3`.
+5. Make a GitHub Release for the tag (Releases → Draft a new release → tag `v0.1.3`, not a draft, not a pre-release →
+   attach `OvertimeNHL24.exe` → Publish).
 
-**In the app:** *Check for updates* reads `main` (the version file and `OvertimeNHL24.exe`), so step 3 is what users' update
-button sees. **For humans:** the tags (step 4) and the Releases page (step 5) are what show which commit is which
-version. Tag every version; commit messages alone do not make a version visible on GitHub.
+**This release is the update:** the app's *Check for updates* offers the newest published Release that has
+`OvertimeNHL24.exe` attached and whose version is newer than the running app. Pushing to `main` (step 3), a draft or a
+pre-release does not reach users — only step 5 does. Tags (step 4) are what make each version point at its commit on
+GitHub.
 
 ## What it writes
 
