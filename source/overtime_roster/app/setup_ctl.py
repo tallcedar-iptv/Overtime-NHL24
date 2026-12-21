@@ -8,6 +8,10 @@ Looking writes nothing: a build's files change only through the calls that say s
 import os
 import shutil
 import tempfile
+import time
+
+import nhl24_core as core
+from nhl24_core import slots
 
 from . import builds, configfile, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, paths, pcinfo, rostercopy
 from .registry import Part
@@ -21,7 +25,7 @@ class SetupCtl(Part):
              'setup_find_set': 'find_set', 'setup_auto': 'auto', 'setup_set': 'set_one', 'setup_settings': 'settings',
              'setup_settings_save': 'settings_save', 'setup_input': 'input', 'setup_input_save': 'input_save',
              'setup_perf': 'set_perf', 'setup_vram_gc': 'set_vram_gc', 'setup_vram': 'setup_vram',
-             'setup_download': 'download',
+             'setup_download': 'download', 'setup_utah': 'install_utah',
              'setup_copy_targets': 'copy_targets', 'setup_copy': 'copy', 'setup_play': 'play'}
     TAB = 'setup'
 
@@ -66,6 +70,11 @@ class SetupCtl(Part):
             {'key': '', 'label': 'Settings and controls', 'path': now.user_dir if os.path.isdir(now.user_dir) else ''},
             {'key': '', 'label': 'Rosters', 'path': now.save_dir if os.path.isdir(now.save_dir) else ''},
             {'key': '', 'label': "Overtime's backups", 'path': paths.app_dir(paths.BACKUPS)}]}
+        hilals = c.builds.get('hilals')
+        utah = (c.prefs.get('setup') or {}).get('utah') or {}
+        out['utah'] = {'have': hilals is not None, 'build': hilals.root if hilals else '',
+                       'installed': bool(utah), 'tag': utah.get('tag', ''), 'when': utah.get('when', ''),
+                       'textures': utah.get('textures', 0), 'slot': utah.get('slot', ''), 'name': utah.get('name', '')}
         out['problems'] = launch.problems(now)
         out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())
         if now.id == builds.VRAM:
@@ -463,6 +472,93 @@ class SetupCtl(Part):
             c.changed('setup')
             c.say(message, 'bad')
         c.job(f'Getting {name} from GitHub...', work, done, failed, expected=(gh.ReleaseError,))
+        return None
+
+    # --- hilals' Utah Mammoth pack: its textures and roster, into the hilals build, in one step -----------------------------
+    def install_utah(self):
+        """Fetch hilals' Utah Mammoth pack (jerseys/logo textures + his Utah roster) from GitHub and put it in the hilals
+        build: the .dds files into its user\texture_override, the roster into a free custom roster slot (never over an
+        existing one). Nothing in the game folder or the other builds is touched."""
+        c = self.ctl
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        hilals = c.builds.get('hilals')
+        if hilals is None:
+            return self._refuse('The hilals build is not here yet. Download it first (Download hilals above), then get '
+                                'the Utah Mammoth pack.')
+        if not os.path.isdir(hilals.user_dir):
+            return self._refuse('The hilals build has no user folder yet. Start it once, press Check again, then try.')
+        if configfile.blocked():
+            return self._refuse('NHL 24 is running. Close it first, then get the Utah Mammoth pack.')
+        top = paths.app_dir(paths.CACHE, 'download')
+        title = "hilals' Utah Mammoth pack"
+
+        def work():
+            found = next(((r, a) for r in gh.releases(gh.REPOS['hilals']) if (a := gh.utah_for(r)) is not None), None)
+            if found is None:
+                raise gh.ReleaseError("hilals' releases have no Utah Mammoth pack yet. Nothing was changed.")
+            release, asset = found
+            if not asset['sha256']:
+                raise gh.ReleaseError(f"GitHub gives no checksum for {asset['name']}, so it cannot be checked. It was not "
+                                      'downloaded.')
+            folder = None
+            try:
+                for old in os.listdir(top):
+                    shutil.rmtree(os.path.join(top, old), ignore_errors=True)
+                folder = tempfile.mkdtemp(prefix='utah-', dir=top)
+                where = os.path.join(folder, 'download')
+                os.mkdir(where)
+                label = f"{title} ({release['version']})"
+
+                def progress(got, size):
+                    c.say(f'Downloading {label}...', 'info', got / max(size, 1), f'{got >> 20} of {size >> 20} MB')
+                path = gh.download(asset, where, progress)
+                c.say(f'Unpacking {label}...', 'info', -1)
+                pack = gh.unpack_utah(path, os.path.join(folder, 'pack'))
+                try:
+                    save = slots.read(pack['slot'])
+                except core.CoreError as err:
+                    raise gh.ReleaseError(f"The roster in hilals' Utah pack cannot be read: {err}. Nothing was changed.") from err
+                textures = os.path.join(hilals.user_dir, 'texture_override')
+                try:
+                    os.makedirs(textures, exist_ok=True)
+                    for src in pack['textures']:
+                        shutil.copyfile(src, os.path.join(textures, os.path.basename(src)))
+                except OSError as err:
+                    raise gh.file_problem(err, 'the Utah textures') from err
+                slot, slot_name = '', ''
+                rostercopy.make_home(hilals)
+                free = core.next_free_slot(hilals.save_dir)
+                if free:
+                    try:
+                        made = slots.write(save, save.db, hilals.save_dir, free, paths.app_dir(paths.BACKUPS),
+                                           reason="hilals' Utah Mammoth pack")
+                    except core.CoreError as err:
+                        raise gh.ReleaseError(f'The Utah roster could not be added: {err}') from err
+                    except OSError as err:
+                        raise gh.file_problem(err, 'the Utah roster') from err
+                    slot = free
+                    slot_name = (made or {}).get('label') or f'Custom Roster {int(free[len("RosterCustom"):]) + 1}'
+                return {'tag': release['version'], 'textures': len(pack['textures']), 'slot': slot, 'name': slot_name}
+            except OSError as err:
+                raise gh.file_problem(err, 'the Utah Mammoth pack') from err
+            finally:
+                if folder:
+                    shutil.rmtree(folder, ignore_errors=True)
+
+        def done(result):
+            state = {**result, 'when': time.strftime('%Y-%m-%d %H:%M')}
+            c.remember(setup={**(c.prefs.get('setup') or {}), 'utah': state})
+            c.changed('setup', 'rosters')
+            where = (f"roster in {result['slot']}" + (f" ({result['name']})" if result['name'] else '')
+                     if result['slot'] else 'no free roster slot, so textures only')
+            c.say(f"Utah Mammoth pack {result['tag']} installed in {hilals.name}: {result['textures']} textures, {where}.",
+                  'good')
+
+        def failed(message):
+            c.changed('setup')
+            c.say(message, 'bad')
+        c.job(f'Getting {title}...', work, done, failed, expected=(gh.ReleaseError,))
         return None
 
     # --- Play --------------------------------------------------------------------------------------------------------------

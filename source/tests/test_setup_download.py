@@ -1,12 +1,14 @@
 """Setup's download of a build from GitHub: the app as a launcher. GitHub is FakeGitHub: no test reaches the
 internet, and every folder is made up."""
+import hashlib
 import pathlib
 import threading
 import time
 
 import pytest
 
-from overtime_roster.app import builds as B, ghrelease as gh, procs
+from nhl24_core import slots
+from overtime_roster.app import builds as B, ghrelease as gh, procs, setup_ctl
 from overtime_roster.window import main as app_main
 from setup_kit import install
 from test_patch_builds import FakeGitHub, make_zip
@@ -121,3 +123,107 @@ def test_a_release_without_a_zip_is_not_taken_for_a_new_build(fresh, web):
     settle(ctl)
     assert ctl.status['tone'] == 'bad' and 'zip' in ctl.status['text']
     assert not (home / 'NHL24-PC-v1.0.3').exists()
+
+
+# --- hilals' Utah Mammoth pack (textures + roster), installed into the hilals build in one step
+UTAH_FILES = {'slot/DATA': b'data', 'slot/INDEX': b'idx', 'slot/NAME': b'RosterCustom6',
+              'slot/sce_sys/param.sfo': b'sfo', 'user/texture_override/a.dds': b'dds a',
+              'user/texture_override/b.dds': b'dds b', 'install.bat': b'@echo off'}
+
+
+def add_utah(web, data, tag='v1.0.2', name='NHL24-Utah-Roster-2026-10-30.zip'):
+    repo = gh.REPOS['hilals']
+    rel = next(r for r in web.releases[repo] if r['tag_name'] == tag)
+    url = f'https://github.com/{repo}/releases/download/{tag}/{name}'
+    web.files[url] = data
+    rel['assets'].append({'name': name, 'size': len(data), 'state': 'uploaded', 'browser_download_url': url,
+                          'digest': 'sha256:' + hashlib.sha256(data).hexdigest()})
+
+
+def test_utah_for_finds_only_the_pack_asset():
+    rel = {'assets': [{'name': 'NHL24-PC-v1.0.2-ready-to-run.zip'}, {'name': 'nhl24.exe'},
+                      {'name': 'NHL24-Utah-Roster-2026-10-30.zip'}]}
+    assert gh.utah_for(rel)['name'] == 'NHL24-Utah-Roster-2026-10-30.zip'
+    assert gh.utah_for({'assets': [{'name': 'NHL24-PC-v1.0.2-ready-to-run.zip'}]}) is None
+
+
+def test_unpack_utah_extracts_textures_and_names_the_slot(tmp_path):
+    z = tmp_path / 'utah.zip'
+    z.write_bytes(make_zip(UTAH_FILES))
+    pack = gh.unpack_utah(str(z), str(tmp_path / 'pack'))
+    assert pathlib.Path(pack['slot']).name == 'RosterCustom6' and pack['name'] == 'RosterCustom6'
+    assert sorted(pathlib.Path(p).name for p in pack['textures']) == ['a.dds', 'b.dds']
+    assert (pathlib.Path(pack['slot']) / 'DATA').read_bytes() == b'data'
+    assert not (tmp_path / 'install.bat').exists()          # its scripts are never run
+
+
+def test_unpack_utah_refuses_unsafe_or_incomplete_zips(tmp_path):
+    bad = tmp_path / 'bad.zip'
+    bad.write_bytes(make_zip({**UTAH_FILES, '../evil.dll': b'x'}))
+    with pytest.raises(gh.ReleaseError, match='unsafe name'):
+        gh.unpack_utah(str(bad), str(tmp_path / 'a'))
+    assert not (tmp_path / 'evil.dll').exists()
+    note = tmp_path / 'note.zip'
+    note.write_bytes(make_zip({'slot/DATA': b'd', 'slot/INDEX': b'i', 'slot/NAME': b'RosterCustom6'}))
+    with pytest.raises(gh.ReleaseError, match='no textures'):
+        gh.unpack_utah(str(note), str(tmp_path / 'b'))
+    empty = tmp_path / 'empty.zip'
+    empty.write_bytes(make_zip({'user/texture_override/a.dds': b'd'}))
+    with pytest.raises(gh.ReleaseError, match='no roster slot'):
+        gh.unpack_utah(str(empty), str(tmp_path / 'c'))
+
+
+def test_the_utah_pack_is_installed_into_hilals_in_one_step(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    api.setup_download('hilals')
+    settle(ctl)
+    hilals = ctl.builds.get('hilals')
+    assert hilals is not None and ctl.parts['setup'].view()['utah']['have'] is True
+    saves = pathlib.Path(hilals.save_dir)
+    saves.mkdir(parents=True, exist_ok=True)
+    (saves / 'RosterCustom0').mkdir()
+    (saves / 'RosterCustom0' / 'DATA').write_bytes(b'mine')      # an existing roster: never replaced
+    add_utah(web, make_zip(UTAH_FILES))
+    monkeypatch.setattr(slots, 'game_running', lambda: False)
+
+    class FakeSave:
+        db = b'db'
+        display_name = 'Utah Mammoth 2026-10-30'
+    monkeypatch.setattr(setup_ctl.slots, 'read', lambda folder: FakeSave())
+    written = []
+
+    def fake_write(save, db, savedata, slot, backups, **kw):
+        written.append((slot, kw.get('reason')))
+        p = pathlib.Path(savedata) / slot
+        p.mkdir(parents=True)
+        (p / 'DATA').write_bytes(b'utah')
+        return {'slot': slot}
+    monkeypatch.setattr(setup_ctl.slots, 'write', fake_write)
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    tex = pathlib.Path(hilals.user_dir) / 'texture_override'
+    assert sorted(p.name for p in tex.glob('*.dds')) == ['a.dds', 'b.dds']
+    assert [p.read_bytes() for p in sorted(tex.glob('*.dds'))] == [b'dds a', b'dds b']
+    assert written == [('RosterCustom1', "hilals' Utah Mammoth pack")]
+    assert (saves / 'RosterCustom0' / 'DATA').read_bytes() == b'mine'
+    assert (saves / 'RosterCustom1' / 'DATA').read_bytes() == b'utah'
+    view = ctl.parts['setup'].view()['utah']
+    assert view['installed'] and view['tag'] == '1.0.2' and view['textures'] == 2 and view['slot'] == 'RosterCustom1'
+
+
+def test_the_utah_pack_needs_the_hilals_build(fresh):
+    home, hajdeo, ctl, api = fresh
+    reply = api.setup_utah()
+    assert 'hilals build is not here' in reply['error'] and not ctl.busy
+
+
+def test_the_utah_pack_is_refused_while_nhl24_runs(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    api.setup_download('hilals')
+    settle(ctl)
+    add_utah(web, make_zip(UTAH_FILES))
+    asked = len(web.asked)
+    monkeypatch.setattr(setup_ctl.configfile, 'blocked', lambda: True)
+    reply = api.setup_utah()
+    assert 'NHL 24 is running' in reply['error'] and len(web.asked) == asked

@@ -21,7 +21,8 @@ const WHERE_INFO = [
   { head: 'Find game', items: ["Pick the folder the game is in (the one with eboot.bin). All the builds play the game from that one folder; it is not copied.",
     'Each build keeps its own saves, settings and controls apart, in its own user folder.'] },
   { head: 'Get a build', items: ["Download hilals or HajDEO from its GitHub page into this app's folder. A build brings no game.",
-    'The memory-fix build (HajDEO with our changes) is already in this folder and is the one picked first.'] },
+    'The memory-fix build (HajDEO with our changes) is already in this folder and is the one picked first.',
+    "With the hilals build, Get Utah Mammoth pack installs hilals' Utah textures and roster into that build's own user folder."] },
   { head: 'Folders', items: ['Where the build, the game, its settings and its rosters are.',
     'Auto undoes a folder you picked.'] },
   { head: 'Memory', items: ['NHL 24 takes about 8 GB from Windows at its start. With little free, Windows uses the disk instead and the game slows down.',
@@ -70,6 +71,14 @@ function WhereCard({ s }) {
         <span class="su-gl">Get a build from GitHub:</span>
         ${s.get.filter((g) => !g.have).map((g) => html`<${Button} small disabled=${off} onClick=${() => call('setup_download', g.id)}
           title=${`${g.about}. The newest release is downloaded into this app's folder. The game is not copied: all builds play the one game folder.`}>Download ${g.name}<//>`)}
+      </div>`}
+      ${s.utah && s.utah.have && html`<div class="su-get su-utah">
+        <span class="su-gl">hilals build extras:</span>
+        <${Button} small disabled=${off} onClick=${() => call('setup_utah')}
+          title="Downloads hilals' Utah Mammoth pack from GitHub and installs it into the hilals build: the Mammoth jersey/logo textures go into its user\\texture_override and the Utah roster goes into a free custom roster slot. Your own rosters are not replaced and nothing in game\\ or the other builds is touched.">Get Utah Mammoth pack<//>
+        <span class="small-note">${s.utah.installed
+          ? `Installed ${s.utah.tag}${s.utah.when ? ` (${s.utah.when})` : ''}: ${s.utah.textures} textures${s.utah.slot ? `, roster in ${s.utah.slot}` : ''}.`
+          : "hilals' Mammoth textures and his Utah roster, into the hilals build in one step. Adds a new roster slot; yours are kept."}</span>
       </div>`}
       ${b && html`<${Folders} b=${b} busy=${off}/>`}
       ${!b && html`<div class="su-state caution"><span class="su-st">No build yet: download hilals or HajDEO above, or press Find game and pick the folder of a build you already have.</span></div>`}

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.4
+
+- Setup's **Get Utah Mammoth pack** for the hilals build: downloads hilals' separate Utah Mammoth release asset from
+  GitHub (checked against GitHub's sha256), unpacks it safely and in one step installs it into the hilals build —
+  `user\texture_override\*.dds` (the Mammoth jerseys/logos) into that build's own `user` folder and the Utah roster
+  into the next free custom roster slot (`RosterCustom0`..`9`). Existing rosters are never overwritten; if all slots
+  are taken the textures are still installed and the message says so. The scripts in the pack are never run, nothing
+  in `game\` or in the other builds is touched, and the textures and roster survive hilals build updates (updates
+  replace program files only). The Setup card shows the installed pack's release, texture count and roster slot, and
+  the game must be closed.
+
 ## 0.1.3
 
 - Patch's Roster update card has **What to patch**: **Roster update** (today's NHL rosters, numbers and lines only —

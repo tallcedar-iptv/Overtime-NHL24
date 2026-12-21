@@ -38,6 +38,7 @@ PATCHES = 'user/patches/'
 _VERSION = re.compile(r'(\d+(?:\.\d+)+)([a-z]?)(?![a-z0-9])')
 _EARLY = re.compile(r'(?:alpha|beta|preview|nightly|test|rc\d*)(?![a-z])')
 _ZIP = re.compile(r'nhl24-pc-v?\d[\d.]*[a-z]?(-ready-to-run)?\.zip')
+_UTAH = re.compile(r'(?:utah|mammoth).*\.zip')      # hilals' Utah Mammoth + roster pack, beside the build
 _DEVICE = re.compile(r'(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?', re.I)
 
 
@@ -162,6 +163,13 @@ def files_for(release):
         return [min(zips, key=lambda z: z[:2])[2]]
     single = {a['name'].lower(): a for a in release['assets']}
     return [single[n] for n in SINGLE if n in single] if GAME in single else []
+
+
+def utah_for(release):
+    """The Utah Mammoth pack asset of a hilals release (a separate zip: textures + a roster slot), or None."""
+    return next((a for a in release['assets']
+                 if a['name'].lower().endswith('.zip') and _UTAH.search(a['name'].lower()) and not _ZIP.fullmatch(a['name'].lower())),
+                None)
 
 
 def plain_notes(text):
@@ -386,6 +394,65 @@ def unpack_all(path, folder):
     root = os.path.join(folder, *exes[0].split('/')[:-1])
     check_program(os.path.join(root, GAME))
     return root
+
+
+def unpack_utah(path, folder):
+    """Extract hilals' Utah Mammoth pack from its release zip into a new folder. Returns {'slot': the roster slot's
+    folder (named as its NAME says), 'textures': [the .dds files], 'name': the original slot name}. Same safety checks
+    as unpack: unsafe names, links and an oversized zip are refused whole; a zip without a roster slot or textures is
+    refused too."""
+    os.mkdir(folder)
+    broken = ReleaseError('The downloaded zip is damaged. Nothing was changed.')
+    try:
+        with zipfile.ZipFile(path) as z:
+            infos = z.infolist()
+            seen = set()
+            for i in infos:
+                kind = stat.S_IFMT(i.external_attr >> 16)
+                if (not _safe(i.orig_filename) or not _safe(i.filename) or i.filename.lower() in seen or i.flag_bits & 1
+                        or kind not in (0, stat.S_IFREG, stat.S_IFDIR)):
+                    raise ReleaseError('The zip holds a file with an unsafe name, so it was not opened. Nothing was changed.')
+                seen.add(i.filename.lower())
+            if sum(i.file_size for i in infos) > UNPACKED_MAX:
+                raise ReleaseError('The zip is far bigger than the Utah Mammoth pack can be, so it was not opened. Nothing '
+                                   'was changed.')
+            for i in infos:
+                if i.is_dir():
+                    continue
+                to = os.path.join(folder, *i.filename.split('/'))
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                with z.open(i) as src, open(to, 'xb') as dst:       # reading to the end checks the file's CRC
+                    shutil.copyfileobj(src, dst, BLOCK)
+                if os.path.getsize(to) != i.file_size:
+                    raise broken
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, NotImplementedError, RuntimeError, ValueError) as err:
+        raise broken from err
+    except OSError as err:
+        raise file_problem(err) from err
+    except Exception as err:
+        if type(err).__module__ in ('zlib', 'lzma', '_lzma'):
+            raise broken from err
+        raise
+    slot = os.path.join(folder, 'slot')
+    if not all(os.path.isfile(os.path.join(slot, n)) for n in ('DATA', 'INDEX', 'NAME')):
+        raise ReleaseError("The zip is not hilals' Utah Mammoth pack (it has no roster slot in it). Nothing was changed.")
+    textures = []
+    tex_dir = os.path.join(folder, 'user', 'texture_override')
+    if os.path.isdir(tex_dir):
+        textures = [os.path.join(tex_dir, n) for n in sorted(os.listdir(tex_dir))
+                    if n.lower().endswith('.dds') and os.path.isfile(os.path.join(tex_dir, n))]
+    if not textures:
+        raise ReleaseError("The zip is not hilals' Utah Mammoth pack (it has no textures in it). Nothing was changed.")
+    try:
+        name = open(os.path.join(slot, 'NAME'), encoding='utf-8', errors='replace').read().strip()
+    except OSError as err:
+        raise file_problem(err) from err
+    if re.fullmatch(r'RosterCustom\d+', name):
+        better = os.path.join(folder, name)
+        if not os.path.exists(better):
+            os.rename(slot, better)
+            slot = better
+    return {'slot': slot, 'textures': textures, 'name': name}
 
 
 def check_program(path):

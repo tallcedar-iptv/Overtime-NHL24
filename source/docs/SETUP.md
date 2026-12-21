@@ -10,6 +10,7 @@
 | `launch.py` | the checks before the start, the start, the game's end |
 | `pcinfo.py` | free memory, what uses the most, the screen |
 | `rostercopy.py` | a roster to another build |
+| `ghrelease.py` | the builds' GitHub releases: finding a release, the Utah Mammoth pack, checked downloads and safe unzip |
 
 ## Where the builds are
 
@@ -88,6 +89,17 @@ emulator takes at its start (`src/core/address_space.cpp`).
 
 When the game ends with an error code, or within 20 seconds, the app says so in words and offers the log. The emulator may start itself
 again (`Emulator::Relaunch`): the new process is followed, its exit code is not known.
+
+## hilals' Utah Mammoth pack (`setup_utah`)
+
+`ghrelease.utah_for(release)` finds hilals' separate Utah asset (a zip with `slot/` and `user/texture_override/*.dds`);
+`ghrelease.unpack_utah` safely extracts it (same name/link/size checks as the builds), names the slot folder from its
+`NAME` file and refuses a zip without a roster slot or textures. `setup_ctl.install_utah` runs in a job: downloads the
+newest hilals release that has the asset (checked against GitHub's sha256), copies the `.dds` files into the hilals
+build's `user/texture_override`, and writes the roster with `slots.write` into `next_free_slot` of the hilals build's
+saves (`paths.BACKUPS` gets a backup if anything were ever replaced; the slot is free). Nothing is written while NHL 24
+runs; the pack's own scripts are never executed; `game\` and the other builds' `user\` folders are untouched. The
+result is remembered in `setup.utah` (`tag, textures, slot, name, when`) and shown on the Setup card.
 
 ## The build with the memory fix (`hajdeo-vram`)
 

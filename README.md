@@ -5,7 +5,7 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and an optional,
 clearly approximate attribute-based rating refresh is included.
 
-Current version: **0.1.3** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.4** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
 
@@ -32,7 +32,7 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
    - press **Find game…** and pick your `game\` folder (this points every build at the one game folder);
    - pick a build in the list — *HajDEO + memory fix (experimental)* is included and picked first — or press
      **Download hilals** / **Download HajDEO** to fetch one of those builds from GitHub into this folder (needs the
-     internet);
+     internet). With the hilals build installed, Setup also shows **Get Utah Mammoth pack** (see below);
    - open a roster under **Which roster do you work on?** (if the list is empty, start NHL 24 once, go to **Customize
      Rosters** and save a custom roster), or press **Play NHL 24**.
 5. **To update rosters to today's NHL:** open **Patch** → choose **Roster update** (raw updates only) or
@@ -209,6 +209,23 @@ written to disk only when you press **Save**. Your rosters are never touched whi
   - `skipped` — too few NHL games to rate (no season of 20 for skaters, 10 for goalies), no type in the roster, or the
     roster is not the format this reads. Nothing is written for him, and the reason is shown — except the roster floor:
     if he is on an NHL club roster and under 75 he becomes `low` and is raised to 75.
+
+### hilals' Utah Mammoth pack (textures + roster)
+
+The hilals build ships its **Utah Mammoth** content as a separate release asset (`NHL24-Utah-Roster-*.zip`): Mammoth
+jersey/logo textures plus a Utah roster slot. With the hilals build in the folder, **Setup → Get Utah Mammoth pack**
+downloads the newest one from hilals' GitHub releases, checks it against GitHub's sha256, and installs it in one step:
+
+- the `.dds` textures go into the hilals build's `user\texture_override\` (its own `user` folder — nothing in
+  `game\` or the other builds is touched);
+- the roster goes into the next free custom roster slot of the hilals build (`RosterCustom0` to `RosterCustom9`).
+  Existing rosters are never overwritten; if all ten slots are taken, only the textures are installed and the app says
+  so;
+- the scripts inside hilals' zip are never run. Close NHL 24 first: the app refuses while it is running.
+
+The Setup card then shows the installed release, how many textures and which slot. The pack is required for the full
+Mammoth look: the app's own roster update moves Utah's players on the `UTA` club, but it does not add textures or
+rename a save's club identity. Build updates replace program files only, so the installed textures and roster stay.
 
 ### What the roster update does not change
 
