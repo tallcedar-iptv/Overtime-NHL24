@@ -5,6 +5,10 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and an optional,
 clearly approximate attribute-based rating refresh is included.
 
+Current version: **0.1.1** — every version is tagged `vX.Y.Z` and listed on the
+[Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
+`source/CHANGELOG.md`).
+
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet
 when the app starts.
@@ -187,13 +191,18 @@ from source (`py -3.12 -m overtime_roster`), the button only tells you when a ne
 
 ### Publishing a new version (maintainer)
 
-1. Change `VERSION` in `source/overtime_roster/__init__.py` (for example `0.1.1` → `0.1.2`).
+1. Change `VERSION` in `source/overtime_roster/__init__.py` and `version` in `source/pyproject.toml` (for example
+   `0.1.1` → `0.1.2`), and add a line for it at the top of `source/CHANGELOG.md`.
 2. Build the exe: `cd source` then `powershell -ExecutionPolicy Bypass -File packaging\build.ps1` (it writes
    `OvertimeNHL24.exe` into the repository folder).
-3. Commit both the source change and `OvertimeNHL24.exe`, and push to `main`.
+3. Commit the source change and `OvertimeNHL24.exe` with the version in the message, and push to `main`.
+4. Tag it and push the tag: `git tag -a v0.1.2 -m "Overtime NHL 24 0.1.2"` then `git push origin v0.1.2`.
+5. Make a GitHub Release for the tag (Releases → Draft a new release → tag `v0.1.2` → attach `OvertimeNHL24.exe` →
+   Publish).
 
-That's all: the next *Check for updates* in the app sees the new version and the new exe in the repository. (No GitHub
-Release is needed, though you can still create one for people to download the exe from the Releases page.)
+**In the app:** *Check for updates* reads `main` (the version file and `OvertimeNHL24.exe`), so step 3 is what users' update
+button sees. **For humans:** the tags (step 4) and the Releases page (step 5) are what show which commit is which
+version. Tag every version; commit messages alone do not make a version visible on GitHub.
 
 ## What it writes
 
