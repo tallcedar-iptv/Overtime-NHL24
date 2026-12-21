@@ -21,6 +21,7 @@ when the app starts.
 ## Folder layout
 
     Overtime-NHL24\
+      OvertimeNHL24.exe   the app, ready to run (source\packaging\build.ps1 rebuilds it)
       source\        the app's source (Python 3.12, pywebview, React + htm)
       emulator\
         dist\        the included build: nhl24.exe, its DLLs, a clean user\ template, licences, source patch
@@ -28,7 +29,6 @@ when the app starts.
         README.md    about that build and how to rebuild it
       game\          your NHL 24 game files (you add these)
       NHL24-PC-v...  hilals / HajDEO builds you add or download
-      OvertimeNHL24.exe   the app, ready to run (source\packaging\build.ps1 rebuilds it)
 
 The app looks for builds only inside this folder: a subfolder with `nhl24.exe` is hilals' build when `bbport_dlss.dll`
 is beside it, HajDEO's without; `emulator\dist\` is the memory-fix build, which is picked first. Every build plays the
@@ -36,8 +36,17 @@ one game in `game\` and keeps its own saves, settings and shader cache in its ow
 
 ## Run it
 
-`OvertimeNHL24.exe` in this folder is ready to run (Windows 10/11 x64): start it. It was built from `source\` with
-PyInstaller; `source\packaging\build.ps1` rebuilds it.
+Double-click `OvertimeNHL24.exe`. (Windows SmartScreen may warn because it is unsigned: **More info → Run anyway**.) It
+was built from `source\` with PyInstaller; `source\packaging\build.ps1` rebuilds it.
+
+**First start**
+
+1. Put your dumped NHL 24 game files in `game\` (`game\eboot.bin` must be there).
+2. Start `OvertimeNHL24.exe` and open **Setup**.
+3. Press **Find game…** and pick the `game\` folder. This points every build at that one game folder.
+4. Pick the build in the build list: *HajDEO + memory fix (experimental)* is included and picked first; press
+   **Download hilals** or **Download HajDEO** to fetch one of those builds from GitHub into this folder.
+5. Open a roster (Setup → **Which roster do you work on?**) — see the roster guide below — or press **Play NHL 24**.
 
 Or run it from source (Python 3.12):
 
@@ -46,27 +55,120 @@ Or run it from source (Python 3.12):
     py -3.12 -m overtime_roster              # its own window
     py -3.12 -m overtime_roster --browser    # or in your browser
 
-Or rebuild `OvertimeNHL24.exe` into this folder (one level above `source\`):
+## Update your rosters to today's NHL — step by step
 
-    cd source
-    powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+The roster update works on **the open roster** of the build picked in Setup. Everything happens in the app first and is
+written to disk only when you press **Save**. Your rosters are never touched while NHL 24 is running.
 
-First start: open **Setup**. Press *Find game…* and pick the `game\` folder (this points every build at it). Pick a build
-in the list; the included memory-fix build needs nothing more, or download hilals or HajDEO. Then:
+### Before you start
 
-- **Setup** — build, graphics settings, controls, the F9 overlay, and the roster to edit.
-- **Patch** — updates the open roster to today's NHL (NHL.com, Daily Faceoff, AHL; preview, apply, undo, save), and
-  updates the hilals / HajDEO builds from GitHub (Check, Update, Roll back, Versions… to install any older release).
-  *Attribute-based rating refresh (approximate — not EA-accurate)* is an off-by-default part of the roster update:
-  it rewrites the attributes behind the overall, by position and playing type, from up to three seasons of NHL numbers
-  and NHL Edge. Players without enough data are skipped and listed. It is a guess from numbers, not EA's formula.
-- **Roster**, **Lines**, **Strategy** — edit players, lines and strategies in the open roster.
-- **F9** in the game — an overlay with FPS, frame time, GPU, temperature, video memory, CPU and RAM, and a session log.
+- Close NHL 24: the app refuses to save while the game is open.
+- In **Setup**, pick the build (each build has its own rosters) and open the roster you want to update: under **Which
+  roster do you work on?** click it. If the list is empty, start NHL 24 once, go to **Customize Rosters** and save a
+  custom roster; it then appears in the list.
+- First time: save the result as a **new** roster (step 6) so the one you started from stays as it was.
+
+### The steps (Patch tab)
+
+1. Open **Patch**. The **Roster update** card is the big one at the left.
+2. Under **Parts of the update**, choose what the update may change:
+
+   | Part | Default | What it does |
+   |---|---|---|
+   | Player moves | on | Puts every real NHL player who is in the roster on his current club (NHL.com). |
+   | New players | on | Creates real NHL players the roster does not have yet. Their overall is an estimate from this season's numbers, capped at 84. Source: NHL.com. |
+   | Players who left | on | Takes off an NHL club the players no longer on its real list: to the AHL club that lists them if AHL data is on, else to the free agents. Players Daily Faceoff lists as hurt stay. Sources: NHL.com, Daily Faceoff, AHL. |
+   | Jersey numbers | on | The numbers the players wear now; whoever wore it gives way. Source: NHL.com. |
+   | Captains | on | The C and the A's from each club's last game report. A captain who missed that game keeps his C. Source: NHL.com game reports. |
+   | Real lines | on | Lines, defence pairs, goalies, power play and penalty kill as Daily Faceoff last listed them. What it does not list is dealt. Source: Daily Faceoff. |
+   | AHL clubs | off | Puts players the game has on the AHL club that lists them. Source: theahl.com. |
+   | New AHL players | off | Also makes the AHL players the game does not have (a few hundred, estimated ratings). Needs AHL clubs. |
+   | Attribute-based rating refresh (approximate — not EA-accurate) | off | Rewrites attributes behind the overall of NHL players from this season's and the last two seasons' numbers; see below. Sources: NHL.com season numbers, NHL Edge. |
+
+   You can change the switches at any time; with a comparison on the page it is made again without downloading again.
+3. Press **Check**. The app downloads today's numbers and compares the open roster with them. **Nothing has changed
+   yet.** Where the numbers come from: NHL.com rosters, season numbers and game reports; Daily Faceoff lines and
+   injuries; theahl.com when AHL is on; and for the rating refresh NHL Edge. They are cached for 10 minutes (the first
+   Check with the rating refresh on takes a minute or so: every skater's Edge numbers are fetched). If a site cannot be
+   reached, the copy saved from before is used and the source line says so; without a saved copy, that part is left out
+   and the preview tells you (for example, without Daily Faceoff the update holds back releases, because it cannot tell
+   who is hurt).
+4. Review the preview:
+   - **Changed by you** — changes that would undo what you edited by hand (moved, created, traded or released a player,
+     gave a number or letter, set a club's lines). They are kept unless you tick **Change it**.
+   - **Changes by club** — press a club's name to see each change and untick single ones; the tick beside the club
+     leaves the whole club as it is.
+   - **Attribute-based rating refresh (approximate — not EA-accurate)** — shown when you switched it on: how many
+     players would change and how many were skipped and why. Press **See every player's old and new overall** for the
+     whole list: old → new overall, every attribute that would change, and a confidence tag (`high`, `low`, `skipped`).
+     Only `high` players change; untick a player in his club's list to leave him out.
+   - **To know** — warnings and notes from the download.
+   - **What's in your roster now** (right) — the counts from the open roster itself, and how far it is from today's NHL.
+5. Press **Apply N changes**. The changes go into the open roster as one undo step; **Undo the update** takes the whole
+   update back. Nothing is on disk yet: the game does not see it until you save.
+6. Press **Save** (the Save row under the update, or the bottom Save bar, or Ctrl+S). **Update this roster** writes over
+   the open roster; choose **Save as a new roster**, type a name and press **Save as new** to keep the original and
+   write a new slot. Before writing, the app keeps a backup copy of the slot in `%LOCALAPPDATA%\OvertimeNHL24\backups`,
+   writes, reads back and checks. It will not save while NHL 24 is running.
+7. In NHL 24 go to **Customize Rosters** and load the custom roster so the game uses it.
+
+### The attribute-based rating refresh (approximate — not EA-accurate)
+
+- Off by default. On the default path **no existing player's rating is changed**; only new players get the estimated
+  overall above.
+- It is a guess from numbers, **not EA's ratings formula**, and does not claim to reproduce it.
+- For every matched NHL player it works out what his attributes should be from up to three seasons (the current one
+  and the two before, weighted toward the current one) of NHL.com numbers (goals, assists, shots, shooting %, power
+  play, penalty minutes, plus/minus, ice time, face-offs) and NHL Edge (skating speed, 20+ mph speed bursts, shot speed,
+  defensive-zone share). For goalies it uses save percentage, goals against, shots against per game (workload), starts
+  and wins.
+- Players are grouped by position (C, LW, RW, D and goalies) and playing type (Sniper, Playmaker, Two-way forward, Power
+  forward, Grinder, Enforcer, Offensive / Defensive / Two-way / Enforcer defenceman; all goalies together) and only
+  compared inside their group. A group with fewer than 10 players holding enough data is skipped whole.
+- It writes **attributes only**: shooting (wrist and slap accuracy and power), hands (puck control, passing, deking),
+  skating (speed, acceleration, agility), face-offs for centres, and awareness, defence, body and strength as fits the
+  type; defencemen weight defensive or offensive attributes by type. Goalies get goalie attributes only (angles, rebound
+  control, vision, shot recovery, poise).
+- The stored overall then follows the attributes through the same formula the app uses when attributes are edited on a
+  player's card; it is never set on its own. Playing type, role, position, potential and X-Factors are left alone.
+- An attribute changes only when it would move by **3 points or more**; the target is blended half-way with the stored
+  value, so players having ordinary seasons barely move.
+- **Skipped, never estimated** (`skipped`): fewer than two seasons with enough games (20 a season for skaters, 10 for
+  goalies), fewer than 10 like players in the group, or no ratings/type in the roster. **Low confidence** (`low`, also
+  skipped): under a full season's games across the seasons used (82 for skaters, 40 for goalies), or no NHL Edge numbers
+  for a skater. Every skipped player is listed with the reason. If the roster is not the format this reads, the whole
+  refresh is skipped.
+
+### What the roster update does not change
+
+- Contracts and salaries (not in this kind of save), injuries (the game stores none in a roster), player photos, and
+  leagues other than the NHL and the AHL.
+- Existing players' ratings — unless the rating refresh switch is on.
+- Anything on disk before you press Save.
+
+### If something looks wrong
+
+- **Undo the update** (in the Roster update card) takes the whole update back while it is the newest edit and unsaved.
+  Individual steps can be undone in **My edits** (bottom bar on Roster / Lines / Strategy).
+- Every Save keeps the previous slot in `%LOCALAPPDATA%\OvertimeNHL24\backups`.
+- The preview always shows what would happen before **Apply**; untick a club, a change or a player to leave it out.
+
+## The other tabs
+
+- **Roster** — the team's players; edit a player's card (attributes, overall, number, position, type, role, potential,
+  X-Factors), make a new player, move/trade/release, export/import a spreadsheet. Edits wait in the open roster: press
+  **Apply** on the card, then **Save**. **My edits** shows every change and can undo it.
+- **Lines** — even strength, power play, penalty kill, 4-on-4, 3-on-3, extra attacker, shootout and letters; click a
+  spot, then a player. **Deal all lines** fills them; **Fill from Daily Faceoff** uses the preview then applies.
+- **Strategy** — team, forward line and defence pair strategies. Only fields with solid evidence are shown; penalty
+  kill and power play are not editable and keep their values. Apply and save as above.
+- **F9** in the game — an overlay with FPS, frame time, 1% lows, GPU use, temperature, video memory, CPU, RAM and
+  memory growth, colour-coded near the limits, and a session log in the app folder.
 
 ## What it writes
 
-- Its own folder, `%LOCALAPPDATA%\OvertimeNHL24`: settings, logs, cache and a backup of a roster before each Save.
-- A roster only when you press Save, and never while NHL 24 runs; backups are kept.
+- Its own folder, `%LOCALAPPDATA%\OvertimeNHL24`: settings, logs, cache, and backups of a roster before each Save.
+- A roster only when you press Save, and never while NHL 24 runs.
 - Each build's own `user\` folder: its settings, controls and saves. Nothing is written into `game\`.
 
 ## Licences and credits
