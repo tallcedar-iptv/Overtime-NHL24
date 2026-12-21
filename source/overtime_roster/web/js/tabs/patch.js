@@ -161,10 +161,10 @@ function RosterCard({ u, save, go }) {
       ${p && p.rating_counts && (p.rating_counts.high + p.rating_counts.low + p.rating_counts.skipped > 0) && html`<${Group} id="ratingrefresh"
           title="Attribute-based rating refresh (approximate — not EA-accurate)" on=${p.rating_counts.changed > 0}
           count=${`${p.rating_counts.changed} would change`}
-          sub=${`${p.rating_counts.high} high confidence (${p.rating_counts.changed} with attribute changes), ${p.rating_counts.low} low confidence skipped, ${p.rating_counts.skipped} skipped for too little data`}
+          sub=${`${p.rating_counts.high} high confidence, ${p.rating_counts.low} low confidence (applied too, with care), ${p.rating_counts.skipped} skipped for too little data`}
           open=${open === 'ratingrefresh'} onOpen=${(v) => set('ratingrefresh', v)}>
         <div class="gp-rsum">
-          <p class="small-note">A guess from up to three seasons of NHL numbers and NHL Edge, by position and playing type — not EA's formula. Only attributes are written; the overall follows them. A player changes only when an attribute would move by 3 points or more.</p>
+          <p class="small-note">A guess from NHL numbers — points, shots and NHL Edge numbers per 60 minutes over up to three seasons (small samples shrunk toward the league rate), plus ice time and age — by position and playing type, not EA's formula. Only attributes are written; the overall follows them. A player changes only when an attribute would move by 2 points or more. Goalies are only nudged (at most 4 points): save percentage alone cannot tell a good goalie from a busy one.</p>
           <${Button} small onClick=${() => call('rosterupdate_ratings', true)}>See every player's old and new overall<//>
         </div>
       <//>`}
@@ -297,8 +297,8 @@ export function Modals() {
     ${rt && rt.open && html`<${Modal} wide title="Attribute-based rating refresh (approximate — not EA-accurate)"
         className="gp-notes-modal gp-ratings-modal" onClose=${closeRatings}
         buttons=${html`<${Button} kind="pick" big onClick=${closeRatings}>Close<//>`}>
-      <p class="small-note">A guess from up to three seasons of NHL numbers and NHL Edge, by position and playing type — not EA's formula. <b>high</b>: applied when ticked; <b>low</b>: too few games or no Edge numbers, skipped; <b>skipped</b>: too little data or fewer than ten like players, skipped. A high-confidence player can be unticked in his club's list in Changes by club.</p>
-      <div class="gp-rlegend"><span class="gp-rcount">${rt.counts.changed} would change</span><span>${rt.counts.high} high confidence</span><span>${rt.counts.low} low confidence, skipped</span><span>${rt.counts.skipped} skipped, too little data</span></div>
+      <p class="small-note">A guess from NHL numbers per 60 minutes over up to three seasons and NHL Edge, plus ice time and age, by position and playing type — not EA's formula. <b>high</b>: two or more full seasons of numbers (and NHL Edge); applied when ticked. <b>low</b>: fewer games, one season or no NHL Edge numbers; computed the same way and applied too, but treat with care. <b>skipped</b>: too few NHL games to say. Every player can be unticked in his club's list in Changes by club.</p>
+      <div class="gp-rlegend"><span class="gp-rcount">${rt.counts.changed} would change</span><span>${rt.counts.high} high confidence</span><span>${rt.counts.low} low confidence</span><span>${rt.counts.skipped} skipped, too little data</span></div>
       <div class="gp-rlist">${rt.rows.map((r) => html`<div key=${r.key} class=${cls('gp-rrow', 'c-' + r.confidence, r.attrs.length && 'has')}>
         <span class=${cls('gp-rtag', r.confidence)}>${r.confidence}</span>
         <span class="gp-rname">${r.name}</span>

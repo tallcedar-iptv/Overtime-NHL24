@@ -589,9 +589,9 @@ def test_the_rating_refresh_is_off_by_default_and_changes_nothing(roster, web):
     assert bytes(r._db) == before and not any('/edge/' in asked or '/2' in asked for asked in web.asked)
 
 
-def three_centres(r, web):
-    """Three centres of one club in buckets big enough: their numbers can be made thin or missing on purpose."""
-    picked = [p for p in r.team('MTL')['players'] if p['position'] == 'C' and p['type'] in ('TWF', 'PLY')][:3]
+def four_centres(r, web):
+    """Four centres of one club: their numbers can be made thin or missing on purpose."""
+    picked = [p for p in r.team('MTL')['players'] if p['position'] == 'C' and p['type'] in ('TWF', 'PLY')][:4]
     by_id = {p['id']: p for p in web.clubs['MTL']}
     return [by_id[p['id']] for p in picked]
 
@@ -599,25 +599,29 @@ def three_centres(r, web):
 def test_the_rating_refresh_previews_then_writes_attributes_only(roster, web, backups):
     r = roster
     before = bytes(r._db)
-    full, thin, rookie = three_centres(r, web)
-    web.no_edge.add(full['nhl'])               # low: no NHL Edge numbers
+    full, thin, rookie, nobody = four_centres(r, web)
+    web.no_edge.add(full['nhl'])               # low: no NHL Edge numbers (still applied)
     web.thin[thin['nhl']] = [20, 20, 5]        # low: 45 games over two seasons (under 82)
-    web.thin[rookie['nhl']] = [30, 10, 10]     # skipped: one season only
+    web.thin[rookie['nhl']] = [30, 10, 10]     # low: one season of enough games
+    web.thin[nobody['nhl']] = [10, 10, 10]     # skipped: no season with enough games
     u = r.preview_update(rating_options())
     assert bytes(r._db) == before
     rated = {x['id']: x for x in u['ratings']}
     changes = [c for c in u['changes'] if c['kind'] == 'rating']
     assert u['counts']['ratings'] == len(changes) > 0
-    for p, flag in ((full, 'low'), (thin, 'low'), (rookie, 'skipped')):
+    for p, flag in ((full, 'low'), (thin, 'low'), (rookie, 'low'), (nobody, 'skipped')):
         x = rated[p['id']]
-        assert x['confidence'] == flag and x['attrs'] == [] and x['new_overall'] == x['overall'] and x['reason']
+        assert x['confidence'] == flag and x['reason'], (x['name'], x['confidence'], x['reason'])
+    gone = rated[nobody['id']]
+    assert gone['attrs'] == [] and gone['new_overall'] == gone['overall']
+    assert not any(c['id'] == nobody['id'] for c in changes)
     world = World(bytearray(r._db))
     for c in changes:
         x = rated[c['id']]
-        assert x['confidence'] == 'high' and x['attrs']
+        assert x['confidence'] in ('high', 'low') and x['attrs']
         assert c['text'].startswith(f"Overall {x['overall']} -> {x['new_overall']}")
         said = players.overall_after(world, c['id'], {a['key']: a['new'] for a in x['attrs']})
-        assert x['new_overall'] == said and all(abs(a['new'] - a['old']) >= 3 for a in x['attrs'])
+        assert x['new_overall'] == said and all(abs(a['new'] - a['old']) >= 2 for a in x['attrs'])
     was = {w: r.player(w) for w in rated}
     out = r.apply_update()
     assert out['done'].get('ratings') == len(changes) and out['failed'] == []

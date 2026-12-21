@@ -231,29 +231,28 @@ with the slot between sessions (in the cache folder).
 ### Rating refresh (approximate — not EA-accurate)
 
 Part of the update, behind the `ratings` switch (off by default). `nhl24_core/rating_refresh.py` holds the model and its
-reasoning; it writes attributes only (by `players.set_attributes`), never the overall on its own: the stored overall
-moves by what those same attributes are worth in `ovr_calc`'s fitted formula (`players.overall_after`), as when a card
-is edited. A change is one tickable `Change` of `kind 'rating'`, `switch 'ratings'`, key `rating:<id>`, one per player;
+reasoning. It writes attributes only (`players.set_attributes`), never the overall on its own: the stored overall moves
+by what those same attributes are worth in `ovr_calc`'s fitted formula (`players.overall_after`), as when a card is
+edited. A change is one tickable `Change` of `kind 'rating'`, `switch 'ratings'`, key `rating:<id>`, one per player;
 the player's type, role, position, potential and X-Factors are not touched.
 
+The model is **performance-anchored**: per-60-minute production (points, goals, assists, shots, power-play goals) over
+up to three seasons weighted toward the current one, shrunk toward the position group's mean by minutes played (or
+shots for save %) for small samples, plus ice time, power-play usage, plus/minus and defensive-zone share (NHL Edge
+too), and an age curve that lifts young players and trims older ones. That becomes a target overall; attributes get a
+metric-driven profile and a uniform shift weighted by position and playing type, solved so `ovr_calc` values them at
+the target. An attribute is written only when it would move by at least 2 points. A group under 10 players is skipped.
+Goalie numbers only nudge the stored rating (`GOALIE_TRUST` 0.3 of the gap, at most `GOALIE_MAX_MOVE` 4 points): save
+percentage alone does not say how much of it is the goalie and how much is the defence in front of him.
+
 **Rating**: `{id, name, team, team_name, position, type, bucket, overall, new_overall, confidence, reason, attrs: [{key, label,
-old, new}]}`. `confidence`: `'high'` (two seasons with enough NHL games over the last three, a full season's games
-(82 skaters, 40 goalies), NHL Edge numbers for skaters, and at least 10 like players in the same position/type bucket),
-`'low'` (too few games or no Edge numbers), `'skipped'` (fewer than two seasons, a bucket under 10, no type or ratings,
-or a roster format this does not read). Only `'high'` players are written; the others have no `attrs` and
-`new_overall == overall`, with `reason` saying why. An attribute is written only when it would move by at least 3 points
-(1–99). Sources: the current season's and the two before it (`club-stats/<club>/<season>/2`), and NHL Edge
-(`edge/skater-comparison/<id>/<season>/2`) for the current season.
-
-When a download fails the saved copy is used and the source's `problem` says so. With no saved copy: for NHL.com rosters
-`SyncError` `network` (offline) or `format` (the site changed and cannot be read); any other source is left out, with the
-reason in its `problem` and its switch doing nothing (`lines` then deals).
-
-Not possible: contracts, salaries, injuries (the game has none in a roster), portraits of new players, and leagues other than
-the NHL and AHL (no source).
-
-Hosts, only with `refresh=True`: `api-web.nhle.com`, `www.nhl.com`, `www.dailyfaceoff.com`, `lscluster.hockeytech.com`.
-User-Agent `overtime-nhl24`.
+old, new}]}`. `confidence`: `'high'` (two or more seasons of enough games, a full season's games — 82 skaters, 40
+goalies — and NHL Edge numbers for skaters), `'low'` (at least one season of enough games but fewer games, one season or
+no Edge numbers; computed the same way and written when ticked), `'skipped'` (no season of 20 NHL games for skaters,
+10 for goalies, no type or ratings, or a roster format this does not read; nothing written). `reason` says why for
+`low` and `skipped`, and `new_overall == overall` when nothing changes. Sources: the current season's and the two
+before it (`club-stats/<club>/<season>/2`), and NHL Edge (`edge/skater-comparison/<id>/<season>/2`) for the current
+season.
 
 ## Strategy
 

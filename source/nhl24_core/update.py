@@ -30,9 +30,10 @@ SWITCHES = (
     ('ahl_create', 'New AHL players', 'Makes the AHL players the game does not have: a few hundred, with estimated '
      'ratings. Needs AHL clubs.', False, 'AHL'),
     ('ratings', 'Attribute-based rating refresh (approximate — not EA-accurate)',
-     'Rewrites the attributes behind the overall of NHL players from up to three seasons of NHL numbers (by position and '
-     'playing type), and the overall follows them. Skipped when a player has too little data or too few like players '
-     'around him. A guess from numbers, not EA\'s formula.', False, 'NHL.com, NHL Edge'))
+     'Rewrites the attributes behind the overall of NHL players from what they do per 60 minutes over up to three '
+     'seasons (with small samples shrunk toward the league rate and a young player rising counted), by position and '
+     'playing type; the overall follows them. Skipped when a player has too few NHL games. A guess from numbers, not '
+     'EA\'s formula.', False, 'NHL.com, NHL Edge'))
 SPARE = (*range(40, 99), *range(10, 40), *range(1, 10))     # the order free numbers are handed out in
 CAP = 84                # the highest overall given to a player nobody has rated
 DEFAULTS = {key: default for key, _l, _n, default, _s in SWITCHES}
@@ -577,9 +578,10 @@ class Run:
             lineups.refill(world, number, self.hurt.get(number, ()))
 
     def _ratings(self):
-        """The attribute-based rating refresh (rating_refresh.py). Only a high-confidence player is touched: his
-        attributes are written as a card edit would write them, and the stored overall moves by what those same
-        attributes are worth in the fitted formula (never set on its own). Each player is one tickable change."""
+        """The attribute-based rating refresh (rating_refresh.py). Every player the model could read is touched
+        (high or low confidence; skipped players are left as they are): his attributes are written as a card edit
+        would write them, and the stored overall moves by what those same attributes are worth in the fitted formula
+        (never set on its own). Each player is one tickable change."""
         world = self.world
         try:
             planned = rating_refresh.plan(world, self.place, self.data.get('ratings'))
@@ -588,7 +590,7 @@ class Run:
             return
         self.ratings = planned
         for res in planned:
-            if res['confidence'] != 'high' or not res['attrs'] or res['new_overall'] is None:
+            if res['confidence'] == 'skipped' or not res['attrs'] or res['new_overall'] is None:
                 continue
             w = res['id']
             if w not in world.rated:

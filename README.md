@@ -117,27 +117,34 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 - Off by default. On the default path **no existing player's rating is changed**; only new players get the estimated
   overall above.
 - It is a guess from numbers, **not EA's ratings formula**, and does not claim to reproduce it.
-- For every matched NHL player it works out what his attributes should be from up to three seasons (the current one
-  and the two before, weighted toward the current one) of NHL.com numbers (goals, assists, shots, shooting %, power
-  play, penalty minutes, plus/minus, ice time, face-offs) and NHL Edge (skating speed, 20+ mph speed bursts, shot speed,
-  defensive-zone share). For goalies it uses save percentage, goals against, shots against per game (workload), starts
-  and wins.
-- Players are grouped by position (C, LW, RW, D and goalies) and playing type (Sniper, Playmaker, Two-way forward, Power
-  forward, Grinder, Enforcer, Offensive / Defensive / Two-way / Enforcer defenceman; all goalies together) and only
-  compared inside their group. A group with fewer than 10 players holding enough data is skipped whole.
+- **What it reads:** what a player does *per 60 minutes of ice time* over up to three seasons (the current one and the
+  two before, weighted 0.5 / 0.3 / 0.2): points, goals, assists, shots and power-play goals per 60, plus ice time per
+  game, plus/minus, face-offs, and NHL Edge (skating speed, speed bursts per 60, shot speed, defensive-zone share).
+  Rate stats put a 13-minute third-liner on the same scale as a 20-minute first-liner. Goalies: save percentage, goals
+  against per 60, shots against per game, starts and wins — used only to nudge them: save percentage alone cannot
+  tell a good goalie from a busy one, so a goalie's stored rating keeps most of the weight (at most ±4 points).
+- **Small samples are pulled toward the league rate** (per-60 rates by minutes played, save percentage by shots), so a
+  hot streak in a handful of games cannot make a superstar; a player needs at least one season of 20 NHL games (10 for
+  goalies) to be rated at all. Playing time counts too, and so does **age**: a young player on a rising rate gets a
+  few points more (around +4 at 21–22, +3 at 24, falling to 0 by 27–28 and a little less past 30) — that is why
+  young players are no longer stuck at an old low rating. So a top young scorer can sit near the stars, and an
+  ordinary season barely moves a settled player.
+- Players are compared inside their position group (forwards, defencemen, goalies); a group under 10 players with
+  enough data is skipped. Playing type (Sniper, Playmaker, Two-way forward, Power forward, Grinder, Enforcer,
+  Offensive / Defensive / Two-way / Enforcer defenceman; goalies) decides which attributes carry the change and how the
+  stat profile shapes them.
 - It writes **attributes only**: shooting (wrist and slap accuracy and power), hands (puck control, passing, deking),
   skating (speed, acceleration, agility), face-offs for centres, and awareness, defence, body and strength as fits the
-  type; defencemen weight defensive or offensive attributes by type. Goalies get goalie attributes only (angles, rebound
-  control, vision, shot recovery, poise).
-- The stored overall then follows the attributes through the same formula the app uses when attributes are edited on a
-  player's card; it is never set on its own. Playing type, role, position, potential and X-Factors are left alone.
-- An attribute changes only when it would move by **3 points or more**; the target is blended half-way with the stored
-  value, so players having ordinary seasons barely move.
-- **Skipped, never estimated** (`skipped`): fewer than two seasons with enough games (20 a season for skaters, 10 for
-  goalies), fewer than 10 like players in the group, or no ratings/type in the roster. **Low confidence** (`low`, also
-  skipped): under a full season's games across the seasons used (82 for skaters, 40 for goalies), or no NHL Edge numbers
-  for a skater. Every skipped player is listed with the reason. If the roster is not the format this reads, the whole
-  refresh is skipped.
+  type; goalies get goalie attributes only (angles, rebound control, vision, shot recovery, poise). The stored overall
+  then follows the attributes through the same formula the app uses when attributes are edited on a player's card; it
+  is never set on its own. Playing type, role, position, potential and X-Factors are left alone. An attribute changes
+  only when it would move by **2 points or more**.
+- **Confidence flags** in the preview:
+  - `high` — two or more seasons, a full season's games over them (82 skaters, 40 goalies), and NHL Edge for skaters.
+  - `low` — fewer games, one season, or no NHL Edge numbers. Computed the same way and **applied too** when ticked,
+    but listed as low confidence so you know the sample is thin (or you can untick him).
+  - `skipped` — too few NHL games to rate (no season of 20 for skaters, 10 for goalies), no type in the roster, or the
+    roster is not the format this reads. Nothing is written for him, and the reason is shown.
 
 ### What the roster update does not change
 
