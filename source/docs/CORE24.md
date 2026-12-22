@@ -91,7 +91,7 @@ Properties: `slot`, `folder`, `savedata`, `name`, `dirty` (differs from what is 
 **Team**: `{number, code, name, full_name, short, colours, league, players, rostered, dressed_skaters, dressed_goalies, lines_editable, problems}`.
 `code` is the NHL code or `''`. `name` is as the game's menus have it
 (`'NY Rangers'`), `full_name` `'New York Rangers'`, `short` a code for any team (`'NYR'`, `'BELV'`), `colours` the team's
-`['#RRGGBB', '#RRGGBB']` from the roster, or `None`. Names come from the roster itself: an old one still says Arizona for Utah. `players` counts everybody whose club it is (for national and classic teams: everybody
+`['#RRGGBB', '#RRGGBB']` from the roster, or `None`. Names come from the roster itself: an old one still says Arizona for Utah. When the app opens a Tallcedar-native build's roster it turns on a display-only override (`Roster.set_utah_display(True)`): team 23 is then named Utah (full name Utah Mammoth, short UTA, Utah colours) in every team name and lookup, while the save bytes stay unchanged; rosters of the other builds keep the roster's own names. `players` counts everybody whose club it is (for national and classic teams: everybody
 on the team's roster rows), `rostered` those with a roster row. `problems` is a list of sentences. Free agents:
 number 0, name `'Free agents'`.
 

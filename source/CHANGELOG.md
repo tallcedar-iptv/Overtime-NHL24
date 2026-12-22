@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+
+- Launcher display: rosters opened from the **Tallcedar-native** build now show team 23 as **Utah Mammoth** (name `Utah`, full name `Utah Mammoth`, short `UTA`, Utah colours `#4D88C0` / `#18181A`) in the Roster, Lines, Strategy and Patch tabs and the team rail, matching the game's Utah rename on APP_VER 01.00/01.60. Display only: the roster save bytes and the packed Arizona team names are unchanged, and rosters opened from the hilals or HajDEO builds keep showing the roster's own names (Arizona). Tests added.
+
 ## 0.1.7
 
 - The hilals build's Utah Mammoth rename now works on **APP_VER 01.00** as well as 01.60. hilals v1.0.2's `nhl24.exe` was rebuilt from its source with an APP_VER-aware branding hook (tries the 01.00 target `0x25e9580` first, then the 01.60 target `0x256cab0`, with the same 17-byte prologue check, and logs which APP_VER installed). All other hilals v1.0.2 code, its `launcher.exe` and DLLs are unchanged. The rebuilt exe is released as `hilals-nhl24-1.0.2-utah.exe` (SHA-256 `b9e6488ae22704b87de3ff9cbbe68f2d9f5455b0d9e1af4324f943e3da960bed`, 59,892,224 bytes) pinned in the app by direct URL; its GPL source patch is `emulator/hilals-1.0.2-utah.patch`.

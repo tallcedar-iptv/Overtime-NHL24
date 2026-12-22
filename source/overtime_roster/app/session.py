@@ -6,7 +6,7 @@ Not thread safe, as the Roster: every use is under ctl.lock. docs/CONTRACT.md "s
 """
 import nhl24_core as core
 
-from . import paths
+from . import builds, paths
 
 GENERIC = 'Custom Roster'       # the name in every roster the game itself saved
 
@@ -26,7 +26,12 @@ class RosterSession:
     @classmethod
     def open(cls, build, slot):
         """Read a slot of a build. nhl24_core.SlotError when it cannot be."""
-        return cls(core.open_slot(build.save_dir, slot), build.id)
+        roster = core.open_slot(build.save_dir, slot)
+        if build.id == builds.VRAM and hasattr(roster, 'set_utah_display'):
+            # Only the Tallcedar-native build shows the roster's Arizona team as Utah Mammoth here: the game's own
+            # UI-string hook does the rename on 01.00/01.60, while the save keeps its packed team names.
+            roster.set_utah_display(True)
+        return cls(roster, build.id)
 
     @property
     def slot(self):

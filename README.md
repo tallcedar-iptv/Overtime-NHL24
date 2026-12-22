@@ -5,7 +5,7 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and an optional,
 clearly approximate attribute-based rating refresh is included.
 
-Current version: **0.1.7** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.8** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
 

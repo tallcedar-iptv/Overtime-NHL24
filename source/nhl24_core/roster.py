@@ -72,6 +72,11 @@ class Roster:
                 'can_undo': self.can_undo, 'can_redo': self.can_redo, 'edits': len(self._steps),
                 'players': len(self._world.at)}
 
+    def set_utah_display(self, on=True):
+        """Show team 23 as Utah Mammoth (name Utah, full name Utah Mammoth, short UTA, Utah colours) in the app's
+        names and lookups. Display only: the roster database and its packed team names are never changed."""
+        self._world.utah_display = bool(on)
+
     def _team(self, team):
         """A team argument as its number."""
         if isinstance(team, str):

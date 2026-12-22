@@ -59,6 +59,7 @@ class World:
         self.tabs = self.d.tabs
         self.fields = {t: {f[0]: f for f in T.fields} for t, T in self.tabs.items()}
         self._looks = None
+        self.utah_display = False           # show team 23 as Utah Mammoth (Tallcedar-native rosters, display only)
         self.team_names = rostermod.team_names(self.d)
         e = self.tabs[ROWS]
         small = {f[0]: (f[2], f[3]) for f in e.fields}
@@ -199,10 +200,14 @@ class World:
     def team_name(self, number):
         if number == 0:
             return 'Free agents'
+        if self.utah_display and number == 23:
+            return 'Utah'
         return self.team_names.get(number) or f'Team {number}'
 
     def look(self, number):
         """(full name, short code, [two '#RRGGBB']) from the teams table; ('', '', None) for a number it does not have."""
+        if self.utah_display and number == 23:
+            return ('Utah Mammoth', 'UTA', ['#4D88C0', '#18181A'])
         if self._looks is None:
             self._looks = {}
             for r in range(self.tabs[TEAMS].n):
