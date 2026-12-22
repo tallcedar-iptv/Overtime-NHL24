@@ -37,7 +37,7 @@ class RosterUpdateCtl(Part):
     CALLS = {'rosterupdate_check': 'check', 'rosterupdate_cancel': 'cancel', 'rosterupdate_option': 'set_option',
              'rosterupdate_club': 'pick_club', 'rosterupdate_pick': 'pick', 'rosterupdate_take': 'take_conflict',
              'rosterupdate_list': 'open_list', 'rosterupdate_ratings': 'open_ratings', 'rosterupdate_apply': 'apply',
-             'rosterupdate_undo': 'undo'}
+             'rosterupdate_run': 'run', 'rosterupdate_undo': 'undo'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -292,6 +292,96 @@ class RosterUpdateCtl(Part):
             c.say(f"{_count(n, 'change')} made in {session.name}. Press Save to keep them."
                   + (f" {_count(bad, 'change')} could not be made." if bad else ''), 'good')
         return self._job('apply', f'Updating {session.name}...', work, done)
+
+    def run(self):
+        """One click: compare with today's NHL (fresh download), apply the ticked changes and save the roster under a
+        backup. Changes the player made by hand stay for review (not applied)."""
+        c = self.ctl
+        with c.lock:
+            session = c.session
+            if session is None:
+                return self._refuse('Pick a roster in Setup first.')
+            options = self.options()
+            bases = self._bases(session)
+        if not any(options.values()):
+            return self._refuse('Switch on at least one part of the update first.')
+
+        def progress(text, done, total):
+            if self._stop.is_set():
+                raise Stopped
+            c.say(f'{text}...', 'info', done / total if total else -1)
+
+        def work():
+            try:
+                sources = core.open_folder(session.folder).preview_update(options, refresh=True, progress=progress,
+                                                                          bases=bases)['sources']
+                with c.lock:
+                    self._compare(session, options, sources)
+                    plan = self.plan
+                    chosen = sum(x['key'] not in self.skip for x in plan['changes'])
+                    conflicts = len(plan['conflicts'])
+                    if not chosen:
+                        return {'chosen': 0, 'conflicts': conflicts, 'saved': False}
+                    made = c.edit(lambda r: r.apply_update(skip=sorted(self.skip), take=sorted(self.take)),
+                                  tab='patch', in_job=True)
+                    if 'error' in made:
+                        raise core.CoreError(made['error'])
+                    if made['changed']:
+                        self.applied = {'id': made['edit_id'], 'count': sum(made['done'].values()),
+                                        'failed': list(made['failed']), 'saved': False, 'before': None,
+                                        'had_ratings': bool(made['done'].get('ratings'))}
+                        if self.applied['had_ratings']:
+                            self._keep_bases(session, plan.get('ratings'), sorted(self.skip))
+                    self._compare(session, options)
+                    result = session.save()
+                    return {'chosen': sum(made['done'].values()), 'conflicts': conflicts, 'saved': True,
+                            'backup': result.get('backup'), 'failed': len(made['failed'])}
+            except Stopped:
+                return {'cancelled': True, 'saved': False}
+            except core.SyncError as err:
+                raise core.SyncError(PLAIN.get(err.code, str(err)), err.code) from err
+
+        def done(result):
+            if result.get('cancelled'):
+                self._end()
+                c.say('Cancelled. Nothing was changed.')
+                return
+            with c.lock:
+                build = c.builds.get(session.build_id)
+                self._note_saved()
+            self._end()
+            if not result['saved']:
+                n = result['conflicts']
+                if n:
+                    c.say(f"{session.name}: {_count(n, 'difference')} left for review (changed by you). Nothing was saved.",
+                          'caution')
+                else:
+                    c.say(f"{session.name} has today's NHL rosters already.", 'good')
+                return
+            if build is not None:
+                c.host.log(f'Saved {session.slot} of {build.name} after roster update.'
+                           + (f" The one before it is in the backups folder: {result['backup']}." if result.get('backup') else ''))
+            c.edited('rosters')
+            text = f"Updated and saved {session.name}: {_count(result['chosen'], 'change')}."
+            if result['conflicts']:
+                text += f" {_count(result['conflicts'], 'change')} changed by you left for review."
+            if result['failed']:
+                text += f" {_count(result['failed'], 'change')} could not be made."
+            text += ' In NHL 24 load it under Customize Rosters, then start a new Franchise or Season with it.'
+            c.say(text, 'good')
+
+        def failed(message):
+            self.problem = message
+            self._end()
+            c.say(message, 'bad')
+        self._stop.clear()
+        self.problem, self.running = '', 'run'
+        try:
+            c.job(f'Updating {session.name}...', work, done, failed, expected=(core.CoreError,))
+        except BaseException:
+            self.running = ''
+            raise
+        return None
 
     def _can_undo(self):
         """The update is the newest edit and is not saved yet. Under ctl.lock."""

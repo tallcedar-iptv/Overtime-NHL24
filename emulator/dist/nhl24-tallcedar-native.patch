@@ -76,11 +76,150 @@ index 41e66f7c..1f90016e 100644
  # Install rules
  install(TARGETS shadps4 BUNDLE DESTINATION .)
  
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+deleted file mode 100644
+index 1c8516a7..00000000
+--- a/CONTRIBUTING.md
++++ /dev/null
+@@ -1,133 +0,0 @@
+-<!--
+-SPDX-FileCopyrightText: 2024 shadPS4 Emulator Project
+-SPDX-License-Identifier: GPL-2.0-or-later
+--->
+-
+-# Style guidelines
+-
+-## General Rules
+-
+-* Line width is typically 100 characters. Please do not use 80-characters.
+-* Don't ever introduce new external dependencies into Core
+-* Don't use any platform specific code in Core
+-* Use namespaces often
+-* Avoid the use of C-style casts and instead prefer C++-style static_cast and reinterpret_cast. Try to avoid using dynamic_cast. Never use const_cast except for when dealing with external const-incorrect APIs.
+-
+-## A.I. Rules
+-
+-* AI use should always be disclosed and described. If a user is found to have used AI without disclosure, they may be banned from making further PRs.
+-* Descriptions and comments should never be written by AI, everything needs to be human written, so it is human readable.
+-* Any AI-generated code that you wish to keep in the PR needs to be pre-reviewed and polished. The user needs to be able to logically explain their decisions, including those of any AI they use, regardless of the code's functionality.
+-## Naming Rules
+-
+-* Functions: `PascalCase`
+-* Variables: `lower_case_underscored. Prefix with g_ if global.`
+-* Classes: `PascalCase`
+-* Files and Directories: `lower_case_underscored`
+-* Namespaces: `PascalCase`, `_` may also be used for clarity (e.g. `ARM_InitCore`)
+-
+-# Indentation/Whitespace Style
+-
+-Follow the indentation/whitespace style shown below. Do not use tabs, use 4-spaces instead.
+-
+-# Comments
+-
+-* For regular comments, use C++ style (//) comments, even for multi-line ones.
+-* For doc-comments (Doxygen comments), use /// if it's a single line, else use the /** */ style featured in the example. Start the text on the second line, not the first containing /**.
+-* For items that are both defined and declared in two separate files, put the doc-comment only next to the associated declaration. (In a header file, usually.) Otherwise, put it next to the implementation. Never duplicate doc-comments in both places.
+-
+-```c++
+-// Includes should be sorted lexicographically
+-// STD includes first
+-#include <array>
+-#include <map>
+-#include <memory>
+-
+-// then, library includes
+-#include <nihstro/shared_binary.h>
+-
+-// finally, shadps4 includes
+-#include "common/math_util.h"
+-#include "common/vector_math.h"
+-
+-// each major module is separated
+-#include "video_core/pica.h"
+-#include "video_core/video_core.h"
+-
+-namespace Example {
+-
+-// Namespace contents are not indented
+-
+-// Declare globals at the top (better yet, don't use globals at all!)
+-int g_foo{}; // {} can be used to initialize types as 0, false, or nullptr
+-char* g_some_pointer{}; // Pointer * and reference & stick to the type name, and make sure to initialize as nullptr!
+-
+-/// A colorful enum.
+-enum class SomeEnum {
+-    Red,   ///< The color of fire.
+-    Green, ///< The color of grass.
+-    Blue,  ///< Not actually the color of water.
+-};
+-
+-/**
+- * Very important struct that does a lot of stuff.
+- * Note that the asterisks are indented by one space to align to the first line.
+- */
+-struct Position {
+-    // Always initialize member variables!
+-    int x{};
+-    int y{};
+-};
+-
+-// Use "typename" rather than "class" here
+-template <typename T>
+-void FooBar() {
+-    const std::string some_string{"prefer uniform initialization"};
+-
+-    const std::array<int, 4> some_array{
+-        5,
+-        25,
+-        7,
+-        42,
+-    };
+-
+-    if (note == the_space_after_the_if) {
+-        CallAFunction();
+-    } else {
+-        // Use a space after the // when commenting
+-    }
+-
+-    // Place a single space after the for loop semicolons, prefer pre-increment
+-    for (int i = 0; i != 25; ++i) {
+-        // This is how we write loops
+-    }
+-
+-    DoStuff(this, function, call, takes, up, multiple,
+-            lines, like, this);
+-
+-    if (this || condition_takes_up_multiple &&
+-        lines && like && this || everything ||
+-        alright || then) {
+-
+-        // Leave a blank space before the if block body if the condition was continued across
+-        // several lines.
+-    }
+-
+-    // No indentation for case labels
+-    switch (var) {
+-    case 1: {
+-        const int case_var{var + 3};
+-        DoSomething(case_var);
+-        break;
+-    }
+-    case 3:
+-        DoSomething(var);
+-        return;
+-    default:
+-        // Yes, even break for the last case
+-        break;
+-    }
+-}
+-
+-} // namespace Example
+-```
 diff --git a/README.md b/README.md
-index 5541a0a8..11c3b3ab 100644
+index 5541a0a8..0c99eadd 100644
 --- a/README.md
 +++ b/README.md
-@@ -1,411 +1,78 @@
+@@ -1,411 +1,82 @@
 -# NHL24 PC
 +# NHL 24 PC — Tallcedar-native build (HajDEO + VRAM reclaim + hilals)
  
@@ -89,8 +228,8 @@ index 5541a0a8..11c3b3ab 100644
 -that extracts the game from your own PKG and starts it. No console, no CPU emulation: the game's x86-64
 -code runs directly on your processor, the PS4 system libraries are replaced by native host
 -implementations, and the GPU work goes through Vulkan.
-+A native Windows emulator build for **NHL 24 (CUSA37933)**, combining three lines of work into one
-+"peak options" build so nothing is lost:
++A native Windows emulator build for **NHL 24 (CUSA37933)** that brings together three lines of work
++into one "peak options" build so nothing is lost:
  
 -> Slovenská verzia je nižšie: [Slovensky](#slovensky). Video: https://youtu.be/eGo1-W3FaYw
 -
@@ -270,68 +409,41 @@ index 5541a0a8..11c3b3ab 100644
 -RTX 5060: 51 fps in play, 60 fps in menus; the heaviest cutscenes run at 20–30 fps).
 -
 -### Linux
-+| **HajDEO/nhl24pc `v0.9.5`** | the newer stable base |
-+| **VRAM reclaim memory fix** | stops VRAM creeping over 2–3 full-game sessions (this fork's headline) |
-+| **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
- 
+-
 -Download `NHL24-PC-v0.9.5-x86_64.AppImage` from the [latest release](https://github.com/HajDEO/nhl24pc/releases/latest),
 -make it executable and run it:
-+## Features
- 
+-
 -```bash
 -chmod +x NHL24-PC-v0.9.5-x86_64.AppImage
 -./NHL24-PC-v0.9.5-x86_64.AppImage
 -```
-+- **DLSS Super Resolution + DLAA** (with ultrawide support).
-+- **Frame-rate cap up to 144 FPS** and **experimental PS4 Pro ("neo") mode**.
-+- **Utah Mammoth presentation**: names/arena/crests rewritten in-game, and the leftover Coyotes
-+  crest hidden on Utah jerseys.
-+- **Texture override**: drop `.dds` files in `user\texture_override\` (filename = 16-hex hash or
-+  anything ending `_<16 hex>`) to replace textures in-game.
-+- **Cutscene black-bar fix** and the **replay-compression fix** (black-ice / frozen gameplay),
-+  applied as XML game patches for both APP_VER 01.00 and 01.60.
-+- **VRAM reclaim** (see below) — the memory fix that keeps long sessions stable.
- 
+-
 -The launcher opens. Install your NHL 24 base game PKG (and optionally the 1.60 update) with it and
 -press Play. The AppImage keeps the game, saves and settings under `~/.local/share/nhl24pc`.
-+## The memory fix
- 
+-
 -The portable archive `NHL24-PC-Linux-v0.9.5.tar.gz` from the same release is the alternative when
 -you prefer plain files: unpack it to a writable directory and run:
-+`NHLPORT_VRAM_GC` (default `5`, set `0` to disable):
- 
+-
 -```bash
 -./nhl24-launcher.py
 -```
-+- **bit 0 (1)** — free *superseded* GPU-written images (a newer image overwrote ≥ half the same
-+  guest range and the old one sat idle ≥ 60 GC ticks).
-+- **bit 2 (4)** — reclaim idle buffer-arena blocks (idle ≥ 1800 frames, only when device memory
-+  is above 60% of budget).
- 
+-
 -The Tk launcher can install your base and update PKGs and start the game. The command-line equivalent
 -works without Tk:
-+On top of that, this fork backports shadPS4 mainline's **tiled-image download-back GC** (#3396),
-+**edge-hash free** (#5450), and the **GC-download race fix** (#5820): idle GPU-written *tiled*
-+images are detiled and written back to guest memory before being freed, so the "stuck" images the
-+superseded-only reclaim could not reach are also reclaimed under pressure. The download path is
-+deliberately gated to never touch layered arrays (jersey crests) or texture-override targets.
- 
+-
 -```bash
 -./nhl24-linux.py install /path/to/base.pkg /path/to/update.pkg
 -./nhl24-linux.py play
 -```
-+Diagnostics: run with `NHLPORT_DIAG=1` for the memory-detail line in the overlay (F1).
- 
+-
 -See [the native Linux guide](docs/linux/LINUX.md) for distro dependencies, desktop integration,
 -Wayland/X11 notes and troubleshooting. Wine is not used.
-+## Running
- 
+-
 -**Requirements**: Windows 10/11 x64 or a current x86-64 Linux distribution; an x86-64-v3 CPU (Intel
 -Haswell or AMD Excavator and newer); a Vulkan 1.3 GPU with current drivers (NVIDIA GTX 10xx/RTX, AMD
 -RDNA; integrated GPUs are too slow); 8 GB RAM (16 GB recommended); about 40 GB free for the extracted
 -game; a gamepad (Xbox, DualShock 4, DualSense) is detected automatically, the keyboard works too.
-+The emulator looks for `user\` next to `nhl24.exe` (on Windows it ignores `NHLPORT_USER_DIR`).
- 
+-
 -**Known issues** (v0.9.5): on 8 GB graphics cards the video memory use can exceed the card's budget in
 -long sessions (the driver then moves part of it to system RAM, which costs performance); "device
 -lost" crashes and freezes during a match, reported mostly in NHL Threes (issues #37, #41). The Linux
@@ -342,18 +454,9 @@ index 5541a0a8..11c3b3ab 100644
 -SmartScreen may warn about the unsigned exe
 -(More info → Run anyway); some antivirus products dislike emulators that map large memory regions – add
 -an exception if needed.
-+1. Point `user\game_path.txt` at your game's `eboot.bin`. The path must **not contain spaces**
-+   (e.g. `S:\NHL24\game\eboot.bin` — copy the game to a plain-letter path if needed).
-+2. Put the `user\patches\nhl24.xml` in place (ships in this repo under
-+   `release\user\patches\`).
-+3. Run `nhl24.exe`.
- 
+-
 -## Repository layout
-+Runtime DLLs that must sit next to `nhl24.exe`:
-+`msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`,
-+and for DLSS: `nvngx_dlss.dll` (NVIDIA SDK) + `bbport_dlss.dll` (bridge, built from
-+`dlss_bridge\`).
- 
+-
 -```
 -release/        ready-to-run package (binaries + clean user template), rebuilt by tools\make_release.ps1
 -launcher/       launcher sources (Launcher.cs), pictures, icon, build script (csc from .NET Framework)
@@ -365,8 +468,67 @@ index 5541a0a8..11c3b3ab 100644
 -docs/           DEVLOG.sk.md (development diary, Slovak), bbport_analysis.md, patches/ (early fixes)
 -documents/      shadPS4's own documentation and README
 -```
++| **HajDEO/nhl24pc `v0.9.5`** | the newer stable base |
++| **VRAM reclaim memory fix** | stops VRAM creeping over 2–3 full-game sessions (this fork's headline) |
++| **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
++
++## Features
++
++- **DLSS Super Resolution + DLAA** (with ultrawide support).
++- **Frame-rate cap up to 144 FPS** and **experimental PS4 Pro ("neo") mode**.
++- **Utah Mammoth presentation**: names/arena/crests rewritten in-game on APP_VER 01.00 and
++  01.60 (the UI-string hook tries both known eboot offsets), and the leftover Coyotes crest
++  hidden on Utah jerseys (ARRAYBLANK). Utah textures come from `user\texture_override\`.
++- **Texture override**: drop `.dds` files in `user\texture_override\` (filename = 16-hex hash or
++  anything ending `_<16 hex>`) to replace textures in-game.
++- **Cutscene black-bar fix** and the **replay-compression fix** (black-ice / frozen gameplay),
++  applied as XML game patches for both APP_VER 01.00 and 01.60.
++- **VRAM reclaim** (see below) — the memory fix that keeps long sessions stable.
++
++## The memory fix
++
++`NHLPORT_VRAM_GC` (default `1`; `0` turns the memory fix off):
++
++- **bit 0 (1)** — the memory fix: frees *superseded* GPU-written images (a newer image overwrote
++  ≥ half the same guest range and the old one sat idle ≥ 60 GC ticks) and gates this fork's
++  backport of shadPS4 mainline's **tiled-image download-back GC** (#3396), **edge-hash free**
++  (#5450) and the **GC-download race fix** (#5820): idle GPU-written *tiled* images are detiled
++  and written back to guest memory before being freed, so the "stuck" images the superseded-only
++  reclaim could not reach are also reclaimed under pressure. The download path is deliberately
++  gated to never touch layered arrays (jersey crests) or texture-override targets.
++- **bit 2 (4)** — experimental and opt-in: reclaim idle buffer-arena blocks (idle ≥ 1800 frames,
++  only when device memory is above 60% of budget). It stops by itself once any bound shader reads
++  the arenas by raw address (DMA), and the bind-batch timeline wait chain is only turned on after
++  it has actually queued an unbind, so the default mask never runs either.
++
++With bit 0 clear the texture cache takes the v0.9.5 code paths: `GarbageCollectImages` runs the
++upstream `GarbageCollectImagesUpstream` body (no `Collected` flag, no download queue, no edge
++hashes, no 60-tick aggressive pass) and `DownloadImageMemory` runs `DownloadImageMemoryUpstream`
++(mip 0, no detiling). Other fork features (hilals' feature set, texture/portrait overrides,
++`NHLPORT_DEPTH_COLOR_FIX`, the CMASK/HTILE metadata handling, the barrier changes in
++`vk_runtime.cpp` / `image.cpp`, and the whole-image tiling in `SynchronizeMemoryFromImage`,
++which is v0.9.5 base behaviour) are not gated by `NHLPORT_VRAM_GC`.
++
++Diagnostics: run with `NHLPORT_DIAG=1` for the memory-detail line in the overlay (F1). The
++"texture cache N MB in M images" figure is whole-device Vulkan heap usage and the live image
++count; the `vram detail ... images X MB` census sums the allocations of the live-image LRU.
++
++## Running
++
++The emulator looks for `user\` next to `nhl24.exe` (on Windows it ignores `NHLPORT_USER_DIR`).
++
++1. Point `user\game_path.txt` at your game's `eboot.bin`. The path must **not contain spaces**
++   (e.g. `S:\NHL24\game\eboot.bin` — copy the game to a plain-letter path if needed).
++2. Put `user\patches\nhl24.xml` in place (ships in this repo under `release\user\patches\`).
++3. Run `nhl24.exe` (or use `launcher.exe`, built from `launcher\Launcher.cs`).
++
++Runtime DLLs that must sit next to `nhl24.exe`:
++`msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`,
++and for DLSS: `nvngx_dlss.dll` (NVIDIA SDK) + `bbport_dlss.dll` (bridge, built from
++`dlss_bridge\`).
++
 +Settings (`config.json` under `user\`) are generated on first run; DLSS / FPS cap / PS4 Pro mode
-+are configured there (or via the launcher, built separately from `launcher\Launcher.cs`).
++are configured there (or via the launcher).
  
  ## Building
  
@@ -413,9 +575,7 @@ index 5541a0a8..11c3b3ab 100644
 ----
 -
 -## Slovensky
-+Requires the local Windows toolchain (LLVM clang-cl + CMake + Ninja) and populated `externals\`
-+submodules. The build script expects a `tools\` directory next to itself:
- 
+-
 -**NHL 24 (PS4) bežiace natívne na Windows a Linuxe x86-64.** Fork emulátora shadPS4 doladený pre jednu hru plus
 -launcher, ktorý hru rozbalí z vášho PKG a spustí. Kód hry (x86-64) beží priamo na procesore bez emulácie
 -CPU; systémové knižnice PS4 sú nahradené natívnou implementáciou (HLE) a grafika ide cez Vulkan
@@ -510,10 +670,7 @@ index 5541a0a8..11c3b3ab 100644
 -  naposledy stlačili tlačidlo.
 -
 -Staršie zmeny sú v [poznámkach k vydaniam](https://github.com/HajDEO/nhl24pc/releases).
-+```powershell
-+pwsh -NoProfile -File build.ps1 -Source <src-root> -Build <build-dir> -Jobs 6
-+```
- 
+-
 -**Hranie:** stiahnite `NHL24-PC-v0.9.5.zip` z [posledného vydania](https://github.com/HajDEO/nhl24pc/releases/latest)
 -(alebo repozitár cez Code → Download ZIP a prejdite do priečinka `release`), rozbaľte ho
 -(všetko potrebné je tam); spustite `launcher.exe`, cez **Install PKG** vyberte PKG **základnej hry** (v01.00)
@@ -525,8 +682,8 @@ index 5541a0a8..11c3b3ab 100644
 -`NHL24-PC-v0.9.5-x86_64.AppImage` (spustiteľný súbor s launcherom) alebo archív
 -`NHL24-PC-Linux-v0.9.5.tar.gz` s `nhl24-launcher.py`; podrobný postup je v
 -[`docs/linux/LINUX.md`](docs/linux/LINUX.md).
-+See `work\BUILD_WIRING.md` (in the planning workspace) for the exact junction/wiring used to build
-+without modifying the personal app copy.
++Requires the Windows toolchain (LLVM clang-cl + CMake + Ninja) and populated `externals\`
++submodules. `release\` holds a ready-to-run Windows build produced from this source tree.
  
 -**Požiadavky:** Windows 10/11 x64 alebo aktuálny Linux x86-64, procesor x86-64-v3 (Intel Haswell alebo
 -AMD Excavator a novší), GPU s Vulkan 1.3 (NVIDIA GTX 10xx/RTX, AMD RDNA), 8–16 GB RAM, asi 40 GB miesta
@@ -547,6 +704,60 @@ index 5541a0a8..11c3b3ab 100644
 -`tools\build_nhlport.ps1`; Linux build je opísaný v `documents/building-linux.md`.
 +All GPL-2.0-or-later. See `LICENSE` and `LICENSES\`. No game files, saves, or hilals `.dds`
 +textures are committed to this repository.
+diff --git a/SUBMODULES.txt b/SUBMODULES.txt
+deleted file mode 100644
+index 4a2a9fa1..00000000
+--- a/SUBMODULES.txt
++++ /dev/null
+@@ -1,48 +0,0 @@
+-Third-party libraries this source tree builds with (git submodules). They are not included here; fetch
+-each one at the commit below (or clone HajDEO/nhl24pc at commit 035d65c9 and run `git submodule update --init`).
+-
+-12ba4ac4dbaa6489cb07e01be796e2bc074ef4f4  externals/CLI11  https://github.com/shadexternals/CLI11.git
+-57a1c6a6d44bd99e844e3642d27851f6c065af62  externals/ImGuiFileDialog  https://github.com/shadexternals/ImGuiFileDialog.git
+-946e05a9212976626a9f5e52f29c0a7202871f29  externals/LibAtrac9  https://github.com/shadps4-emu/ext-LibAtrac9.git
+-ee76460efbdb147e26d804c798949c23f174460b  externals/aacdec/fdk-aac  https://android.googlesource.com/platform/external/aac
+-76bb24329e8bf5f39704eb10d21b9a80befa7c81  externals/abseil-cpp  https://github.com/abseil/abseil-cpp.git
+-28f8264d134a576422cd0f99f19719c2749d9e47  externals/cpp-httplib  https://github.com/shadexternals/cpp-httplib.git
+-a45ea7c17b4a7f320e199b71436074bd624c9e15  externals/date  https://github.com/HowardHinnant/date.git
+-19f66e6dcabb2268965f453db9e5774ede43238f  externals/discord-rpc  https://github.com/shadps4-emu/ext-discord-rpc.git
+-18159584bb3d17e601b9315a7398ace018251bdc  externals/epoll-shim  https://github.com/jiixyj/epoll-shim.git
+-ca6f230e67be7cc45fc919057f07b2aee64dadc1  externals/ext-boost  https://github.com/shadps4-emu/ext-boost.git
+-d3bb81035304a0dc6a5ca48ebf0f8cee1fe269e4  externals/ext-wepoll  https://github.com/shadps4-emu/ext-wepoll.git
+-94dde08c8a9e4271a93a2a7e4159e9fb05d30c0a  externals/ffmpeg-core  https://github.com/shadps4-emu/ext-ffmpeg-core.git
+-ec73fb72477d80926c758894a3ab2cb3994fd051  externals/fmt  https://github.com/shadps4-emu/ext-fmt.git
+-b91f75bd02db43b06d634591eb286d3eb0ce3b65  externals/freetype  https://github.com/freetype/freetype.git
+-ba1640446f3826a518721d1f083f3a8cca1120c3  externals/glslang  https://github.com/KhronosGroup/glslang.git
+-1ddada225144cac0de8f6b5c0dd9acffd99a2e68  externals/half  https://github.com/ROCm/half.git
+-8660006e0ca4aae5dda7a29e585968b50b0273b7  externals/hwinfo  https://github.com/shadps4-emu/ext-hwinfo
+-7e1b65d26d52e9dd199d889c148c72184de647b4  externals/imgui  https://github.com/shadexternals/imgui.git
+-55f93686c01528224f448c19128836e7df245f72  externals/json  https://github.com/nlohmann/json.git
+-c1cc0f3f4c3d4abd11ca68c59446a29ff6f95003  externals/libpng  https://github.com/pnggroup/libpng
+-b0504086dbbc186724b0cc92e6ba1832c245de0b  externals/libressl  https://github.com/shadexternals/libressl
+-d087ea86539ab1f1ec42faf86e2357e2fad126a6  externals/libusb  https://github.com/shadexternals/libusb.git
+-a413fcc9c46a020a746907136a384c227f3cd095  externals/magic_enum  https://github.com/Neargye/magic_enum.git
+-af7dd0a35c071cecbfff32662675641d19e8e4db  externals/mesa-kosmickrisp  https://github.com/shadexternals/mesa-kosmickrisp
+-7b590fdcfa5a79c033e76eacc05d0c3e4c79f536  externals/minimp3  https://github.com/lieff/minimp3
+-bf4215a7574f88aa55859db9db00e3ae58cf42d6  externals/miniupnp  https://github.com/miniupnp/miniupnp.git
+-174573d60290f447c13a2b1b3405de2b96e27d6c  externals/miniz  https://github.com/richgel999/miniz
+-83ea7236c6f23fc98e2b62eb9c5b3abfd4b2be86  externals/openal-soft  https://github.com/shadexternals/openal-soft.git
+-5917ee224a7e47383a78acc129628511fe210dff  externals/protobuf  https://github.com/shadexternals/protobuf.git
+-caade5a28aad86b92a4b5337a9dc70c4ba73c5eb  externals/pugixml  https://github.com/zeux/pugixml.git
+-4ec1bf19c6a96125ea22062f38c2cf5b958e448e  externals/robin-map  https://github.com/Tessil/robin-map.git
+-d5af35e3fbb5bb6555ed00e69740d52af2a4e877  externals/sdl3  https://github.com/shadexternals/sdl3.git
+-fc2b42d5e57ee2f638676c0c02f7fd71934b596a  externals/sirit  https://github.com/shadps4-emu/sirit.git
+-b8944a4bcd478ee03375c9c50dc8d6c741f43f7b  externals/spdlog  https://github.com/gabime/spdlog.git
+-a01fe3b4c14c6d7b99ee3f07c9e80058c6403097  externals/toml11  https://github.com/ToruNiina/toml11.git
+-143a53d1985b8e52a7590a0daca30a0a7c653b42  externals/tracy  https://github.com/shadps4-emu/tracy.git
+-f378e7b3f18f6e2b06b957f6ba7b1c7207d2a536  externals/vma  https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+-ee3b5caaa7e372715873c7b9c390ee1c3ca5db25  externals/vulkan-headers  https://github.com/KhronosGroup/Vulkan-Headers.git
+-466498bc64eb77955c3b782f0127520548224de0  externals/vulkan-loader  https://github.com/KhronosGroup/Vulkan-Loader
+-44a72f369268f7d552650891b296693e91db86bb  externals/xbyak  https://github.com/herumi/xbyak.git
+-953a09abc39096da9e216b6eb0002c681cdc1199  externals/xxhash  https://github.com/Cyan4973/xxHash.git
+-965b66c8d67b6b7e30fd63b3b75aa91a99ff303b  externals/zarchive  https://github.com/shadexternals/ZArchive.git
+-fd0d263cedab1a136f40d65199987e3eaeecfcbd  externals/zlib-ng  https://github.com/shadps4-emu/ext-zlib-ng.git
+-5c7b7bad26808e6b40ac3b3d0075466e27738a9d  externals/zstd  https://github.com/shadexternals/zstd.git
+-120e0e705f8e3b507dc49377ac2879979f0d545c  externals/zydis  https://github.com/zyantific/zydis.git
 diff --git a/dlss_bridge/CMakeLists.txt b/dlss_bridge/CMakeLists.txt
 new file mode 100644
 index 00000000..8d112a2d
@@ -8820,7 +9031,7 @@ index 4f1f77ae..d51a56ba 100644
      }
  }
 diff --git a/release/README.txt b/release/README.txt
-index 0df2dbe5..c3a30d99 100644
+index 0df2dbe5..38fad176 100644
 --- a/release/README.txt
 +++ b/release/README.txt
 @@ -4,7 +4,8 @@
@@ -8833,7 +9044,7 @@ index 0df2dbe5..c3a30d99 100644
  3. Press PLAY. Settings (resolution, fullscreen, vsync, sharpening, controls) are in the launcher.
     Saves, profile and the shader cache are created under user\ on first run; the first minutes of
     play stutter while shaders compile, it gets smooth afterwards.
-@@ -15,7 +16,12 @@ Requirements: Windows 10/11 x64, a Vulkan 1.3 GPU with current drivers (NVIDIA G
+@@ -15,7 +16,13 @@ Requirements: Windows 10/11 x64, a Vulkan 1.3 GPU with current drivers (NVIDIA G
  8 GB RAM (16 GB recommended), ~40 GB disk for the extracted game. A gamepad (Xbox/DualShock/DualSense)
  works out of the box; keyboard mapping is in user\input_config\default.ini.
  
@@ -8843,7 +9054,8 @@ index 0df2dbe5..c3a30d99 100644
 +(experimental) are also set in the launcher.
 +
 +Source, documentation and issues: Tallcedar-native build (HajDEO/nhl24pc v0.9.5 + hilals/nhl24pc v1.0.2 +
-+VRAM reclaim); upstream: https://github.com/HajDEO/nhl24pc and https://github.com/hilals/nhl24pc
++VRAM reclaim); fork: https://github.com/tallcedar-iptv/OT-NHL24-Memfix-Utah; upstream:
++https://github.com/HajDEO/nhl24pc and https://github.com/hilals/nhl24pc
  
  Slovensky: spustite launcher.exe, cez "Install PKG" vyberte PKG základnej hry NHL 24 v01.00 (update 1.60
  môžete potom nainštalovať rovnako, podporovaná je verzia hry 1.00 aj 1.60), hra sa
@@ -9033,7 +9245,7 @@ index c0fecbac..97820092 100644
          while (it) {
              if (static_cast<s64>(tick) - static_cast<s64>(it->tick) < 0) {
 diff --git a/src/common/memory_patcher.cpp b/src/common/memory_patcher.cpp
-index ec0b346d..a13d1cf9 100644
+index ec0b346d..29d12504 100644
 --- a/src/common/memory_patcher.cpp
 +++ b/src/common/memory_patcher.cpp
 @@ -2,6 +2,8 @@
@@ -9066,7 +9278,7 @@ index ec0b346d..a13d1cf9 100644
  
  namespace MemoryPatcher {
  
-@@ -220,6 +236,319 @@ void ApplyPatchesFromXML(std::filesystem::path path) {
+@@ -220,6 +236,343 @@ void ApplyPatchesFromXML(std::filesystem::path path) {
      }
  }
  
@@ -9192,14 +9404,38 @@ index ec0b346d..a13d1cf9 100644
 +        return;
 +    }
 +
-+    uintptr_t target = g_eboot_address + 0x256cab0;
++    // The UI-insert function has the same prologue in every known APP_VER; only its offset in
++    // the eboot image differs. 01.00 (CUSA37933 base) and 01.60 are both supported.
++    struct HookTarget {
++        const char* label;
++        uintptr_t offset;
++    };
++    static constexpr HookTarget kTargets[] = {
++        {"01.00", 0x25e9580},
++        {"01.60", 0x256cab0},
++    };
 +    static const uint8_t expected_prologue[17] = {
 +        0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56,
 +        0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x28
 +    };
 +
-+    if (std::memcmp(reinterpret_cast<const void*>(target), expected_prologue, sizeof(expected_prologue)) != 0) {
-+        LOG_WARNING(Loader, "Utah branding hook: prologue mismatch at {:#x}, skipping hook", target);
++    uintptr_t target = 0;
++    const char* target_label = nullptr;
++    uintptr_t target_offset = 0;
++    for (const auto& entry : kTargets) {
++        const uintptr_t candidate = g_eboot_address + entry.offset;
++        if (std::memcmp(reinterpret_cast<const void*>(candidate), expected_prologue,
++                        sizeof(expected_prologue)) == 0) {
++            target = candidate;
++            target_label = entry.label;
++            target_offset = entry.offset;
++            break;
++        }
++        LOG_WARNING(Loader, "Utah branding hook: prologue mismatch for APP_VER {} at {:#x} (offset {:#x})",
++                    entry.label, candidate, entry.offset);
++    }
++    if (target == 0) {
++        LOG_WARNING(Loader, "Utah branding hook: no matching APP_VER target, skipping hook");
 +        return;
 +    }
 +
@@ -9252,8 +9488,8 @@ index ec0b346d..a13d1cf9 100644
 +    VirtualProtect(reinterpret_cast<void*>(target), 17, old_protect, &old_protect);
 +    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target), 17);
 +
-+    LOG_INFO(Loader, "Utah branding hook successfully installed at target {:#x} -> trampoline {:#x}",
-+             target, reinterpret_cast<uintptr_t>(trampoline));
++    LOG_INFO(Loader, "Utah branding hook successfully installed for APP_VER {} at target {:#x} (offset {:#x}) -> trampoline {:#x}",
++             target_label, target, target_offset, reinterpret_cast<uintptr_t>(trampoline));
 +#endif
 +}
 +
@@ -9386,7 +9622,7 @@ index ec0b346d..a13d1cf9 100644
  void OnGameLoaded() {
      std::filesystem::path patch_dir = Common::FS::GetUserPath(Common::FS::PathType::PatchesDir);
      if (!patch_file.empty()) {
-@@ -273,6 +602,9 @@ void OnGameLoaded() {
+@@ -273,6 +626,9 @@ void OnGameLoaded() {
          }
      }
      ApplyPendingPatches();
@@ -9397,7 +9633,7 @@ index ec0b346d..a13d1cf9 100644
  
  void AddPatchToQueue(const patchInfo& patchToAdd) {
 diff --git a/src/common/port_version.h b/src/common/port_version.h
-index 2980f003..6e9d0c1d 100644
+index 2980f003..882a93dc 100644
 --- a/src/common/port_version.h
 +++ b/src/common/port_version.h
 @@ -4,8 +4,10 @@
@@ -9843,7 +10079,7 @@ index 75dcac52..515d1d99 100644
  
      void RefreshFlatBuf() {
 diff --git a/src/video_core/buffer_cache/buffer_cache.cpp b/src/video_core/buffer_cache/buffer_cache.cpp
-index a626dab0..b2cd5f7e 100644
+index a626dab0..75a070fa 100644
 --- a/src/video_core/buffer_cache/buffer_cache.cpp
 +++ b/src/video_core/buffer_cache/buffer_cache.cpp
 @@ -2,6 +2,7 @@
@@ -9871,7 +10107,7 @@ index a626dab0..b2cd5f7e 100644
      arena_memory_type_index =
          FindMemoryType(instance.GetMemoryProperties(), vk::MemoryPropertyFlagBits::eDeviceLocal,
                         reqs.memoryTypeBits)
-@@ -131,6 +135,98 @@ void BufferCache::TickFrame() {
+@@ -131,6 +135,101 @@ void BufferCache::TickFrame() {
      if (std::exchange(fault_process_pending, false)) {
          fault_manager->ProcessFaultBuffer();
      }
@@ -9886,10 +10122,10 @@ index a626dab0..b2cd5f7e 100644
 +    }
 +}
 +
-+// nhlport: guest memory the GPU reads or writes as a buffer is mirrored in the sparse arena. Upstream
-+// allocates that mirror on first use and never frees it, so it grows with every asset address a
-+// session touches. Blocks nobody used for a while whose newest data is in guest memory are unbound
-+// and freed; the next use allocates and uploads them again.
++// nhlport: guest memory the GPU reads or writes as a buffer is mirrored in the sparse arena.
++// Upstream allocates that mirror on first use and never frees it, so it grows with every asset
++// address a session touches. Blocks nobody used for a while whose newest data is in guest memory
++// are unbound and freed; the next use allocates and uploads them again.
 +void BufferCache::ReclaimArena() {
 +    static constexpr u32 INTERVAL = 32;
 +    static constexpr u32 IDLE_FRAMES = 1800;
@@ -9963,6 +10199,9 @@ index a626dab0..b2cd5f7e 100644
 +    }
 +    VramReclaim::arena_gpu_owned_bytes.store(gpu_owned_bytes, std::memory_order_relaxed);
 +    if (num_frees != 0) {
++        // From this submission on, later bind batches must be ordered after it (and after each
++        // other); before this the wait chain in SubmitPendingArenaBinds was off.
++        arena_unbind_queued.store(true, std::memory_order_release);
 +        // Submit now: one sparse bind batch must not hold an unbind and a new bind of one range.
 +        Vulkan::SubmitInfo info{};
 +        scheduler.Flush(info);
@@ -9970,7 +10209,7 @@ index a626dab0..b2cd5f7e 100644
  }
  
  void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_locks) {
-@@ -145,6 +241,11 @@ void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_lock
+@@ -145,6 +244,11 @@ void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_lock
      });
  }
  
@@ -9982,7 +10221,7 @@ index a626dab0..b2cd5f7e 100644
  void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool assume_locks) {
      // nhlport: which guest regions force GPU->CPU readbacks (first 40, then every 1000th)
      {
-@@ -183,6 +284,57 @@ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool as
+@@ -183,6 +287,57 @@ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool as
      }
  }
  
@@ -10040,7 +10279,7 @@ index a626dab0..b2cd5f7e 100644
  bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
      if (address % 4 != 0 || num_bytes % 4 != 0 || num_bytes == 0 || num_bytes > 65536) {
          return false;
-@@ -221,6 +373,7 @@ bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
+@@ -221,6 +376,7 @@ bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
          return true;
      }
      const auto* arena = GetArena(first_block, last_block);
@@ -10048,7 +10287,7 @@ index a626dab0..b2cd5f7e 100644
      runtime.InlineData(arena, arena->Offset(address), data, num_bytes);
      if (VideoCore::Perf::draw_trace.load(std::memory_order_relaxed)) {
          VideoCore::Perf::DrawLog(fmt::format("inline f{} addr {:#x} size {} gpu-patched",
-@@ -409,6 +562,9 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
+@@ -409,6 +565,9 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
      const u64 last_block = (device_addr + size - 1) >> block_shift;
      const auto* arena = GetArena(first_block, last_block);
      EnsureResident(arena, first_block, last_block);
@@ -10058,7 +10297,7 @@ index a626dab0..b2cd5f7e 100644
      SynchronizeMemory(arena, device_addr, size, is_written, is_texel_buffer);
      if (is_written) {
          gpu_modified_ranges.Add(device_addr, size);
-@@ -437,6 +593,7 @@ bool BufferCache::IsRegionGpuModified(VAddr addr, size_t size) {
+@@ -437,6 +596,7 @@ bool BufferCache::IsRegionGpuModified(VAddr addr, size_t size) {
  }
  
  void BufferCache::SynchronizeDmaBuffers() {
@@ -10066,7 +10305,7 @@ index a626dab0..b2cd5f7e 100644
      fault_process_pending = true;
      for (const auto& range : resident_ranges) {
          const u64 page = range.start >> (ARENA_PAGE_BITS - block_shift);
-@@ -501,6 +658,7 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
+@@ -501,6 +661,7 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
  }
  
  void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_block) {
@@ -10074,21 +10313,24 @@ index a626dab0..b2cd5f7e 100644
      u32 resident_blocks{};
      IntervalList bind_ranges;
      resident_ranges.ForEachGap(first_block, last_block + 1, [&](u64 start, u64 end) {
-@@ -521,6 +679,13 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
+@@ -521,6 +682,16 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
          .memoryTypeIndex = arena_memory_type_index,
      };
      const auto device_memory = Vulkan::Check(instance.GetDevice().allocateMemory(alloc_info));
-+    auto& allocation =
-+        arena_allocations.emplace_back(ArenaAllocation{device_memory, alloc_info.allocationSize, {}});
-+    for (const auto& range : bind_ranges) {
-+        allocation.ranges.push_back(range);
++    if (VramReclaim::Enabled(VramReclaim::Arena)) {
++        auto& allocation =
++            arena_allocations.emplace_back(
++                ArenaAllocation{device_memory, alloc_info.allocationSize, {}});
++        for (const auto& range : bind_ranges) {
++            allocation.ranges.push_back(range);
++        }
++        VramReclaim::arena_bytes.fetch_add(alloc_info.allocationSize, std::memory_order_relaxed);
++        VramReclaim::arena_allocations.fetch_add(1, std::memory_order_relaxed);
 +    }
-+    VramReclaim::arena_bytes.fetch_add(alloc_info.allocationSize, std::memory_order_relaxed);
-+    VramReclaim::arena_allocations.fetch_add(1, std::memory_order_relaxed);
  
      boost::container::small_vector<vk::BufferCopy, 8> copies;
      const auto staging =
-@@ -630,10 +795,19 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
+@@ -630,10 +801,19 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
      const VAddr image_end = image_addr + image.info.guest_size;
      // The image lookup works in 256-byte buckets, so a neighbouring texel buffer can hit an
      // image it does not touch. A view starting inside the image tiles the whole image in place.
@@ -10108,14 +10350,17 @@ index a626dab0..b2cd5f7e 100644
          if (!arena->IsInBounds(image_addr, image.info.guest_size)) {
              return false;
          }
-@@ -690,13 +864,22 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
+@@ -690,13 +870,25 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
      const u64 signal_tick = memory_semaphore.NextTick();
      const auto signal_sema = memory_semaphore.Handle();
  
-+    // nhlport: separate bind batches may complete out of order. With the arena reclaim an unbind
-+    // and a later bind can name the same range, so each batch waits for the previous one.
++    // nhlport: separate bind batches may complete out of order. Once the arena reclaim has queued
++    // an unbind, an unbind and a later bind can name the same range, so each batch waits for the
++    // previous one. Before the first queued unbind there is nothing to order and the wait chain
++    // stays off (it would serialise every bind batch and the submissions behind it).
 +    const u64 wait_tick = signal_tick - 1;
-+    const u32 num_waits = VramReclaim::Enabled(VramReclaim::Arena) && wait_tick != 0 ? 1u : 0u;
++    const u32 num_waits =
++        arena_unbind_queued.load(std::memory_order_acquire) && wait_tick != 0 ? 1u : 0u;
 +
      const vk::TimelineSemaphoreSubmitInfo timeline_si = {
 +        .waitSemaphoreValueCount = num_waits,
@@ -10132,10 +10377,18 @@ index a626dab0..b2cd5f7e 100644
          .pBufferBinds = buffer_binds.data(),
          .signalSemaphoreCount = 1u,
 diff --git a/src/video_core/buffer_cache/buffer_cache.h b/src/video_core/buffer_cache/buffer_cache.h
-index d641230b..a41d7ff3 100644
+index d641230b..f00f455a 100644
 --- a/src/video_core/buffer_cache/buffer_cache.h
 +++ b/src/video_core/buffer_cache/buffer_cache.h
-@@ -34,6 +34,7 @@ namespace VideoCore {
+@@ -3,6 +3,7 @@
+ 
+ #pragma once
+ 
++#include <atomic>
+ #include <deque>
+ #include <boost/container/small_vector.hpp>
+ 
+@@ -34,6 +35,7 @@ namespace VideoCore {
  class TextureCache;
  class MemoryTracker;
  class PageManager;
@@ -10143,7 +10396,7 @@ index d641230b..a41d7ff3 100644
  
  class BufferCache {
      static constexpr u64 ADDRESS_SPACE_BITS = 40;
-@@ -82,6 +83,12 @@ public:
+@@ -82,6 +84,12 @@ public:
      /// Flushes any GPU modified buffer in the logical page range back to CPU memory.
      void ReadMemory(VAddr device_addr, u64 size, bool is_write = false, bool assume_locks = false);
  
@@ -10156,7 +10409,7 @@ index d641230b..a41d7ff3 100644
      /// nhlport: write guest memory from the GPU thread without touching page protection;
      /// patches the GPU copy when the range is GPU-modified. Returns false if not backed.
      bool InlineData(VAddr address, const void* data, u32 num_bytes);
-@@ -126,6 +133,10 @@ private:
+@@ -126,6 +134,10 @@ private:
  
      void DownloadMemory(const Buffer* arena, VAddr device_addr, u64 size);
  
@@ -10167,7 +10420,7 @@ index d641230b..a41d7ff3 100644
      bool SynchronizeMemory(const Buffer* arena, VAddr device_addr, u32 size, bool is_written,
                             bool is_texel_buffer);
  
-@@ -174,6 +185,21 @@ private:
+@@ -174,6 +186,22 @@ private:
      };
      IntervalList<Backing> resident_ranges;
  
@@ -10185,6 +10438,7 @@ index d641230b..a41d7ff3 100644
 +    u32 frame_counter{};
 +    u32 next_reclaim_frame{};
 +    bool dma_used{}; ///< shaders read the arenas by raw address: usage is unknown, never reclaim
++    std::atomic<bool> arena_unbind_queued{}; ///< reclaim queued an unbind: order bind batches after it
 +
      u32 arena_memory_type_index{};
      u32 block_size{};
@@ -11873,7 +12127,7 @@ index 38f76d7f..c9c6cb29 100644
              .dstAccessMask = dst_mask,
              .oldLayout = last_state.layout,
 diff --git a/src/video_core/texture_cache/image.h b/src/video_core/texture_cache/image.h
-index 47affd95..3600504d 100644
+index 47affd95..2b2f53dd 100644
 --- a/src/video_core/texture_cache/image.h
 +++ b/src/video_core/texture_cache/image.h
 @@ -12,6 +12,7 @@
@@ -11917,7 +12171,22 @@ index 47affd95..3600504d 100644
  };
  
  struct Image : public Common::LRUNode<> {
-@@ -105,6 +111,12 @@ struct Image : public Common::LRUNode<> {
+@@ -97,6 +103,14 @@ struct Image : public Common::LRUNode<> {
+         return backing->image.image;
+     }
+ 
++    vk::DeviceSize SizeBytes() const {
++        vk::DeviceSize sum = 0;
++        for (const auto& bi : backing_images) {
++            sum += bi.image.size_bytes;
++        }
++        return sum;
++    }
++
+     bool IsUntracked() {
+         return track_addr == 0 || track_addr_end == 0;
+     }
+@@ -105,6 +119,12 @@ struct Image : public Common::LRUNode<> {
          return True(flags & ImageFlagBits::GpuModified) && False(flags & ImageFlagBits::Dirty);
      }
  
@@ -11930,7 +12199,7 @@ index 47affd95..3600504d 100644
      void AssociateDepth(ImageId depth_image_id, u64 depth_image_uid) {
          depth_id = depth_image_id;
          depth_uid = depth_image_uid;
-@@ -156,6 +168,15 @@ public:
+@@ -156,6 +176,15 @@ public:
      u64 lru_id{};
      u64 tick_accessed_last{};
      u64 hash{};
@@ -11946,7 +12215,7 @@ index 47affd95..3600504d 100644
      /// nhlport: CPU write faults seen on this image; after a few the image is treated as a
      /// CPU-streamed texture: never re-protected, uploaded once per frame instead.
      u32 cpu_fault_count{};
-@@ -164,6 +185,8 @@ public:
+@@ -164,6 +193,8 @@ public:
      bool cp_written{};              ///< filled by WRITE_DATA inside the command stream
      bool streamed{};
      u64 streamed_refresh_frame{~u64{0}};
@@ -12216,7 +12485,7 @@ index 442fe29c..de91a040 100644
          .maxAnisotropy = max_anisotropy,
          // GCN compares per instruction; a plain read of a compare sampler is undefined in Vulkan.
 diff --git a/src/video_core/texture_cache/texture_cache.cpp b/src/video_core/texture_cache/texture_cache.cpp
-index c080b714..a6b4881c 100644
+index c080b714..7c6f1c8b 100644
 --- a/src/video_core/texture_cache/texture_cache.cpp
 +++ b/src/video_core/texture_cache/texture_cache.cpp
 @@ -3,6 +3,7 @@
@@ -12280,7 +12549,7 @@ index c080b714..a6b4881c 100644
  TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& scheduler_,
                             Vulkan::Runtime& runtime_, AmdGpu::Liverpool* liverpool_,
                             BufferCache& buffer_cache_, PageManager& tracker_)
-@@ -85,50 +124,1346 @@ TextureCache::~TextureCache() = default;
+@@ -85,12 +124,93 @@ TextureCache::~TextureCache() = default;
  void TextureCache::ProcessDownloadImages() {
      std::unique_lock lk{download_images_mutex};
      for (const ImageId image_id : download_images) {
@@ -12292,24 +12561,15 @@ index c080b714..a6b4881c 100644
  
 -void TextureCache::DownloadImageMemory(ImageId image_id, bool sync) {
 +void TextureCache::DownloadImageMemory(ImageId image_id, DownloadMemoryFlags flags) {
-     Image& image = slot_images[image_id];
-     if (False(image.flags & ImageFlagBits::GpuModified)) {
-         return;
-     }
--    const u32 download_size = image.info.pitch * image.info.size.height * image.info.size.depth *
--                              image.info.resources.layers * (image.info.num_bits / 8);
--    ASSERT(download_size <= image.info.guest_size);
--    const auto download =
--        runtime.GetStagingPool().Request(download_size, MemoryType::HostCached, 16, !sync);
--    const vk::BufferImageCopy image_download = {
--        .bufferOffset = download.offset,
--        .bufferRowLength = image.info.pitch,
--        .bufferImageHeight = image.info.size.height,
--        .imageSubresource =
--            {
--                .aspectMask = image.info.props.is_depth ? vk::ImageAspectFlagBits::eDepth
--                                                        : vk::ImageAspectFlagBits::eColor,
--                .mipLevel = 0,
++    if (!VramReclaim::Enabled(VramReclaim::Superseded)) {
++        // v0.9.5 behaviour: mip 0 only, no detiling, no edge hashes, no DiscardBufferCache.
++        DownloadImageMemoryUpstream(image_id, True(flags & DownloadMemoryFlags::Sync));
++        return;
++    }
++    Image& image = slot_images[image_id];
++    if (False(image.flags & ImageFlagBits::GpuModified)) {
++        return;
++    }
 +    const auto image_addr = image.info.guest_address;
 +    const auto image_mips = image.info.resources.levels;
 +    const auto is_sync = True(flags & DownloadMemoryFlags::Sync);
@@ -12334,11 +12594,9 @@ index c080b714..a6b4881c 100644
 +            .imageSubresource{
 +                .aspectMask = image.aspect_mask & ~vk::ImageAspectFlagBits::eStencil,
 +                .mipLevel = mip,
-                 .baseArrayLayer = 0,
-                 .layerCount = image.info.resources.layers,
-             },
--        .imageOffset = {0, 0, 0},
--        .imageExtent = {image.info.size.width, image.info.size.height, image.info.size.depth},
++                .baseArrayLayer = 0,
++                .layerCount = image.info.resources.layers,
++            },
 +            .imageOffset = {0, 0, 0},
 +            .imageExtent = {extent_width, extent_height, depth},
 +        });
@@ -12371,29 +12629,26 @@ index c080b714..a6b4881c 100644
 +        if (!is_sync) {
 +            runtime.GetStagingPool().FreeDeferred(download);
 +        }
-     };
--    runtime.DownloadImage(&image, download.buffer, std::span{&image_download, 1});
--    if (sync) {
++    };
 +
 +    if (is_priority) {
 +        scheduler.DeferPriorityOperation(std::move(write_data));
 +    } else if (is_sync) {
-         scheduler.Finish();
--        download.Invalidate();
--        Core::Memory::Instance()->TryWriteBacking(std::bit_cast<u8*>(image.info.guest_address),
--                                                  download.mapped, download_size);
++        scheduler.Finish();
 +        write_data();
-     } else {
--        scheduler.DeferPriorityOperation(
--            [this, device_addr = image.info.guest_address, download, download_size] {
--                download.Invalidate();
--                Core::Memory::Instance()->TryWriteBacking(std::bit_cast<u8*>(device_addr),
--                                                          download.mapped, download_size);
--                runtime.GetStagingPool().FreeDeferred(download);
++    } else {
 +        scheduler.DeferOperation(std::move(write_data));
 +    }
 +}
 +
++void TextureCache::DownloadImageMemoryUpstream(ImageId image_id, bool sync) {
+     Image& image = slot_images[image_id];
+     if (False(image.flags & ImageFlagBits::GpuModified)) {
+         return;
+@@ -132,6 +252,1268 @@ void TextureCache::DownloadImageMemory(ImageId image_id, bool sync) {
+     }
+ }
+ 
 +namespace {
 +// Debug aid: NHLPORT_DUMP_TEXTURES=<dir> writes each unique uploaded texture (mip 0) as a .dds
 +// file so UI textures such as player portraits can be found. NHLPORT_DUMP_MIN / NHLPORT_DUMP_MAX
@@ -13210,7 +13465,7 @@ index c080b714..a6b4881c 100644
 +                                     .layerCount = 1},
 +                .imageOffset = {0, 0, 0},
 +                .imageExtent = {w, h, 1},
-             });
++            });
 +            total += u64(Common::DivCeil(w, 4u)) * Common::DivCeil(h, 4u) * 16;
 +        }
 +        const auto all = runtime.GetStagingPool().Request(total, MemoryType::HostCached, 16, false);
@@ -13653,14 +13908,20 @@ index c080b714..a6b4881c 100644
 +        LOG_INFO(Render, "ARRAYLAYER {} layer {}/{} hash {:016x}", name, layer, layers, hash);
 +        WriteDds(cfg.dir / name, w, h, dxgi, block, block ? blocks_w * blocks_h * bsize : w * bsize, data,
 +                 size);
-     }
- }
- 
-@@ -268,6 +1603,15 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size) {
++    }
++}
++
+ void TextureCache::MarkAsMaybeDirty(ImageId image_id, Image& image) {
+     if (image.hash == 0) {
+         // Initialize hash
+@@ -268,6 +1650,18 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size) {
      });
  }
  
 +void TextureCache::MarkAsMaybeGpuDirty(VAddr addr, size_t size) {
++    if (!VramReclaim::Enabled(VramReclaim::Superseded)) {
++        return; // v0.9.5: no guest hash is recorded for GPU-written buffers
++    }
 +    ForEachImageInRegion(addr, size, [&](ImageId image_id, Image& image) {
 +        if (image.gpu_hash == 0) {
 +            // Read backing pages directly, without faulting through the guest readback path.
@@ -13672,7 +13933,7 @@ index c080b714..a6b4881c 100644
  void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
      SmallVector<ImageId, 16> deleted_images;
      ForEachImageInRegion(cpu_addr, size, [&](ImageId id, Image&) { deleted_images.push_back(id); });
-@@ -278,6 +1622,35 @@ void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
+@@ -278,6 +1672,35 @@ void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
      }
  }
  
@@ -13708,7 +13969,7 @@ index c080b714..a6b4881c 100644
  ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, BindingType binding,
                                            ImageId cache_image_id) {
      auto& cache_image = slot_images[cache_image_id];
-@@ -298,6 +1671,21 @@ ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, Bindi
+@@ -298,6 +1721,21 @@ ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, Bindi
          // The guest requires a depth sampled texture, but cache can offer only Rxf. Need to
          // recreate the image.
          recreate |= requested_info.props.is_depth && !cache_image.info.props.is_depth;
@@ -13730,7 +13991,7 @@ index c080b714..a6b4881c 100644
          break;
      case BindingType::Storage:
          // If the guest is going to use previously created depth as storage, the image needs to be
-@@ -444,6 +1832,7 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
+@@ -444,6 +1882,7 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
          const bool pow2_padding_only =
              image_info.props.is_pow2 != cache_image.info.props.is_pow2 &&
              image_info.tile_mode == cache_image.info.tile_mode &&
@@ -13738,7 +13999,7 @@ index c080b714..a6b4881c 100644
              image_info.size == cache_image.info.size &&
              image_info.pitch == cache_image.info.pitch && image_info.resources.levels == 1 &&
              cache_image.info.resources.levels == 1 && image_info.resources.layers == 1 &&
-@@ -481,7 +1870,8 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
+@@ -481,7 +1920,8 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
  
          // Size is greater but resources are not, because the tiling mode is different.
          // Likely the address is reused for a image with a different tiling mode.
@@ -13748,7 +14009,7 @@ index c080b714..a6b4881c 100644
              if (safe_to_delete) {
                  VideoCore::Perf::NoteFree(VideoCore::Perf::FreeTileMode);
                  FreeImage(cache_image_id);
-@@ -757,6 +2147,7 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
+@@ -757,6 +2197,7 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
  
      auto& src_image = slot_images[image_id];
      auto& new_image = slot_images[new_image_id];
@@ -13756,7 +14017,7 @@ index c080b714..a6b4881c 100644
  
      RefreshImage(new_image);
      runtime.CopyImage(&src_image, &new_image);
-@@ -913,6 +2304,7 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
+@@ -913,6 +2354,7 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
      Image& image = slot_images[image_id];
      if (desc.type == BindingType::Storage) {
          image.flags |= ImageFlagBits::GpuModified;
@@ -13764,7 +14025,7 @@ index c080b714..a6b4881c 100644
          if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8) &&
              image.info.guest_address != 0) {
              std::unique_lock lk{download_images_mutex};
-@@ -920,12 +2312,14 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
+@@ -920,12 +2362,14 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
          }
      }
      UpdateImage(image_id);
@@ -13779,7 +14040,7 @@ index c080b714..a6b4881c 100644
      if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8)) {
          std::unique_lock lk{download_images_mutex};
          download_images.emplace(image_id);
-@@ -948,6 +2342,7 @@ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& des
+@@ -948,6 +2392,7 @@ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& des
  ImageView& TextureCache::FindDepthTarget(ImageId image_id, const ImageDesc& desc) {
      Image& image = slot_images[image_id];
      image.flags |= ImageFlagBits::GpuModified;
@@ -13787,7 +14048,15 @@ index c080b714..a6b4881c 100644
      image.usage.depth_target = 1u;
      UpdateImage(image_id);
  
-@@ -1115,6 +2510,9 @@ void TextureCache::RefreshImage(Image& image) {
+@@ -1055,6 +2500,7 @@ void TextureCache::RefreshImage(Image& image) {
+         }
+         image.hash = hash;
+     }
++    image.gpu_hash = 0;
+ 
+     const u32 num_layers = image.info.resources.layers;
+     const u32 num_mips = image.info.resources.levels;
+@@ -1115,6 +2561,9 @@ void TextureCache::RefreshImage(Image& image) {
      Diag::C::tc_refresh.fetch_add(1, std::memory_order_relaxed);
      Diag::C::tc_refresh_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
      runtime.UploadImage(&image, buffer, image_copies);
@@ -13797,37 +14066,58 @@ index c080b714..a6b4881c 100644
  }
  
  vk::Sampler TextureCache::GetSampler(const AmdGpu::Sampler& sharp,
-@@ -1229,6 +2627,9 @@ void TextureCache::TrackImage(ImageId image_id) {
+@@ -1229,6 +2678,11 @@ void TextureCache::TrackImage(ImageId image_id) {
      }
      image.track_addr = image_begin;
      image.track_addr_end = image_end;
-+    MarkDirtyIfEdgesModified(image);
-+    image.head_hash = 0;
-+    image.tail_hash = 0;
++    if (VramReclaim::Enabled(VramReclaim::Superseded)) {
++        MarkDirtyIfEdgesModified(image);
++        image.head_hash = 0;
++        image.tail_hash = 0;
++    }
  }
  
  void TextureCache::UntrackImage(ImageId image_id) {
-@@ -1253,6 +2654,7 @@ void TextureCache::UntrackImageHead(ImageId image_id) {
+@@ -1253,13 +2707,16 @@ void TextureCache::UntrackImageHead(ImageId image_id) {
      }
      const auto addr = tracker.GetNextPageAddr(image_begin);
      const auto size = addr - image_begin;
-+    image.head_hash = HashBackingMemory(image_begin, size);
++    if (VramReclaim::Enabled(VramReclaim::Superseded)) {
++        image.head_hash = HashBackingMemory(image_begin, size);
++    }
      tracker.UpdatePageWatchers(image_begin, size, PageOp::Untrack);
  
      image.track_addr = addr;
-@@ -1273,6 +2675,7 @@ void TextureCache::UntrackImageTail(ImageId image_id) {
+     if (image.track_addr == image.track_addr_end) {
+         // This image spans only 2 pages and both are modified,
+         // but the image itself was not directly affected.
+-        // Cehck its hash later.
++        // Check its hash later.
+         MarkAsMaybeDirty(image_id, image);
+     }
+ }
+@@ -1273,17 +2730,182 @@ void TextureCache::UntrackImageTail(ImageId image_id) {
      ASSERT(image.track_addr_end != 0);
      const auto addr = tracker.GetPageAddr(image_end);
      const auto size = image_end - addr;
-+    image.tail_hash = HashBackingMemory(addr, size);
++    if (VramReclaim::Enabled(VramReclaim::Superseded)) {
++        image.tail_hash = HashBackingMemory(addr, size);
++    }
      image.track_addr_end = addr;
      if (image.track_addr == image.track_addr_end) {
          // This image spans only 2 pages and both are modified,
-@@ -1283,6 +2686,45 @@ void TextureCache::UntrackImageTail(ImageId image_id) {
+         // but the image itself was not directly affected.
+-        // Cehck its hash later.
++        // Check its hash later.
+         MarkAsMaybeDirty(image_id, image);
+     }
      tracker.UpdatePageWatchers(addr, size, PageOp::Untrack);
  }
  
 +void TextureCache::MarkDirtyIfEdgesModified(Image& image) {
++    if (!VramReclaim::Enabled(VramReclaim::Superseded)) {
++        return;
++    }
 +    const auto image_begin = image.info.guest_address;
 +    const auto image_end = image.info.guest_address + image.info.guest_size;
 +    if (image.head_hash != 0) {
@@ -13844,12 +14134,12 @@ index c080b714..a6b4881c 100644
 +    }
 +}
 +
-+// nhlport: the tiled download-back path must never touch layered arrays (the 8-layer jersey
-+// crest arrays the texture-override / array-blanking feature depends on), nor any image whose
-+// content hash is an override or blank target. Re-hashing / re-uploading one of these would move
-+// its layer hashes out of the blank set (failure modes 1-2 in the review). These images are only
-+// skipped, never downloaded.
-+static bool CanReclaimDownload(const Image& image) {
++// nhlport: neither the tiled download-back path nor the superseded free may touch layered arrays
++// (the 8-layer jersey crest arrays the texture-override / array-blanking feature depends on), nor
++// any image whose content hash is an override or blank target. Re-hashing / re-uploading one of
++// these would move its layer hashes out of the blank set (failure modes 1-2 in the review). These
++// images are only skipped, never downloaded or reclaimed.
++static bool CanReclaimImage(const Image& image) {
 +    if (image.info.resources.layers > 1) {
 +        return false;
 +    }
@@ -13867,55 +14157,54 @@ index c080b714..a6b4881c 100644
 +}
 +
  void TextureCache::GarbageCollectImages() {
-     if (instance.CanReportMemoryUsage()) {
-         total_used_memory = instance.GetDeviceMemoryUsage();
-@@ -1292,13 +2734,18 @@ void TextureCache::GarbageCollectImages() {
-     }
-     bool pressured = false;
-     bool aggresive = false;
++    if (!VramReclaim::Enabled(VramReclaim::Superseded)) {
++        // v0.9.5 behaviour: no Collected flag, no download queue, no edge hashes, 160/80/16 ticks.
++        GarbageCollectImagesUpstream();
++        return;
++    }
++    if (instance.CanReportMemoryUsage()) {
++        total_used_memory = instance.GetDeviceMemoryUsage();
++    }
++    if (total_used_memory < trigger_gc_memory) {
++        return;
++    }
++    bool pressured = false;
++    bool aggressive = false;
 +    u64 memory_usage = total_used_memory;
-     u64 ticks_to_destroy = 0;
-     size_t num_deletions = 0;
++    u64 ticks_to_destroy = 0;
++    size_t num_deletions = 0;
 +    SmallVector<ImageId, 8> download_queue;
 +    SmallVector<ImageId, 8> maybe_download;
- 
-     const auto configure = [&](bool allow_aggressive) {
--        pressured = total_used_memory >= pressure_gc_memory;
--        aggresive = allow_aggressive && total_used_memory >= critical_gc_memory;
--        ticks_to_destroy = aggresive ? 160 : pressured ? 80 : 16;
++
++    const auto configure = [&](bool allow_aggressive) {
 +        pressured = memory_usage >= pressure_gc_memory;
-+        aggresive = allow_aggressive && memory_usage >= critical_gc_memory;
++        aggressive = allow_aggressive && memory_usage >= critical_gc_memory;
 +        // nhlport: the critical/aggressive pass must evict YOUNGER images than the pressure pass
 +        // (160 > 80 made it evict nothing new, since the pressure pass already freed idle >= 80).
-+        ticks_to_destroy = aggresive ? 60 : pressured ? 80 : 16;
-         ticks_to_destroy = std::min(ticks_to_destroy, gc_tick);
-         num_deletions = aggresive ? 40 : pressured ? 20 : 10;
-     };
-@@ -1306,29 +2753,40 @@ void TextureCache::GarbageCollectImages() {
-         if (num_deletions == 0) {
-             return true;
-         }
++        ticks_to_destroy = aggressive ? 60 : pressured ? 80 : 16;
++        ticks_to_destroy = std::min(ticks_to_destroy, gc_tick);
++        num_deletions = aggressive ? 40 : pressured ? 20 : 10;
++    };
++    const auto clean_up = [&](Image& image) {
++        if (num_deletions == 0) {
++            return true;
++        }
 +        if (True(image.flags & ImageFlagBits::Collected)) {
 +            return false;
 +        }
 +        MarkDirtyIfEdgesModified(image);
-         const bool download = image.SafeToDownload();
--        const bool tiled = image.info.IsTiled();
--        if (tiled && download) {
--            // This is a workaround for now. We can't handle non-linear image downloads.
++        const bool download = image.SafeToDownload();
 +        if (download && (!pressured || !image.CanBeDownloaded())) {
-             return false;
-         }
--        if (download && !pressured) {
-+        if (download && !CanReclaimDownload(image)) {
-             return false;
-         }
-         --num_deletions;
-+        memory_usage -= Common::AlignUp(image.info.guest_size, 1024);
++            return false;
++        }
++        if (download && !CanReclaimImage(image)) {
++            return false;
++        }
++        --num_deletions;
++        memory_usage -= Common::AlignUp(image.SizeBytes(), 1024);
 +        image.flags |= ImageFlagBits::Collected;
-         const auto image_id = slot_images.GetSlotId(image);
-         if (download) {
--            DownloadImageMemory(image_id);
++        const auto image_id = slot_images.GetSlotId(image);
++        if (download) {
 +            if (image.gpu_hash != 0) {
 +                buffer_cache.ReadMemory(image.info.guest_address, image.info.guest_size, false,
 +                                        true);
@@ -13926,31 +14215,30 @@ index c080b714..a6b4881c 100644
 +        } else {
 +            VideoCore::Perf::NoteFree(VideoCore::Perf::FreeGc);
 +            FreeImage(image_id);
-         }
--        VideoCore::Perf::NoteFree(VideoCore::Perf::FreeGc);
--        FreeImage(image_id);
--        if (total_used_memory < critical_gc_memory) {
++        }
 +        if (memory_usage < critical_gc_memory) {
-             if (aggresive) {
-                 num_deletions >>= 2;
-                 aggresive = false;
-                 return false;
-             }
--            if (pressured && total_used_memory < pressure_gc_memory) {
++            if (aggressive) {
++                num_deletions >>= 2;
++                aggressive = false;
++                return false;
++            }
 +            if (pressured && memory_usage < pressure_gc_memory) {
-                 num_deletions >>= 1;
-                 pressured = false;
-             }
-@@ -1340,11 +2798,46 @@ void TextureCache::GarbageCollectImages() {
-     configure(false);
-     image_lru_cache.ForEachItemBelow(gc_tick - ticks_to_destroy, clean_up);
- 
--    if (total_used_memory >= critical_gc_memory) {
++                num_deletions >>= 1;
++                pressured = false;
++            }
++        }
++        return false;
++    };
++
++    // Try to remove anything old enough and not high priority.
++    configure(false);
++    image_lru_cache.ForEachItemBelow(gc_tick - ticks_to_destroy, clean_up);
++
 +    if (memory_usage >= critical_gc_memory) {
-         // If we are still over the critical limit, run an aggressive GC
-         configure(true);
-         image_lru_cache.ForEachItemBelow(gc_tick - ticks_to_destroy, clean_up);
-     }
++        // If we are still over the critical limit, run an aggressive GC
++        configure(true);
++        image_lru_cache.ForEachItemBelow(gc_tick - ticks_to_destroy, clean_up);
++    }
 +
 +    if (!maybe_download.empty()) {
 +        // buffer_cache.ReadMemory above is synchronous in this fork, so the guest memory has
@@ -13986,10 +14274,43 @@ index c080b714..a6b4881c 100644
 +        VideoCore::Perf::NoteFree(VideoCore::Perf::FreeGc);
 +        FreeImage(image_id);
 +    }
- }
++}
++
++void TextureCache::GarbageCollectImagesUpstream() {
+     if (instance.CanReportMemoryUsage()) {
+         total_used_memory = instance.GetDeviceMemoryUsage();
+     }
+@@ -1318,7 +2940,7 @@ void TextureCache::GarbageCollectImages() {
+         --num_deletions;
+         const auto image_id = slot_images.GetSlotId(image);
+         if (download) {
+-            DownloadImageMemory(image_id);
++            DownloadImageMemoryUpstream(image_id, false);
+         }
+         VideoCore::Perf::NoteFree(VideoCore::Perf::FreeGc);
+         FreeImage(image_id);
+@@ -1385,16 +3007,16 @@ void TextureCache::GarbageCollectSamplers() {
+         return;
+     }
+     bool pressured = false;
+-    bool aggresive = false;
++    bool aggressive = false;
+     u64 ticks_to_destroy = 0;
+     size_t num_deletions = 0;
  
- void TextureCache::NoteStaleAlias(ImageId image_id) {
-@@ -1422,10 +2915,108 @@ void TextureCache::GarbageCollectSamplers() {
+     const auto configure = [&](bool allow_aggressive) {
+         pressured = total_used_samplers >= pressure_gc_samplers;
+-        aggresive = allow_aggressive && total_used_samplers >= critical_gc_samplers;
+-        ticks_to_destroy = aggresive ? 160 : pressured ? 80 : 16;
++        aggressive = allow_aggressive && total_used_samplers >= critical_gc_samplers;
++        ticks_to_destroy = aggressive ? 160 : pressured ? 80 : 16;
+         ticks_to_destroy = std::min(ticks_to_destroy, gc_tick);
+-        num_deletions = aggresive ? 40 : pressured ? 20 : 10;
++        num_deletions = aggressive ? 40 : pressured ? 20 : 10;
+     };
+     const auto clean_up = [&](Sampler& sampler) {
+         if (num_deletions == 0) {
+@@ -1422,10 +3044,108 @@ void TextureCache::GarbageCollectSamplers() {
  void TextureCache::RunGarbageCollector() {
      CollectStaleAliases();
      GarbageCollectImages();
@@ -14018,7 +14339,7 @@ index c080b714..a6b4881c 100644
 +    u32 checks = RECLAIM_CHECKS_PER_PASS;
 +    image_lru_cache.ForEachItemBelow(gc_tick - SUPERSEDED_IDLE_TICKS, [&](Image& image) -> bool {
 +        if (!image.SafeToDownload() || !image.info.IsTiled() || image.binding.is_bound ||
-+            image.binding.is_target ||
++            image.binding.is_target || !CanReclaimImage(image) ||
 +            True(image.flags & ImageFlagBits::Collected) ||
 +            (image.reclaim_check_tick != 0 &&
 +             gc_tick - image.reclaim_check_tick < RECLAIM_RECHECK_TICKS)) {
@@ -14099,7 +14420,7 @@ index c080b714..a6b4881c 100644
  // that alias each other in its transient pool (e.g. the 1080p UI target and a scene-sized
  // GBuffer target at one base address). Upstream erased the metadata entry whenever ANY image
 diff --git a/src/video_core/texture_cache/texture_cache.h b/src/video_core/texture_cache/texture_cache.h
-index 8d326b0b..4a37864b 100644
+index 8d326b0b..42557d83 100644
 --- a/src/video_core/texture_cache/texture_cache.h
 +++ b/src/video_core/texture_cache/texture_cache.h
 @@ -68,6 +68,14 @@ class TextureCache {
@@ -14151,13 +14472,15 @@ index 8d326b0b..4a37864b 100644
      [[nodiscard]] ImageId ResolveDepthOverlap(const ImageInfo& requested_info, BindingType binding,
                                                ImageId cache_img_id);
  
-@@ -364,7 +385,13 @@ private:
+@@ -364,7 +385,15 @@ private:
      }
  
      /// Copies image memory back to CPU.
 -    void DownloadImageMemory(ImageId image_id, bool sync = false);
 +    void DownloadImageMemory(ImageId image_id,
 +                             DownloadMemoryFlags flags = DownloadMemoryFlags::None);
++    /// v0.9.5 behaviour (mip 0 only, no detiling), used when NHLPORT_VRAM_GC bit 0 is clear.
++    void DownloadImageMemoryUpstream(ImageId image_id, bool sync);
 +    void DumpImageToDisk(Image& image);
 +    void ApplyPortraitOverride(Image& image);
 +    void ApplyTextureOverride(Image& image);
@@ -14166,7 +14489,7 @@ index 8d326b0b..4a37864b 100644
  
      /// Register image in the page table
      void RegisterImage(ImageId image);
-@@ -382,6 +409,9 @@ private:
+@@ -382,6 +411,9 @@ private:
  
      void MarkAsMaybeDirty(ImageId image_id, Image& image);
  
@@ -14176,8 +14499,12 @@ index 8d326b0b..4a37864b 100644
      /// Removes the image and any views/surface metas that reference it.
      void DeleteImage(ImageId image_id);
  
-@@ -403,6 +433,12 @@ private:
+@@ -401,8 +433,16 @@ private:
+     }
+ 
      void GarbageCollectImages();
++    /// v0.9.5 GarbageCollectImages body, used when NHLPORT_VRAM_GC bit 0 is clear.
++    void GarbageCollectImagesUpstream();
      void GarbageCollectSamplers();
  
 +    /// nhlport: frees idle GPU-written tiled images whose memory a newer one took over;
@@ -14189,7 +14516,7 @@ index 8d326b0b..4a37864b 100644
      /// Remembers an image left alive beside a newer image at the same address.
      void NoteStaleAlias(ImageId image_id);
  
-@@ -479,5 +515,6 @@ private:
+@@ -479,5 +519,6 @@ private:
      void RememberMips(const ImageInfo& info);
      void ApplyRememberedMips(ImageInfo& info) const;
  };
@@ -14198,10 +14525,10 @@ index 8d326b0b..4a37864b 100644
  } // namespace VideoCore
 diff --git a/src/video_core/vram_reclaim.h b/src/video_core/vram_reclaim.h
 new file mode 100644
-index 00000000..68fe8e69
+index 00000000..33cb54a1
 --- /dev/null
 +++ b/src/video_core/vram_reclaim.h
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,75 @@
 +// SPDX-FileCopyrightText: Copyright 2026 nhlport
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
@@ -14211,25 +14538,32 @@ index 00000000..68fe8e69
 +#include <cstdlib>
 +#include <string>
 +#include <fmt/format.h>
++
 +#include "common/logging/log.h"
 +#include "common/types.h"
 +
 +// nhlport: optional reclaim of video memory that upstream never gives back.
-+// NHLPORT_VRAM_GC is a bit mask of the features below, default 5; 0 restores the behaviour of
-+// v0.9.5. Bit 2 belonged to a removed feature and is ignored.
++// NHLPORT_VRAM_GC is a bit mask of the features below; the default is 1 (the memory fix:
++// superseded-image reclaim plus the backported tiled-image download-back GC / edge hashes).
++// 0 turns the memory fix off. Bit 2 (4) is the experimental sparse-arena reclaim, opt-in only:
++// it stops by itself once a bound shader reads the arenas by raw address (dma_used), and its
++// bind-batch wait chain only starts after it has actually queued an unbind.
 +namespace VideoCore::VramReclaim {
 +
 +enum Feature : u32 {
-+    Superseded = 1 << 0, ///< drop GPU-written images whose memory a newer GPU-written image took over
-+    Arena = 1 << 2,      ///< unbind and free idle blocks of the sparse buffer arena
++    /// The memory fix: superseded-image reclaim + backported download-back GC/edge hashes.
++    Superseded = 1 << 0,
++    /// Experimental, opt-in: unbind and free idle blocks of the sparse buffer arena.
++    Arena = 1 << 2,
 +};
 +
 +inline u32 Mask() {
 +    static const u32 mask = [] {
 +        const char* env = std::getenv("NHLPORT_VRAM_GC");
 +        constexpr u32 supported = Superseded | Arena;
++        constexpr u32 default_mask = Superseded;
 +        const u32 requested =
-+            env && *env ? static_cast<u32>(std::strtoul(env, nullptr, 0)) : supported;
++            env && *env ? static_cast<u32>(std::strtoul(env, nullptr, 0)) : default_mask;
 +        if (requested & ~supported) {
 +            LOG_WARNING(Render, "NHLPORT_VRAM_GC={}: unsupported bits ignored, using {}", requested,
 +                        requested & supported);
@@ -14256,12 +14590,14 @@ index 00000000..68fe8e69
 +inline std::atomic<u64> image_stuck_count{0};
 +
 +inline std::string DiagLine() {
-+    const auto mb = [](const std::atomic<u64>& v) { return v.load(std::memory_order_relaxed) >> 20; };
++    const auto mb = [](const std::atomic<u64>& v) {
++        return v.load(std::memory_order_relaxed) >> 20;
++    };
 +    const auto n = [](const std::atomic<u64>& v) { return v.load(std::memory_order_relaxed); };
 +    return fmt::format(
-+        "vram detail (NHLPORT_VRAM_GC={}): images {} MB (allocated in system RAM at creation {} MB, "
-+        "idle but not collectable {} MB in {}), buffer arena {} MB in {} allocations (idle "
-+        "GPU-owned {} MB) | reclaimed: superseded {} images, arena {} MB",
++        "vram detail (NHLPORT_VRAM_GC={}): images {} MB (allocated in system RAM at creation "
++        "{} MB, idle but not collectable {} MB in {}), buffer arena {} MB in {} allocations "
++        "(idle GPU-owned {} MB) | reclaimed: superseded {} images, arena {} MB",
 +        Mask(), mb(image_bytes), mb(image_system_bytes), mb(image_stuck_bytes),
 +        n(image_stuck_count), mb(arena_bytes), n(arena_allocations), mb(arena_gpu_owned_bytes),
 +        n(superseded_images), mb(arena_freed_bytes));

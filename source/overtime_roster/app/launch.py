@@ -48,7 +48,7 @@ def build_env(build, cfg, prefs):
         out['NHLPORT_FORCE_ANISO'] = '16' if emusettings.get_aniso(cfg) else '0'
         out['NHLPORT_LOD_BIAS'] = f'{emusettings.get_lod(cfg):.2f}'
     if build.id == builds.VRAM:
-        out['NHLPORT_VRAM_GC'] = None if vram_gc(prefs) else '0'
+        out['NHLPORT_VRAM_GC'] = '1' if vram_gc(prefs) else '0'
     settings = perf_settings(prefs)
     if settings['on']:
         out.update(perf.launch_env(settings))

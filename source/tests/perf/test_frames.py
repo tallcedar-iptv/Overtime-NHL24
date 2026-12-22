@@ -132,9 +132,9 @@ def test_the_emulators_graphics_memory(user_dir):
 def test_the_patched_builds_longer_memory_line(user_dir):
     """hajdeo-vram adds where the memory went (video_core/vram_reclaim.h, DiagLine) to the same line."""
     d = Diag(str(user_dir), time.time() - 5)
-    more = (' | vram detail (NHLPORT_VRAM_GC=7): images 3100 MB (in system RAM 220 MB, idle but not collectable 90 MB in 14), '
-            'buffer arena 900 MB in 31 allocations (idle GPU-owned 12 MB) | reclaimed: superseded 40, written back 6 (55 MB, 0 '
-            'dropped), arena 128 MB')
+    more = (' | vram detail (NHLPORT_VRAM_GC=7): images 3100 MB (allocated in system RAM at creation 220 MB, '
+            'idle but not collectable 90 MB in 14), buffer arena 900 MB in 31 allocations (idle GPU-owned 12 MB) | '
+            'reclaimed: superseded 40 images, arena 128 MB')
     write(user_dir, '# environment overrides: NHLPORT_VRAM_GC=7\n' + standin.memory_line(10, 6000, 7195, 2900) + more + '\n',
           'nhl24_diag.log')
     assert d.poll() == {'budget': 7195 << 20, 'cache': 2900 << 20}

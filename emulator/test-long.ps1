@@ -1,10 +1,11 @@
 # Long test of the patched build: starts dist\nhl24.exe with the diagnostic log on, waits until you
 # close the game, keeps the log in test-results\ and prints speed and memory in 5-minute steps.
-#   pwsh -NoProfile -ExecutionPolicy Bypass -File test-long.ps1            # reclaim on (default)
-#   pwsh -NoProfile -ExecutionPolicy Bypass -File test-long.ps1 -Gc 0      # v0.9.5 behaviour
+#   pwsh -NoProfile -ExecutionPolicy Bypass -File test-long.ps1            # memory fix on (Gc 1, default)
+#   pwsh -NoProfile -ExecutionPolicy Bypass -File test-long.ps1 -Gc 0      # memory fix off (v0.9.5 GC/download/edge-hash paths)
+#   pwsh -NoProfile -ExecutionPolicy Bypass -File test-long.ps1 -Gc 5      # adds the experimental arena reclaim; its bind-batch wait chain starts only after a queued unbind
 #   pwsh -NoProfile -ExecutionPolicy Bypass -File test-long.ps1 -Report <nhl24_diag.log>   # table only
 param(
-    [ValidateSet(0, 1, 4, 5)][int]$Gc = 5,
+    [ValidateSet(0, 1, 4, 5)][int]$Gc = 1,
     [string]$Game = '',
     [string]$Report = ''
 )

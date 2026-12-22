@@ -150,6 +150,7 @@ read once a second for the session log.
 written whether the panel shows or not. The newest 10 are kept; a file stops at 2 MB (about 20 hours). An empty cell was not known.
 `fps` is frames divided by time, `worst_ms` the longest frame of the row; the percentages are averages, memory is the last value.
 `vram_budget_mb` (what Windows lets the game have on the card) and `picture_cache_mb` come from `nhl24_diag.log`.
+`picture_cache_mb` is the number in the emulator's `texture cache N MB in M images` field: Vulkan device-memory heap usage (images, the sparse buffer arena, staging/stream buffers, swapchain, driver slack) and the live image count, not just texture bytes. The `vram detail (...)` tail of the same line is diagnostic only (the app does not parse it): `images X MB` is the summed allocation size of the live images' backing images, `reclaimed: superseded N images, arena M MB` counts what the reclaim freed. The shipped Tallcedar-native exe's `texture cache` line and `vram detail` census measure different things and must not be compared as one figure.
 
 `summarise` finds every stretch of 10 seconds or more under 80% of the session's usual FPS and tells when it was, how low it
 went, and how high RAM, VRAM and graphics data in RAM were. It names a cause only when one state (spill, paging, heat, a busy card, a

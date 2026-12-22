@@ -6,6 +6,12 @@
   (DLSS, frame-rate cap, PS4 Pro, Utah Mammoth, texture overrides) and the VRAM reclaim memory fix, bundled in
   `emulator\dist` and picked first. Setup can still download hilals' or HajDEO's own build on demand.
 - Renamed the earlier working name to **Tallcedar-native** throughout the app, docs and marker file.
+- The Setup card's **Memory fix** switch now passes `NHLPORT_VRAM_GC=1` when on and `0` when off. The bundled Tallcedar-native `nhl24.exe` was rebuilt from the updated source: the default mask is `1` (superseded-image reclaim and the backported tiled-image download-back GC / edge hashes), `0` runs the v0.9.5 GC/download/edge-hash paths for a real A/B, and the experimental arena reclaim (bit 2, value `4`) is opt-in with its bind-batch wait chain starting only after it has queued an unbind. Patch, docs and tests updated to match.
+- Fixed the Tallcedar-native build's Utah Mammoth branding on the **01.00** eboot. The UI-string hook was pinned to the 01.60 offset; `nhl24.exe` now tries both known APP_VER targets (01.00 and 01.60) with the same prologue check, so Arizona becomes Utah everywhere in game (team name, city, abbreviation, arena, colours) on 01.00 as well as 01.60. `emulator\dist\nhl24.exe` and its source patch rebuilt.
+- **Get Utah Mammoth pack** is now **Apply Utah update to all builds**: it copies the Mammoth `.dds` textures into every hilals-based build (hilals and the Tallcedar-native build), textures only — no roster file or custom roster slot is installed, and it uses textures already present instead of downloading when they exist. Renamed the card/notes and updated tests and docs.
+- Patch tab: **Update & save** does Check, Apply and Save in one step; when no roster is open it lists this build's saved rosters to open directly; a note reminds that in NHL 24 the custom roster must be loaded under Customize Rosters and that a new Franchise/Season is needed for roster updates to apply.
+- Tests and docs updated for the new Utah flow, one-click update and the 01.00/01.60 Utah branding hook.
+- Fresh installs: the Tallcedar-native build gets the Utah Mammoth textures automatically the first time Setup opens when its `user\texture_override` has no `.dds` files (copied from another build or downloaded from hilals' release asset; textures only, no roster/custom-roster step). The Tallcedar-native `nhl24.exe` renames the team on 01.00 by itself. `emulator/dist/user/texture_override/` is now git-ignored (game art is never committed); README/setup docs updated to match.
 
 ## 0.1.4
 

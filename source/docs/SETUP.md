@@ -81,7 +81,7 @@ is written before Save.
 | `DISABLE_VK_LAYER_reshade_1=1` | hilals and the Tallcedar-native build, sharpening by the build |
 | `NHLPORT_FORCE_ANISO`, `NHLPORT_LOD_BIAS` | hilals and the Tallcedar-native build, from their settings |
 | `NHLPORT_DIAG`, `_FRAMES`, `_INTERVAL`, `_F1_CS` | the F9 overlay is on with Show FPS (`docs/PERF.md`); shown on the card |
-| `NHLPORT_VRAM_GC=0` | the Tallcedar-native build's memory fix is off; on means not set |
+| `NHLPORT_VRAM_GC=1` / `0` | the Tallcedar-native build's **Memory fix** switch: on passes `1`, off passes `0`. `0` turns the memory fix off (superseded-image reclaim and the backported tiled-image download-back GC / edge hashes); the other fork features are not gated by it |
 
 Never started: while the app is busy (a build update, a save, a copy), a build without its own `user` folder (it would use `%APPDATA%\shadPS4`), without the game, with DLLs missing, or while
 another `nhl24.exe` runs. Asked about first: unsaved edits, and less than 5 GB of free RAM or less free commit than the 8.2 GB the
@@ -90,16 +90,32 @@ emulator takes at its start (`src/core/address_space.cpp`).
 When the game ends with an error code, or within 20 seconds, the app says so in words and offers the log. The emulator may start itself
 again (`Emulator::Relaunch`): the new process is followed, its exit code is not known.
 
-## hilals' Utah Mammoth pack (`setup_utah`)
+## Utah Mammoth textures (`setup_utah`)
 
 `ghrelease.utah_for(release)` finds hilals' separate Utah asset (a zip with `slot/` and `user/texture_override/*.dds`);
-`ghrelease.unpack_utah` safely extracts it (same name/link/size checks as the builds), names the slot folder from its
-`NAME` file and refuses a zip without a roster slot or textures. `setup_ctl.install_utah` runs in a job: downloads the
-newest hilals release that has the asset (checked against GitHub's sha256), copies the `.dds` files into the hilals
-build's `user/texture_override`, and writes the roster with `slots.write` into `next_free_slot` of the hilals build's
-saves (`paths.BACKUPS` gets a backup if anything were ever replaced; the slot is free). Nothing is written while NHL 24
-runs; the pack's own scripts are never executed; `game\` and the other builds' `user\` folders are untouched. The
-result is remembered in `setup.utah` (`tag, textures, slot, name, when`) and shown on the Setup card.
+`ghrelease.unpack_utah` safely extracts it (same name/link/size checks as the builds) and refuses a zip without a roster
+slot or textures. `setup_ctl.install_utah` (`setup_utah`) applies the textures to **all** hilals-based builds in one step
+(the hilals build and the Tallcedar-native build):
+
+- If any of those builds already has `.dds` files in `user\texture_override`, those are used as the source (no download).
+  Otherwise it downloads the newest hilals release that has the Utah asset (checked against GitHub's sha256) and takes
+  its `user/texture_override/*.dds`. The pack's own scripts are never run.
+- The `.dds` files are copied into every hilals/Tallcedar-native build's `user\texture_override` (created if missing).
+  Roster saves are never read or written: no custom roster slot is added, nothing is replaced.
+- Without a hilals or Tallcedar-native build the action is refused; nothing is written while NHL 24 runs; `game\` and
+  other builds' `user\` folders are untouched. The result is remembered in `setup.utah` (`tag, textures, builds, when`)
+  and shown on the Setup card (`installed`, `textures`, `where`).
+
+The **Tallcedar-native** `nhl24.exe` renames Arizona to Utah, the Mammoth name/abbreviation and the arena in game through
+its UI-string hook for **APP_VER 01.00 and 01.60**, and hides the leftover Coyotes crest on the Utah jerseys
+(`ARRAYBLANK`); the textures alone do not need a Utah roster file. The button is also the restore when a build is missing
+the textures (e.g. a freshly downloaded hilals build).
+
+**Automatic on a fresh install:** the `.dds` textures are not in git. In `SetupCtl.look()` (`_auto_utah`) the app checks
+once per session whether the Tallcedar-native build exists and its `user\texture_override` has any `.dds`; if not, and
+NHL 24 is not running, it calls `install_utah` by itself (copying from another build that has them, or downloading
+hilals' asset). After a failed fetch (offline) it does not retry until **Check again** or the button resets it; a build
+switch or `setup_refresh` also resets the check. No roster is involved.
 
 ## The Tallcedar-native build (`hajdeo-vram`)
 
@@ -110,6 +126,12 @@ Tallcedar-native build. Its set-up
 writes `user\game_path.txt` with the game folder the player picks, and copies HajDEO's (or hilals') settings, controls and
 rosters when ticked. Nothing is moved. No other folder under `emulator` is ever taken for a build, not even when picked by
 hand: `emulator\records` holds an unsafe old exe.
+
+The **Memory fix** switch sets `NHLPORT_VRAM_GC` to `1` (on) or `0` (off). `0` turns the superseded-image
+reclaim and the backported tiled-image download-back GC (and its edge hashes and 60-tick aggressive pass)
+off, so the texture cache uses the v0.9.5 GC/download paths for an A/B comparison; the other fork
+features are not gated by the variable. The experimental arena reclaim (bit 2, value `4`) is opt-in
+only and not part of the default mask (`1`). See `docs/PERF.md` and `emulator\dist\README.md`.
 
 `game_path.txt` is read by the emulator in Windows' own code page and by the launchers as UTF-8, so only plain letters work in both;
 other paths are refused.

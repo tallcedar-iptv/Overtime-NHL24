@@ -8,7 +8,7 @@ import { call } from '../bridge.js';
 import { Card, Button, Switch, Checkbox, Segmented, TextField, Info, Tag, Modal, Empty } from '../ui.js';
 import { saveRoster } from '../savebar.js';
 
-export const tip = "Press Check: it compares the open roster with today's NHL. Only Save writes a roster.";
+export const tip = "Press Update & save: it checks today's NHL, applies the ticked changes and saves the roster in one step.";
 
 const ENTER = { check: { label: 'Check', run: () => call('rosterupdate_check') },
                 apply: { label: 'Apply', run: () => call('rosterupdate_apply') } };
@@ -19,6 +19,8 @@ const ABOUT = [
     "Check downloads today's rosters and compares the open roster with them. Nothing is changed.",
     'Apply makes the ticked changes in the open roster. Undo takes all of them back.',
     'Save writes the roster, after a backup. Until then NHL 24 does not see the update.',
+    'Update & save does Check, Apply and Save in one step (changes you made by hand stay for review).',
+    'After saving, in NHL 24 open Customize Rosters and load the custom roster. Start a new Franchise or Season after loading it; existing Franchise saves keep the roster they were created with.',
   ] },
   { head: 'What to patch', items: [
     "Roster update puts in today's NHL only: moves, new players, releases, numbers, captains and real lines. Nobody's existing rating is changed; a new player's overall is an estimate from this season's numbers.",
@@ -141,6 +143,9 @@ function RosterCard({ u, save, go }) {
             onClick=${() => call('rosterupdate_apply')}>Apply ${u.chosen.toLocaleString('en')} ${u.chosen === 1 ? 'change' : 'changes'}<//>`
           : html`<${Button} kind=${p ? 'ghost' : 'featured'} big className="gp-patch" disabled=${busy}
             onClick=${() => call('rosterupdate_check')}>${p ? 'Check again' : 'Check'}<//>`}
+        <${Button} big kind="primary" className="gp-patch-run" disabled=${busy}
+          onClick=${() => call('rosterupdate_run')}
+          title="One step: check today's NHL, apply the ticked changes and save the roster (a backup is made). Changes you made by hand stay for review.">Update & save<//>
         <${Info} title="The roster update" sections=${ABOUT} label="What the roster update does"/>
         ${u.can_undo && html`<${Button} kind="gold-line" disabled=${busy} title="Takes the whole update back"
           onClick=${() => call('rosterupdate_undo')}>Undo the update<//>`}
@@ -149,6 +154,7 @@ function RosterCard({ u, save, go }) {
         <${Button} small onClick=${() => go('setup')}>Change it in Setup<//>
       </div>
       <${SaveRow} u=${u} save=${save}/>
+      <div class="gp-note gp-load-hint">After saving: in NHL 24 open <b>Customize Rosters → Load Custom Roster</b> and pick <b>${u.roster.name}</b>. Start a new Franchise or Season after loading it; existing Franchise saves keep the roster they were created with.</div>
     </div>
     <div class="card-body gp-layers">
       ${u.mode && html`<div class="gp-mode">
@@ -259,12 +265,19 @@ export default function Patch({ go }) {
   const s = useSlice('patch');
   const u = useSlice('rosterupdate');
   const save = useSlice('save');
+  const r = useSlice('rosters');
   if (!s || !u) return null;
   return html`<div class="columns gp">
     <div class="col">${u.roster ? html`<${RosterCard} u=${u} save=${save} go=${go}/>`
       : html`<${Card} n="1" title="Roster update" grow featured className="gp-main">
           <div class="card-body fill gp-empty">
-            <p>No roster is open. Pick one in Setup, then come back: Check compares it with today's NHL rosters.</p>
+            <p>No roster is open. Pick a saved roster of this build to update, or open one in Setup:</p>
+            ${r && r.rows && r.rows.length > 0 && html`<div class="list gp-roster-pick">${r.rows.map((x) => html`<div key=${x.id} class="item" role="button" tabindex="0"
+                onClick=${() => call('rosters_open', x.id)}>
+              <div class="main"><div class="title">${x.name}</div>${x.problem && html`<div class="sub su-problem">${x.problem}</div>`}${x.saved && html`<div class="sub">Saved ${x.saved}</div>`}</div>
+              <${Button} small disabled=${r.busy} onClick=${(e) => { e.stopPropagation(); call('rosters_open', x.id); }}>Open<//>
+            </div>`)}</div>`}
+            ${(!r || !r.rows || !r.rows.length) && html`<p>${(r && r.empty) || 'No saved rosters in this build yet.'}</p>`}
             <${Button} kind="primary" onClick=${() => go('setup')}>Go to Setup<//>
           </div><//>`}</div>
     <div class="col gp-side">

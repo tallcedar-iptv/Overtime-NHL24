@@ -21,22 +21,41 @@ A native Windows emulator build for **NHL 24 (CUSA37933)**, combining three line
   applied as XML game patches for both APP_VER 01.00 and 01.60.
 - **VRAM reclaim** (see below) — the memory fix that keeps long sessions stable.
 
+## Utah Mammoth
+
+- 32 Utah Mammoth jersey/logo `.dds` textures are installed in `user\texture_override\`; the 8-layer Coyotes chest
+  crest/shoulder layers are blanked at runtime (`ARRAYBLANK`).
+- The exe's UI-string hook renames the team in game — Arizona → Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA, arena →
+  Delta Center — on **APP_VER 01.00 and 01.60** (it tries both known eboot offsets with the same prologue check). No
+  Utah roster file is required: keep updating your own roster with the app's roster update.
+
 ## The memory fix
 
-`NHLPORT_VRAM_GC` (default `5`, set `0` to disable):
+`NHLPORT_VRAM_GC` (default `1`; `0` turns the memory fix off; the app passes `1` when the Setup card's **Memory fix** switch is on and `0` when it is off):
 
-- **bit 0 (1)** — free *superseded* GPU-written images (a newer image overwrote ≥ half the same
-  guest range and the old one sat idle ≥ 60 GC ticks).
-- **bit 2 (4)** — reclaim idle buffer-arena blocks (idle ≥ 1800 frames, only when device memory
-  is above 60% of budget).
+- **bit 0 (1)** — the memory fix: free *superseded* GPU-written images (a newer image overwrote ≥ half
+  the same guest range and the old one sat idle ≥ 60 GC ticks) and run this fork's backport of shadPS4
+  mainline's **tiled-image download-back GC** (#3396), **edge-hash free** (#5450) and the
+  **GC-download race fix** (#5820): idle GPU-written *tiled* images are detiled and written back to
+  guest memory before being freed, so the "stuck" images the superseded-only reclaim could not reach
+  are also reclaimed under pressure. The download path is deliberately gated to never touch layered
+  arrays (jersey crests) or texture-override targets.
+- **bit 2 (4)** — experimental and opt-in: reclaim idle buffer-arena blocks (idle ≥ 1800 frames,
+  only when device memory is above 60% of budget). It stops by itself once any bound shader reads the
+  arena by raw address (DMA), and its bind-batch timeline wait chain only starts once it has actually
+  queued an unbind, so the default mask never runs either.
 
-On top of that, this fork backports shadPS4 mainline's **tiled-image download-back GC** (#3396),
-**edge-hash free** (#5450), and the **GC-download race fix** (#5820): idle GPU-written *tiled*
-images are detiled and written back to guest memory before being freed, so the "stuck" images the
-superseded-only reclaim could not reach are also reclaimed under pressure. The download path is
-deliberately gated to never touch layered arrays (jersey crests) or texture-override targets.
+With bit 0 clear (`NHLPORT_VRAM_GC=0`) the texture cache takes the v0.9.5 code paths:
+`GarbageCollectImages` runs the upstream body (no `Collected` flag, no download queue, no edge
+hashes, 160/80/16 ticks) and `DownloadImageMemory` runs the upstream mip-0 download (no detiling).
+Other fork features (hilals' feature set, texture/portrait overrides, `NHLPORT_DEPTH_COLOR_FIX`, the
+CMASK/HTILE metadata handling, the barrier changes and the whole-image tiling in
+`SynchronizeMemoryFromImage`) are not gated by `NHLPORT_VRAM_GC`.
 
-Diagnostics: run with `NHLPORT_DIAG=1` for the memory-detail line in the overlay (F1).
+Diagnostics: run with `NHLPORT_DIAG=1` for the memory-detail line in the overlay (F1). In the
+memory line, `texture cache N MB in M images` is Vulkan device-memory heap usage and the live
+image count, not image bytes; the `vram detail ... images X MB` figure is the image-allocation
+census of the live-image LRU.
 
 ## Running
 

@@ -159,6 +159,21 @@ def test_check_apply_undo_apply_save_and_open_again(app, web):
     assert view(ctl)['now']['updated'].startswith('today') and web.downloads == 1
 
 
+def test_update_and_save_does_check_apply_and_save_in_one_step(app, web):
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_run)
+    s = view(ctl)
+    assert web.downloads == 1
+    assert ctl.session.roster.value == 10 and fake.disk['RosterCustom0'] == 10
+    assert s['now']['updated'].startswith('today') and s['now']['updated_count'] == 9
+    assert s['unsaved'] == 0 and s['state']['tone'] == 'good' and not s['can_undo']
+    assert 'saved' in ctl.status['text'].lower()
+    # a second one-click run finds nothing to change and saves nothing
+    run(ctl, api.rosterupdate_run)
+    assert web.downloads == 2 and ctl.session.roster.value == 10
+    assert 'already' in ctl.status['text']
+
+
 def test_an_update_taken_back_and_saved_is_not_called_updated(app):
     ctl, api, fake = app
     run(ctl, api.rosterupdate_check)

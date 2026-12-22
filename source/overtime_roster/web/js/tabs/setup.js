@@ -22,7 +22,7 @@ const WHERE_INFO = [
     'Each build keeps its own saves, settings and controls apart, in its own user folder.'] },
   { head: 'Get a build', items: ["Download hilals or HajDEO from its GitHub page into this app's folder. A build brings no game.",
     'Our Tallcedar-native build (HajDEO + hilals + Utah Mammoth + memory fix) is already in this folder and is the one picked first.',
-    "With the hilals build, Get Utah Mammoth pack installs hilals' Utah textures and roster into that build's own user folder."] },
+    "With the hilals build, Apply Utah update to all builds copies hilals' Utah textures into every hilals and Tallcedar-native build. Textures only; rosters are not touched."] },
   { head: 'Folders', items: ['Where the build, the game, its settings and its rosters are.',
     'Auto undoes a folder you picked.'] },
   { head: 'Memory', items: ['NHL 24 takes about 8 GB from Windows at its start. With little free, Windows uses the disk instead and the game slows down.',
@@ -73,12 +73,12 @@ function WhereCard({ s }) {
           title=${`${g.about}. The newest release is downloaded into this app's folder. The game is not copied: all builds play the one game folder.`}>Download ${g.name}<//>`)}
       </div>`}
       ${s.utah && s.utah.have && html`<div class="su-get su-utah">
-        <span class="su-gl">hilals build extras:</span>
+        <span class="su-gl">Utah Mammoth:</span>
         <${Button} small disabled=${off} onClick=${() => call('setup_utah')}
-          title="Downloads hilals' Utah Mammoth pack from GitHub and installs it into the Tallcedar-native build (or the hilals build): the Mammoth jersey/logo textures go into its user\\texture_override and the Utah roster goes into a free custom roster slot. Your own rosters are not replaced and nothing in game\\ or the other builds is touched.">Get Utah Mammoth pack<//>
+          title="Copies hilals' Utah Mammoth jersey and logo textures into every hilals and Tallcedar-native build's user\\texture_override. Textures only: rosters are not touched. The Tallcedar-native build renames the team to Utah in game (APP_VER 01.00 and 01.60). Uses textures already here when present, else downloads hilals' pack from GitHub.">Apply Utah update to all builds<//>
         <span class="small-note">${s.utah.installed
-          ? `Installed ${s.utah.tag}${s.utah.when ? ` (${s.utah.when})` : ''}: ${s.utah.textures} textures${s.utah.slot ? `, roster in ${s.utah.slot}` : ''}.`
-          : "hilals' Mammoth textures and his Utah roster, into the Tallcedar-native build (or the hilals build) in one step. Adds a new roster slot; yours are kept."}</span>
+          ? `Applied${s.utah.tag && s.utah.tag !== 'local' ? ` ${s.utah.tag}` : ''}${s.utah.when ? ` (${s.utah.when})` : ''}: ${s.utah.textures} textures${s.utah.where && s.utah.where.length ? ` to ${s.utah.where.join(', ')}` : ''}.`
+          : "Mammoth jersey and logo textures into every hilals and Tallcedar-native build. Textures only; rosters are kept."}</span>
       </div>`}
       ${b && html`<${Folders} b=${b} busy=${off}/>`}
       ${!b && html`<div class="su-state caution"><span class="su-st">No build yet: download hilals or HajDEO above, or press Find game and pick the folder of a build you already have.</span></div>`}
@@ -190,7 +190,7 @@ function BoostCard({ s }) {
       </div>
       ${s.build && html`<div class="su-news">${s.build.about}. It has its own settings, rosters and saves.</div>`}
       ${c && c.error && html`<div class="su-state bad"><span class="su-st">${c.error}</span></div>`}
-      ${v && html`<${Row} label="Memory fix" note="Off: the Tallcedar-native build runs without our memory fix, to compare the two.">
+      ${v && html`<${Row} label="Memory fix" note="On passes NHLPORT_VRAM_GC=1 to the Tallcedar-native build; Off passes 0 to compare without it (superseded-image reclaim and the backported tiled-image download-back GC are turned off; other fork features still run).">
         <${Switch} on=${v.gc} disabled=${off} onChange=${(on) => call('setup_vram_gc', on)}>Give graphics memory back<//><//>`}
       ${!none && html`<${Choices} c=${c} off=${off}/>`}
       <${OverlayRow} s=${s}/>

@@ -119,7 +119,11 @@ def test_the_memory_fix_switch(bench):
     assert env['NHLPORT_VRAM_GC'] == '0' and 'NHLPORT_DIAG' not in env and len(bench.overlay) == 1
     bench.stop()
     bench.part.set_vram_gc(True)
-    assert launch.build_env(bench.ctl.builds.get(B.VRAM), {}, bench.ctl.prefs)['NHLPORT_VRAM_GC'] is None
+    assert launch.build_env(bench.ctl.builds.get(B.VRAM), {}, bench.ctl.prefs)['NHLPORT_VRAM_GC'] == '1'
+    bench.out.unlink(missing_ok=True)
+    bench.part.play()
+    assert bench.report()[2]['NHLPORT_VRAM_GC'] == '1'
+    bench.stop()
 
 
 @pytest.mark.parametrize('ident', IDS)

@@ -21,7 +21,9 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
 1. **Get the app.**
    - **Easiest — everything in one ZIP:** on the repository page press **Code → Download ZIP**, extract it. The ZIP
      contains `OvertimeNHL24.exe`, the included emulator build (`emulator\dist\`, the Tallcedar-native build: HajDEO
-     v0.9.5 + hilals v1.0.2 + Utah Mammoth + the video-memory fix) and the source. Then skip to step 3.
+     v0.9.5 + hilals v1.0.2 + Utah Mammoth + the video-memory fix) and the source. The build renames Arizona to Utah in
+     game on APP_VER 01.00 and 01.60 by itself; the Mammoth jersey textures are fetched automatically on first Setup
+     when missing (or with **Apply Utah update to all builds**). Then skip to step 3.
    - **Or just the app:** download `OvertimeNHL24.exe` from the
      [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases) into its own folder. You will then
      download a build from inside the app in step 4.
@@ -32,7 +34,9 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
    - press **Find game…** and pick your `game\` folder (this points every build at the one game folder);
    - pick a build in the list — *Tallcedar-native* is included and picked first — or press
      **Download hilals** / **Download HajDEO** to fetch one of those builds from GitHub into this folder (needs the
-     internet). Setup also shows **Get Utah Mammoth pack** (see below);
+     internet). The first time Setup opens with the Tallcedar-native build and no Utah textures in its `user` folder, the
+     app fetches hilals' Utah Mammoth textures in the background (needs the internet); **Apply Utah update to all builds**
+     re-applies them to every hilals/Tallcedar-native build (textures only, rosters untouched);
    - open a roster under **Which roster do you work on?** (if the list is empty, start NHL 24 once, go to **Customize
      Rosters** and save a custom roster), or press **Play NHL 24**.
 5. **To update rosters to today's NHL:** open **Patch** → choose **Roster update** (raw updates only) or
@@ -57,7 +61,7 @@ updates itself, and how to rebuild it.
       OvertimeNHL24.exe   the app, ready to run (source\packaging\build.ps1 rebuilds it)
       source\        the app's source (Python 3.12, pywebview, React + htm)
       emulator\
-        dist\        the included Tallcedar-native build: nhl24.exe, its DLLs, user\ (settings, patches, Utah textures), licences, source patch
+        dist\        the included Tallcedar-native build: nhl24.exe, its DLLs, user\ (settings, patches; Utah textures are added by the app), licences, source patch
         src\         the earlier HajDEO memory-fix baseline source (GPL-2.0-or-later)
         README.md    about the included Tallcedar-native build and its source
       game\          your NHL 24 game files (you add these)
@@ -132,13 +136,13 @@ written to disk only when you press **Save**. Your rosters are never touched whi
    section below). You can change the switches at any time; with a comparison on the page it is made again without
    downloading again.
    The rating refresh is not in this list: the two modes above choose it.
-3. Press **Check**. The app downloads today's numbers and compares the open roster with them. **Nothing has changed
-   yet.** Where the numbers come from: NHL.com rosters, season numbers and game reports; Daily Faceoff lines and
-   injuries; theahl.com when AHL is on; and for the rating refresh NHL Edge. They are cached for 10 minutes (the first
-   Check with the rating refresh on takes a minute or so: every skater's Edge numbers are fetched). If a site cannot be
-   reached, the copy saved from before is used and the source line says so; without a saved copy, that part is left out
-   and the preview tells you (for example, without Daily Faceoff the update holds back releases, because it cannot tell
-   who is hurt).
+3. Press **Check** (or **Update & save** below for Check + Apply + Save in one step). The app downloads today's numbers
+   and compares the open roster with them. **Nothing has changed yet.** Where the numbers come from: NHL.com rosters,
+   season numbers and game reports; Daily Faceoff lines and injuries; theahl.com when AHL is on; and for the rating
+   refresh NHL Edge. They are cached for 10 minutes (the first Check with the rating refresh on takes a minute or so:
+   every skater's Edge numbers are fetched). If a site cannot be reached, the copy saved from before is used and the
+   source line says so; without a saved copy, that part is left out and the preview tells you (for example, without
+   Daily Faceoff the update holds back releases, because it cannot tell who is hurt).
 4. Review the preview:
    - **Changed by you** — changes that would undo what you edited by hand (moved, created, traded or released a player,
      gave a number or letter, set a club's lines). They are kept unless you tick **Change it**.
@@ -157,8 +161,12 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 6. Press **Save**: the Save row directly under the update on Patch, or the Save bar at the bottom of Roster / Lines /
    Strategy (Ctrl+S also saves). **Update this roster** writes over the open roster; choose **Save as a new roster**,
    type a name and press **Save as new** to keep the original and write a new slot. Before writing, the app keeps a backup copy of the slot in `%LOCALAPPDATA%\OvertimeNHL24\backups`,
-   writes, reads back and checks. It will not save while NHL 24 is running.
-7. In NHL 24 go to **Customize Rosters** and load the custom roster so the game uses it.
+   writes, reads back and checks. It will not save while NHL 24 is running. **Update & save** on the Patch card does
+   Check, Apply and Save together (changes you made by hand stay for review); the Patch card also lets you pick a saved
+   roster directly when none is open, and remembers the last roster per build.
+7. In NHL 24 go to **Customize Rosters**, **Load Custom Roster** and pick the slot the app saved (its label is shown on
+   the card). The game uses it for a new **Franchise** or Season started after loading it; a Franchise already in
+   progress keeps the roster it was created with. Only real roster files are changed — nothing in game\ is touched.
 
 ### The attribute-based rating refresh (approximate — not EA-accurate)
 
@@ -211,22 +219,28 @@ written to disk only when you press **Save**. Your rosters are never touched whi
     roster is not the format this reads. Nothing is written for him, and the reason is shown — except the roster floor:
     if he is on an NHL club roster and under 75 he becomes `low` and is raised to 75.
 
-### hilals' Utah Mammoth pack (textures + roster)
+### Utah Mammoth textures (all builds)
 
 The hilals build ships its **Utah Mammoth** content as a separate release asset (`NHL24-Utah-Roster-*.zip`): Mammoth
-jersey/logo textures plus a Utah roster slot. With the hilals build in the folder, **Setup → Get Utah Mammoth pack**
-downloads the newest one from hilals' GitHub releases, checks it against GitHub's sha256, and installs it in one step:
+jersey/logo textures plus a Utah roster slot. The app uses only the textures (the `.dds` files are not committed to
+this repository — they are modified game art):
 
-- the `.dds` textures go into the hilals build's `user\texture_override\` (its own `user` folder — nothing in
-  `game\` or the other builds is touched);
-- the roster goes into the next free custom roster slot of the hilals build (`RosterCustom0` to `RosterCustom9`).
-  Existing rosters are never overwritten; if all ten slots are taken, only the textures are installed and the app says
-  so;
-- the scripts inside hilals' zip are never run. Close NHL 24 first: the app refuses while it is running.
+- **Automatic on a fresh install:** the first time Setup looks at a Tallcedar-native build whose `user\texture_override`
+  has no `.dds` files, the app fetches them on its own (downloads hilals' pack asset, takes the textures only) and copies
+  them into every hilals/Tallcedar-native build. No button needed, and **no custom roster is involved**.
+- **Apply Utah update to all builds** does the same by hand (or retries after an offline first start): if any of those
+  builds already has the textures they are copied to the others without downloading; otherwise the newest hilals release
+  with the Utah asset is downloaded and checked against GitHub's sha256. The scripts inside hilals' zip are never run.
+  Close NHL 24 first: the app refuses while it is running.
+- Textures only: **no roster file or custom roster slot is installed or changed**. Your own rosters are left alone.
+- The **Tallcedar-native** `nhl24.exe` renames the team in game (Arizona → Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA,
+  arena → Delta Center) and hides the leftover Coyotes crest on the Utah jerseys. This works on **APP_VER 01.00 and
+  01.60**, needs no Utah roster file, and no roster steps: just keep updating your own roster with **Patch → Roster
+  update**. (A freshly downloaded hilals build gets the textures from the button too, but its own exe only has hilals'
+  01.60 rename hook.)
+- The Setup card shows the release (or that local textures were used), how many textures and which builds were updated.
 
-The Setup card then shows the installed release, how many textures and which slot. The pack is required for the full
-Mammoth look: the app's own roster update moves Utah's players on the `UTA` club, but it does not add textures or
-rename a save's club identity. Build updates replace program files only, so the installed textures and roster stay.
+Build updates replace program files only, so the installed textures stay.
 
 ### What the roster update does not change
 

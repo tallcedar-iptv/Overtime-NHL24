@@ -9,13 +9,19 @@ It replaces the earlier experimental "HajDEO + memory fix" build in the app; the
 
 ## What it has
 
-- The VRAM reclaim memory fix (`NHLPORT_VRAM_GC`, default `5`; `0` turns it off; the Setup card's **Memory fix** switch
-  writes `0` when turned off). Includes tiled-image download-back GC, edge-hash free, the GC-download race fix and the
-  aggressive GC pass, with NHL-specific gating so jersey-crest arrays and texture-override targets are never freed.
+- The VRAM reclaim memory fix (`NHLPORT_VRAM_GC`, default `1`; `0` turns it off; the Setup card's **Memory fix**
+  switch passes `1` when on and `0` when off). Bit 0 (1) is the memory fix: superseded GPU-written images are freed
+  and the backported tiled-image download-back GC, edge-hash free and GC-download race fix run. With `0` the texture
+  cache takes the v0.9.5 GC/download/edge-hash code paths, so it is a real A/B for those paths. Bit 2 (4) is the
+  experimental sparse-arena reclaim, opt-in: it stops by itself after DMA use and its bind-batch timeline wait chain
+  only starts once it has actually queued an unbind, so the default never runs it. Other fork features are not gated
+  by the variable. Details in `dist\README.md` and the source patch `dist\nhl24-tallcedar-native.patch`.
 - hilals v1.0.2 features: DLSS Super Resolution / DLAA, frame-rate cap up to 144 FPS, experimental PS4 Pro (`neo_mode`)
   mode, stretch-to-fill, 16x anisotropic filtering and mip LOD bias, cutscene black-bar / replay-compression fixes.
 - Utah Mammoth branding/crests in code and `user\texture_override\*.dds` loading (the Utah textures are installed in
-  `dist\user\texture_override\`).
+  `dist\user\texture_override\`). The team rename (Arizona → Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA, arena → Delta
+  Center) is applied by the exe's UI-string hook on **APP_VER 01.00 and 01.60**; the leftover Coyotes crest is hidden on
+  the Utah jerseys by `ARRAYBLANK`.
 
 ## Files
 

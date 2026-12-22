@@ -2,6 +2,7 @@
 internet, and every folder is made up."""
 import hashlib
 import pathlib
+import shutil
 import threading
 import time
 
@@ -125,7 +126,7 @@ def test_a_release_without_a_zip_is_not_taken_for_a_new_build(fresh, web):
     assert not (home / 'NHL24-PC-v1.0.3').exists()
 
 
-# --- hilals' Utah Mammoth pack (textures + roster), installed into the hilals build in one step
+# --- hilals' Utah Mammoth textures, applied to every hilals-based build (textures only)
 UTAH_FILES = {'slot/DATA': b'data', 'slot/INDEX': b'idx', 'slot/NAME': b'RosterCustom6',
               'slot/sce_sys/param.sfo': b'sfo', 'user/texture_override/a.dds': b'dds a',
               'user/texture_override/b.dds': b'dds b', 'install.bat': b'@echo off'}
@@ -173,52 +174,86 @@ def test_unpack_utah_refuses_unsafe_or_incomplete_zips(tmp_path):
         gh.unpack_utah(str(empty), str(tmp_path / 'c'))
 
 
-def test_the_utah_pack_is_installed_into_hilals_in_one_step(fresh, web, monkeypatch):
+def test_the_utah_update_copies_local_textures_to_all_builds(fresh, web):
     home, hajdeo, ctl, api = fresh
+    install(home / 'emulator' / 'dist', B.VRAM)
+    ctl.builds.refresh()
     api.setup_download('hilals')
     settle(ctl)
-    hilals = ctl.builds.get('hilals')
-    assert hilals is not None and ctl.parts['setup'].view()['utah']['have'] is True
-    saves = pathlib.Path(hilals.save_dir)
-    saves.mkdir(parents=True, exist_ok=True)
-    (saves / 'RosterCustom0').mkdir()
-    (saves / 'RosterCustom0' / 'DATA').write_bytes(b'mine')      # an existing roster: never replaced
-    add_utah(web, make_zip(UTAH_FILES))
-    monkeypatch.setattr(slots, 'game_running', lambda: False)
-
-    class FakeSave:
-        db = b'db'
-        display_name = 'Utah Mammoth 2026-10-30'
-    monkeypatch.setattr(setup_ctl.slots, 'read', lambda folder: FakeSave())
-    written = []
-
-    def fake_write(save, db, savedata, slot, backups, **kw):
-        written.append((slot, kw.get('reason')))
-        p = pathlib.Path(savedata) / slot
-        p.mkdir(parents=True)
-        (p / 'DATA').write_bytes(b'utah')
-        return {'slot': slot}
-    monkeypatch.setattr(setup_ctl.slots, 'write', fake_write)
+    hilals, vram = ctl.builds.get('hilals'), ctl.builds.get(B.VRAM)
+    tex = pathlib.Path(vram.user_dir) / 'texture_override'
+    shutil.rmtree(tex, ignore_errors=True)
+    tex.mkdir(parents=True, exist_ok=True)
+    (tex / 'a.dds').write_bytes(b'dds a')
+    (tex / 'b.dds').write_bytes(b'dds b')
+    asked = len(web.asked)
+    view = ctl.parts['setup'].view()['utah']
+    assert view['have'] and set(view['builds']) == {hilals.name, vram.name}
     api.setup_utah()
     settle(ctl)
     assert ctl.status['tone'] == 'good', ctl.status
-    tex = pathlib.Path(hilals.user_dir) / 'texture_override'
-    assert sorted(p.name for p in tex.glob('*.dds')) == ['a.dds', 'b.dds']
-    assert [p.read_bytes() for p in sorted(tex.glob('*.dds'))] == [b'dds a', b'dds b']
-    assert written == [('RosterCustom1', "hilals' Utah Mammoth pack")]
-    assert (saves / 'RosterCustom0' / 'DATA').read_bytes() == b'mine'
-    assert (saves / 'RosterCustom1' / 'DATA').read_bytes() == b'utah'
-    view = ctl.parts['setup'].view()['utah']
-    assert view['installed'] and view['tag'] == '1.0.2' and view['textures'] == 2 and view['slot'] == 'RosterCustom1'
+    assert len(web.asked) == asked                       # local textures: no download
+    for b in (hilals, vram):
+        p = pathlib.Path(b.user_dir) / 'texture_override'
+        assert sorted(x.name for x in p.glob('*.dds')) == ['a.dds', 'b.dds']
+        assert (p / 'a.dds').read_bytes() == b'dds a'
+    # textures only: no roster slots are created or touched
+    assert not pathlib.Path(hilals.save_dir).exists() or not list(pathlib.Path(hilals.save_dir).glob('RosterCustom*'))
+    v = ctl.parts['setup'].view()['utah']
+    assert v['installed'] and v['textures'] == 2 and v['where'] == [hilals.name, vram.name]
 
 
-def test_the_utah_pack_needs_the_hilals_build(fresh):
+def test_the_utah_update_fills_a_build_that_is_missing_its_textures(fresh, web):
     home, hajdeo, ctl, api = fresh
+    install(home / 'emulator' / 'dist', B.VRAM)
+    ctl.builds.refresh()
+    api.setup_download('hilals')
+    settle(ctl)
+    hilals, vram = ctl.builds.get('hilals'), ctl.builds.get(B.VRAM)
+    shutil.rmtree(pathlib.Path(vram.user_dir) / 'texture_override', ignore_errors=True)
+    tex = pathlib.Path(hilals.user_dir) / 'texture_override'
+    tex.mkdir(parents=True, exist_ok=True)
+    (tex / 'a.dds').write_bytes(b'dds a')
+    (tex / 'b.dds').write_bytes(b'dds b')
+    asked = len(web.asked)
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    assert len(web.asked) == asked                       # copied from the other build, no download
+    for b in (hilals, vram):
+        p = pathlib.Path(b.user_dir) / 'texture_override'
+        assert sorted(x.name for x in p.glob('*.dds')) == ['a.dds', 'b.dds']
+
+
+def test_the_utah_update_downloads_the_pack_when_no_textures_are_here(fresh, web):
+    home, hajdeo, ctl, api = fresh
+    install(home / 'emulator' / 'dist', B.VRAM)
+    ctl.builds.refresh()
+    shutil.rmtree(pathlib.Path(ctl.builds.get(B.VRAM).user_dir) / 'texture_override', ignore_errors=True)
+    api.setup_download('hilals')
+    settle(ctl)
+    add_utah(web, make_zip(UTAH_FILES))
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    for ident in ('hilals', B.VRAM):
+        p = pathlib.Path(ctl.builds.get(ident).user_dir) / 'texture_override'
+        assert sorted(x.name for x in p.glob('*.dds')) == ['a.dds', 'b.dds']
+        assert (p / 'a.dds').read_bytes() == b'dds a'
+    v = ctl.parts['setup'].view()['utah']
+    assert v['installed'] and v['tag'] == '1.0.2' and v['textures'] == 2
+    hilals = ctl.builds.get('hilals')
+    assert not pathlib.Path(hilals.save_dir).exists() or not list(pathlib.Path(hilals.save_dir).glob('RosterCustom*'))
+
+
+def test_the_utah_update_needs_a_hilals_or_tallcedar_build(fresh):
+    home, hajdeo, ctl, api = fresh
+    assert ctl.parts['setup'].view()['utah']['have'] is False
     reply = api.setup_utah()
-    assert 'not here yet' in reply['error'] and not ctl.busy
+    assert 'No hilals or Tallcedar-native build' in reply['error'] and not ctl.busy
 
 
-def test_the_utah_pack_is_refused_while_nhl24_runs(fresh, web, monkeypatch):
+def test_the_utah_update_is_refused_while_nhl24_runs(fresh, web, monkeypatch):
     home, hajdeo, ctl, api = fresh
     api.setup_download('hilals')
     settle(ctl)
@@ -227,3 +262,23 @@ def test_the_utah_pack_is_refused_while_nhl24_runs(fresh, web, monkeypatch):
     monkeypatch.setattr(setup_ctl.configfile, 'blocked', lambda: True)
     reply = api.setup_utah()
     assert 'NHL 24 is running' in reply['error'] and len(web.asked) == asked
+
+
+def test_setup_look_fetches_utah_textures_for_a_fresh_tallcedar_build(fresh, web):
+    home, hajdeo, ctl, api = fresh
+    install(home / 'emulator' / 'dist', B.VRAM)
+    ctl.builds.refresh()
+    vram = ctl.builds.get(B.VRAM)
+    shutil.rmtree(pathlib.Path(vram.user_dir) / 'texture_override', ignore_errors=True)
+    add_utah(web, make_zip(UTAH_FILES))
+    api.setup_look()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    tex = pathlib.Path(vram.user_dir) / 'texture_override'
+    assert sorted(x.name for x in tex.glob('*.dds')) == ['a.dds', 'b.dds']
+    assert (tex / 'a.dds').read_bytes() == b'dds a'
+    asked = len(web.asked)
+    api.setup_look()
+    settle(ctl)
+    assert len(web.asked) == asked                       # already there: no second lookup
+    assert ctl.parts['setup'].view()['utah']['installed']

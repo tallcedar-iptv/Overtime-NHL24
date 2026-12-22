@@ -11,7 +11,6 @@ import tempfile
 import time
 
 import nhl24_core as core
-from nhl24_core import slots
 
 from . import builds, configfile, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, paths, pcinfo, rostercopy
 from .registry import Part
@@ -34,6 +33,7 @@ class SetupCtl(Part):
         self.game = launch.Game(ctl)
         self._gpu = None
         self._looked = None
+        self._utah_auto_tried = False
 
     def shown(self):
         self.look()
@@ -70,11 +70,11 @@ class SetupCtl(Part):
             {'key': '', 'label': 'Settings and controls', 'path': now.user_dir if os.path.isdir(now.user_dir) else ''},
             {'key': '', 'label': 'Rosters', 'path': now.save_dir if os.path.isdir(now.save_dir) else ''},
             {'key': '', 'label': "Overtime's backups", 'path': paths.app_dir(paths.BACKUPS)}]}
-        target = c.builds.get(builds.VRAM) or c.builds.get('hilals')
+        targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
         utah = (c.prefs.get('setup') or {}).get('utah') or {}
-        out['utah'] = {'have': target is not None, 'build': target.root if target else '',
+        out['utah'] = {'have': bool(targets), 'builds': [b.name for b in targets],
                        'installed': bool(utah), 'tag': utah.get('tag', ''), 'when': utah.get('when', ''),
-                       'textures': utah.get('textures', 0), 'slot': utah.get('slot', ''), 'name': utah.get('name', '')}
+                       'textures': utah.get('textures', 0), 'where': list(utah.get('builds') or [])}
         out['problems'] = launch.problems(now)
         out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())
         if now.id == builds.VRAM:
@@ -115,10 +115,35 @@ class SetupCtl(Part):
             c.changed('app', 'setup', 'rosters')
         elif was != seen:
             c.changed('setup', *(('app',) if was[1] != seen[1] else ()))
+        self._auto_utah(running)
+
+    def _auto_utah(self, running):
+        """A freshly installed Tallcedar-native build gets its Utah textures on its own: once per session when the build
+        exists and its user\\texture_override has no .dds files yet (copied from another build, or downloaded from
+        hilals' release asset when none is here). Does nothing when the game is running or the app is busy."""
+        c = self.ctl
+        if self._utah_auto_tried or c.busy or running or configfile.blocked():
+            return
+        vram = c.builds.get(builds.VRAM)
+        if vram is None or not os.path.isdir(vram.user_dir):
+            return
+        folder = os.path.join(vram.user_dir, 'texture_override')
+        try:
+            has_textures = any(n.lower().endswith('.dds') for n in os.listdir(folder))
+        except OSError:
+            has_textures = False
+        if has_textures:
+            return
+        self._utah_auto_tried = True
+        self.install_utah(auto=True)
+
+    def build_changed(self):
+        self._utah_auto_tried = False
 
     # --- the build and its folders -------------------------------------------------------------------------------------
     def refresh(self):
         """Look for the builds again. The open roster stays as it is, also when its build is gone."""
+        self._utah_auto_tried = False
         self.ctl.builds.refresh()
         self.ctl.builds_changed()
         build = self.ctl.builds.current
@@ -475,72 +500,76 @@ class SetupCtl(Part):
         c.job(f'Getting {name} from GitHub...', work, done, failed, expected=(gh.ReleaseError,))
         return None
 
-    # --- hilals' Utah Mammoth pack: its textures and roster, into the hilals build, in one step -----------------------------
-    def install_utah(self):
-        """Fetch hilals' Utah Mammoth pack (jerseys/logo textures + his Utah roster) from GitHub and put it in the hilals
-        build: the .dds files into its user\texture_override, the roster into a free custom roster slot (never over an
-        existing one). Nothing in the game folder or the other builds is touched."""
+    # --- Utah Mammoth textures: every hilals-based build (hilals and Tallcedar-native), textures only ----------------------
+    def install_utah(self, auto=False):
+        """Copy hilals' Utah Mammoth jersey/logo textures into every hilals and Tallcedar-native build's
+        user\texture_override. Textures only: roster saves are never touched. Uses the textures already present in a
+        build when there are some, else downloads hilals' newest Utah pack release from GitHub (checked sha256). The
+        Tallcedar-native nhl24.exe has the Utah team rename built in for APP_VER 01.00 and 01.60."""
         c = self.ctl
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
-        target = c.builds.get(builds.VRAM) or c.builds.get('hilals')
-        if target is None:
-            return self._refuse('The Tallcedar-native build (or the hilals build) is not here yet. Get the build first, '
-                                'then get the Utah Mammoth pack.')
-        if not os.path.isdir(target.user_dir):
-            return self._refuse('The Tallcedar-native build has no user folder yet. Start it once, press Check again, then try.')
+        targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
+        if not targets:
+            return self._refuse('No hilals or Tallcedar-native build is here yet. Get one first, then apply the Utah update.')
+        for b in targets:
+            if not os.path.isdir(b.user_dir):
+                return self._refuse(f'{b.name} has no user folder yet. Start it once, press Check again, then try.')
         if configfile.blocked():
-            return self._refuse('NHL 24 is running. Close it first, then get the Utah Mammoth pack.')
+            return self._refuse('NHL 24 is running. Close it first, then apply the Utah update.')
         top = paths.app_dir(paths.CACHE, 'download')
-        title = "hilals' Utah Mammoth pack"
+        title = 'Utah Mammoth textures'
+
+        def local_textures():
+            order = sorted(targets, key=lambda b: b.id != builds.VRAM)
+            for b in order:
+                folder = os.path.join(b.user_dir, 'texture_override')
+                try:
+                    files = [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.lower().endswith('.dds')]
+                except OSError:
+                    files = []
+                if files:
+                    return files, 'local', 'local'
+            return [], '', ''
 
         def work():
-            found = next(((r, a) for r in gh.releases(gh.REPOS['hilals']) if (a := gh.utah_for(r)) is not None), None)
-            if found is None:
-                raise gh.ReleaseError("hilals' releases have no Utah Mammoth pack yet. Nothing was changed.")
-            release, asset = found
-            if not asset['sha256']:
-                raise gh.ReleaseError(f"GitHub gives no checksum for {asset['name']}, so it cannot be checked. It was not "
-                                      'downloaded.')
+            files, source, tag = local_textures()
             folder = None
             try:
-                for old in os.listdir(top):
-                    shutil.rmtree(os.path.join(top, old), ignore_errors=True)
-                folder = tempfile.mkdtemp(prefix='utah-', dir=top)
-                where = os.path.join(folder, 'download')
-                os.mkdir(where)
-                label = f"{title} ({release['version']})"
+                if not files:
+                    found = next(((r, a) for r in gh.releases(gh.REPOS['hilals']) if (a := gh.utah_for(r)) is not None), None)
+                    if found is None:
+                        raise gh.ReleaseError("hilals' releases have no Utah Mammoth pack yet. Nothing was changed.")
+                    release, asset = found
+                    if not asset['sha256']:
+                        raise gh.ReleaseError(f"GitHub gives no checksum for {asset['name']}, so it cannot be checked. It was "
+                                              'not downloaded.')
+                    for old in os.listdir(top):
+                        shutil.rmtree(os.path.join(top, old), ignore_errors=True)
+                    folder = tempfile.mkdtemp(prefix='utah-', dir=top)
+                    where = os.path.join(folder, 'download')
+                    os.mkdir(where)
+                    label = f"hilals' Utah Mammoth pack ({release['version']})"
 
-                def progress(got, size):
-                    c.say(f'Downloading {label}...', 'info', got / max(size, 1), f'{got >> 20} of {size >> 20} MB')
-                path = gh.download(asset, where, progress)
-                c.say(f'Unpacking {label}...', 'info', -1)
-                pack = gh.unpack_utah(path, os.path.join(folder, 'pack'))
-                try:
-                    save = slots.read(pack['slot'])
-                except core.CoreError as err:
-                    raise gh.ReleaseError(f"The roster in hilals' Utah pack cannot be read: {err}. Nothing was changed.") from err
-                textures = os.path.join(target.user_dir, 'texture_override')
-                try:
-                    os.makedirs(textures, exist_ok=True)
-                    for src in pack['textures']:
-                        shutil.copyfile(src, os.path.join(textures, os.path.basename(src)))
-                except OSError as err:
-                    raise gh.file_problem(err, 'the Utah textures') from err
-                slot, slot_name = '', ''
-                rostercopy.make_home(target)
-                free = core.next_free_slot(target.save_dir)
-                if free:
+                    def progress(got, size):
+                        c.say(f'Downloading {label}...', 'info', got / max(size, 1), f'{got >> 20} of {size >> 20} MB')
+                    path = gh.download(asset, where, progress)
+                    c.say(f'Unpacking {label}...', 'info', -1)
+                    pack = gh.unpack_utah(path, os.path.join(folder, 'pack'))
+                    files, source, tag = pack['textures'], 'download', release['version']
+                applied = []
+                for b in targets:
+                    dest = os.path.join(b.user_dir, 'texture_override')
                     try:
-                        made = slots.write(save, save.db, target.save_dir, free, paths.app_dir(paths.BACKUPS),
-                                           reason="hilals' Utah Mammoth pack")
-                    except core.CoreError as err:
-                        raise gh.ReleaseError(f'The Utah roster could not be added: {err}') from err
+                        os.makedirs(dest, exist_ok=True)
+                        for src in files:
+                            out = os.path.join(dest, os.path.basename(src))
+                            if os.path.normcase(os.path.abspath(src)) != os.path.normcase(os.path.abspath(out)):
+                                shutil.copyfile(src, out)
                     except OSError as err:
-                        raise gh.file_problem(err, 'the Utah roster') from err
-                    slot = free
-                    slot_name = (made or {}).get('label') or f'Custom Roster {int(free[len("RosterCustom"):]) + 1}'
-                return {'tag': release['version'], 'textures': len(pack['textures']), 'slot': slot, 'name': slot_name}
+                        raise gh.file_problem(err, 'the Utah textures') from err
+                    applied.append(b.name)
+                return {'tag': tag, 'textures': len(files), 'builds': applied, 'source': source}
             except OSError as err:
                 raise gh.file_problem(err, 'the Utah Mammoth pack') from err
             finally:
@@ -550,16 +579,14 @@ class SetupCtl(Part):
         def done(result):
             state = {**result, 'when': time.strftime('%Y-%m-%d %H:%M')}
             c.remember(setup={**(c.prefs.get('setup') or {}), 'utah': state})
-            c.changed('setup', 'rosters')
-            where = (f"roster in {result['slot']}" + (f" ({result['name']})" if result['name'] else '')
-                     if result['slot'] else 'no free roster slot, so textures only')
-            c.say(f"Utah Mammoth pack {result['tag']} installed in {target.name}: {result['textures']} textures, {where}.",
-                  'good')
+            c.changed('setup')
+            c.say(f"Utah Mammoth textures applied to {', '.join(result['builds'])}: {result['textures']} textures each"
+                  + (f" (hilals' pack {result['tag']})." if result['source'] == 'download' else '.'), 'good')
 
         def failed(message):
             c.changed('setup')
             c.say(message, 'bad')
-        c.job(f'Getting {title}...', work, done, failed, expected=(gh.ReleaseError,))
+        c.job(f'Applying {title}...', work, done, failed, expected=(gh.ReleaseError,))
         return None
 
     # --- Play --------------------------------------------------------------------------------------------------------------

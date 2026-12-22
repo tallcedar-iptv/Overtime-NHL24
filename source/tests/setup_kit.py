@@ -36,6 +36,9 @@ def install(root, ident):
     if ident == B.VRAM:
         (root / B.TALL_NATIVE).write_text('Tallcedar-native build', encoding='utf-8')
         shutil.rmtree(root / 'user' / 'home')
+        tex = root / 'user' / 'texture_override'
+        tex.mkdir(exist_ok=True)
+        (tex / 'placeholder.dds').write_bytes(b'dds')     # so the auto Utah download does not run in tests
     return root
 
 
