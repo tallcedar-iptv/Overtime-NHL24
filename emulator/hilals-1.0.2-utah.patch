@@ -1,0 +1,55 @@
+--- a/src/common/memory_patcher.cpp
++++ b/src/common/memory_patcher.cpp
+@@ -358,14 +358,38 @@
+         return;
+     }
+ 
+-    uintptr_t target = g_eboot_address + 0x256cab0;
++    // The UI-insert function has the same prologue in every known APP_VER; only its offset in
++    // the eboot image differs. 01.00 (CUSA37933 base) and 01.60 are both supported.
++    struct HookTarget {
++        const char* label;
++        uintptr_t offset;
++    };
++    static constexpr HookTarget kTargets[] = {
++        {"01.00", 0x25e9580},
++        {"01.60", 0x256cab0},
++    };
+     static const uint8_t expected_prologue[17] = {
+         0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56,
+         0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x28
+     };
+ 
+-    if (std::memcmp(reinterpret_cast<const void*>(target), expected_prologue, sizeof(expected_prologue)) != 0) {
+-        LOG_WARNING(Loader, "Utah branding hook: prologue mismatch at {:#x}, skipping hook", target);
++    uintptr_t target = 0;
++    const char* target_label = nullptr;
++    uintptr_t target_offset = 0;
++    for (const auto& entry : kTargets) {
++        const uintptr_t candidate = g_eboot_address + entry.offset;
++        if (std::memcmp(reinterpret_cast<const void*>(candidate), expected_prologue,
++                        sizeof(expected_prologue)) == 0) {
++            target = candidate;
++            target_label = entry.label;
++            target_offset = entry.offset;
++            break;
++        }
++        LOG_WARNING(Loader, "Utah branding hook: prologue mismatch for APP_VER {} at {:#x} (offset {:#x})",
++                    entry.label, candidate, entry.offset);
++    }
++    if (target == 0) {
++        LOG_WARNING(Loader, "Utah branding hook: no matching APP_VER target, skipping hook");
+         return;
+     }
+ 
+@@ -418,8 +442,8 @@
+     VirtualProtect(reinterpret_cast<void*>(target), 17, old_protect, &old_protect);
+     FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target), 17);
+ 
+-    LOG_INFO(Loader, "Utah branding hook successfully installed at target {:#x} -> trampoline {:#x}",
+-             target, reinterpret_cast<uintptr_t>(trampoline));
++    LOG_INFO(Loader, "Utah branding hook successfully installed for APP_VER {} at target {:#x} (offset {:#x}) -> trampoline {:#x}",
++             target_label, target, target_offset, reinterpret_cast<uintptr_t>(trampoline));
+ #endif
+ }
+ 

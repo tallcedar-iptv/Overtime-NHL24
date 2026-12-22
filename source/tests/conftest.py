@@ -42,6 +42,9 @@ def no_internet(monkeypatch):
 def two_builds(tmp_path, monkeypatch):
     """(hilals root, HajDEO root) of made-up installs, and the app pointed at them."""
     hilals = make_build(tmp_path / 'NHL24-PC-v1.0.2', 'hilals')
+    tex = hilals / 'user' / 'texture_override'
+    tex.mkdir(exist_ok=True)
+    (tex / 'placeholder.dds').write_bytes(b'dds')     # so the automatic Utah update does not fetch textures in tests
     hajdeo = make_build(tmp_path / 'NHL24-PC-v0.9.5', 'hajdeo')
     monkeypatch.setenv('OT24_HILALS_ROOT', str(hilals))
     monkeypatch.setenv('OT24_HAJDEO_ROOT', str(hajdeo))

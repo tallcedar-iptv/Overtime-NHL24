@@ -24,6 +24,14 @@ from . import net
 
 REPOS = {'hilals': 'hilals/nhl24pc', 'hajdeo': 'HajDEO/nhl24pc'}
 TOOL = 'hilals/nhl24-roster-tool'
+# hilals v1.0.2's nhl24.exe as shipped (the file our rebuilt exe replaces on APP_VER 01.00)
+HILALS_102 = 'a527ce47ab7d365bc936faf46c52416952b1b5da7eb0923cc6e72628150f09a3'
+# The rebuilt hilals v1.0.2 nhl24.exe with the APP_VER-aware Utah branding hook (01.00 and 01.60), pinned to one
+# immutable release asset. Downloaded straight by URL: no GitHub API lookup and no listing gap.
+UTAH_EXE = {'name': 'hilals-nhl24-1.0.2-utah.exe',
+            'url': 'https://github.com/tallcedar-iptv/Overtime-NHL24/releases/download/v0.1.7/hilals-nhl24-1.0.2-utah.exe',
+            'size': 59892224,
+            'sha256': 'b9e6488ae22704b87de3ff9cbbe68f2d9f5455b0d9e1af4324f943e3da960bed'}
 API = 'https://api.github.com/repos/'
 TIMEOUT = 20
 BLOCK = 1 << 18

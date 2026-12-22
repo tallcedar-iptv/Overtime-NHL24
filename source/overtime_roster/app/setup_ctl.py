@@ -3,7 +3,10 @@ windows, copying a roster to another build, and the Play button's call. The list
 Setup's builder owns this module, with builds.py, configfile.py, emusettings.py, emuinput.py, launch.py, pcinfo.py and
 rostercopy.py. docs/SETUP.md.
 
-Looking writes nothing: a build's files change only through the calls that say so, each after a press of the player's.
+Looking writes nothing, with one exception: the once-per-session automatic Utah update (_auto_utah) copies the Utah
+textures into every hilals-based build and, for a hilals build on APP_VER 01.00 whose nhl24.exe is hilals' shipped v1.0.2
+file, replaces nhl24.exe with the pinned rebuilt hilals 1.0.2 (keeping the stock file as a backup). Every other build file
+changes only through the calls that say so, each after a press of the player's.
 """
 import os
 import shutil
@@ -12,10 +15,21 @@ import time
 
 import nhl24_core as core
 
-from . import builds, configfile, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, paths, pcinfo, rostercopy
+from . import builds, configfile, durable, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, patch_ctl, paths, pcinfo, rostercopy
 from .registry import Part
 
 PERF = {'on': bool, 'fps': bool, 'view': ('off', 'compact', 'detailed')}
+BACKUP_SUFFIX = '.hilals-1.0.2.stock'     # nhl24.exe.hilals-1.0.2.stock beside hilals' exe
+STAGED_SUFFIX = '.ot24-new'
+
+
+def _stat_sig(path):
+    """(mtime_ns, size) for caching, or None when the path is not there."""
+    try:
+        s = os.stat(path)
+    except OSError:
+        return None
+    return (s.st_mtime_ns, s.st_size)
 
 
 class SetupCtl(Part):
@@ -34,6 +48,14 @@ class SetupCtl(Part):
         self._gpu = None
         self._looked = None
         self._utah_auto_tried = False
+        self._digests = {}             # nhl24.exe path -> ((mtime_ns, size), sha256)
+        self._versions = {}            # eboot path -> (signature, effective APP_VER)
+        self._utah_need_cache = None   # (signature, need or None)
+
+    def _clear_utah_caches(self):
+        self._digests.clear()
+        self._versions.clear()
+        self._utah_need_cache = None
 
     def shown(self):
         self.look()
@@ -72,9 +94,11 @@ class SetupCtl(Part):
             {'key': '', 'label': "Overtime's backups", 'path': paths.app_dir(paths.BACKUPS)}]}
         targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
         utah = (c.prefs.get('setup') or {}).get('utah') or {}
+        hilals = c.builds.get('hilals')
         out['utah'] = {'have': bool(targets), 'builds': [b.name for b in targets],
                        'installed': bool(utah), 'tag': utah.get('tag', ''), 'when': utah.get('when', ''),
-                       'textures': utah.get('textures', 0), 'where': list(utah.get('builds') or [])}
+                       'textures': utah.get('textures', 0), 'where': list(utah.get('builds') or []),
+                       'exe': None if hilals is None else self._exe_view(hilals)}
         out['problems'] = launch.problems(now)
         out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())
         if now.id == builds.VRAM:
@@ -118,32 +142,30 @@ class SetupCtl(Part):
         self._auto_utah(running)
 
     def _auto_utah(self, running):
-        """A freshly installed Tallcedar-native build gets its Utah textures on its own: once per session when the build
-        exists and its user\\texture_override has no .dds files yet (copied from another build, or downloaded from
-        hilals' release asset when none is here). Does nothing when the game is running or the app is busy."""
+        """A freshly installed hilals-based build gets the Utah update on its own, once per session: when any hilals or
+        Tallcedar-native build has no .dds textures yet, or when the hilals build still has hilals' shipped v1.0.2
+        nhl24.exe and the game's APP_VER is 01.00 (that replacement is a pinned ~60 MB download; 01.60 and unknown
+        versions never fetch it). Textures are copied from another build when present, else downloaded from hilals'
+        release asset. Does nothing when the game is running or the app is busy, and the check is not used up then."""
         c = self.ctl
         if self._utah_auto_tried or c.busy or running or configfile.blocked():
             return
-        vram = c.builds.get(builds.VRAM)
-        if vram is None or not os.path.isdir(vram.user_dir):
+        if self._utah_need() is None:
             return
-        folder = os.path.join(vram.user_dir, 'texture_override')
-        try:
-            has_textures = any(n.lower().endswith('.dds') for n in os.listdir(folder))
-        except OSError:
-            has_textures = False
-        if has_textures:
-            return
+        reply = self.install_utah(auto=True)
+        if isinstance(reply, dict) and reply.get('error'):
+            return                      # refused before any job started: try again on a later look
         self._utah_auto_tried = True
-        self.install_utah(auto=True)
 
     def build_changed(self):
         self._utah_auto_tried = False
+        self._clear_utah_caches()
 
     # --- the build and its folders -------------------------------------------------------------------------------------
     def refresh(self):
         """Look for the builds again. The open roster stays as it is, also when its build is gone."""
         self._utah_auto_tried = False
+        self._clear_utah_caches()
         self.ctl.builds.refresh()
         self.ctl.builds_changed()
         build = self.ctl.builds.current
@@ -500,12 +522,268 @@ class SetupCtl(Part):
         c.job(f'Getting {name} from GitHub...', work, done, failed, expected=(gh.ReleaseError,))
         return None
 
-    # --- Utah Mammoth textures: every hilals-based build (hilals and Tallcedar-native), textures only ----------------------
+    # --- Utah Mammoth textures and rebuilt hilals nhl24.exe -----------------------------------------------------------------
+    def _effective_version(self, build):
+        """The game's effective APP_VER for a build: the UPDATE/patch overlay's when present, else the game's own; ''
+        when there is no game or no param.sfo. Cached per eboot and the param.sfo files' mtime/size."""
+        eboot = build.eboot if build is not None else ''
+        if not eboot:
+            return ''
+        folder = os.path.dirname(eboot)
+        own = os.path.join(folder, 'sce_sys', 'param.sfo')
+        ups = [os.path.join(folder + tail, 'sce_sys', 'param.sfo') for tail in ('-UPDATE', '-patch')]
+        sig = (eboot, _stat_sig(eboot), _stat_sig(own), *(_stat_sig(p) for p in ups))
+        cached = self._versions.get(eboot)
+        if cached is not None and cached[0] == sig:
+            return cached[1]
+        info = builds.game_info(eboot)
+        version = (info.get('update') or info.get('version') or '').strip()
+        self._versions[eboot] = (sig, version)
+        return version
+
+    def _digest(self, path):
+        """sha256 of a file, cached by (mtime_ns, size) so a 60 MB exe is not re-read on every look or view."""
+        try:
+            s = os.stat(path)
+        except OSError:
+            self._digests.pop(path, None)
+            raise
+        sig = (s.st_mtime_ns, s.st_size)
+        hit = self._digests.get(path)
+        if hit is not None and hit[0] == sig:
+            return hit[1]
+        value = gh.sha256_of(path)
+        self._digests[path] = (sig, value)
+        return value
+
+    def _hilals_exe_state(self, build):
+        """(state, effective APP_VER) of the hilals build's nhl24.exe: 'updated' (our rebuilt pinned file), 'stock'
+        (hilals v1.0.2 as shipped), 'other' (another version or modified) or 'missing'."""
+        version = self._effective_version(build)
+        try:
+            if not os.path.isfile(build.exe):
+                self._digests.pop(build.exe, None)
+                return 'missing', version
+            digest = self._digest(build.exe)
+        except OSError:
+            raise
+        if gh.UTAH_EXE.get('sha256') and digest == gh.UTAH_EXE['sha256']:
+            return 'updated', version
+        if digest == gh.HILALS_102:
+            return 'stock', version
+        return 'other', version
+
+    def _exe_view(self, hilals):
+        """What the Setup card says about the hilals build's nhl24.exe (read-only, cached hashes/versions)."""
+        if hilals is None:
+            return None
+        try:
+            state, version = self._hilals_exe_state(hilals)
+        except OSError:
+            state = 'unknown'
+            version = self._effective_version(hilals)
+        return {'build': hilals.name, 'state': state, 'version': version,
+                'needs': state == 'stock' and version == '01.00'}
+
+    def _utah_signature(self, targets):
+        sig = []
+        for b in targets:
+            sig.append((b.id, b.root, b.exe, _stat_sig(b.exe), os.path.isdir(b.user_dir),
+                        _stat_sig(os.path.join(b.user_dir, 'texture_override'))))
+            eboot = b.eboot
+            sig.append(('eboot', b.id, eboot, _stat_sig(eboot) if eboot else None))
+            if eboot:
+                folder = os.path.dirname(eboot)
+                sig.append((_stat_sig(os.path.join(folder, 'sce_sys', 'param.sfo')),
+                            _stat_sig(os.path.join(folder + '-UPDATE', 'sce_sys', 'param.sfo')),
+                            _stat_sig(os.path.join(folder + '-patch', 'sce_sys', 'param.sfo'))))
+        return tuple(sig)
+
+    def _utah_need(self):
+        """What the automatic Utah update would do now, or None when there is nothing to do: {'textures': bool,
+        'exe': bool}. None unless there is a hilals or Tallcedar-native build and every such build has its user folder
+        (the same precondition install_utah asks for). Cached by a cheap stat signature (exe, param.sfo, texture_override)."""
+        c = self.ctl
+        targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
+        if not targets or any(not os.path.isdir(b.user_dir) for b in targets):
+            return None
+        sig = self._utah_signature(targets)
+        cached = self._utah_need_cache
+        if cached is not None and cached[0] == sig:
+            return cached[1]
+        textures = False
+        for b in targets:
+            folder = os.path.join(b.user_dir, 'texture_override')
+            try:
+                has = any(n.lower().endswith('.dds') for n in os.listdir(folder))
+            except OSError:
+                has = False
+            if not has:
+                textures = True
+                break
+        hilals = c.builds.get('hilals')
+        exe = False
+        if hilals is not None:
+            try:
+                state, version = self._hilals_exe_state(hilals)
+            except OSError:
+                state, version = 'unknown', ''
+            exe = state == 'stock' and version == '01.00'
+        need = {'textures': textures, 'exe': exe} if (textures or exe) else None
+        self._utah_need_cache = (sig, need)
+        return need
+
+    def _install_hilals_utah_exe(self, build):
+        """Replace the hilals build's shipped v1.0.2 nhl24.exe with the pinned rebuilt file (Utah rename on APP_VER
+        01.00 and 01.60). Only called when its hash is gh.HILALS_102 and the game's effective APP_VER is 01.00.
+
+        Order: download the pinned asset into the cache and re-check size and sha256; copy beside nhl24.exe, flush and
+        verify; check once more that NHL 24 is not running and the version/hash are still what was decided on; keep the
+        shipped file once as nhl24.exe.hilals-1.0.2.stock (verified); replace atomically; verify the result and put the
+        backup back through the same verified path if it does not match. Raises ReleaseError with a plain reason; never
+        leaves a staged file behind."""
+        c = self.ctl
+        asset = gh.UTAH_EXE or {}
+        if not asset.get('sha256') or not asset.get('size'):
+            raise gh.ReleaseError('The rebuilt hilals nhl24.exe is not pinned in this app build, so it was not downloaded.')
+        try:
+            plain = patch_ctl._plain_file(build.exe)
+        except OSError as err:
+            raise gh.file_problem(err, "hilals' nhl24.exe") from err
+        if not plain:
+            raise gh.ReleaseError("hilals' nhl24.exe is a folder or a link to another file, so it was not replaced.")
+        top = paths.app_dir(paths.CACHE, 'download')
+        folder = None
+        staged = build.exe + STAGED_SUFFIX
+        backup = build.exe + BACKUP_SUFFIX
+        backup_new = backup + STAGED_SUFFIX
+        try:
+            for old in os.listdir(top):
+                shutil.rmtree(os.path.join(top, old), ignore_errors=True)
+            folder = tempfile.mkdtemp(prefix='hilals-exe-', dir=top)
+            where = os.path.join(folder, 'download')
+            os.mkdir(where)
+
+            def progress(got, size):
+                c.say('Downloading the rebuilt hilals nhl24.exe...', 'info', got / max(size, 1),
+                      f'{got >> 20} of {size >> 20} MB')
+            path = gh.download(asset, where, progress)
+            if os.path.getsize(path) != asset['size'] or gh.sha256_of(path) != asset['sha256']:
+                raise gh.ReleaseError("The rebuilt hilals nhl24.exe did not arrive as pinned (its size or checksum is wrong), "
+                                      'so it was not used.')
+            gh.room_for(build.root, asset['size'] * 2)
+            shutil.copyfile(path, staged)
+            durable.flush(staged)
+            if gh.sha256_of(staged) != asset['sha256']:
+                raise gh.ReleaseError("The rebuilt hilals nhl24.exe could not be copied without damage, so hilals' "
+                                      'nhl24.exe was not changed.')
+
+            # immediately before anything in the build is written: the download took a while
+            why = configfile.blocked()
+            if not why and self.game.running(fresh=True):
+                why = 'NHL 24 is running. Close it first, then apply the Utah update.'
+            if why:
+                raise gh.ReleaseError(why)
+            version = self._effective_version(build)
+            if version != '01.00':
+                raise gh.ReleaseError(f"The game's APP_VER is {version or 'not known'}, not 01.00, so hilals' nhl24.exe "
+                                      'was not changed.')
+            if gh.sha256_of(build.exe) != gh.HILALS_102:
+                raise gh.ReleaseError("hilals' nhl24.exe changed while the download ran, so it was not replaced.")
+
+            if os.path.lexists(backup):
+                try:
+                    ok = patch_ctl._plain_file(backup) and gh.sha256_of(backup) == gh.HILALS_102
+                except OSError as err:
+                    raise gh.file_problem(err, os.path.basename(backup)) from err
+                if not ok:
+                    raise gh.ReleaseError(f"{os.path.basename(backup)} is there but it is not hilals' shipped v1.0.2 "
+                                          'nhl24.exe, so nhl24.exe was not changed. Move it away, then try again.')
+            else:
+                shutil.copyfile(build.exe, backup_new)
+                durable.flush(backup_new)
+                if gh.sha256_of(backup_new) != gh.HILALS_102:
+                    raise gh.ReleaseError("hilals' own nhl24.exe could not be backed up without damage, so it was not "
+                                          'changed.')
+                durable.replace(backup_new, backup)
+
+            c.say("Updating hilals' nhl24.exe...", 'info', -1)
+            durable.replace(staged, build.exe)
+            self._digests.clear()
+            try:
+                written = gh.sha256_of(build.exe) == asset['sha256']
+            except OSError:
+                written = False
+            if not written:
+                try:
+                    shutil.copyfile(backup, staged)
+                    durable.flush(staged)
+                    if gh.sha256_of(staged) != gh.HILALS_102:
+                        raise gh.ReleaseError("hilals' own nhl24.exe could not be put back without damage.")
+                    durable.replace(staged, build.exe)
+                    self._digests.clear()
+                except gh.ReleaseError:
+                    raise
+                except OSError as err:
+                    problem = gh.file_problem(err, "hilals' nhl24.exe")
+                    raise gh.ReleaseError('The rebuilt hilals nhl24.exe did not match its checksum after it was written, '
+                                          f'and hilals\' own file could not be put back: {problem}') from err
+                raise gh.ReleaseError("The rebuilt hilals nhl24.exe did not match its checksum after it was written, so "
+                                      "hilals' own file was put back.")
+            self._digests.clear()
+            return {'state': 'updated', 'version': '01.00'}
+        except gh.ReleaseError:
+            raise
+        except OSError as err:
+            raise gh.file_problem(err, 'the rebuilt hilals nhl24.exe') from err
+        finally:
+            for temp in (staged, backup_new):
+                try:
+                    os.remove(temp)
+                except OSError:
+                    pass
+            if folder:
+                shutil.rmtree(folder, ignore_errors=True)
+            self._digests.clear()
+            self._utah_need_cache = None
+
+    def _update_hilals_exe_safe(self, build):
+        """The hilals exe half of the Utah update; never raises. Result: {'state': 'updated'|'already'|'kept'|'failed',
+        'version': effective APP_VER, optional 'why': 'hash'|'missing'|'0160'|'version' or a plain failure reason}."""
+        version = ''
+        try:
+            state, version = self._hilals_exe_state(build)
+            if state == 'updated':
+                return {'state': 'already', 'version': version}
+            if state == 'other':
+                return {'state': 'kept', 'why': 'hash', 'version': version}
+            if state == 'missing':
+                return {'state': 'kept', 'why': 'missing', 'version': version}
+            if version == '01.60':
+                return {'state': 'kept', 'why': '0160', 'version': version}
+            if version != '01.00':
+                return {'state': 'kept', 'why': 'version', 'version': version}
+            why = configfile.blocked()
+            if not why and self.game.running(fresh=True):
+                why = 'NHL 24 is running. Close it first, then apply the Utah update.'
+            if why:
+                return {'state': 'failed', 'version': version, 'why': why}
+            return self._install_hilals_utah_exe(build)
+        except gh.ReleaseError as err:
+            return {'state': 'failed', 'version': version, 'why': str(err)}
+        except OSError as err:
+            return {'state': 'failed', 'version': version, 'why': str(gh.file_problem(err, "hilals' nhl24.exe"))}
+        except Exception as err:        # never raise from here: textures are already applied
+            return {'state': 'failed', 'version': version, 'why': str(err) or type(err).__name__}
+
     def install_utah(self, auto=False):
-        """Copy hilals' Utah Mammoth jersey/logo textures into every hilals and Tallcedar-native build's
-        user\texture_override. Textures only: roster saves are never touched. Uses the textures already present in a
-        build when there are some, else downloads hilals' newest Utah pack release from GitHub (checked sha256). The
-        Tallcedar-native nhl24.exe has the Utah team rename built in for APP_VER 01.00 and 01.60."""
+        """Apply the Utah Mammoth update to every hilals-based build: copy hilals' Utah jersey/logo textures into their
+        user\texture_override, then, for the hilals build only, replace hilals' shipped v1.0.2 nhl24.exe with the pinned
+        rebuilt hilals 1.0.2 (Utah rename on APP_VER 01.00 and 01.60) when the game's effective APP_VER is 01.00 and
+        the exe is the shipped file. On APP_VER 01.60, unknown versions or another exe the hilals exe is left as it is.
+        Roster saves are never touched. Textures come from a build that has them, else hilals' newest Utah pack release
+        (checked sha256). The Tallcedar-native nhl24.exe is never touched (it already has the hook for 01.00 and 01.60).
+        A failure updating the exe never undoes the textures: it is reported with tone 'caution'."""
         c = self.ctl
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
@@ -519,6 +797,7 @@ class SetupCtl(Part):
             return self._refuse('NHL 24 is running. Close it first, then apply the Utah update.')
         top = paths.app_dir(paths.CACHE, 'download')
         title = 'Utah Mammoth textures'
+        hilals = c.builds.get('hilals')
 
         def local_textures():
             order = sorted(targets, key=lambda b: b.id != builds.VRAM)
@@ -569,7 +848,8 @@ class SetupCtl(Part):
                     except OSError as err:
                         raise gh.file_problem(err, 'the Utah textures') from err
                     applied.append(b.name)
-                return {'tag': tag, 'textures': len(files), 'builds': applied, 'source': source}
+                exe = self._update_hilals_exe_safe(hilals) if hilals is not None else None
+                return {'tag': tag, 'textures': len(files), 'builds': applied, 'source': source, 'exe': exe}
             except OSError as err:
                 raise gh.file_problem(err, 'the Utah Mammoth pack') from err
             finally:
@@ -577,11 +857,37 @@ class SetupCtl(Part):
                     shutil.rmtree(folder, ignore_errors=True)
 
         def done(result):
-            state = {**result, 'when': time.strftime('%Y-%m-%d %H:%M')}
-            c.remember(setup={**(c.prefs.get('setup') or {}), 'utah': state})
+            exe = result.get('exe') or {}
+            state, why, version = exe.get('state', ''), exe.get('why', ''), exe.get('version', '')
+            if state == 'updated':
+                note = ("Hilals' nhl24.exe was replaced with the rebuilt hilals 1.0.2 (Utah rename on APP_VER 01.00 and "
+                        "01.60); hilals' own file is kept beside it as nhl24.exe.hilals-1.0.2.stock.")
+            elif state == 'already':
+                note = "Hilals' nhl24.exe already is the rebuilt one (Utah rename)."
+            elif state == 'kept' and why == '0160':
+                note = "Hilals' nhl24.exe was left as hilals ships it: the game's APP_VER is 01.60."
+            elif state == 'kept' and why == 'version':
+                note = f"Hilals' nhl24.exe was left as it is: the game's APP_VER is {version or 'not known'}, not 01.00."
+            elif state == 'kept' and why == 'hash':
+                note = ("Hilals' nhl24.exe was left as it is: it is not hilals' shipped v1.0.2 program (another version "
+                        'or a modified exe).')
+            elif state == 'kept' and why == 'missing':
+                note = "Hilals' nhl24.exe was not found, so nothing was replaced."
+            elif state == 'failed':
+                note = f"Hilals' nhl24.exe was not changed: {why}"
+            else:
+                note = ''
+            tone = 'caution' if state == 'failed' else 'good'
+            text = (f"Utah Mammoth textures applied to {', '.join(result['builds'])}: {result['textures']} textures each"
+                    + (f" (hilals' pack {result['tag']})." if result['source'] == 'download' else '.')
+                    + (f' {note}' if note else ''))
+            state_obj = {**result, 'when': time.strftime('%Y-%m-%d %H:%M')}
+            c.remember(setup={**(c.prefs.get('setup') or {}), 'utah': state_obj})
+            self._digests.clear()
+            self._utah_need_cache = None
             c.changed('setup')
-            c.say(f"Utah Mammoth textures applied to {', '.join(result['builds'])}: {result['textures']} textures each"
-                  + (f" (hilals' pack {result['tag']})." if result['source'] == 'download' else '.'), 'good')
+            c.say(text, tone)
+            c.host.log(text)
 
         def failed(message):
             c.changed('setup')

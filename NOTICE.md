@@ -12,7 +12,7 @@ version (`LICENSE`). Parts keep their own licences, whose notices are kept in th
 |---|---|---|---|
 | [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) | MatusRiedl / Iksperial | MIT (`source/LICENSES/Overtime-MIT.txt`) | The app this is a fork of: the window, the look, the shared code and the app icon |
 | [NHL 24 Roster Tool](https://github.com/hilals/nhl24-roster-tool) | hilals | no licence file in its repository | The roster save code in `source/nhl24_core/vendor/rostertool` (commit 7310d0e55ea1, recorded in `source/nhl24_core/vendor/SOURCE.json`) |
-| [NHL24 PC](https://github.com/hilals/nhl24pc) | hilals | GPL-2.0-or-later | The DLSS/FPS/PS4 Pro features and Utah Mammoth work merged into the Tallcedar-native build in `emulator\dist` (v1.0.2); the app can also download its releases and start them |
+| [NHL24 PC](https://github.com/hilals/nhl24pc) | hilals | GPL-2.0-or-later | The DLSS/FPS/PS4 Pro features and Utah Mammoth work merged into the Tallcedar-native build in `emulator\dist` (v1.0.2); the app can also download its releases and start them; also the base of the rebuilt standalone hilals v1.0.2 `nhl24.exe` distributed as release asset `hilals-nhl24-1.0.2-utah.exe` (tag v1.0.2 plus our APP_VER-aware Utah hook, source patch `emulator\hilals-1.0.2-utah.patch`), separate from `emulator\dist` |
 | [NHL24 PC](https://github.com/HajDEO/nhl24pc) | HajDEO | GPL-2.0-or-later | The base of the Tallcedar-native build in `emulator\dist` (v0.9.5, commit 035d65c9) |
 | [shadPS4](https://github.com/shadps4-emu/shadPS4) | the shadPS4 team | GPL-2.0-or-later | The emulator all the builds are made from |
 | React, htm | Meta, Jason Miller | MIT, Apache-2.0 | `source/overtime_roster/web/vendor` (`LICENSES.txt`) |
@@ -27,6 +27,16 @@ VRAM reclaim memory fix, distributed under GPL-2.0-or-later. Its source patch is
 `C:\Apps\hajdeo-memfix-utah-textures\work\nhl24-tallcedar-native`). `emulator\src\` keeps the earlier HajDEO
 memory-fix baseline source. Third-party licence texts are in `emulator\dist\LICENSES\` and `emulator\src\LICENSES\`.
 See `emulator\README.md`.
+
+## The rebuilt hilals v1.0.2 exe
+
+`hilals-nhl24-1.0.2-utah.exe` (release `v0.1.7`, 59,892,224 bytes, sha256
+`b9e6488ae22704b87de3ff9cbbe68f2d9f5455b0d9e1af4324f943e3da960bed`) is hilals/nhl24pc tag `v1.0.2` (commit `dc163d66`)
+with only `src/common/memory_patcher.cpp` changed: the Utah branding hook tries APP_VER 01.00 (`0x25e9580`) then 01.60
+(`0x256cab0`) with the same 17-byte prologue check. GPL-2.0-or-later; the source patch is
+`emulator\hilals-1.0.2-utah.patch`, and hilals' stock v1.0.2 `nhl24.exe` (sha256
+`a527ce47ab7d365bc936faf46c52416952b1b5da7eb0923cc6e72628150f09a3`) is kept as backup when the app replaces it on APP_VER
+01.00. It is separate from, and does not change, `emulator\dist`.
 
 ## Game files
 

@@ -1,15 +1,18 @@
 """Setup's download of a build from GitHub: the app as a launcher. GitHub is FakeGitHub: no test reaches the
 internet, and every folder is made up."""
 import hashlib
+import os
 import pathlib
 import shutil
+import struct
 import threading
 import time
+import urllib.error
 
 import pytest
 
 from nhl24_core import slots
-from overtime_roster.app import builds as B, ghrelease as gh, procs, setup_ctl
+from overtime_roster.app import builds as B, ghrelease as gh, paths, procs, setup_ctl
 from overtime_roster.window import main as app_main
 from setup_kit import install
 from test_patch_builds import FakeGitHub, make_zip
@@ -282,3 +285,610 @@ def test_setup_look_fetches_utah_textures_for_a_fresh_tallcedar_build(fresh, web
     settle(ctl)
     assert len(web.asked) == asked                       # already there: no second lookup
     assert ctl.parts['setup'].view()['utah']['installed']
+
+
+# --- the rebuilt hilals v1.0.2 nhl24.exe (APP_VER 01.00 + 01.60 hook), pinned to release v0.1.7 -----------------------------
+STOCK_EXE = b'MZ hilals-v1.0.2-shipped' + bytes(range(64))
+REBUILT_EXE = b'MZ hilals-v1.0.2-rebuilt-utah' + bytes(reversed(range(64)))
+PIN_URL = 'https://github.com/tallcedar-iptv/Overtime-NHL24/releases/download/v0.1.7/hilals-nhl24-1.0.2-utah.exe'
+
+
+def stock_hash(monkeypatch):
+    monkeypatch.setattr(gh, 'HILALS_102', hashlib.sha256(STOCK_EXE).hexdigest())
+
+
+def pin_exe(monkeypatch, web, data=REBUILT_EXE):
+    asset = {'name': 'hilals-nhl24-1.0.2-utah.exe', 'url': PIN_URL, 'size': len(data),
+             'sha256': hashlib.sha256(data).hexdigest()}
+    monkeypatch.setattr(gh, 'UTAH_EXE', asset)
+    web.files[PIN_URL] = data
+    return asset
+
+
+def make_sfo(app_ver, title='CUSA37933'):
+    """A minimal param.sfo that builds._sfo reads."""
+    entries = [('APP_VER', app_ver), ('TITLE_ID', title)]
+    keys_at = 20 + 16 * len(entries)
+    keys, offsets = b'', []
+    for name, value in entries:
+        offsets.append((len(keys), len(value.encode()) + 1))
+        keys += name.encode() + b'\0'
+    data_at = keys_at + len(keys)
+    rows, data = [], b''
+    for (name, value), (key_at, size) in zip(entries, offsets):
+        rows.append(struct.pack('<HHIII', key_at, 0x0204, size, size, len(data)))
+        data += value.encode() + b'\0'
+    return struct.pack('<4s4I', b'\0PSF', 0x101, keys_at, data_at, len(entries)) + b''.join(rows) + keys + data
+
+
+def write_version(root, app_ver, update=''):
+    """Write the game's own param.sfo (APP_VER) and optionally <game>-UPDATE's overlay; returns builds.game_info."""
+    root = pathlib.Path(root)
+    game = root / 'game'
+    game.mkdir(parents=True, exist_ok=True)
+    eboot = game / 'eboot.bin'
+    if not eboot.exists():
+        eboot.write_bytes(b'x')
+    sce = game / 'sce_sys'
+    sce.mkdir(parents=True, exist_ok=True)
+    if app_ver is not None:
+        (sce / 'param.sfo').write_bytes(make_sfo(app_ver))
+    if update:
+        up = root / 'game-UPDATE' / 'sce_sys'
+        up.mkdir(parents=True, exist_ok=True)
+        (up / 'param.sfo').write_bytes(make_sfo(update))
+    return B.game_info(str(eboot))
+
+
+def set_textures(build, names=('a.dds', 'b.dds')):
+    tex = pathlib.Path(build.user_dir) / 'texture_override'
+    shutil.rmtree(tex, ignore_errors=True)
+    if names:
+        tex.mkdir(parents=True, exist_ok=True)
+        for n in names:
+            (tex / n).write_bytes(b'dds ' + n.encode())
+    return tex
+
+
+def add_hilals(home, ctl, exe=STOCK_EXE, app_ver='01.00', update='', textures=True):
+    root = install(home / 'NHL24-PC-v1.0.2-Hilals', 'hilals')
+    (root / 'nhl24.exe').write_bytes(exe)
+    write_version(root, app_ver, update)
+    build = B.read(str(root))
+    assert build is not None and build.id == 'hilals'
+    set_textures(build, ('placeholder.dds',) if textures else ())
+    ctl.builds.refresh()
+    ctl.builds_changed()
+    return ctl.builds.get('hilals'), root
+
+
+def add_vram(home, ctl):
+    root = install(home / 'emulator' / 'dist', B.VRAM)
+    ctl.builds.refresh()
+    ctl.builds_changed()
+    return ctl.builds.get(B.VRAM), root
+
+
+def no_temp(root):
+    assert not [p for p in pathlib.Path(root).rglob('*.ot24-*')]
+
+
+def cache_download_empty():
+    return list(pathlib.Path(paths.app_dir(paths.CACHE, 'download')).iterdir()) == []
+
+
+def dds_names(build):
+    tex = pathlib.Path(build.user_dir) / 'texture_override'
+    return sorted(p.name for p in tex.glob('*.dds'))
+
+
+def test_the_pinned_hilals_exe_constants():
+    assert gh.HILALS_102 == 'a527ce47ab7d365bc936faf46c52416952b1b5da7eb0923cc6e72628150f09a3'
+    asset = gh.UTAH_EXE
+    assert asset['name'] == 'hilals-nhl24-1.0.2-utah.exe'
+    assert asset['url'] == PIN_URL
+    assert asset['url'].startswith('https://github.com/tallcedar-iptv/Overtime-NHL24/releases/download/v0.1.7/')
+    assert asset['sha256'] == 'b9e6488ae22704b87de3ff9cbbe68f2d9f5455b0d9e1af4324f943e3da960bed'
+    assert asset['size'] == 59892224 and asset['size'] > 40 << 20
+
+
+def test_the_utah_update_replaces_the_stock_hilals_exe_on_0100(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, textures=False)
+    vram, vroot = add_vram(home, ctl)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    set_textures(vram, ())
+    vram_exe = (vroot / 'nhl24.exe').read_bytes()
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    assert 'replaced' in ctl.status['text'] and 'nhl24.exe.hilals-1.0.2.stock' in ctl.status['text']
+    assert (root / 'nhl24.exe').read_bytes() == REBUILT_EXE
+    assert (root / 'nhl24.exe.hilals-1.0.2.stock').read_bytes() == STOCK_EXE
+    assert (vroot / 'nhl24.exe').read_bytes() == vram_exe
+    assert not list(vroot.glob('*.stock'))
+    no_temp(root)
+    no_temp(vroot)
+    assert cache_download_empty()
+    assert web.asked.count(PIN_URL) == 1
+    for b in (hilals, vram):
+        assert dds_names(b) == ['a.dds', 'b.dds']
+    view = ctl.parts['setup'].view()['utah']
+    assert view['exe'] == {'build': hilals.name, 'state': 'updated', 'version': '01.00', 'needs': False}
+    # a second Apply does nothing and does not fetch the exe again
+    asked = len(web.asked)
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good' and 'already' in ctl.status['text']
+    assert len(web.asked) == asked and (root / 'nhl24.exe').read_bytes() == REBUILT_EXE
+
+
+@pytest.mark.parametrize('payload', ['wrong', 'truncated', 'oversized'])
+def test_a_wrong_payload_leaves_the_exe_and_backup_untouched(fresh, web, monkeypatch, payload):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    web.files[PIN_URL] = {'wrong': b'evil', 'truncated': REBUILT_EXE[:-1], 'oversized': REBUILT_EXE + b'x'}[payload]
+    hilals, root = add_hilals(home, ctl, textures=False)
+    vram, vroot = add_vram(home, ctl)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    set_textures(vram, ())
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'caution', ctl.status
+    assert "Hilals' nhl24.exe was not changed" in ctl.status['text']
+    assert 'Utah Mammoth textures applied' in ctl.status['text']
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    no_temp(root)
+    assert cache_download_empty()
+    for b in (hilals, vram):
+        assert dds_names(b) == ['a.dds', 'b.dds']
+
+
+@pytest.mark.parametrize('kind', ['404', 'offline'])
+def test_a_failed_exe_download_keeps_textures_and_reports_caution(fresh, web, monkeypatch, kind):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    web.error = (urllib.error.HTTPError(PIN_URL, 404, 'Not Found', {}, None) if kind == '404'
+                 else urllib.error.URLError('offline'))
+    hilals, root = add_hilals(home, ctl, textures=False)
+    vram, vroot = add_vram(home, ctl)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    set_textures(vram, ())
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'caution', ctl.status
+    assert 'Utah Mammoth textures applied' in ctl.status['text']
+    assert "Hilals' nhl24.exe was not changed" in ctl.status['text']
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    no_temp(root)
+    assert cache_download_empty()
+    for b in (hilals, vram):
+        assert dds_names(b) == ['a.dds', 'b.dds']
+
+
+def test_a_texture_download_failure_still_ends_bad(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, textures=False)
+    _vram, vroot = add_vram(home, ctl)
+    set_textures(ctl.builds.get(B.VRAM), ())
+    web.error = urllib.error.URLError('offline')
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'bad'
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert web.asked.count(PIN_URL) == 0
+
+
+def test_an_already_updated_hilals_exe_is_not_downloaded_again(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, exe=REBUILT_EXE)
+    (root / 'nhl24.exe.hilals-1.0.2.stock').write_bytes(STOCK_EXE)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    asked = len(web.asked)
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good' and 'already' in ctl.status['text']
+    assert len(web.asked) == asked and web.asked.count(PIN_URL) == 0
+    assert (root / 'nhl24.exe').read_bytes() == REBUILT_EXE
+    assert (root / 'nhl24.exe.hilals-1.0.2.stock').read_bytes() == STOCK_EXE
+
+
+@pytest.mark.parametrize('base,update', [('01.60', ''), ('01.00', '01.60')])
+def test_0160_keeps_hilals_own_exe_and_copies_textures(fresh, web, monkeypatch, base, update):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, app_ver=base, update=update)
+    vram, vroot = add_vram(home, ctl)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    set_textures(vram, ())
+    info = B.game_info(hilals.eboot)
+    assert (info['version'], info['update']) == (base, update)
+    asked = len(web.asked)
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good' and '01.60' in ctl.status['text']
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    assert len(web.asked) == asked and PIN_URL not in web.asked
+    for b in (hilals, vram):
+        assert dds_names(b) == ['a.dds', 'b.dds']
+
+
+@pytest.mark.parametrize('base,update,replaced', [('01.60', '01.00', True), ('01.00', '01.60', False)])
+def test_update_param_sfo_decides_the_version(fresh, web, monkeypatch, base, update, replaced):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, app_ver=base, update=update)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    info = B.game_info(hilals.eboot)
+    assert (info['version'], info['update']) == (base, update)
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good'
+    if replaced:
+        assert (root / 'nhl24.exe').read_bytes() == REBUILT_EXE
+        assert (root / 'nhl24.exe.hilals-1.0.2.stock').read_bytes() == STOCK_EXE
+        assert web.asked.count(PIN_URL) == 1
+    else:
+        assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+        assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+        assert PIN_URL not in web.asked
+
+
+@pytest.mark.parametrize('case', ['missing', 'other'])
+def test_unknown_version_or_other_exe_hash_is_left_alone(fresh, web, monkeypatch, case):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    if case == 'missing':
+        hilals, root = add_hilals(home, ctl, exe=STOCK_EXE, app_ver='01.00')
+        (root / 'game' / 'sce_sys' / 'param.sfo').unlink(missing_ok=True)
+        expected = STOCK_EXE
+    else:
+        hilals, root = add_hilals(home, ctl, exe=b'MZ someone else', app_ver='01.00')
+        expected = b'MZ someone else'
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    asked = len(web.asked)
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good'
+    assert (root / 'nhl24.exe').read_bytes() == expected
+    assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    assert len(web.asked) == asked and PIN_URL not in web.asked
+    if case == 'missing':
+        assert 'not known' in ctl.status['text'] and 'not 01.00' in ctl.status['text']
+    else:
+        assert "not hilals' shipped v1.0.2" in ctl.status['text']
+
+
+def test_a_pre_existing_wrong_stock_backup_refuses_the_replace(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    backup = root / 'nhl24.exe.hilals-1.0.2.stock'
+    backup.write_bytes(b'not the stock exe')
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'caution'
+    assert 'nhl24.exe.hilals-1.0.2.stock' in ctl.status['text']
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert backup.read_bytes() == b'not the stock exe'
+    no_temp(root)
+    assert cache_download_empty()
+
+
+def test_a_game_started_during_the_download_stops_the_replace(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, textures=False)
+    vram, vroot = add_vram(home, ctl)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    set_textures(vram, ())
+    fired = []
+
+    def on_read(_answer):
+        if not fired:
+            fired.append(1)
+            monkeypatch.setattr(procs, 'game_running', lambda: True)
+    web.on_read = on_read
+    api.setup_utah()
+    settle(ctl)
+    assert fired and ctl.status['tone'] == 'caution', ctl.status
+    assert 'Close NHL 24 first' in ctl.status['text'] or 'NHL 24 is running' in ctl.status['text']
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    no_temp(root)
+    assert cache_download_empty()
+    for b in (hilals, vram):
+        assert dds_names(b) == ['a.dds', 'b.dds']
+
+
+@pytest.mark.parametrize('change', ['version', 'hash'])
+def test_a_version_or_exe_change_during_the_download_stops_the_replace(fresh, web, monkeypatch, change):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    part = ctl.parts['setup']
+    fired = []
+
+    def on_read(_answer):
+        if fired:
+            return
+        fired.append(1)
+        if change == 'version':
+            monkeypatch.setattr(part, '_effective_version', lambda build: '01.60')
+        else:
+            (root / 'nhl24.exe').write_bytes(b'MZ changed by hand')
+    web.on_read = on_read
+    api.setup_utah()
+    settle(ctl)
+    assert fired and ctl.status['tone'] == 'caution', ctl.status
+    assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    no_temp(root)
+    assert cache_download_empty()
+    if change == 'version':
+        assert '01.60' in ctl.status['text'] and 'not 01.00' in ctl.status['text']
+        assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    else:
+        assert 'changed while the download ran' in ctl.status['text']
+        assert (root / 'nhl24.exe').read_bytes() == b'MZ changed by hand'
+
+
+def test_a_replace_permission_error_leaves_the_original_exe(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl)
+    vram, vroot = add_vram(home, ctl)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    set_textures(vram, ())
+    real_replace = setup_ctl.durable.replace
+
+    def bad_replace(src, dst):
+        if os.path.normcase(os.path.abspath(dst)) == os.path.normcase(str(root / 'nhl24.exe')):
+            raise PermissionError(13, 'Permission denied', str(root / 'nhl24.exe'))
+        return real_replace(src, dst)
+    monkeypatch.setattr(setup_ctl.durable, 'replace', bad_replace)
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'caution', ctl.status
+    assert 'in use' in ctl.status['text'] or 'does not let it be changed' in ctl.status['text']
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    no_temp(root)
+    for b in (hilals, vram):
+        assert dds_names(b) == ['a.dds', 'b.dds']
+
+
+def test_tallcedar_native_exe_is_never_replaced(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl)
+    _vram, vroot = add_vram(home, ctl)
+    (vroot / 'nhl24.exe').write_bytes(STOCK_EXE)     # even stock-looking on 01.00, the Tallcedar-native exe is never touched
+    write_version(vroot, '01.00')
+    ctl.builds.refresh()
+    ctl.builds_changed()
+    vram = ctl.builds.get(B.VRAM)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    set_textures(vram, ())
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    assert (root / 'nhl24.exe').read_bytes() == REBUILT_EXE
+    assert (root / 'nhl24.exe.hilals-1.0.2.stock').read_bytes() == STOCK_EXE
+    assert (vroot / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert not (vroot / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    for b in (hilals, vram):
+        assert dds_names(b) == ['a.dds', 'b.dds']
+
+
+def test_only_tallcedar_native_never_fetches_or_replaces_the_exe(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    add_utah(web, make_zip(UTAH_FILES))
+    vram, vroot = add_vram(home, ctl)
+    (vroot / 'nhl24.exe').write_bytes(STOCK_EXE)
+    write_version(vroot, '01.00')
+    ctl.builds.refresh()
+    ctl.builds_changed()
+    vram = ctl.builds.get(B.VRAM)
+    set_textures(vram, ())
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good'
+    assert (vroot / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert not (vroot / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    assert PIN_URL not in web.asked
+    assert dds_names(vram) == ['a.dds', 'b.dds']
+
+
+def test_setup_look_updates_a_hilals_build_that_needs_utah(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    add_utah(web, make_zip(UTAH_FILES))
+    hilals, root = add_hilals(home, ctl, textures=False)
+    api.setup_look()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    assert (root / 'nhl24.exe').read_bytes() == REBUILT_EXE
+    assert (root / 'nhl24.exe.hilals-1.0.2.stock').read_bytes() == STOCK_EXE
+    assert dds_names(hilals) == ['a.dds', 'b.dds']
+    assert ctl.parts['setup'].view()['utah']['exe']['state'] == 'updated'
+    assert web.asked.count(PIN_URL) == 1
+    asked = len(web.asked)
+    api.setup_look()
+    settle(ctl)
+    assert len(web.asked) == asked
+
+
+def test_setup_look_does_not_download_the_exe_on_0160(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, app_ver='01.60', textures=True)
+    asked = len(web.asked)
+    api.setup_look()
+    settle(ctl)
+    assert len(web.asked) == asked and not ctl.busy
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    assert ctl.parts['setup']._utah_auto_tried is False
+
+
+def test_setup_look_on_0160_downloads_only_textures(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    add_utah(web, make_zip(UTAH_FILES))
+    hilals, root = add_hilals(home, ctl, app_ver='01.60', textures=False)
+    api.setup_look()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    assert '01.60' in ctl.status['text']
+    assert dds_names(hilals) == ['a.dds', 'b.dds']
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    assert PIN_URL not in web.asked
+
+
+def test_auto_utah_retriggers_after_refresh_and_build_changed(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    add_utah(web, make_zip(UTAH_FILES))
+    vram, vroot = add_vram(home, ctl)
+    set_textures(vram, ())
+    api.setup_look()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good'
+    assert dds_names(vram) == ['a.dds', 'b.dds']
+    assert ctl.parts['setup']._utah_auto_tried is True
+    hilals, root = add_hilals(home, ctl, textures=True)     # placeholder dds, stock 01.00: only the exe is needed
+    ctl.parts['setup']._utah_auto_tried = True              # prove refresh/build_changed resets the once-per-session flag
+    api.setup_refresh()
+    settle(ctl)
+    assert ctl.parts['setup']._utah_auto_tried is False
+    api.setup_look()
+    settle(ctl)
+    assert (root / 'nhl24.exe').read_bytes() == REBUILT_EXE
+    assert (root / 'nhl24.exe.hilals-1.0.2.stock').read_bytes() == STOCK_EXE
+
+
+def test_auto_utah_retriggers_after_setup_download(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    write_version(hajdeo, '01.00')
+    web.releases[gh.REPOS['hilals']] = []
+    web.latest.pop(gh.REPOS['hilals'], None)
+    web.add(gh.REPOS['hilals'], 'v1.0.2', {'NHL24-PC-v1.0.2-ready-to-run.zip': make_zip({**HILALS, 'nhl24.exe': STOCK_EXE})})
+    add_utah(web, make_zip(UTAH_FILES), tag='v1.0.2')
+    api.setup_look()
+    settle(ctl)
+    assert ctl.parts['setup']._utah_auto_tried is False
+    api.setup_download('hilals')
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    made = home / 'NHL24-PC-v1.0.2-Hilals'
+    assert (made / 'nhl24.exe').read_bytes() == STOCK_EXE
+    api.setup_look()
+    settle(ctl)
+    assert (made / 'nhl24.exe').read_bytes() == REBUILT_EXE
+    assert (made / 'nhl24.exe.hilals-1.0.2.stock').read_bytes() == STOCK_EXE
+    tex = made / 'user' / 'texture_override'
+    assert sorted(p.name for p in tex.glob('*.dds')) == ['a.dds', 'b.dds']
+    assert ctl.parts['setup'].view()['utah']['exe']['state'] == 'updated'
+
+
+def test_no_auto_utah_while_game_runs_or_app_busy(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    add_utah(web, make_zip(UTAH_FILES))
+    hilals, root = add_hilals(home, ctl, textures=False)
+    part = ctl.parts['setup']
+
+    monkeypatch.setattr(procs, 'game_running', lambda: True)
+    api.setup_look()
+    settle(ctl)
+    assert part._utah_auto_tried is False and (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert PIN_URL not in web.asked
+    monkeypatch.setattr(procs, 'game_running', lambda: False)
+
+    real_blocked = setup_ctl.configfile.blocked
+    monkeypatch.setattr(setup_ctl.configfile, 'blocked', lambda: 'NHL 24 is running. Close it first.')
+    api.setup_look()
+    settle(ctl)
+    assert part._utah_auto_tried is False and (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    monkeypatch.setattr(setup_ctl.configfile, 'blocked', real_blocked)
+
+    ctl.busy = 'another job'
+    api.setup_look()
+    assert part._utah_auto_tried is False and (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    ctl.busy = None
+
+    api.setup_look()
+    settle(ctl)
+    assert (root / 'nhl24.exe').read_bytes() == REBUILT_EXE
+    assert (root / 'nhl24.exe.hilals-1.0.2.stock').read_bytes() == STOCK_EXE
+    assert part._utah_auto_tried is True
+
+
+def test_auto_utah_skips_a_hilals_build_without_a_user_folder(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    add_utah(web, make_zip(UTAH_FILES))
+    hilals, root = add_hilals(home, ctl, textures=False)
+    shutil.rmtree(root / 'user')
+    ctl.builds.refresh()
+    ctl.builds_changed()
+    asked = len(web.asked)
+    api.setup_look()
+    settle(ctl)
+    assert len(web.asked) == asked and not ctl.busy
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
+    assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    assert ctl.parts['setup']._utah_auto_tried is False
+    reply = api.setup_utah()
+    assert 'user folder' in reply['error']
+    assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE and web.asked.count(PIN_URL) == 0
+
+
+def test_setup_view_reports_the_hilals_exe_state(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    assert ctl.parts['setup'].view()['utah']['exe'] is None
+    hilals, root = add_hilals(home, ctl, app_ver='01.00')
+    view = ctl.parts['setup'].view()['utah']['exe']
+    assert view == {'build': hilals.name, 'state': 'stock', 'version': '01.00', 'needs': True}
+    (root / 'nhl24.exe').write_bytes(REBUILT_EXE)
+    ctl.parts['setup']._clear_utah_caches()
+    view = ctl.parts['setup'].view()['utah']['exe']
+    assert view['state'] == 'updated' and view['needs'] is False
+    (root / 'nhl24.exe').write_bytes(STOCK_EXE)
+    write_version(root, '01.60')
+    ctl.parts['setup']._clear_utah_caches()
+    view = ctl.parts['setup'].view()['utah']['exe']
+    assert view == {'build': hilals.name, 'state': 'stock', 'version': '01.60', 'needs': False}

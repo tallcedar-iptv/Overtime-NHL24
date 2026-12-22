@@ -30,9 +30,20 @@ It replaces the earlier experimental "HajDEO + memory fix" build in the app; the
 | `dist\` | The build: `nhl24.exe`, `bbport_dlss.dll`, `nvngx_dlss.dll`, runtime DLLs, licences, `user\`, source patch |
 | `dist\tallcedar-native.txt` | Marker the app reads to tell the Tallcedar-native build from hilals' build (both have `bbport_dlss.dll`) |
 | `dist\nhl24-tallcedar-native.patch` | Every source change from HajDEO v0.9.5 to the Tallcedar-native build (GPL-2.0-or-later) |
+| `hilals-1.0.2-utah.patch` | GPL source patch for the separately released rebuilt hilals v1.0.2 `nhl24.exe` (release asset `hilals-nhl24-1.0.2-utah.exe`; not bundled in `dist\`) |
 | `dist\user\` | Its own settings, controls, patches (`patches\nhl24.xml`) and Utah textures (`texture_override\`) |
 | `dist\README.md` | The Tallcedar-native build's own notes (features, memory fix, credits) |
 | `src\` | The earlier HajDEO v0.9.5 memory-fix baseline source (kept for reference) |
+
+## Related hilals build
+
+The app can also install a rebuilt hilals v1.0.2 `nhl24.exe` (release asset `hilals-nhl24-1.0.2-utah.exe`, 59,892,224
+bytes, sha256 `b9e6488ae22704b87de3ff9cbbe68f2d9f5455b0d9e1af4324f943e3da960bed`). It is hilals/nhl24pc tag `v1.0.2` with only
+`src/common/memory_patcher.cpp` changed: the Utah branding hook tries **APP_VER 01.00** (offset `0x25e9580`) first, then
+**APP_VER 01.60** (offset `0x256cab0`), both guarded by the same 17-byte prologue check, and logs which APP_VER
+installed. 01.60 is static-preserved (identical to the combined hook; not runtime-tested locally). The source patch is
+`hilals-1.0.2-utah.patch` in this folder (GPL-2.0-or-later). `emulator\dist\` is unchanged and stays the
+Tallcedar-native build.
 
 ## Keep the `user` folder next to nhl24.exe
 

@@ -28,6 +28,10 @@ A native Windows emulator build for **NHL 24 (CUSA37933)**, combining three line
 - The exe's UI-string hook renames the team in game — Arizona → Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA, arena →
   Delta Center — on **APP_VER 01.00 and 01.60** (it tries both known eboot offsets with the same prologue check). No
   Utah roster file is required: keep updating your own roster with the app's roster update.
+- **Related build:** the app separately installs a rebuilt hilals v1.0.2 `nhl24.exe` (release asset
+  `hilals-nhl24-1.0.2-utah.exe`) for a hilals build on APP_VER 01.00. It uses the same APP_VER 01.00/01.60 hook
+  (01.60 kept as hilals ships it; not runtime-tested locally); its source patch is `..\hilals-1.0.2-utah.patch`
+  (GPL-2.0-or-later). This `dist\` build is not changed.
 
 ## The memory fix
 

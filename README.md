@@ -5,7 +5,7 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and an optional,
 clearly approximate attribute-based rating refresh is included.
 
-Current version: **0.1.6** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.7** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
 
@@ -23,7 +23,9 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
      contains `OvertimeNHL24.exe`, the included emulator build (`emulator\dist\`, the Tallcedar-native build: HajDEO
      v0.9.5 + hilals v1.0.2 + Utah Mammoth + the video-memory fix) and the source. The build renames Arizona to Utah in
      game on APP_VER 01.00 and 01.60 by itself; the Mammoth jersey textures are fetched automatically on first Setup
-     when missing (or with **Apply Utah update to all builds**). Then skip to step 3.
+     when missing (or with **Apply Utah update to all builds**). A hilals build whose game is APP_VER 01.00 gets the
+     rebuilt hilals v1.0.2 `nhl24.exe` from release `v0.1.7` (backup `nhl24.exe.hilals-1.0.2.stock` kept); on 01.60
+     hilals' own exe stays. Then skip to step 3.
    - **Or just the app:** download `OvertimeNHL24.exe` from the
      [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases) into its own folder. You will then
      download a build from inside the app in step 4.
@@ -36,7 +38,10 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
      **Download hilals** / **Download HajDEO** to fetch one of those builds from GitHub into this folder (needs the
      internet). The first time Setup opens with the Tallcedar-native build and no Utah textures in its `user` folder, the
      app fetches hilals' Utah Mammoth textures in the background (needs the internet); **Apply Utah update to all builds**
-     re-applies them to every hilals/Tallcedar-native build (textures only, rosters untouched);
+     re-applies them to every hilals/Tallcedar-native build (no custom roster slot, your rosters untouched). On a hilals
+     build with APP_VER 01.00 and hilals' shipped v1.0.2 `nhl24.exe`, the same update (or the automatic first Setup
+     look) also replaces `nhl24.exe` with the rebuilt hilals 1.0.2 from release `v0.1.7` (about 60 MB, pinned SHA-256,
+     hilals' own file kept beside it as `nhl24.exe.hilals-1.0.2.stock`; on APP_VER 01.60 hilals' own exe is kept);
    - open a roster under **Which roster do you work on?** (if the list is empty, start NHL 24 once, go to **Customize
      Rosters** and save a custom roster), or press **Play NHL 24**.
 5. **To update rosters to today's NHL:** open **Patch** → choose **Roster update** (raw updates only) or
@@ -62,6 +67,7 @@ updates itself, and how to rebuild it.
       source\        the app's source (Python 3.12, pywebview, React + htm)
       emulator\
         dist\        the included Tallcedar-native build: nhl24.exe, its DLLs, user\ (settings, patches; Utah textures are added by the app), licences, source patch
+        hilals-1.0.2-utah.patch  GPL source patch for the rebuilt hilals v1.0.2 nhl24.exe (release asset hilals-nhl24-1.0.2-utah.exe, not bundled in dist\)
         src\         the earlier HajDEO memory-fix baseline source (GPL-2.0-or-later)
         README.md    about the included Tallcedar-native build and its source
       game\          your NHL 24 game files (you add these)
@@ -219,26 +225,50 @@ written to disk only when you press **Save**. Your rosters are never touched whi
     roster is not the format this reads. Nothing is written for him, and the reason is shown — except the roster floor:
     if he is on an NHL club roster and under 75 he becomes `low` and is raised to 75.
 
-### Utah Mammoth textures (all builds)
+### Utah Mammoth textures and rename (all builds)
 
-The hilals build ships its **Utah Mammoth** content as a separate release asset (`NHL24-Utah-Roster-*.zip`): Mammoth
-jersey/logo textures plus a Utah roster slot. The app uses only the textures (the `.dds` files are not committed to
-this repository — they are modified game art):
+The hilals build ships its **Utah Mammoth** textures as a separate release asset (`NHL24-Utah-Roster-*.zip`). The app
+uses only the `.dds` textures (not committed to this repository — they are modified game art), and for a hilals build on
+APP_VER 01.00 it also installs our rebuilt hilals v1.0.2 `nhl24.exe` from release `v0.1.7`:
 
-- **Automatic on a fresh install:** the first time Setup looks at a Tallcedar-native build whose `user\texture_override`
-  has no `.dds` files, the app fetches them on its own (downloads hilals' pack asset, takes the textures only) and copies
-  them into every hilals/Tallcedar-native build. No button needed, and **no custom roster is involved**.
+- **Automatic on a fresh install:** the first time Setup looks at a hilals/Tallcedar-native build whose
+  `user\texture_override` has no `.dds` files, the app fetches the textures on its own (downloads hilals' pack asset,
+  takes the textures only) and copies them into every hilals/Tallcedar-native build. It also runs automatically when a
+  hilals build has hilals' shipped v1.0.2 `nhl24.exe` and the game's effective APP_VER (the update overlay in
+  `game-UPDATE` wins) is **01.00**: it downloads the rebuilt exe (about 60 MB; progress in the Help bar), checks its
+  pinned SHA-256 and size, keeps hilals' own file as `nhl24.exe.hilals-1.0.2.stock` beside it and replaces `nhl24.exe`
+  atomically. Skipped while the game runs or a job is busy; **no custom roster is involved**.
 - **Apply Utah update to all builds** does the same by hand (or retries after an offline first start): if any of those
   builds already has the textures they are copied to the others without downloading; otherwise the newest hilals release
   with the Utah asset is downloaded and checked against GitHub's sha256. The scripts inside hilals' zip are never run.
   Close NHL 24 first: the app refuses while it is running.
-- Textures only: **no roster file or custom roster slot is installed or changed**. Your own rosters are left alone.
-- The **Tallcedar-native** `nhl24.exe` renames the team in game (Arizona → Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA,
-  arena → Delta Center) and hides the leftover Coyotes crest on the Utah jerseys. This works on **APP_VER 01.00 and
-  01.60**, needs no Utah roster file, and no roster steps: just keep updating your own roster with **Patch → Roster
-  update**. (A freshly downloaded hilals build gets the textures from the button too, but its own exe only has hilals'
-  01.60 rename hook.)
-- The Setup card shows the release (or that local textures were used), how many textures and which builds were updated.
+- Which `nhl24.exe` the hilals build keeps:
+
+  | hilals build's exe | Game APP_VER | What the app does |
+  |---|---|---|
+  | hilals' shipped v1.0.2 (sha256 `a527ce47…f09a3`) | 01.00 | Replaces it with the rebuilt hilals 1.0.2 (sha256 `b9e6488a…60bed`, 59,892,224 bytes); backup kept as `nhl24.exe.hilals-1.0.2.stock` |
+  | hilals' shipped v1.0.2 | 01.60 | Left as hilals ships it (its own exe already has the 01.60 rename hook); no exe download |
+  | hilals' shipped v1.0.2 | unknown / other | Left untouched; the status line says which APP_VER was seen |
+  | already the rebuilt exe | any | Left alone; no download, no new backup |
+  | other version or modified exe | any | Left untouched; the status line says it is not hilals' shipped v1.0.2 program |
+
+  The rebuilt exe is hilals' v1.0.2 with the APP_VER-aware Utah branding hook (tries 01.00 offset `0x25e9580`, then
+  01.60 offset `0x256cab0`, with the same 17-byte prologue check, and logs which APP_VER installed). 01.60 is kept as
+  hilals ships it; the rebuilt exe's 01.60 branch is source-identical to the Tallcedar-native hook, and was not run on
+  01.60 locally (no 01.60 eboot was available to test). All other hilals code, DLLs and the launcher are unchanged. The source patch is `emulator\hilals-1.0.2-utah.patch` (GPL-2.0-or-later).
+- **Manual rollback:** close NHL 24, then copy `nhl24.exe.hilals-1.0.2.stock` over `nhl24.exe` in the hilals build
+  folder. A 01.00 → 01.60 game update does not auto-restore; the rebuilt exe works on both and the stock backup stays
+  beside it.
+- **Failures don't undo textures:** the textures are copied first; if the exe download, hash check, backup or replace
+  fails (offline, disk, file in use, game started, a conflicting `.stock` file), the status is shown as a caution and
+  the copied textures stay. Nothing is ever left half-written.
+- Textures: **no roster file or custom roster slot is installed or changed**. Your own rosters are left alone.
+- The **Tallcedar-native** `nhl24.exe` (unchanged, bundled in `emulator\dist`) renames the team in game (Arizona →
+  Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA, arena → Delta Center) and hides the leftover Coyotes crest on the Utah
+  jerseys. This works on **APP_VER 01.00 and 01.60**, needs no Utah roster file, and no roster steps: just keep
+  updating your own roster with **Patch → Roster update**.
+- The Setup card shows the release (or that local textures were used), how many textures and which builds were updated,
+  and the hilals `nhl24.exe` state.
 
 Build updates replace program files only, so the installed textures stay.
 
@@ -311,7 +341,10 @@ GitHub.
 The app's source is licensed under **GPL-2.0-or-later** (`LICENSE`). It is built on Overtime (MIT), hilals' NHL 24 Roster
 Tool, hilals' and HajDEO's NHL 24 PC builds, shadPS4 (GPL-2.0-or-later), React, htm and Titillium Web. The
 Tallcedar-native build under `emulator\dist\` is a modified HajDEO + hilals build, distributed under GPL-2.0-or-later
-with its source patch in `emulator\dist\nhl24-tallcedar-native.patch`. See `NOTICE.md` for the full list.
+with its source patch in `emulator\dist\nhl24-tallcedar-native.patch`. The separately released rebuilt hilals v1.0.2
+`nhl24.exe` (`hilals-nhl24-1.0.2-utah.exe`, release `v0.1.7`; hilals/nhl24pc tag `v1.0.2` plus our APP_VER-aware Utah
+branding hook in `src/common/memory_patcher.cpp`, GPL-2.0-or-later) has its source patch in
+`emulator\hilals-1.0.2-utah.patch`. See `NOTICE.md` for the full list.
 
 ## How the code is put together
 
