@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import shutil
 import pathlib
 import re
 import struct
@@ -171,13 +172,18 @@ def test_descriptors_counts_and_exact_samples():
     assert prime['lPowerPlay'][4] == 'POWER PLAY'
     assert prime['cPrimeBlue'][4] == '1A8CFF'
     assert prime['sPPTime'][4:8] == ('27', '12', '50', '1')
-    assert [s['id'] for s in sb.styles()] == ['espn', 'prime']
+    assert [s['id'] for s in sb.styles()] == ['ea', 'espn', 'prime']
+    assert sb.style_name('ea') == 'EA default' and sb.is_default_style('ea')
     assert sb.style_name('espn') == 'ESPN+'
     assert sb.style_name('prime') == 'NHL on Prime Video'
     assert sb.style_movie_name('espn') == 'score_clock_espn.gfx'
     with pytest.raises(SuiteError) as err:
         sb.style_info('nope')
-    assert str(err.value) == 'That scorebug style is not one of the two Overtime can edit.'
+    assert str(err.value) == 'That scorebug style is not one of the Overtime scorebug options.'
+    with pytest.raises(SuiteError):
+        sb.Settings('ea')
+    with pytest.raises(SuiteError):
+        sb.specs('ea')
     descs = sb.descriptors('espn')
     assert len(descs) == 56 and descs[0]['key'] == 'x' and descs[0]['kind'] == 'Number'
     groups = sb.setting_groups('espn')
@@ -741,6 +747,66 @@ def test_bundled_style_movies_are_shipped_and_default(tmp_path):
                                          dirs=[], env={}, cache_dir=str(tmp_path / 'no-cache'))
     assert res_override['ok'] is True and res_override['source'] == 'folder'
     assert pathlib.Path(res_override['path']).read_bytes() == custom
+
+
+def _tagged_stock(tag):
+    body = b'STOCK SCOREBUG MOVIE WITH NO SETTINGS BLOCK ' + tag
+    return b'GFX\x11' + struct.pack('<I', 8 + len(body)) + body
+
+
+def test_ea_default_capture_restore_and_recovery(tmp_path):
+    stock_a = _tagged_stock(b'A')
+    stock_b = _tagged_stock(b'B')
+    root = _legacy_root(tmp_path, 'ea-game', {GAME_A: stock_a, GAME_B: stock_b})
+    backups = str(tmp_path / 'backups')
+    stock_dir = str(tmp_path / 'stock-backup')
+    espn_movie = _movie('espn', '', cfx=True)
+    settings = sb.Settings('espn')
+    settings.set('x', '100')
+    res = sb.apply(root, suite_gen4b.build_index(root), 'espn', settings, espn_movie,
+                   backups_dir=backups, stock_dir=stock_dir, **_wk())
+    assert res['style'] == 'espn'
+    assert sb._load_stock_backup(root, stock_dir) == {GAME_A: stock_a, GAME_B: stock_b}
+    # Applying another style keeps the original EA stock backup.
+    prime_movie = _movie('prime', '', cfx=True)
+    sb.apply(root, suite_gen4b.build_index(root), 'prime', sb.Settings('prime'), prime_movie,
+             backups_dir=backups, stock_dir=stock_dir, **_wk())
+    fresh = suite_gen4b.build_index(root)
+    assert sb.read_game(root, fresh, ['espn', 'prime'])['state'] == 'custom'
+    restored = sb.restore_default(root, fresh, backups_dir=backups, stock_dir=stock_dir, **_wk())
+    assert restored['style'] == 'ea' and restored['restored_default'] is True and restored['changed'] >= 1
+    fresh = suite_gen4b.build_index(root)
+    assert suite_legacy.read_legacy(root, fresh, GAME_A, oodle=None) == stock_a
+    assert suite_legacy.read_legacy(root, fresh, GAME_B, oodle=None) == stock_b
+    assert sb.read_game(root, fresh, ['espn', 'prime']) == {'state': 'stock', 'text': sb.MSG_STOCK}
+    # Already EA default is a no-op.
+    again = sb.restore_default(root, fresh, backups_dir=backups, stock_dir=stock_dir, **_wk())
+    assert again['noop'] is True and again['already_default'] is True
+    assert again['message'] == sb.MSG_DEFAULT_ALREADY
+
+    # A custom game with no saved stock backup gets a plain message.
+    root2 = _legacy_root(tmp_path, 'ea-nobackup', {GAME_A: _movie('espn', 'x=1'), GAME_B: _movie('espn', 'x=1')})
+    idx2 = suite_gen4b.build_index(root2)
+    with pytest.raises(SuiteError) as err:
+        sb.restore_default(root2, idx2, backups_dir=str(tmp_path / 'backups2'),
+                           stock_dir=str(tmp_path / 'empty-stock'), **_wk())
+    assert str(err.value) == sb.MSG_DEFAULT_UNAVAILABLE and err.value.code == 'scorebug_default'
+
+    # Recovery: an older apply (before stock capture existed) left a Suite snapshot; restore finds the stock movies.
+    root3 = _legacy_root(tmp_path, 'ea-recover', {GAME_A: _tagged_stock(b'C'), GAME_B: _tagged_stock(b'D')})
+    backups3 = str(tmp_path / 'backups3')
+    stock_dir3 = str(tmp_path / 'stock-backup3')
+    sb.apply(root3, suite_gen4b.build_index(root3), 'espn', settings, espn_movie,
+             backups_dir=backups3, stock_dir=stock_dir3, **_wk())
+    shutil.rmtree(stock_dir3)
+    fresh3 = suite_gen4b.build_index(root3)
+    restored3 = sb.restore_default(root3, fresh3, backups_dir=backups3, stock_dir=stock_dir3, **_wk())
+    assert restored3['restored_default'] is True
+    fresh3 = suite_gen4b.build_index(root3)
+    assert suite_legacy.read_legacy(root3, fresh3, GAME_A, oodle=None) == _tagged_stock(b'C')
+    assert suite_legacy.read_legacy(root3, fresh3, GAME_B, oodle=None) == _tagged_stock(b'D')
+    assert sb._load_stock_backup(root3, stock_dir3) == {
+        GAME_A: _tagged_stock(b'C'), GAME_B: _tagged_stock(b'D')}
 
 
 def test_bundled_style_movies_apply_to_game_legacy_movies(tmp_path):

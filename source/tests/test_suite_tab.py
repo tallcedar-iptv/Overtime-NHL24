@@ -474,6 +474,8 @@ def test_prefs_paths_only_and_browser_picker(tmp_path, make_app, monkeypatch):
     out = call(app, 'suite_pick_setting', 'style_dir')
     assert out == {'ok': True}
     assert view(app)['settings']['style_dir'] == str(tmp_path)
+    assert view(app, 'suite_scorebug')['style'] == 'ea'
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
     assert view(app, 'suite_scorebug')['template']['path'].endswith('score_clock_espn.gfx')
     assert call(app, 'suite_setting', 'pkg_name', 'My Pack') == {'ok': True}
     assert call(app, 'suite_setting', 'pkg_version', '2026.12.23') == {'ok': True}
@@ -622,12 +624,13 @@ def test_scorebug_flow_style_set_pack_apply_read(tmp_path, make_app, monkeypatch
     app = make_app(root)
     part, host, ctl = app['part'], app['host'], app['ctl']
     assert call(app, 'suite_setting', 'style_dir', str(style_dir)) == {'ok': True}
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
     sbv = view(app, 'suite_scorebug')
     assert sbv['template']['ok'] is True and sbv['template']['exists'] is True
     assert len(sbv['groups']) and sbv['changed_count'] == 0
     assert sbv['preview']['url'].startswith('data:image/png;base64,')
     assert call(app, 'suite_scorebug_style', 'bogus') == {
-        'error': 'That scorebug style is not one of the two Overtime can edit.'}
+        'error': suite_scorebug.STYLE_ERROR}
     assert call(app, 'suite_scorebug_set', 'x', '120') == {'ok': True}
     assert call(app, 'suite_scorebug_set', 'cClock', '#112233') == {'ok': True}
     assert call(app, 'suite_scorebug_colour', 'uta', '6cace4', '010101') == {'ok': True}
@@ -1370,6 +1373,57 @@ def test_update_controller_gate_stale_state_and_cancel(tmp_path, make_app, monke
     assert 'update_backup' not in prefs and 'update_installed' not in prefs
 
 
+def test_scorebug_ea_default_restore_flow(tmp_path, make_app):
+    stock = _stock_movie()
+    root = legacy_root(tmp_path, {GAME_A: stock, GAME_B: stock})
+    style_dir = tmp_path / 'styles'
+    style_dir.mkdir()
+    (style_dir / 'score_clock_espn.gfx').write_bytes(_movie('espn', '', cfx=True))
+    app = make_app(root)
+    part, host, ctl = app['part'], app['host'], app['ctl']
+    assert call(app, 'suite_setting', 'style_dir', str(style_dir)) == {'ok': True}
+    sbv = view(app, 'suite_scorebug')
+    assert sbv['style'] == 'ea' and sbv['groups'] == [] and sbv['changed_count'] == 0
+    assert sbv['template']['source'] == 'default' and sbv['template']['ok'] is True
+    assert sbv['preview']['url'] == '' and sbv['preview']['note'] == suite_scorebug.PREVIEW_NOTE_DEFAULT
+    assert sbv['can']['apply'] is True and sbv['can']['reset'] is False and sbv['can']['import'] is False
+    assert call(app, 'suite_scorebug_set', 'x', '120') == {
+        'error': 'Choose ESPN+ or NHL on Prime Video first to edit scorebug settings.'}
+    # Apply ESPN+ once: the original stock movies are saved automatically.
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    assert call(app, 'suite_scorebug_set', 'x', '120') == {'ok': True}
+    reply = call(app, 'suite_scorebug_apply')
+    q = view(app, 'question')
+    assert q['title'] == 'Write the ESPN+ scorebug into the game?'
+    answer(app, reply['asked'], 'apply')
+    settle(ctl)
+    assert 'Wrote the ESPN+ scorebug into the game.' in ctl.status['text']
+    fresh = suite_gen4b.build_index(root)
+    assert suite_legacy.read_legacy(root, fresh, GAME_A, oodle=None) != stock
+    # Switch to EA default and put the stock movies back.
+    assert call(app, 'suite_scorebug_style', 'ea') == {'ok': True}
+    sbv = view(app, 'suite_scorebug')
+    assert sbv['style'] == 'ea' and sbv['can']['apply'] is True and sbv['can']['reset'] is False
+    reply = call(app, 'suite_scorebug_apply')
+    q = view(app, 'question')
+    assert q['title'] == "Restore EA's default scorebug in the game?"
+    assert [b['label'] for b in q['buttons']] == ['Restore EA default', 'Cancel']
+    answer(app, reply['asked'], 'apply')
+    settle(ctl)
+    assert suite_scorebug.MSG_DEFAULT_RESTORED in ctl.status['text']
+    fresh = suite_gen4b.build_index(root)
+    assert suite_legacy.read_legacy(root, fresh, GAME_A, oodle=None) == stock
+    assert suite_legacy.read_legacy(root, fresh, GAME_B, oodle=None) == stock
+    assert call(app, 'suite_scorebug_read') == {'ok': True}
+    settle(ctl)
+    assert view(app, 'suite_scorebug')['in_game']['state'] == 'stock'
+    # Restoring when the game is already EA default is a plain no-op, not an error.
+    reply = call(app, 'suite_scorebug_apply')
+    answer(app, reply['asked'], 'apply')
+    settle(ctl)
+    assert suite_scorebug.MSG_DEFAULT_ALREADY in ctl.status['text']
+
+
 def test_oodle_auto_discovery_at_startup_and_scorebug_apply_gate(tmp_path, make_app, monkeypatch):
     dll_dir = tmp_path / 'oodle-bin'
     dll_dir.mkdir()
@@ -1385,6 +1439,7 @@ def test_oodle_auto_discovery_at_startup_and_scorebug_apply_gate(tmp_path, make_
     assert s['settings']['oodle_problem'] == ''
     assert part.oodle_status.get('ok') is True and part.oodle_status.get('path') == str(dll)
     # With no custom style movie and no Centre Ice exe/folder, the bundled style movie is used automatically.
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
     sb = view(app, 'suite_scorebug')
     assert sb['template']['ok'] is True and sb['template']['exists'] is True
     assert sb['template']['source'] == 'bundled'

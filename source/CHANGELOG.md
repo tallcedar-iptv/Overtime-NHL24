@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.11
+
+- Scorebug now has three choices: **EA default**, **ESPN+** and **NHL on Prime Video**. New settings default to EA
+  default; its settings card explains there is nothing to edit and its button is **Restore EA default**.
+- Before the first custom scorebug write to a game folder, Overtime saves that game's original untouched
+  `scoreclock.gfx` and `score_clock.gfx` separately under `%LOCALAPPDATA%\OvertimeNHL24\backups\scorebug-stock\` (hashes
+  verified). Choosing **EA default → Restore EA default** puts both original EA movies back through the normal Suite
+  backup/read-back/rollback transaction and creates an undo entry, without undoing texture/DB or other Overtime changes.
+  If the game already has EA's scorebug it is a plain no-op; if an older version already changed the scorebug without
+  saving the stock copy, Overtime tries the oldest active Suite snapshot and otherwise shows a plain message. Switching
+  back to ESPN+/Prime works normally and keeps the saved EA default.
+- Scorebug **Read from game** now recognises bundled ESPN+ / NHL on Prime Video movies even when they are not in the local
+  cache or a style folder. `scorebug_style` preferences now accept `ea`; saved `espn`/`prime` choices stay selected.
+
 ## 0.1.10
 
 - Scorebug style movies are now bundled with Overtime: `source/overtime_roster/assets/scorebug/score_clock_espn.gfx`

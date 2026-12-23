@@ -25,13 +25,16 @@ from .suite_common import MSG_S_DRIVE, SuiteError, TMP_SUFFIX, is_s_path, write_
 
 # --- Styles and descriptor tables (stage 01 formats spec section 7.2; verified 56/52 entries) ---------------------------
 # Tuple layout: (group, key, label, kind, default, min, max, step, tip)
+DEFAULT_STYLE_ID = 'ea'
+DEFAULT_STYLE = {'id': DEFAULT_STYLE_ID, 'name': 'EA default', 'movie': ''}
 STYLES = [
     {'id': 'espn', 'name': 'ESPN+', 'movie': 'score_clock_espn.gfx'},
     {'id': 'prime', 'name': 'NHL on Prime Video', 'movie': 'score_clock_prime.gfx'},
 ]
 STYLE_IDS = ('espn', 'prime')
-STYLE_LIST = [('espn', 'ESPN+'), ('prime', 'NHL on Prime Video')]
-STYLE_ERROR = 'That scorebug style is not one of the two Overtime can edit.'
+ALL_STYLE_IDS = (DEFAULT_STYLE_ID,) + STYLE_IDS
+STYLE_LIST = [('ea', 'EA default'), ('espn', 'ESPN+'), ('prime', 'NHL on Prime Video')]
+STYLE_ERROR = 'That scorebug style is not one of the Overtime scorebug options.'
 PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUNDLED_STYLE_DIR = os.path.join(PACKAGE_DIR, 'assets', 'scorebug')
 
@@ -153,12 +156,18 @@ _SPECS = {'espn': ESPN_SPECS, 'prime': PRIME_SPECS}
 
 
 def style_info(style):
-    """{'id', 'name', 'movie'} for a style id; SuiteError for an unknown style."""
+    """{'id', 'name', 'movie'} for a style id (EA default or an editable style); SuiteError for unknown."""
     key = str(style or '').strip().lower()
+    if key == DEFAULT_STYLE_ID:
+        return dict(DEFAULT_STYLE)
     for item in STYLES:
         if item['id'] == key:
             return dict(item)
     raise SuiteError(STYLE_ERROR, 'style')
+
+
+def is_default_style(style):
+    return str(style or '').strip().lower() == DEFAULT_STYLE_ID
 
 
 def style_name(style):
@@ -166,17 +175,23 @@ def style_name(style):
 
 
 def style_movie_name(style):
-    return style_info(style)['movie']
+    info = style_info(style)
+    if not info.get('movie'):
+        raise SuiteError('EA default has no style movie file.', 'style')
+    return info['movie']
 
 
 def styles():
-    """Copy of the style list for the UI."""
-    return [dict(s) for s in STYLES]
+    """Style options for the UI: EA default first, then ESPN+ and NHL on Prime Video."""
+    return [dict(DEFAULT_STYLE)] + [dict(s) for s in STYLES]
 
 
 def specs(style):
-    """Descriptor tuples (group, key, label, kind, default, min, max, step, tip) for a style."""
-    return list(_SPECS[style_info(style)['id']])
+    """Descriptor tuples (group, key, label, kind, default, min, max, step, tip) for an editable style."""
+    sid = style_info(style)['id']
+    if sid not in _SPECS:
+        raise SuiteError('EA default has no editable settings.', 'style')
+    return list(_SPECS[sid])
 
 
 def descriptors(style):
@@ -281,6 +296,8 @@ class Settings:
 
     def __init__(self, style='espn'):
         self.style = style_info(style)['id']
+        if self.style not in _SPECS:
+            raise SuiteError('EA default has no editable settings.', 'style')
         self._tuple = _SPECS[self.style]
         self._map = {}
         for group, key, label, kind, default, minv, maxv, step, tip in self._tuple:
@@ -725,6 +742,8 @@ def pack_read(data_or_path, *, filename=None):
 def pack_write(path, name, author, style, settings, preview_png=None, mods=None):
     """Write a .nhl24bug pack (format 1) atomically; returns the manifest dict written."""
     info = style_info(style)
+    if info['id'] not in STYLE_IDS:
+        raise SuiteError(STYLE_ERROR, 'style')
     if not isinstance(settings, Settings):
         raise SuiteError('That scorebug setting is not valid.', 'setting')
     manifest = {
@@ -774,6 +793,16 @@ MSG_TEMPLATE_NO_BLOCK = ('The scorebug movie for {name} has no settings block. C
                          'score_clock_{id}.gfx from a bundled/custom scorebug.')
 TEMPLATE_NOTE_OK = 'Your own score_clock_{id}.gfx is used to write the scorebug to the game.'
 TEMPLATE_NOTE_BUNDLED = 'The bundled score_clock_{id}.gfx is used to write the scorebug to the game.'
+TEMPLATE_NOTE_DEFAULT = ("EA's default scorebug is the game's original scorebug. Overtime restores it from its saved "
+                         'copy; no style movie is needed.')
+PREVIEW_NOTE_DEFAULT = "EA's default scorebug is drawn by the game; Overtime has no preview for it."
+MSG_DEFAULT_UNAVAILABLE = (
+    "Overtime has not saved the EA default scorebug for this game yet. Apply ESPN+ or NHL on Prime Video once "
+    "first to save it, or use Suite -> Mods & restore -> Restore stock (which undoes all Overtime changes).")
+MSG_DEFAULT_ALREADY = "The game already has EA's default scorebug. Nothing was changed."
+MSG_DEFAULT_RESTORED = "Restored EA's default scorebug in the game."
+MSG_STOCK_DAMAGED = ("Overtime's saved EA default scorebug backup is missing or damaged. Apply ESPN+ or NHL on "
+                     "Prime Video once from a stock game to save it again.")
 MSG_STOCK = "The game's own scorebug is in the game files."
 MSG_ALREADY = 'The game already has this scorebug movie. Nothing was changed.'
 MSG_IN_GAME_KNOWN = 'In the game now: {name}, {n} changed setting(s).'
@@ -793,6 +822,9 @@ def template(style, style_dir=None, *, dirs=None, env=None):
     source folders and finally the game legacy movie (read-only, nothing is written or hashed here)."""
     info = style_info(style)
     sid = info['id']
+    if sid == DEFAULT_STYLE_ID:
+        return {'path': '', 'exists': False, 'ok': True, 'problem': '',
+                'note': TEMPLATE_NOTE_DEFAULT, 'source': 'default'}
     result = {'path': '', 'exists': False, 'ok': False, 'problem': '', 'note': '', 'source': ''}
     if style_dir and is_s_path(style_dir):
         folder = os.fspath(style_dir)
@@ -1289,6 +1321,9 @@ def source_style_movie(style, *, explicit=None, dirs=None, env=None, cache_dir=N
     when game_root is given. Returns {ok, style, path, source, problem, exe, entry}; never downloads.
     """
     sid = style_info(style)['id']
+    if sid == DEFAULT_STYLE_ID:
+        return {'ok': False, 'style': sid, 'path': '', 'source': '', 'problem': STYLE_ERROR,
+                'exe': '', 'entry': ''}
     movie_name = style_movie_name(sid)
     entry_name = BUNDLE_ENTRIES[sid]
 
@@ -1371,16 +1406,196 @@ def load_style_movie(style, **kwargs):
         return f.read()
 
 
-def apply(root, index, style, settings, style_movie_bytes, *, backups_dir=None, oodle=None,
-          progress=None, cancelled=None, **tx):
-    """Write the scorebug settings into the user's style movie and apply both legacy game files."""
+def stock_backup_dir(root, stock_dir=None):
+    """Where Overtime keeps the game's original EA default scoreclock movies for this game root."""
+    if stock_dir is not None:
+        folder = os.fspath(stock_dir)
+        if is_s_path(folder):
+            raise SuiteError(MSG_S_DRIVE, 's_drive')
+        return folder
+    if is_s_path(root):
+        raise SuiteError(MSG_S_DRIVE, 's_drive')
+    abs_root = os.path.abspath(str(root))
+    key = hashlib.sha1(os.path.normcase(abs_root).encode('utf-8')).hexdigest()[:12]
+    return paths.app_path(paths.BACKUPS, 'scorebug-stock', key)
+
+
+def _load_stock_backup(root, stock_dir=None):
+    folder = stock_backup_dir(root, stock_dir)
+    meta_path = os.path.join(folder, 'stock.json')
+    if not os.path.isfile(meta_path):
+        return None
+    try:
+        with open(meta_path, 'r', encoding='utf-8') as f:
+            meta = json.load(f)
+        if not isinstance(meta, dict) or meta.get('schema') != 1:
+            raise ValueError('schema')
+        files = meta.get('files')
+        if not isinstance(files, list) or len(files) != len(GAME_FILES):
+            raise ValueError('files')
+        by_name = {}
+        for item in files:
+            if not isinstance(item, dict):
+                raise ValueError('file item')
+            name = item.get('name')
+            fname = item.get('file')
+            size = item.get('size')
+            sha = item.get('sha256')
+            if name not in GAME_FILES or fname not in ('0.gfx', '1.gfx'):
+                raise ValueError('file name')
+            if not isinstance(size, int) or not isinstance(sha, str) or len(sha) != 64:
+                raise ValueError('file size')
+            path = os.path.join(folder, fname)
+            if not os.path.isfile(path) or os.path.getsize(path) > MAX_MOVIE_EXTRACT:
+                raise ValueError('file missing')
+            with open(path, 'rb') as fh:
+                data = fh.read()
+            if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
+                raise ValueError('file hash')
+            by_name[name] = data
+        if set(by_name) != set(GAME_FILES):
+            raise ValueError('names')
+        return by_name
+    except (OSError, ValueError, TypeError, UnicodeDecodeError, RecursionError) as exc:
+        raise SuiteError(MSG_STOCK_DAMAGED, 'scorebug_default') from exc
+
+
+def _save_stock_backup(root, movies, stock_dir=None):
+    folder = stock_backup_dir(root, stock_dir)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        entries = []
+        for i, name in enumerate(GAME_FILES):
+            data = bytes(movies[name])
+            fname = f'{i}.gfx'
+            write_atomic(os.path.join(folder, fname), data)
+            entries.append({'name': name, 'file': fname, 'size': len(data),
+                            'sha256': hashlib.sha256(data).hexdigest()})
+        meta = {'schema': 1, 'root': os.path.abspath(str(root)), 'when': time.time(), 'files': entries}
+        write_atomic(os.path.join(folder, 'stock.json'),
+                     json.dumps(meta, ensure_ascii=False, indent=2).encode('utf-8'))
+    except (OSError, SuiteError) as exc:
+        raise SuiteError(f'Overtime could not save the EA default scorebug backup: {exc}. '
+                         'Nothing was changed.', 'scorebug_stock') from exc
+    return {name: bytes(movies[name]) for name in GAME_FILES}
+
+
+def read_game_movies(root, index, *, oodle=None):
+    from . import suite_legacy
+    out = {}
+    for name in GAME_FILES:
+        out[name] = suite_legacy.read_legacy(root, index, name, oodle=oodle)
+    return out
+
+
+def _is_stock_movies(movies):
+    if not isinstance(movies, dict) or set(movies) != set(GAME_FILES):
+        return False
+    return all(not _valid_style_movie(movies[name]) for name in GAME_FILES)
+
+
+def _recover_stock_from_backups(root, index, *, backups_dir=None, oodle=None):
+    """Try the oldest active Overtime snapshot (before Overtime first changed the game) for stock movies."""
+    from . import suite_common, suite_engine, suite_gen4b, suite_legacy
+    backups_dir = backups_dir or paths.app_path(paths.BACKUPS, 'suite')
+    try:
+        undo = suite_engine.read_undo(root, backups_dir)
+    except SuiteError:
+        return None
+    if undo.get('problem'):
+        return None
+    for entry in undo.get('entries') or []:
+        try:
+            snap = suite_engine._load_snapshot(backups_dir, entry['dir'])
+            suite_engine._validate_snapshot_copies(snap)
+            fresh = {}
+            for toc in snap.get('tocs', []):
+                rel = toc.get('rel')
+                copy_rel = suite_common.norm_rel(toc.get('copy'))
+                copy_abs = os.path.join(snap['dir'], *copy_rel.split('\\'))
+                with open(copy_abs, 'rb') as f:
+                    data = f.read()
+                if suite_gen4b.is_layout_toc(data):
+                    continue
+                fresh[rel] = suite_gen4b.TocFile.load(data, copy_abs)
+            movies = {}
+            for name in GAME_FILES:
+                movies[name] = suite_legacy.read_legacy(root, index, name, oodle=oodle, fresh_tocs=fresh)
+            if _is_stock_movies(movies):
+                return movies
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, SuiteError):
+            continue
+    return None
+
+
+def capture_default(root, index, *, backups_dir=None, stock_dir=None, oodle=None):
+    """Save the game's original EA default scoreclock movies before Overtime overwrites them."""
+    try:
+        existing = _load_stock_backup(root, stock_dir)
+        if existing is not None:
+            return existing
+    except SuiteError:
+        existing = None
+    movies = read_game_movies(root, index, oodle=oodle)
+    if _is_stock_movies(movies):
+        return _save_stock_backup(root, movies, stock_dir)
+    recovered = _recover_stock_from_backups(root, index, backups_dir=backups_dir, oodle=oodle)
+    if recovered is not None:
+        try:
+            return _save_stock_backup(root, recovered, stock_dir)
+        except SuiteError:
+            return None
+    return None
+
+
+def restore_default(root, index, *, backups_dir=None, stock_dir=None, oodle=None,
+                    progress=None, cancelled=None, **tx):
+    """Put the original EA default scoreclock movies back into the game."""
+    movies = read_game_movies(root, index, oodle=oodle)
+    if _is_stock_movies(movies):
+        return {'changed': 0, 'noop': True, 'already_default': True, 'style': DEFAULT_STYLE_ID,
+                'kind': 'scorebug', 'message': MSG_DEFAULT_ALREADY}
+    problem = ''
+    stock = None
+    try:
+        stock = _load_stock_backup(root, stock_dir)
+    except SuiteError as exc:
+        problem = str(exc)
+    if stock is None:
+        recovered = _recover_stock_from_backups(root, index, backups_dir=backups_dir, oodle=oodle)
+        if recovered is not None:
+            try:
+                stock = _save_stock_backup(root, recovered, stock_dir)
+            except SuiteError:
+                stock = None
+    if stock is None:
+        raise SuiteError(problem or MSG_DEFAULT_UNAVAILABLE, 'scorebug_default')
+    from . import suite_legacy
+    res = suite_legacy.replace_legacy(
+        root, index, {name: stock[name] for name in GAME_FILES}, backups_dir=backups_dir,
+        oodle=oodle, progress=progress, cancelled=cancelled, kind='scorebug',
+        note='Restore the EA default scorebug', **tx)
+    if res.get('noop') or not res.get('changed'):
+        return {'changed': 0, 'noop': True, 'already_default': True, 'style': DEFAULT_STYLE_ID,
+                'kind': 'scorebug', 'message': MSG_DEFAULT_ALREADY}
+    out = dict(res)
+    out.update({'style': DEFAULT_STYLE_ID, 'restored_default': True, 'message': MSG_DEFAULT_RESTORED})
+    return out
+
+
+def apply(root, index, style, settings, style_movie_bytes, *, backups_dir=None, stock_dir=None,
+          oodle=None, progress=None, cancelled=None, **tx):
+    """Write the scorebug settings into a style movie and apply both legacy game files."""
     info = style_info(style)
+    if info['id'] not in STYLE_IDS:
+        raise SuiteError(STYLE_ERROR, 'style')
     if not isinstance(settings, Settings):
         raise SuiteError('That scorebug setting is not valid.', 'setting')
     text = settings_string(settings)
     built = write_settings(bytes(style_movie_bytes or b''), text)
     if read_settings(built) != text:
         raise SuiteError('The scorebug settings did not read back from the movie.', 'scorebug_write')
+    capture_default(root, index, backups_dir=backups_dir, stock_dir=stock_dir, oodle=oodle)
     files = {GAME_FILES[0]: built, GAME_FILES[1]: built}
     from . import suite_legacy
     res = suite_legacy.replace_legacy(
@@ -1412,23 +1627,36 @@ def read_game(root, index, styles=None, style_dir=None, oodle=None):
         return {'state': 'stock', 'text': MSG_STOCK}
     text = read_settings(movie)
     ids = _style_ids(styles)
-    folder = os.fspath(style_dir) if style_dir else paths.app_path('suite', 'scorebug')
     try:
         got_fp = fingerprint(movie)
     except SuiteError:
         return {'state': 'stock', 'text': MSG_STOCK}
     matched = ''
     for sid in ids:
-        path = os.path.join(folder, style_movie_name(sid))
-        data = _read_movie_file(path)
-        if data is None:
+        if sid not in STYLE_IDS:
             continue
-        try:
-            if fingerprint(data) == got_fp:
-                matched = sid
-                break
-        except SuiteError:
-            continue
+        candidates = []
+        if style_dir:
+            candidates.append(os.path.join(os.fspath(style_dir), style_movie_name(sid)))
+        candidates.append(_cache_movie_path(sid))
+        candidates.append(_bundled_movie_path(sid))
+        seen = set()
+        for path in candidates:
+            key = os.path.normcase(os.path.abspath(path))
+            if key in seen:
+                continue
+            seen.add(key)
+            data = _read_movie_file(path)
+            if data is None:
+                continue
+            try:
+                if fingerprint(data) == got_fp:
+                    matched = sid
+                    break
+            except SuiteError:
+                continue
+        if matched:
+            break
     base_style = matched or (ids[0] if ids else STYLE_IDS[0])
     try:
         parsed = from_settings_string(base_style, text)

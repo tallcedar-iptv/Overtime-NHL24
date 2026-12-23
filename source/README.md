@@ -46,7 +46,7 @@ not an exact reproduction; hidden prior group vectors/prior Edge are approximate
 
 ## Mods tab
 
-Overtime 0.1.10 keeps the **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
+Overtime 0.1.11 keeps the **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
 installs/reverts it through Overtime's own engine and backup (`backups/mods`, never Centre Ice's `user\cims_mod_backup`).
 It needs a US NHL 24 01.00 base plus the US 1.60 update (`game-UPDATE`), the game closed, and enough free space; it gates
 on stock sizes and SHA-256 hashes and never runs `CIMS-Mod-Installer.exe`. Credit for the `.cimspkg` format and engine
@@ -59,8 +59,9 @@ package changes game data only: Scorebug and the other Suite tools need no packa
 
 Overtime 0.1.9 adds a **Suite** tab after Mods (Ctrl+7) that reimplements the Centre Ice Modding Suite formats for
 your own NHL 24 game folder: texture browser with PNG preview/export, replacement pictures and a mod list; scorebug
-settings (ESPN+ 56 / NHL on Prime Video 52, `.nhl24bug` packs, movie settings block read/write, in-game readout,
-schematic preview, apply with backup/read-back/rollback); a generic T3DB roster database editor (loose `.db` always,
+(EA default, ESPN+ and NHL on Prime Video; EA default restores the original stock movies saved before the first custom
+write; 56/52 settings, `.nhl24bug` packs, movie settings block read/write, in-game readout, schematic preview, apply
+with backup/read-back/rollback); a generic T3DB roster database editor (loose `.db` always,
 the five game databases read from the game with CSV export/import and copy from `nhl_game` to the other four); mod
 list apply/undo/restore stock under `backups/suite`; and a `.cimspkg` builder + read-only inspect. Installing a
 `.cimspkg` is the Mods tab. The **US 1.60 update helper** installs your own fake-signed US 1.60 PKG or extracted

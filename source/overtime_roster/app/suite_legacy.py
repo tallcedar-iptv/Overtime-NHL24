@@ -324,7 +324,8 @@ def _collect_candidates(root_abs, fresh_tocs):
     return out
 
 
-def find_index(root, index, name, *, oodle=None, progress=None, cancelled=None, cache_dir=None):
+def find_index(root, index, name, *, oodle=None, progress=None, cancelled=None, cache_dir=None,
+               fresh_tocs=None):
     """Find the legacy index chunk that lists name (globals.toc first, skips undecodable candidates)."""
     root_abs = os.path.abspath(str(root))
     _cancel(cancelled)
@@ -353,7 +354,10 @@ def find_index(root, index, name, *, oodle=None, progress=None, cancelled=None, 
                     pass
         else:
             cache = {}
-    fresh_tocs = _load_fresh_tocs(root_abs)
+    if fresh_tocs is None:
+        fresh_tocs = _load_fresh_tocs(root_abs)
+    else:
+        fresh_tocs = _normalize_tocs(root_abs, fresh_tocs)
     allowed = _allowed_guids(index, fresh_tocs)
     candidates = _collect_candidates(root_abs, fresh_tocs)
     total = len(candidates)
@@ -448,7 +452,7 @@ def read_legacy(root, index, name, *, oodle=None, fresh_tocs=None):
     """Read a legacy file fresh: resolve the index/data chunks by GUID from fresh TOCs (M5)."""
     root_abs = os.path.abspath(str(root))
     fresh = _normalize_tocs(root_abs, fresh_tocs)
-    idx_result = find_index(root_abs, index, name, oodle=oodle)
+    idx_result = find_index(root_abs, index, name, oodle=oodle, fresh_tocs=fresh)
     chunk_guid = idx_result['chunk_guid']
     rec = idx_result['rec']
     allowed = _allowed_guids(index, fresh)

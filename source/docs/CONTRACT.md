@@ -313,13 +313,19 @@ optional Oodle library (slot rows cached). Suite writes are allowed on top of an
 labelled layering note (`game.mods_installed`/`mods_state`/`mods_note`), not a revert-first block. Suite Game exposes
 `check_state`/`check_needed`/`check_confirmed`; redundant Check game is disabled once confirmed and re-enabled when the
 root or files change. The Suite sub-tab selected state is an accent shaded pill (`index.html` links `mods.css` and
-`suite.css`); the scorebug style movies are bundled in `overtime_roster/assets/scorebug/score_clock_<id>.gfx` and used
-by default (`source: bundled`), with optional overrides from the style folder preference, the user's
-`CenterIceModdingSuite.exe` bundle or the game's legacy scoreclock movie; nothing is downloaded.
+`suite.css`); scorebug styles are **EA default**, **ESPN+** and **NHL on Prime Video** (`scorebug_style` pref `ea`,
+`espn` or `prime`; new settings default to `ea`). The two custom style movies are bundled in
+`overtime_roster/assets/scorebug/score_clock_<id>.gfx` and used by default (`source: bundled`), with optional overrides
+from the style folder preference, the user's `CenterIceModdingSuite.exe` bundle or the game's legacy scoreclock movie;
+nothing is downloaded. `suite_scorebug.capture_default` saves the game's original `scoreclock.gfx` / `score_clock.gfx`
+(hashes in `stock.json`) under `backups/scorebug-stock/<rootkey>/` before the first custom write;
+`suite_scorebug.restore_default` writes them back through the normal replace/backup/undo transaction (and can recover
+them from the oldest active Suite snapshot if the stock copy is missing).
 
 Settings key `suite` keeps paths and short strings only (see "Settings" above). Folders: `backups/suite` (snapshots and
-undo JSON), `mods/suite` (mod JSON + history), `cache/suite` (index/slots/legacy caches), `suite/scorebug` (per-style
-settings JSON and user-sourced style movie cache), `suite/meta` (user-picked `nhl_game-meta.xml` cache),
+undo JSON), `mods/suite` (mod JSON + history), `cache/suite` (index/slots/legacy caches), `backups/scorebug-stock/<rootkey>/`
+(original EA default scoreclock movies per root + `stock.json` hashes), `suite/scorebug` (per-style settings JSON and
+user-sourced style movie cache), `suite/meta` (user-picked `nhl_game-meta.xml` cache),
 `suite/meta-cache` (game legacy `nhl_game-meta.xml` auto-discovery cache), `exports/suite`
 (created only by package build/exports). External inputs come from the user's own files only: texture replacement
 pictures (PNG/DDS/BMP/TGA) and `.db` files via picker; scorebug style movies bundled in `overtime_roster/assets/scorebug/`

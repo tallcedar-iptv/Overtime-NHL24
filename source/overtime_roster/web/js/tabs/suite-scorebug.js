@@ -44,6 +44,7 @@ function SettingRow({ item }) {
 
 function templateSourceText(source) {
   const text = String(source || '');
+  if (text === 'default') return 'EA default (game stock)';
   if (text === 'bundled') return 'Bundled with Overtime';
   if (text === 'suite') return 'CenterIceModdingSuite.exe';
   if (text === 'game') return "Game's own scoreclock movie";
@@ -85,6 +86,7 @@ export default function SuiteScorebug({ go, active }) {
   const useExportPath = () => { const v = expRef.current.trim(); if (v) call('suite_scorebug_pack_export', v); };
   const closeExp = () => { expRef.current = ''; setExpPath(''); setExpTyping(false); };
   const inGame = u.in_game || { state: 'unknown' };
+  const isDefault = u.style === 'ea';
   return html`<div class="columns cm">
     <div class="col">
       <${Card} n="1" title="Scorebug settings">
@@ -93,6 +95,7 @@ export default function SuiteScorebug({ go, active }) {
             <span class="field-label">Style</span>
             <${Select} value=${u.style} options=${styleOptions} onChange=${(v) => call('suite_scorebug_style', v)}/>
           </div>
+          ${isDefault ? html`<div class="cm-note">EA's default scorebug is the game's original scorebug. There are no layout or colour settings to edit; choose ESPN+ or NHL on Prime Video to customise a style, or press Restore EA default to put the original scorebug back.</div>` : html`
           <div class="cm-chips">
             <${Tag}>${u.changed_count} setting(s) changed<//>
           </div>
@@ -102,14 +105,14 @@ export default function SuiteScorebug({ go, active }) {
               <summary>${group.group}</summary>
               ${(group.items || []).map((item) => html`<${SettingRow} key=${item.key} item=${item}/>`)}
             </details>`)}
-          </div>
+          </div>`}
           <div class="cm-buttons">
             <${Button} disabled=${!u.can.reset || busy} onClick=${() => call('suite_scorebug_reset')}>Reset to defaults<//>
             <${Button} disabled=${!u.can.import || busy} onClick=${pickPack}>Import pack…<//>
             <${Button} disabled=${!u.can.export || busy} onClick=${doExport}>Export pack…<//>
             <${Button} disabled=${!u.can.read || busy} onClick=${() => call('suite_scorebug_read')}>Read from game<//>
             <${Button} kind="primary" disabled=${!u.can.apply || busy} onClick=${() => call('suite_scorebug_apply')}
-              title="Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie).">Write to game<//>
+              title=${isDefault ? "Replaces both scoreclock movies with the game's original EA default scorebug that Overtime saved before its first scorebug write. The game must be closed." : "Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie)."}>${isDefault ? 'Restore EA default' : 'Write to game'}<//>
           </div>
           ${packTyping && html`<div class="cm-typed">
             <${TextField} value=${packPath} placeholder="Full path to a .nhl24bug pack"
@@ -133,11 +136,12 @@ export default function SuiteScorebug({ go, active }) {
       <${Card} n="2" title="Preview">
         <div class="card-body cm-body">
           ${u.preview && u.preview.url && html`<img class="cm-preview cm-band" alt="Rough scorebug preview" src=${u.preview.url}/>`}
-          ${!u.preview || !u.preview.url && html`<${Empty} small>No preview yet.<//>`}
+          ${(!u.preview || !u.preview.url) && html`<${Empty} small>${isDefault ? 'No preview for EA default.' : 'No preview yet.'}<//>`}
           ${u.preview && u.preview.note && html`<div class="cm-note">${u.preview.note}</div>`}
         </div>
       <//>
 
+      ${!isDefault && html`
       <${Card} n="3" title="Teams">
         <div class="card-body cm-body">
           <div class="cm-teams">
@@ -153,13 +157,13 @@ export default function SuiteScorebug({ go, active }) {
           </div>
           <div class="cm-note">Team names and colours come from your open roster. Colours can be changed here.</div>
         </div>
-      <//>
+      <//>`}
 
       <${Card} n="4" title="Style movie">
         <div class="card-body cm-body">
-          <${PathText} path=${u.template ? u.template.path : ''} unset="No style movie file needs to be picked: Overtime finds it automatically."/>
+          <${PathText} path=${u.template && !isDefault ? u.template.path : ''} unset=${isDefault ? 'EA default uses no style movie file.' : 'No style movie file needs to be picked: Overtime finds it automatically.'}/>
           ${u.template && html`<div class="cm-chips">
-            <${Tag} tone=${u.template.ok ? 'good' : (u.template.exists ? 'caution' : '')}>${u.template.ok ? 'Style movie ready' : (u.template.exists ? 'No settings block' : 'Automatic source')}</${Tag}>
+            <${Tag} tone=${u.template.ok ? 'good' : (u.template.exists ? 'caution' : '')}>${isDefault ? 'EA default' : (u.template.ok ? 'Style movie ready' : (u.template.exists ? 'No settings block' : 'Automatic source'))}</${Tag}>
             ${u.template.source && html`<${Tag}>${templateSourceText(u.template.source)}</${Tag}>`}
           </div>`}
           ${u.template && u.template.note && html`<div class="cm-note" role="status">${u.template.note}</div>`}

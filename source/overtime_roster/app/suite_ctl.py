@@ -58,7 +58,7 @@ NOTES = (
 
 _ABBR_RE = re.compile(r'^[A-Z0-9]{2,4}$')
 _EMPTY_PREVIEW = {'url': '', 'w': 0, 'h': 0, 'note': ''}
-_EMPTY_TEMPLATE = {'path': '', 'exists': False, 'ok': False, 'problem': '', 'note': ''}
+_EMPTY_TEMPLATE = {'path': '', 'exists': False, 'ok': False, 'problem': '', 'note': '', 'source': ''}
 _EMPTY_IN_GAME = {'state': 'unknown', 'style': '', 'changed': 0, 'settings': '', 'text': '',
                   'problem': '', 'checked': 0.0}
 _EMPTY_INSPECT = {'path': '', 'name': '', 'version': '', 'created': '', 'notes': '', 'requires': '',
@@ -247,7 +247,7 @@ class SuiteCtl(Part):
         self.layer = None
         self.exported = ''
         # scorebug
-        self.scorebug_style_id = 'espn'
+        self.scorebug_style_id = suite_scorebug.DEFAULT_STYLE_ID
         self.scorebug_away = ''
         self.scorebug_home = ''
         self.scorebug = suite_scorebug.Settings('espn')
@@ -295,11 +295,13 @@ class SuiteCtl(Part):
                for k in PATH_KEYS + ('update_backup', 'update_installed')):
             c.remember(suite=prefs)
         page = prefs.get('page') if prefs.get('page') in PAGE_SLICE else 'game'
-        style = prefs.get('scorebug_style') if prefs.get('scorebug_style') in suite_scorebug.STYLE_IDS else 'espn'
+        pref_style = prefs.get('scorebug_style')
+        style = pref_style if pref_style in suite_scorebug.ALL_STYLE_IDS else suite_scorebug.DEFAULT_STYLE_ID
+        edit_style = style if style in suite_scorebug.STYLE_IDS else 'espn'
         try:
-            settings = suite_scorebug.load_settings(style)
+            settings = suite_scorebug.load_settings(edit_style)
         except SuiteError:
-            settings = suite_scorebug.Settings(style)
+            settings = suite_scorebug.Settings(edit_style)
         away = prefs.get('scorebug_away', '')
         home = prefs.get('scorebug_home', '')
         style_dir = prefs.get('style_dir', '')
@@ -768,6 +770,8 @@ class SuiteCtl(Part):
         return out
 
     def _preview_for(self, style, settings, teams, away, home):
+        if suite_scorebug.is_default_style(style):
+            return {'url': '', 'w': 0, 'h': 0, 'note': suite_scorebug.PREVIEW_NOTE_DEFAULT}
         try:
             teams_arg = {'away': away, 'home': home, 'list': teams}
             png = suite_scorebug.render_preview(style, settings, teams_arg)
@@ -781,7 +785,8 @@ class SuiteCtl(Part):
         try:
             return dict(suite_scorebug.template(style, style_dir or None))
         except Exception as err:  # noqa: BLE001
-            return {'path': '', 'exists': False, 'ok': False, 'problem': str(err), 'note': ''}
+            return {'path': '', 'exists': False, 'ok': False, 'problem': str(err), 'note': '',
+                    'source': ''}
 
     def _stat_update_source(self, path, kind=''):
         path = _strip_path(path or '')
@@ -1762,11 +1767,14 @@ class SuiteCtl(Part):
     # ------------------------------------------------------------------------------------------------------------------
     # scorebug
     # ------------------------------------------------------------------------------------------------------------------
-    def _scorebug_commit(self, settings, template=None, preview=None, pack_fields=None):
+    def _scorebug_commit(self, settings, template=None, preview=None, pack_fields=None, style=None):
         c = self.ctl
         with c.lock:
             teams = self.teams_cache
-            style = settings.style
+            if style is None:
+                style = self.scorebug_style_id
+                if style not in suite_scorebug.STYLE_IDS:
+                    style = settings.style
             away = self.scorebug_away
             home = self.scorebug_home
         away_r, home_r = self._resolved_teams(teams, away, home)
@@ -1784,6 +1792,13 @@ class SuiteCtl(Part):
                 self.scorebug_pack_note = pack_fields.get('note', self.scorebug_pack_note)
         c.changed('suite_scorebug', 'suite')
 
+    def _scorebug_edit_refusal(self):
+        with self.ctl.lock:
+            style = self.scorebug_style_id
+        if style not in suite_scorebug.STYLE_IDS:
+            return self._refuse('Choose ESPN+ or NHL on Prime Video first to edit scorebug settings.')
+        return None
+
     def scorebug_style(self, style):
         c = self.ctl
         try:
@@ -1793,22 +1808,29 @@ class SuiteCtl(Part):
         with c.lock:
             current = _clone_settings(self.scorebug)
             old = self.scorebug_style_id
-        try:
-            suite_scorebug.save_settings(current)
-        except (SuiteError, OSError) as err:
-            return self._refuse(f'The scorebug settings could not be saved: {err}.')
-        try:
-            settings = suite_scorebug.load_settings(sid)
-        except SuiteError:
-            settings = suite_scorebug.Settings(sid)
+        if old in suite_scorebug.STYLE_IDS and old != sid:
+            try:
+                suite_scorebug.save_settings(current)
+            except (SuiteError, OSError) as err:
+                return self._refuse(f'The scorebug settings could not be saved: {err}.')
+        if sid in suite_scorebug.STYLE_IDS:
+            try:
+                settings = suite_scorebug.load_settings(sid)
+            except SuiteError:
+                settings = suite_scorebug.Settings(sid)
+        else:
+            settings = current
         self._set_pref('scorebug_style', sid)
         template = self._template_for(sid, self._pref('style_dir', ''))
-        self._scorebug_commit(settings, template=template)
+        self._scorebug_commit(settings, template=template, style=sid)
         c.host.log(f'Scorebug style switched to {suite_scorebug.style_name(sid)}.')
         return None
 
     def scorebug_set(self, key, value):
         c = self.ctl
+        refusal = self._scorebug_edit_refusal()
+        if refusal is not None:
+            return refusal
         with c.lock:
             current = _clone_settings(self.scorebug)
         if not isinstance(value, str):
@@ -1823,6 +1845,9 @@ class SuiteCtl(Part):
 
     def scorebug_reset(self):
         c = self.ctl
+        refusal = self._scorebug_edit_refusal()
+        if refusal is not None:
+            return refusal
         with c.lock:
             current = _clone_settings(self.scorebug)
         current.reset()
@@ -1836,6 +1861,9 @@ class SuiteCtl(Part):
 
     def scorebug_teams(self, away, home):
         c = self.ctl
+        refusal = self._scorebug_edit_refusal()
+        if refusal is not None:
+            return refusal
         a = str(away or '').strip().upper()
         h = str(home or '').strip().upper()
         if not _ABBR_RE.match(a) or not _ABBR_RE.match(h):
@@ -1851,6 +1879,9 @@ class SuiteCtl(Part):
 
     def scorebug_colour(self, abbr, primary, secondary):
         c = self.ctl
+        refusal = self._scorebug_edit_refusal()
+        if refusal is not None:
+            return refusal
         clean = ''.join(ch for ch in str(abbr or '').upper() if ch.isascii() and ch.isalnum())[:4]
         if not clean:
             return self._refuse('That team code is not valid.')
@@ -1884,6 +1915,9 @@ class SuiteCtl(Part):
         path = _strip_path(path or '')
         if path and is_s_path(path):
             return self._refuse(MSG_S_DRIVE)
+        refusal = self._scorebug_edit_refusal()
+        if refusal is not None:
+            return refusal
         if not path or not os.path.isfile(path):
             problem = MSG_PACK_READ
             with c.lock:
@@ -1926,7 +1960,8 @@ class SuiteCtl(Part):
             self.scorebug_pack_mods = list(data.get('mods') or [])
             self.scorebug_pack_name = str(data.get('name') or '')
             self.scorebug_pack_author = str(data.get('author') or '')
-        self._scorebug_commit(settings, template=template, pack_fields={'problem': '', 'note': note})
+        self._scorebug_commit(settings, template=template, pack_fields={'problem': '', 'note': note},
+                              style=sid)
         c.host.log(f"Imported scorebug pack '{data['name']}' ({suite_scorebug.style_name(sid)}).")
         c.say(note, 'good')
         return None
@@ -1936,6 +1971,9 @@ class SuiteCtl(Part):
         folder = _strip_path(folder or '')
         if folder and is_s_path(folder):
             return self._refuse(MSG_S_DRIVE)
+        refusal = self._scorebug_edit_refusal()
+        if refusal is not None:
+            return refusal
         if not folder:
             start = self._pref('pkg_output', '')
             if is_s_path(start):
@@ -1987,6 +2025,15 @@ class SuiteCtl(Part):
             root = (self.facts or {}).get('root', '')
         if not root:
             return self._refuse(suite_engine.MSG_NO_GAME)
+        if suite_scorebug.is_default_style(style):
+            ident = c.shell.ask(
+                "Restore EA's default scorebug in the game?",
+                [root,
+                 "Both scoreclock movies are replaced with the original EA default scorebug Overtime saved before its first scorebug write.",
+                 'The game must be closed.'],
+                [('Restore EA default', 'apply', 'primary'), ('Cancel', 'cancel', 'plain')],
+                {'apply': lambda: self._run_scorebug_apply(), 'go': lambda: self._run_scorebug_apply()}, tone='caution')
+            return {'asked': ident}
         name = suite_scorebug.style_name(style)
         ident = c.shell.ask(
             f'Write the {name} scorebug into the game?',
@@ -2012,6 +2059,13 @@ class SuiteCtl(Part):
             self._ensure_oodle_job()
             cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
             idx = self._index_for_job(root)
+            backups_dir = paths.app_path(paths.BACKUPS, 'suite')
+            build_roots = [b.root for b in c.builds.all()]
+            if suite_scorebug.is_default_style(style):
+                result = suite_scorebug.restore_default(
+                    root, idx, backups_dir=backups_dir, oodle=None, progress=progress,
+                    cancelled=self._stop.is_set, build_roots=build_roots, cache_dir=cache_dir)
+                return {'result': result, 'source': {'source': 'default'}, 'style': style}
             src = suite_scorebug.source_style_movie(
                 style, style_dir=style_dir or None, game_root=root, index=idx, oodle=None,
                 cache_dir=paths.app_path('suite', 'scorebug'))
@@ -2020,12 +2074,10 @@ class SuiteCtl(Part):
                                  'scorebug_movie')
             with open(src['path'], 'rb') as f:
                 movie = f.read()
-            backups_dir = paths.app_path(paths.BACKUPS, 'suite')
-            build_roots = [b.root for b in c.builds.all()]
             result = suite_scorebug.apply(root, idx, style, settings, movie, backups_dir=backups_dir,
                                           oodle=None, progress=progress, cancelled=self._stop.is_set,
                                           build_roots=build_roots, cache_dir=cache_dir)
-            return {'result': result, 'source': src}
+            return {'result': result, 'source': src, 'style': style}
 
         def progress(text, done_n, total):
             try:
@@ -2042,6 +2094,19 @@ class SuiteCtl(Part):
             with c.lock:
                 self.template_cache = template
             self._refresh_after_write()
+            if suite_scorebug.is_default_style(style):
+                if res.get('already_default') or res.get('noop'):
+                    msg = res.get('message') or suite_scorebug.MSG_DEFAULT_ALREADY
+                    c.host.log(f'Scorebug restore: {msg}')
+                    c.say(msg, 'info')
+                    c.changed('suite', 'suite_scorebug', 'suite_mods')
+                    return
+                backup = res.get('backup') or _path_name(res.get('dir', ''))
+                msg = suite_scorebug.MSG_DEFAULT_RESTORED + (f' Backup: {backup}.' if backup else '')
+                c.host.log(f'Scorebug restored EA default; backup {backup}.')
+                c.say(msg, 'good')
+                c.changed('suite', 'suite_scorebug', 'suite_mods')
+                return
             backup = res.get('backup') or _path_name(res.get('dir', ''))
             msg = (f'Wrote the {suite_scorebug.style_name(style)} scorebug into the game. '
                    f'Backup: {backup}.')
@@ -2126,24 +2191,32 @@ class SuiteCtl(Part):
             shape_ok = bool((self.facts or {}).get('shape_ok'))
             write_problem = self.write_problem
         away_r, home_r = self._resolved_teams(teams, away, home)
-        groups = suite_scorebug.setting_groups(style, settings)
-        string = suite_scorebug.settings_string(settings)
-        listed = self._teams_with_overrides(teams, settings)
-        colours = [{'abbr': row[0], 'primary': row[1], 'secondary': row[2]}
-                   for row in (settings.team_colours or [])]
+        is_default = suite_scorebug.is_default_style(style)
+        if is_default:
+            groups = []
+            string = ''
+            listed = self._teams_with_overrides(teams, settings)
+            colours = []
+        else:
+            groups = suite_scorebug.setting_groups(style, settings)
+            string = suite_scorebug.settings_string(settings)
+            listed = self._teams_with_overrides(teams, settings)
+            colours = [{'abbr': row[0], 'primary': row[1], 'secondary': row[2]}
+                       for row in (settings.team_colours or [])]
         can = {
             'apply': bool(shape_ok and not busy and not write_problem
-                          and (template.get('ok') or template.get('exists'))),
-            'reset': not busy,
-            'export': not busy,
-            'import': not busy,
+                          and (is_default or template.get('ok') or template.get('exists'))),
+            'reset': bool(not is_default and not busy),
+            'export': bool(not is_default and not busy),
+            'import': bool(not is_default and not busy),
             'read': bool(shape_ok and not busy),
-            'pick': not busy,
+            'pick': bool(not is_default and not busy),
         }
         return {
             'style': style,
             'styles': [{'id': s['id'], 'name': s['name']} for s in suite_scorebug.styles()],
-            'groups': groups, 'changed_count': settings.changed_count, 'settings_string': string,
+            'groups': groups, 'changed_count': 0 if is_default else settings.changed_count,
+            'settings_string': string,
             'teams': {'away': away_r, 'home': home_r, 'list': listed},
             'colours': colours, 'in_game': in_game, 'template': template, 'preview': preview,
             'pack': {'problem': pack_problem, 'note': pack_note},

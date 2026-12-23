@@ -1,6 +1,6 @@
 """Overtime NHL 24: plays NHL 24 on either of two PC builds and edits its rosters, lines and strategies."""
 APP_NAME = 'Overtime NHL 24'
-VERSION = '0.1.10'
+VERSION = '0.1.11'
 __version__ = VERSION
 BRAND = 'Overtime'              # the header's wordmark
 SUBTITLE = 'NHL 24 · PC'        # the line under it

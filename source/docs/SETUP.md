@@ -258,8 +258,10 @@ binaries, `.cimspkg` payloads or game files included; the bundled scorebug style
 
 The **Suite** tab (after Mods, Ctrl+7; non-team, no rail or Save bar) reimplements the Centre Ice Modding Suite formats
 for your own game folder: Gen4b textures (list, search, PNG preview/export, replacement pictures added to a mod list),
-scorebug settings (ESPN+ 56 / NHL on Prime Video 52, `.nhl24bug` pack import/export, movie settings block read/write,
-in-game readout, schematic preview, apply through both scoreclock game movies), the generic T3DB roster database
+scorebug settings (EA default plus ESPN+ 56 / NHL on Prime Video 52, `.nhl24bug` pack import/export, movie settings
+block read/write, in-game readout, schematic preview, apply through both scoreclock game movies; the game's original
+stock movies are saved under `backups/scorebug-stock` before the first custom write so EA default can be restored
+without undoing other changes), the generic T3DB roster database
 editor (loose `.db` files always; the five game databases read from the game, CSV export/import, copy from
 `nhl_game` to the other four), the Suite mod list with apply/undo/restore stock, and a `.cimspkg` builder + read-only
 inspect. It also includes the **US 1.60 update helper**: choose your own fake-signed US 1.60 PKG (CUSA37933, patch
@@ -291,8 +293,10 @@ are cached; the scan shows progress and can be cancelled). Suite writes are allo
 selected Suite sub-tab is highlighted in accent red. Nothing external is bundled or downloaded: the Oodle library
 (`oo2core_9_win64.dll`) is optional and auto-discovered read-only next to Overtime or in your Centre Ice folder (or set
 explicitly; its SHA-256 is logged); the ESPN+ and NHL on Prime Video scorebug style movies are bundled in Overtime
-and used automatically (`Bundled with Overtime`), so no `CenterIceModdingSuite.exe` is needed; an optional style folder
-override, your own `CenterIceModdingSuite.exe` Centre Ice suite bundle or the game's legacy scoreclock movie still work;
+and used automatically (`Bundled with Overtime`), so no `CenterIceModdingSuite.exe` is needed; choose **EA default →
+Restore EA default** to put the game's original scorebug back (Overtime saved it before its first custom write); an
+optional style folder override, your own `CenterIceModdingSuite.exe` Centre Ice suite bundle or the game's legacy
+scoreclock movie still work;
 `nhl_game-meta.xml` is found automatically in the game legacy files (cached
 under `suite/meta-cache`) or picked from your own files, and pictures are picked from your own files; team names and
 colours come from the open roster (with the 32-club fallback) and can be edited. Missing inputs show a plain message
