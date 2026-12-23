@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.10
+
+- Scorebug style movies are now bundled with Overtime: `source/overtime_roster/assets/scorebug/score_clock_espn.gfx`
+  (162,899 bytes, SHA-256 `6e8eb8f797629f354d03f0c3e34fa4110693cf317fc00f7b822ff6d5aeca1673`) and
+  `score_clock_prime.gfx` (184,545 bytes, SHA-256 `718c2401608efd81db3eff0f9632933f5d0c030f616ca1ad994168708d9a14e2`)
+  are in the repo and inside `OvertimeNHL24.exe`. Suite → Scorebug **Write to game** works out of the box without
+  `CenterIceModdingSuite.exe`, without the Centre Ice `.cimspkg` package and without a game style movie; the Style
+  movie card reports `Bundled with Overtime`. An optional style folder still overrides, and your own
+  `CenterIceModdingSuite.exe` bundle or the game's legacy scoreclock movie remain optional fallbacks. Nothing is
+  downloaded at runtime.
+- The Centre Ice `.cimspkg` mod package remains optional (its 2026.12.15 release is rosters, lines, captains, goalie
+  masks and gear); the scorebug styles are included here and apply through Suite → Scorebug. Everything else from
+  0.1.9 is unchanged.
+
 ## 0.1.9
 
 - Patch has exactly two modes again: **Roster update** and **Roster + ratings**. Roster + ratings applies today's NHL

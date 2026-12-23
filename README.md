@@ -5,9 +5,19 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.9** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.10** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.10
+
+- **Scorebug style movies are now included:** the ESPN+ (`score_clock_espn.gfx`) and NHL on Prime Video
+  (`score_clock_prime.gfx`) style movies live in `source\overtime_roster\assets\scorebug\` and are bundled in
+  `OvertimeNHL24.exe`. **Suite → Scorebug → Write to game** works out of the box — no `CenterIceModdingSuite.exe`, no
+  Centre Ice `.cimspkg` package and no game style movie are needed. An optional style folder, Centre Ice suite files or
+  the game's own scoreclock movie can still override them; nothing is downloaded.
+- Everything from 0.1.9 (Ratings Model in Patch, optional Mods tab, Suite tools including textures/DB/US 1.60 update)
+  is unchanged.
 
 ## What's new in 0.1.9
 
@@ -24,10 +34,10 @@ Current version: **0.1.9** — every version is tagged `vX.Y.Z` and listed on th
   browser and replacements, scorebug settings/packs/apply, generic T3DB roster database editor, Suite mod list with
   undo/restore, `.cimspkg` builder/inspect, and the **US 1.60 update helper** (fake-signed US 1.60 PKG or extracted
   `game-UPDATE`, 24 stock targets verified, backup/rollback, never edits `game/`).
-- External inputs (Oodle DLL, scorebug style movies, game meta XML, packages, update PKG) come from your own Centre Ice
-  materials or game files; missing inputs show plain messages. Credit: **Centre Ice Mods** (independent
-  reimplementation; no binaries, payloads or game files shipped).
-- This repository and the `v0.1.9` GitHub Release carry the rebuilt 0.1.9 `OvertimeNHL24.exe` (Windows x64).
+- External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
+  own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
+  included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
+- This repository and the `v0.1.10` GitHub Release carry the rebuilt 0.1.10 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet
@@ -89,8 +99,10 @@ updates itself, and how to rebuild it.
 - `emulator\dist\` — the included Tallcedar-native emulator build (patched HajDEO + hilals build with the Utah rename and
   memory fix). **Only the repository ZIP contains `emulator\dist\`**; if you download only the release `OvertimeNHL24.exe`,
   use Setup → **Download hilals** or **Download HajDEO** to fetch a build (or extract the repository ZIP).
-- No NHL 24 game files, no US 1.60 update, no Oodle DLL, no Centre Ice style movies/SWF files, no `nhl_game-meta.xml`, no
-  `.cimspkg` mod package, no `ratings.json`, and no Utah textures are bundled or shipped. All game-derived/third-party
+- The **scorebug style movies** `score_clock_espn.gfx` (ESPN+) and `score_clock_prime.gfx` (NHL on Prime Video) are
+  included in `source\overtime_roster\assets\scorebug\` and bundled in `OvertimeNHL24.exe`.
+- No NHL 24 game files, no US 1.60 update, no Oodle DLL, no Centre Ice SWF/Ruffle preview files, no `nhl_game-meta.xml`, no
+  `.cimspkg` mod package, no `ratings.json`, and no Utah textures are bundled or shipped. All other game-derived/third-party
   inputs come from your own copy.
 
 **You must supply:**
@@ -106,15 +118,17 @@ updates itself, and how to rebuild it.
    but needed for Oodle-compressed game data (most Suite texture reading/previews and some Suite game-file reads/writes).
    Bring your own copy, put it next to `OvertimeNHL24.exe`, in the app folder or in your Centre Ice Mods folder (Overtime
    discovers it read-only, never downloads or bundles it), or set it explicitly in **Suite → Settings**.
-4. **Optional scorebug style movie** — **you do not need the Centre Ice mod package for the Scorebug tab.** Overtime
-   includes the settings editor, `.nhl24bug` pack import/export, schematic preview, in-game readout and the gated apply
-   engine. To **Write to game**, it needs your own style movie: Overtime automatically reads `score_clock_espn.gfx` /
-   `score_clock_prime.gfx` from your own `CenterIceModdingSuite.exe` bundle (put that exe in the app folder or your Centre
-   Ice Mods folder), or falls back to the game's own legacy scoreclock movie when it carries a settings block. You can
-   also point Suite → Settings at a style folder with the `.gfx` file. No style movies are bundled or downloaded.
+4. **Scorebug style movie — included; optional override.** **You do not need `CenterIceModdingSuite.exe` or the Centre
+   Ice mod package for the Scorebug tab.** Overtime includes the ESPN+ and NHL on Prime Video style movies and uses
+   them automatically for **Write to game** (`Source: Bundled with Overtime`), alongside the settings editor,
+   `.nhl24bug` pack import/export, schematic preview, in-game readout and gated apply engine. If you want a different
+   style movie, point Suite → Settings at a style folder; a `CenterIceModdingSuite.exe` bundle or the game's own
+   legacy scoreclock movie (when it carries a settings block) also still work as overrides/fallbacks. Nothing is
+   downloaded.
 5. **Optional Centre Ice `.cimspkg` mod package** (for example `Center Ice mod 2026.12.15.cimspkg`) — your own local
    package for the **Mods** tab; none is bundled or downloaded. It is **not needed** for the roster patch, Scorebug,
-   game setup or Suite tools. The 2026.12.15 package is one whole-package install (59 TOC/CAS entries): rosters as of
+   game setup or Suite tools; the scorebug styles are already included in Overtime. The 2026.12.15 package is one
+   whole-package install (59 TOC/CAS entries): rosters as of
    2026-12-14 (trades, call-ups, AHL rosters, Daily Faceoff lines), 2026-27 captains/alternates, NHL goalie home masks
    and changed-team goalie gear colours. It contains **no scorebugs, no jersey/arena visual mods, no Be A Pro goalie
    changes and no NHL 27 jersey/texture catalogue**, and it does not give the Suite extra textures to load. It changes
@@ -146,7 +160,8 @@ updates itself, and how to rebuild it.
    custom roster, and start a new Play Now, Season or Franchise. A Franchise already in progress keeps the roster it was
    created with; Overtime only edits the custom roster save, not the game's base database or existing Franchise saves.
 7. Optional: put your own `oo2core_9_win64.dll` beside the exe for Suite texture tools; install your own `.cimspkg` on the
-   **Mods** tab; use **Suite** for textures/scorebug/DB/package/US 1.60 tools. **What changes with the Centre Ice mod?**
+   **Mods** tab; use **Suite** for textures/scorebug/DB/package/US 1.60 tools — the ESPN+ and NHL on Prime Video scorebug
+   styles are included, so **Suite → Scorebug → Write to game** works without `CenterIceModdingSuite.exe`. **What changes with the Centre Ice mod?**
    Without it you have stock game files plus whatever you change in your custom roster saves (Overtime's roster patch does
    not need the mod). With it, the mod's 59 game-file entries replace the stock rosters/lines/captains/goalie masks/gear
    dataset as above; its ratings/rosters are its own 2026-12-14 data, not Overtime's custom roster. Loading a custom
@@ -390,6 +405,25 @@ Only the app exe is replaced: builds, the game folder, saves, rosters, settings 
 from source (`py -3.12 -m overtime_roster`), the button only tells you when a newer version exists — update with
 `git pull` (or build the exe).
 
+### Full release ZIP and rolling back to an older release
+
+Every GitHub Release carries **two** assets:
+- `OvertimeNHL24.exe` — the single-file app for the in-app updater (replaces only the exe).
+- `Overtime-NHL24-X.Y.Z.zip` — the complete release snapshot at that tag: `OvertimeNHL24.exe`, `source\` and
+  `emulator\` (including `emulator\dist\` and docs/notices). It contains no `game\`, no `game-UPDATE\`, no saves or
+  settings, no Oodle DLL, no `.cimspkg` packages and no runtime caches; those are yours and never travel in a release.
+
+To fully reset or roll back to an older release:
+1. Close Overtime and NHL 24. Keep your own `game\`, any downloaded hilals/HajDEO builds, and your saves back up.
+2. Download that version's `Overtime-NHL24-X.Y.Z.zip` from the Releases page and extract it to a clean folder (or
+   `git checkout vX.Y.Z` / download the tag's source ZIP from GitHub).
+3. Copy your `game\` folder (and any build/save folders you want to keep) into or beside it. Keep each release's ZIP;
+   the old app exe plus the old `emulator\dist\` are the matching pair.
+4. Start that release's `OvertimeNHL24.exe`. Game-file changes already applied (US 1.60 update, Mods package, Suite
+   texture/scorebug writes) live in `game\`/build folders, not in the exe, so revert them in the app first if you want
+   stock game files. Overtime's `%LOCALAPPDATA%\OvertimeNHL24\backups` and the release ZIP do not include your saves or
+   game files.
+
 ### Publishing a new version (maintainer)
 
 1. Change `VERSION` in `source/overtime_roster/__init__.py` and `version` in `source/pyproject.toml` (for example
@@ -398,8 +432,11 @@ from source (`py -3.12 -m overtime_roster`), the button only tells you when a ne
    `OvertimeNHL24.exe` into the repository folder).
 3. Commit the source change and `OvertimeNHL24.exe` with the version in the message, and push to `main`.
 4. Tag it and push the tag: `git tag -a v0.1.3 -m "Overtime NHL 24 0.1.3"` then `git push origin v0.1.3`.
-5. Make a GitHub Release for the tag (Releases → Draft a new release → tag `v0.1.3`, not a draft, not a pre-release →
-   attach `OvertimeNHL24.exe` → Publish).
+5. Make the full snapshot ZIP from the tag (not the working tree):
+   `git archive --format=zip --prefix=Overtime-NHL24-0.1.3/ v0.1.3 -o Overtime-NHL24-0.1.3.zip`.
+6. Make a GitHub Release for the tag (Releases → Draft a new release → tag `v0.1.3`, not a draft, not a pre-release →
+   attach `OvertimeNHL24.exe` **and** `Overtime-NHL24-0.1.3.zip` → Publish). The exe asset is what *Check for updates*
+   reads; the full ZIP is for clean installs and full rollback.
 
 **This release is the update:** the app's *Check for updates* offers the newest published Release that has
 `OvertimeNHL24.exe` attached and whose version is newer than the running app. Pushing to `main` (step 3), a draft or a

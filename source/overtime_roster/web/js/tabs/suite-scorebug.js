@@ -44,6 +44,7 @@ function SettingRow({ item }) {
 
 function templateSourceText(source) {
   const text = String(source || '');
+  if (text === 'bundled') return 'Bundled with Overtime';
   if (text === 'suite') return 'CenterIceModdingSuite.exe';
   if (text === 'game') return "Game's own scoreclock movie";
   if (text === 'cache') return 'Local Suite cache';
@@ -108,7 +109,7 @@ export default function SuiteScorebug({ go, active }) {
             <${Button} disabled=${!u.can.export || busy} onClick=${doExport}>Export pack…<//>
             <${Button} disabled=${!u.can.read || busy} onClick=${() => call('suite_scorebug_read')}>Read from game<//>
             <${Button} kind="primary" disabled=${!u.can.apply || busy} onClick=${() => call('suite_scorebug_apply')}
-              title="Replaces both scoreclock movies after a backup. The game must be closed; the style movie is taken automatically from your own CenterIceModdingSuite.exe or the game's own scoreclock movie.">Write to game<//>
+              title="Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie).">Write to game<//>
           </div>
           ${packTyping && html`<div class="cm-typed">
             <${TextField} value=${packPath} placeholder="Full path to a .nhl24bug pack"
@@ -163,8 +164,9 @@ export default function SuiteScorebug({ go, active }) {
           </div>`}
           ${u.template && u.template.note && html`<div class="cm-note" role="status">${u.template.note}</div>`}
           ${u.template && u.template.problem && html`<div class="cm-note" role="status">${u.template.problem}</div>`}
-          <div class="cm-note">The style movie is taken automatically from your own CenterIceModdingSuite.exe (Centre Ice suite files)
-            or from the game's own scoreclock movie. It is cached locally in Overtime's Suite folder and is never bundled or downloaded.</div>
+          <div class="cm-note">The ESPN+ and NHL on Prime Video style movies are included with Overtime and used automatically;
+            no CenterIceModdingSuite.exe or Centre Ice mod package is needed. An optional style folder, your own
+            CenterIceModdingSuite.exe or the game's own scoreclock movie can override them. Nothing is downloaded.</div>
         </div>
       <//>
     </div>

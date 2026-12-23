@@ -46,11 +46,11 @@ not an exact reproduction; hidden prior group vectors/prior Edge are approximate
 
 ## Mods tab
 
-Overtime 0.1.9 adds a **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
+Overtime 0.1.10 keeps the **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
 installs/reverts it through Overtime's own engine and backup (`backups/mods`, never Centre Ice's `user\cims_mod_backup`).
 It needs a US NHL 24 01.00 base plus the US 1.60 update (`game-UPDATE`), the game closed, and enough free space; it gates
 on stock sizes and SHA-256 hashes and never runs `CIMS-Mod-Installer.exe`. Credit for the `.cimspkg` format and engine
-ideas: **Centre Ice Mods** (independent reimplementation; no binaries, payloads or game files are shipped).
+ideas: **Centre Ice Mods** (independent reimplementation; no Centre Ice binaries, `.cimspkg` payloads or game files are shipped; the two scorebug style movies are bundled and credited in `NOTICE.md`).
 The page runs 1 Mod package -> 2 Game / Check game -> 3 Changes. Confirmed checks show Game checked and are not repeated
 until the package or target files change; Install/Revert automatically syncs the Suite tab's cached game state. The
 package changes game data only: Scorebug and the other Suite tools need no package.
@@ -73,13 +73,14 @@ Install/Revert), and the Suite Game page shows US 1.60 already installed instead
 `game-UPDATE` 01.60 is present. The selected Suite sub-tab is highlighted. US 01.00 base only is read-only for game
 files (reads, previews, PNG exports, loose DBs, packs, package build work); US 01.00 + US 1.60 allows gated writes; EU is
 read-only. The game must be closed for writes and Overtime backs up
-first. No game data, scorebug style movie, meta XML, Oodle DLL or other external input is bundled or downloaded: the
-style movie is taken automatically from your own `CenterIceModdingSuite.exe` Centre Ice suite files or the game's
-legacy movie (optional style folder override; no manual `score_clock_*.gfx` hunting), `nhl_game-meta.xml` is discovered
+first. The ESPN+ and NHL on Prime Video scorebug style movies are included in `overtime_roster/assets/scorebug/`
+and bundled into the exe, so **Write to game** works without `CenterIceModdingSuite.exe`, a Centre Ice package or a
+manual `score_clock_*.gfx`; an optional style folder, your own `CenterIceModdingSuite.exe` bundle or the game's legacy
+movie can override them. No game data, meta XML, Oodle DLL or other external input is bundled or downloaded: `nhl_game-meta.xml` is discovered
 automatically from the game legacy files (cached under `suite/meta-cache`) or picked from your own files, the Oodle
 library is optional and discovered read-only next to Overtime or in your Centre Ice folder, team colours come from the
 open roster, and missing inputs show plain messages. The Suite never uses the network. Credit: **Centre Ice Mods** for the formats (independent
-reimplementation; no Centre Ice binaries, game files or mod payloads). The Ratings Model in Patch credits
+reimplementation; no Centre Ice code, binaries, game files, `.cimspkg` payloads or other mod assets; the bundled scorebug style movies are credited in `NOTICE.md`). The Ratings Model in Patch credits
 **MoneyPuck.com** for its public `seasonSummary` CSVs (free for non-commercial use, listed public CSVs only, per-user
 local cache, raw data not redistributed).
 

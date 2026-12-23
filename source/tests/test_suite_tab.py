@@ -389,7 +389,7 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
                        'colours', 'in_game', 'template', 'preview', 'pack', 'can', 'busy'}
     assert set(sb['in_game']) == {'state', 'style', 'changed', 'settings', 'text', 'problem', 'checked'}
     assert sb['in_game']['state'] == 'unknown' and sb['in_game']['checked'] == 0.0
-    assert set(sb['template']) == {'path', 'exists', 'ok', 'problem', 'note'}
+    assert set(sb['template']) == {'path', 'exists', 'ok', 'problem', 'note', 'source'}
     assert set(sb['preview']) == {'url', 'w', 'h', 'note'}
     teams = view(app, 'suite_teams')
     assert set(teams['source']) == {'kind', 'path', 'label', 'db', 'problem'}
@@ -1384,11 +1384,13 @@ def test_oodle_auto_discovery_at_startup_and_scorebug_apply_gate(tmp_path, make_
     assert s['settings']['oodle'] == str(dll)
     assert s['settings']['oodle_problem'] == ''
     assert part.oodle_status.get('ok') is True and part.oodle_status.get('path') == str(dll)
-    # With no style movie file and no Centre Ice exe/folder, template is honest and Apply is disabled.
+    # With no custom style movie and no Centre Ice exe/folder, the bundled style movie is used automatically.
     sb = view(app, 'suite_scorebug')
-    assert sb['template']['ok'] is False and sb['template']['exists'] is False
-    assert sb['template']['problem'] == suite_scorebug.TEMPLATE_NOTE_GAME
-    assert sb['can']['apply'] is False
+    assert sb['template']['ok'] is True and sb['template']['exists'] is True
+    assert sb['template']['source'] == 'bundled'
+    assert sb['template']['path'].endswith(os.path.join('assets', 'scorebug', 'score_clock_espn.gfx'))
+    assert sb['template']['problem'] == ''
+    assert sb['can']['apply'] is True
 
 
 def test_texture_scan_retry_after_error_and_reset_on_oodle_change(tmp_path, make_app, monkeypatch):

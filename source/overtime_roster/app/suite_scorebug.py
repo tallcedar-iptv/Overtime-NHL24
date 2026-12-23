@@ -3,9 +3,10 @@
 Headless and stdlib only (no Controller/Part/shell/window imports). Reimplements the Centre Ice
 Modding Suite's scorebug formats: the ESPN+ (56) and NHL on Prime Video (52) setting tables, the
 ``#NHL24KIT_CFG#`` settings block inside Scaleform movies, the zip pack format, legacy game-file
-apply through the Suite write transaction, and the user-supplied style movie sourcing helper
-(reads the user's own CentreIceModdingSuite.exe .NET bundle, never bundled or executed).
-Credit: Centre Ice Mods for the scorebug formats.
+apply through the Suite write transaction, and bundled ESPN+/Prime style movies
+(``assets/scorebug/score_clock_<id>.gfx``), with optional user style folder, CentreIceModdingSuite.exe
+.NET bundle (never executed) and game legacy movie fallbacks.
+Credit: Centre Ice Mods for the scorebug formats and bundled style movies.
 """
 import hashlib
 import io
@@ -31,6 +32,8 @@ STYLES = [
 STYLE_IDS = ('espn', 'prime')
 STYLE_LIST = [('espn', 'ESPN+'), ('prime', 'NHL on Prime Video')]
 STYLE_ERROR = 'That scorebug style is not one of the two Overtime can edit.'
+PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BUNDLED_STYLE_DIR = os.path.join(PACKAGE_DIR, 'assets', 'scorebug')
 
 ESPN_SPECS = [
     ('Position and size', 'x', 'Left edge (px)', 'Number', '56', '0', '1600', '1', 'Distance from the left of a 1920x1080 screen.'),
@@ -765,11 +768,12 @@ GAME_FILES = (
     'nhl/ui/swf_assets/kettle/overlays/scoreclock/scoreclock.gfx',
     'nhl/ui/swf_assets/kettle/overlays/scoreclock/score_clock.gfx',
 )
-MSG_TEMPLATE_MISSING = ('The custom scorebug movie for {name} is not included with Overtime. Put '
+MSG_TEMPLATE_MISSING = ('The scorebug movie for {name} is missing from Overtime. Reinstall Overtime or put '
                         'score_clock_{id}.gfx in the Suite style folder to write it to the game.')
-MSG_TEMPLATE_NO_BLOCK = ('The custom scorebug movie for {name} has no settings block. Choose '
-                         'score_clock_{id}.gfx from a custom scorebug.')
+MSG_TEMPLATE_NO_BLOCK = ('The scorebug movie for {name} has no settings block. Choose '
+                         'score_clock_{id}.gfx from a bundled/custom scorebug.')
 TEMPLATE_NOTE_OK = 'Your own score_clock_{id}.gfx is used to write the scorebug to the game.'
+TEMPLATE_NOTE_BUNDLED = 'The bundled score_clock_{id}.gfx is used to write the scorebug to the game.'
 MSG_STOCK = "The game's own scorebug is in the game files."
 MSG_ALREADY = 'The game already has this scorebug movie. Nothing was changed.'
 MSG_IN_GAME_KNOWN = 'In the game now: {name}, {n} changed setting(s).'
@@ -778,28 +782,28 @@ MSG_IN_GAME_UNKNOWN = 'In the game now: a custom scorebug Overtime has no style 
 
 TEMPLATE_NOTE_SOURCED = ('Your own score_clock_{id}.gfx will be read from your Centre Ice suite files (or the '
                          'game legacy movie) when you write the scorebug to the game.')
-TEMPLATE_NOTE_GAME = ('No custom style movie file was found yet; Overtime will try your Centre Ice suite files and '
-                      'the game legacy scoreclock movie when you write the scorebug to the game.')
+TEMPLATE_NOTE_GAME = ('No custom style movie file was found; Overtime will try the game legacy scoreclock movie '
+                      'when you write the scorebug to the game.')
 
 
 def template(style, style_dir=None, *, dirs=None, env=None):
     """{'path', 'exists', 'ok', 'problem', 'note'} for the user's own style movie source.
 
-    Checks the chosen style folder first, then the cache and the same fixed Centre Ice/app source folders that
-    `source_style_movie` reads (read-only, nothing is written or hashed here)."""
+    Checks the chosen style folder first, then the cache, env paths, the bundled style movie, fixed Centre Ice/app
+    source folders and finally the game legacy movie (read-only, nothing is written or hashed here)."""
     info = style_info(style)
     sid = info['id']
-    result = {'path': '', 'exists': False, 'ok': False, 'problem': '', 'note': ''}
+    result = {'path': '', 'exists': False, 'ok': False, 'problem': '', 'note': '', 'source': ''}
     if style_dir and is_s_path(style_dir):
         folder = os.fspath(style_dir)
-        result['path'] = os.path.join(folder, info['movie'])
-        result['problem'] = MSG_S_DRIVE
+        result.update(path=os.path.join(folder, info['movie']), problem=MSG_S_DRIVE, source='folder')
         return result
     folder = os.fspath(style_dir) if style_dir else paths.app_path('suite', 'scorebug')
     path = os.path.join(folder, info['movie'])
     result['path'] = path
     if os.path.isfile(path):
         result['exists'] = True
+        result['source'] = 'folder'
         try:
             data = _read_movie_file(path)
             _header, body = unpack_movie(data) if data is not None else (b'', b'')
@@ -816,23 +820,38 @@ def template(style, style_dir=None, *, dirs=None, env=None):
     cache_path = _cache_movie_path(sid)
     cache_data = _read_movie_file(cache_path)
     if cache_data is not None and _valid_style_movie(cache_data):
-        result.update(path=cache_path, exists=True, ok=True, problem='', note=TEMPLATE_NOTE_OK.format(id=sid))
+        result.update(path=cache_path, exists=True, ok=True, problem='',
+                      note=TEMPLATE_NOTE_OK.format(id=sid), source='cache')
         return result
-    explicit_values = []
     environment = os.environ if env is None else env
-    for name in ENV_NAMES:
-        value = environment.get(name, '')
-        if value:
-            explicit_values.append(value)
-    folders = _default_suite_dirs() if dirs is None else list(dirs)
-    for value in explicit_values + folders:
+    explicit_values = [environment.get(name, '') for name in ENV_NAMES if environment.get(name, '')]
+    for value in explicit_values:
         if not value or is_s_path(value):
             continue
         data, source, exe = _movie_from_path_value(value, sid)
         if data is not None:
             shown = exe if source == 'suite' else _display_source_path(value, sid)
             result.update(path=shown, exists=True, ok=True, problem='',
-                          note=TEMPLATE_NOTE_SOURCED.format(id=sid))
+                          note=TEMPLATE_NOTE_SOURCED.format(id=sid), source=source)
+            return result
+    bundled_path = _bundled_movie_path(sid)
+    if os.path.isfile(bundled_path):
+        if _bundled_movie(sid) is not None:
+            result.update(path=bundled_path, exists=True, ok=True, problem='',
+                          note=TEMPLATE_NOTE_BUNDLED.format(id=sid), source='bundled')
+        else:
+            result.update(path=bundled_path, exists=True, ok=False,
+                          problem=MSG_TEMPLATE_NO_BLOCK.format(name=info['name'], id=sid), source='bundled')
+        return result
+    folders = _default_suite_dirs() if dirs is None else list(dirs)
+    for value in folders:
+        if not value or is_s_path(value):
+            continue
+        data, source, exe = _movie_from_path_value(value, sid)
+        if data is not None:
+            shown = exe if source == 'suite' else _display_source_path(value, sid)
+            result.update(path=shown, exists=True, ok=True, problem='',
+                          note=TEMPLATE_NOTE_SOURCED.format(id=sid), source=source)
             return result
     result['problem'] = TEMPLATE_NOTE_GAME
     return result
@@ -845,9 +864,10 @@ def _display_source_path(value, style):
     return path
 
 
-# Style-movie sourcing helper (owner overrides section 3): read the user's own
-# CenterIceModdingSuite.exe .NET single-file bundle data/scorebug/score_clock_<id>.gfx, or fall back
-# to the game's legacy scoreclock movie. Never bundled, never executed, cached in app data.
+# Style-movie sourcing: the two style movies are bundled in assets/scorebug/score_clock_<id>.gfx.
+# Optional overrides: a user style folder, the user's own CenterIceModdingSuite.exe .NET single-file
+# bundle (read-only, never executed) and the game's legacy scoreclock movie. User-sourced movies are
+# cached in app data.
 BUNDLE_SIG = bytes.fromhex(
     '8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae')
 EXE_NAME = 'CenterIceModdingSuite.exe'
@@ -858,8 +878,8 @@ BUNDLE_ENTRIES = {
     'prime': 'data/scorebug/score_clock_prime.gfx',
 }
 STYLE_MOVIE_MISSING = (
-    'The scorebug style movie could not be found in your Centre Ice suite or game files. Put your '
-    'CenterIceModdingSuite.exe in the app folder or Centre Ice Mods folder, then try again.')
+    'The scorebug style movie could not be found. Reinstall Overtime or put score_clock_espn.gfx / '
+    'score_clock_prime.gfx in the Suite style folder, then try again.')
 MAX_BUNDLE_ENTRIES = 100000
 MAX_ENTRY_PATH = 4096
 _BUNDLE_SCAN_CHUNK = 1 << 20
@@ -1187,6 +1207,17 @@ def _read_movie_file(path):
         return None
 
 
+def _bundled_movie_path(style):
+    return os.path.join(BUNDLED_STYLE_DIR, style_movie_name(style))
+
+
+def _bundled_movie(style):
+    data = _read_movie_file(_bundled_movie_path(style))
+    if data is not None and _valid_style_movie(data):
+        return data
+    return None
+
+
 def _movie_from_suite_exe(exe_path, style):
     data = extract_bundle_entry(exe_path, BUNDLE_ENTRIES[style])
     if data and _valid_style_movie(data):
@@ -1251,11 +1282,11 @@ def _style_ids(value):
 
 def source_style_movie(style, *, explicit=None, dirs=None, env=None, cache_dir=None,
                        style_dir=None, game_root=None, index=None, oodle=None):
-    """Source the user's own style movie and cache it in app data ``suite/scorebug``.
+    """Source the style movie (bundled by default; user-supplied movies are cached in app data).
 
-    Search order: style folder, cache, explicit path(s), env path(s), fixed app dirs/app home/
-    sibling Centre Ice Mods folder, then the game's legacy scoreclock files when game_root is
-    given. Returns {ok, style, path, source, problem, exe, entry}; never downloads or bundles.
+    Search order: style folder, cache, explicit path(s), env path(s), bundled ESPN+/Prime movie,
+    fixed app dirs/app home/sibling Centre Ice Mods folder, then the game's legacy scoreclock files
+    when game_root is given. Returns {ok, style, path, source, problem, exe, entry}; never downloads.
     """
     sid = style_info(style)['id']
     movie_name = style_movie_name(sid)
@@ -1293,7 +1324,12 @@ def source_style_movie(style, *, explicit=None, dirs=None, env=None, cache_dir=N
         if data is not None:
             return ok(_cache_movie(sid, data, cache_dir), source, exe)
 
-    # Fixed folders: app dir, app home, sibling Centre Ice Mods folder (no drive scanning).
+    # Bundled style movies shipped in the app (used without needing CenterIceModdingSuite.exe).
+    data = _bundled_movie(sid)
+    if data is not None:
+        return ok(_bundled_movie_path(sid), 'bundled')
+
+    # Optional fixed folders: app dir, app home, sibling Centre Ice Mods folder (no drive scanning).
     folders = _default_suite_dirs() if dirs is None else list(dirs)
     for folder in folders:
         if not folder or is_s_path(folder):

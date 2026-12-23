@@ -248,10 +248,11 @@ Every package carries one whole item in the current format (no per-feature selec
 reads Game checked and is disabled until the package or a game file changes. Installing or reverting a package
 automatically syncs the Suite tab (its cached game facts/index/slots are cleared and the Suite Game page shows the
 synced state). The `.cimspkg` package only changes game data (rosters, lines, captains, goalie masks/gear); Scorebug and
-the other Suite tools are in the Suite tab and need no package. Style movies come automatically from your own
-`CenterIceModdingSuite.exe` (Centre Ice suite files) or the game's own files; nothing needs to be copied by hand.
+the other Suite tools are in the Suite tab and need no package. The ESPN+ and NHL on Prime Video scorebug style movies
+are included with Overtime, so Scorebug works out of the box without `CenterIceModdingSuite.exe`; an optional style
+folder, Centre Ice suite files or the game's own files can override them.
 Credit for the `.cimspkg` format and engine ideas: **Centre Ice Mods** (independent reimplementation; no Centre Ice
-binaries or payloads included).
+binaries, `.cimspkg` payloads or game files included; the bundled scorebug style movies are credited in `NOTICE.md`).
 
 ## Suite
 
@@ -289,14 +290,16 @@ are cached; the scan shows progress and can be cancelled). Suite writes are allo
 (shown with a layering note); Mods Install/Revert automatically clears stale Suite caches and refreshes the tab. The
 selected Suite sub-tab is highlighted in accent red. Nothing external is bundled or downloaded: the Oodle library
 (`oo2core_9_win64.dll`) is optional and auto-discovered read-only next to Overtime or in your Centre Ice folder (or set
-explicitly; its SHA-256 is logged); the scorebug base style movie is taken automatically from your own
-`CenterIceModdingSuite.exe` Centre Ice suite bundle or the game's legacy scoreclock movie (an optional style folder
-override is available in Suite Settings); `nhl_game-meta.xml` is found automatically in the game legacy files (cached
+explicitly; its SHA-256 is logged); the ESPN+ and NHL on Prime Video scorebug style movies are bundled in Overtime
+and used automatically (`Bundled with Overtime`), so no `CenterIceModdingSuite.exe` is needed; an optional style folder
+override, your own `CenterIceModdingSuite.exe` Centre Ice suite bundle or the game's legacy scoreclock movie still work;
+`nhl_game-meta.xml` is found automatically in the game legacy files (cached
 under `suite/meta-cache`) or picked from your own files, and pictures are picked from your own files; team names and
 colours come from the open roster (with the 32-club fallback) and can be edited. Missing inputs show a plain message
 and nothing is copied from Centre Ice or downloaded. The Suite never uses the network. Centre Ice's own backups are
 never read, changed or deleted. Credit: **Centre Ice Mods** for the formats Overtime reimplements (independent
-reimplementation; no Centre Ice binaries, game files or mod payloads are shipped).
+reimplementation; no Centre Ice code, binaries, game files, `.cimspkg` payloads or other mod assets are shipped; the
+bundled scorebug style movies are credited in `NOTICE.md`).
 
 ## The Tallcedar-native build (`hajdeo-vram`)
 

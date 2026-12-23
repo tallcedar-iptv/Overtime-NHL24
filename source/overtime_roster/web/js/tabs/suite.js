@@ -140,8 +140,8 @@ function GamePage({ u, go }) {
       <${Card} n="5" title="About the Suite">
         <div class="card-body cm-body">
           <div class="cm-note">${u.credit}</div>
-          <div class="cm-note">Overtime reimplements the formats. It contains no Centre Ice binaries, game files or mod payloads.
-            Your game stays as you installed it until you apply a change here.</div>
+          <div class="cm-note">Overtime reimplements the formats and includes the two scorebug style movies. It contains no
+            Centre Ice code, binaries, game files or .cimspkg payloads. Your game stays as you installed it until you apply a change here.</div>
           <div class="cm-buttons">
             <${Button} onClick=${() => go('setup')}>Open Setup<//>
           </div>
@@ -189,8 +189,8 @@ function SettingsPage({ u, go }) {
             unset="Not set — Oodle-compressed game data cannot be read."
             note="Overtime never searches your drives for this file. It is your own copy of oo2core_9_win64.dll."/>
           <${SettingPath} u=${u} settingKey="style_dir" label="Style movie folder (optional override)" folder=${true}
-            unset="Automatic: Overtime takes the style movie from your CenterIceModdingSuite.exe or the game's own scoreclock movie."
-            note="Optional override: only set this folder if you want a different style movie. Overtime normally takes the style movie automatically from your own CenterIceModdingSuite.exe (Centre Ice suite files) or the game's own scoreclock movie, caches it locally in the Suite folder, and never bundles or downloads it."/>
+            unset="Automatic: Overtime uses its bundled ESPN+/Prime style movies (no CenterIceModdingSuite.exe needed)."
+            note="Optional override: only set this folder if you want a different style movie. Overtime uses its bundled ESPN+ and NHL on Prime Video style movies by default; a folder, your own CenterIceModdingSuite.exe (Centre Ice suite files) or the game's own scoreclock movie can override them. Nothing is downloaded."/>
           <div class="cm-note">Overtime's Suite folder keeps scorebug settings, style movies and your mod list; backups are in the Suite backups folder and caches in the Suite cache folder.</div>
         </div>
         <div class="card-foot cm-buttons">
@@ -202,7 +202,7 @@ function SettingsPage({ u, go }) {
       <${Card} n="2" title="About">
         <div class="card-body cm-body">
           <div class="cm-note">${u.credit}</div>
-          <div class="cm-note">Overtime reimplements the formats. It contains no Centre Ice binaries, game files or mod payloads.</div>
+          <div class="cm-note">Overtime reimplements the formats and includes the two scorebug style movies. It contains no Centre Ice code, binaries, game files or .cimspkg payloads.</div>
           <div class="cm-buttons">
             <${Button} onClick=${() => go('setup')}>Choose the game and build on Setup<//>
           </div>

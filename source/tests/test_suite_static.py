@@ -60,7 +60,7 @@ def test_tab_order_labels_and_shortcuts():
 def test_needed_lists_all_suite_files_and_they_exist():
     needed = {pathlib.Path(p).name for p in app_main.NEEDED}
     assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-scorebug.js', 'suite-teams.js',
-            'suite-mods.js', 'suite-package.js'} <= needed
+            'suite-mods.js', 'suite-package.js', 'score_clock_espn.gfx', 'score_clock_prime.gfx'} <= needed
     assert app_main.missing_files() == []
     assert len(SUITE_JS) == 6
 
@@ -209,16 +209,18 @@ def test_suite_ui_update_checked_synced_and_scorebug_wording():
     assert 'Mod package installed' in suite_js
     assert 'Style movie folder (optional override)' in suite_js
     assert 'CenterIceModdingSuite.exe' in suite_js
-    assert 'never bundles or downloads it' in suite_js
+    assert 'bundled ESPN+ and NHL on Prime Video style movies' in suite_js
+    assert 'Nothing is downloaded' in suite_js
     assert 'score_clock_espn.gfx' not in suite_js and 'score_clock_prime.gfx' not in suite_js
     assert '${updInstalled\n          ? canRollback' in suite_js
     assert '${updInstalled\n            ? html`<div class="cm-status cm-confirm"' in suite_js
     scorebug = (JS / 'suite-scorebug.js').read_text(encoding='utf-8')
-    assert 'taken automatically from your own CenterIceModdingSuite.exe' in scorebug
-    assert "or from the game's own scoreclock movie" in scorebug
-    assert 'never bundled or downloaded' in scorebug
+    assert 'style movies are included with Overtime' in scorebug
+    assert 'no CenterIceModdingSuite.exe or Centre Ice mod package is needed' in scorebug
+    assert 'Nothing is downloaded' in scorebug
     assert 'score_clock_espn.gfx' not in scorebug and 'score_clock_prime.gfx' not in scorebug
     assert 'u.template.source' in scorebug
+    assert "if (text === 'bundled') return 'Bundled with Overtime';" in scorebug
     assert 'Style movie ready' in scorebug
 
 
@@ -280,7 +282,7 @@ def test_about_credits_and_empty_url_link():
 
 
 def test_docs_mention_suite_update_helper_and_credits():
-    assert VERSION == '0.1.9'
+    assert VERSION == '0.1.10'
     contract = (ROOT / 'docs' / 'CONTRACT.md').read_text(encoding='utf-8')
     assert '## Suite' in contract and 'Centre Ice Mods' in contract and 'suite_update_pick' in contract
     setup = (ROOT / 'docs' / 'SETUP.md').read_text(encoding='utf-8')
@@ -288,7 +290,7 @@ def test_docs_mention_suite_update_helper_and_credits():
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     assert 'Suite tab' in readme and 'Centre Ice Mods' in readme and 'MoneyPuck.com' in readme
     changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    assert changelog.startswith('# Changelog\n\n## 0.1.9')
+    assert changelog.startswith('# Changelog\n\n## 0.1.10')
     assert 'Suite' in changelog and 'US 1.60 update helper' in changelog and 'Centre Ice Mods' in changelog
 
 
@@ -357,6 +359,6 @@ def test_stage04_packaged_notice_and_root_readme_credit_and_version():
         assert 'no raw data redistributed' in text
     assert 'optional user-triggered Centre Ice ratings' not in root_notice
     readme = (root / 'README.md').read_text(encoding='utf-8')
-    assert 'Current version: **0.1.9**' in readme
-    assert "What's new in 0.1.9" in readme
+    assert 'Current version: **0.1.10**' in readme
+    assert "What's new in 0.1.10" in readme
     assert 'Ratings Model' in readme and 'Suite' in readme and 'MoneyPuck.com' in readme

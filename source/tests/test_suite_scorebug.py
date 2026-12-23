@@ -594,6 +594,7 @@ def test_render_preview_png_deterministic_transparent_and_small():
 
 # --- style movie sourcing from the user's own CenterIceModdingSuite.exe bundle and game legacy -------------------------
 def test_bundle_parser_extracts_style_movies_and_sourcing_caches(tmp_path, monkeypatch):
+    monkeypatch.setattr(sb, 'BUNDLED_STYLE_DIR', str(tmp_path / 'no-bundled'))
     espn_movie = _movie('espn', '', cfx=True, tail=b'ESPN-ENTRY')
     prime_movie = _movie('prime', '', cfx=False, tail=b'PRIME-ENTRY')
     exe = _mini_bundle(tmp_path / 'CenterIceModdingSuite.exe', [
@@ -647,7 +648,7 @@ def test_bundle_parser_extracts_style_movies_and_sourcing_caches(tmp_path, monke
     assert 'Centre Ice suite files' in tpl_source['note'] and tpl_source['problem'] == ''
     assert not cache_path.exists()
 
-    # Missing inputs give the plain sourced message (never bundled, never downloaded).
+    # Missing optional inputs give the plain sourced message (bundled style movies disabled in this test).
     fresh_cache = tmp_path / 'fresh-cache'
     missing = sb.source_style_movie('espn', explicit=None, dirs=[], env={},
                                     cache_dir=str(fresh_cache))
@@ -657,8 +658,8 @@ def test_bundle_parser_extracts_style_movies_and_sourcing_caches(tmp_path, monke
         sb.load_style_movie('espn', explicit=None, dirs=[], env={}, cache_dir=str(tmp_path / 'nope'))
     assert str(err.value) == sb.STYLE_MOVIE_MISSING
     assert sb.STYLE_MOVIE_MISSING == (
-        'The scorebug style movie could not be found in your Centre Ice suite or game files. Put your '
-        'CenterIceModdingSuite.exe in the app folder or Centre Ice Mods folder, then try again.')
+        'The scorebug style movie could not be found. Reinstall Overtime or put score_clock_espn.gfx / '
+        'score_clock_prime.gfx in the Suite style folder, then try again.')
 
     # Template states: missing file and file without a block have exact plain messages.
     empty_dir = tmp_path / 'empty-styles'
@@ -668,15 +669,15 @@ def test_bundle_parser_extracts_style_movies_and_sourcing_caches(tmp_path, monke
         if leftover.exists():
             leftover.unlink()
     tpl_missing = sb.template('prime', str(empty_dir), dirs=[], env={})
-    assert set(tpl_missing) == {'path', 'exists', 'ok', 'problem', 'note'}
+    assert set(tpl_missing) == {'path', 'exists', 'ok', 'problem', 'note', 'source'}
     assert tpl_missing['exists'] is False and tpl_missing['ok'] is False
     assert tpl_missing['problem'] == sb.TEMPLATE_NOTE_GAME
     (empty_dir / 'score_clock_prime.gfx').write_bytes(_stock_movie())
     tpl_nb = sb.template('prime', str(empty_dir), dirs=[], env={})
     assert tpl_nb['exists'] is True and tpl_nb['ok'] is False
     assert tpl_nb['problem'] == (
-        'The custom scorebug movie for NHL on Prime Video has no settings block. Choose '
-        'score_clock_prime.gfx from a custom scorebug.')
+        'The scorebug movie for NHL on Prime Video has no settings block. Choose '
+        'score_clock_prime.gfx from a bundled/custom scorebug.')
     (empty_dir / 'score_clock_espn.gfx').write_bytes(espn_movie)
     tpl_ok = sb.template('espn', str(empty_dir), dirs=[], env={})
     assert tpl_ok['ok'] is True and tpl_ok['problem'] == ''
@@ -709,3 +710,51 @@ def test_bundle_parser_extracts_style_movies_and_sourcing_caches(tmp_path, monke
                                       cache_dir=str(tmp_path / 'stock-cache'),
                                       game_root=stock_scene, index=stock_idx)
     assert res_stock['ok'] is False and res_stock['problem'] == sb.STYLE_MOVIE_MISSING
+
+
+def test_bundled_style_movies_are_shipped_and_default(tmp_path):
+    expected = {
+        'espn': ('score_clock_espn.gfx', 162899,
+                 '6e8eb8f797629f354d03f0c3e34fa4110693cf317fc00f7b822ff6d5aeca1673'),
+        'prime': ('score_clock_prime.gfx', 184545,
+                  '718c2401608efd81db3eff0f9632933f5d0c030f616ca1ad994168708d9a14e2'),
+    }
+    for sid, (name, size, sha) in expected.items():
+        path = pathlib.Path(sb._bundled_movie_path(sid))
+        assert path.is_file() and path.name == name and path.stat().st_size == size
+        assert sb._valid_style_movie(path.read_bytes())
+        assert __import__('hashlib').sha256(path.read_bytes()).hexdigest() == sha
+        cache_dir = tmp_path / ('cache-' + sid)
+        res = sb.source_style_movie(sid, explicit=None, dirs=[], env={}, cache_dir=str(cache_dir))
+        assert res['ok'] is True and res['source'] == 'bundled'
+        assert pathlib.Path(res['path']) == path
+        assert not cache_dir.exists()
+        tpl = sb.template(sid, dirs=[], env={})
+        assert tpl == {'path': str(path), 'exists': True, 'ok': True, 'problem': '',
+                       'note': sb.TEMPLATE_NOTE_BUNDLED.format(id=sid), 'source': 'bundled'}
+    # A style folder still overrides the bundled movie.
+    override = tmp_path / 'override'
+    override.mkdir()
+    custom = _movie('espn', '', cfx=True, tail=b'CUSTOM-OVERRIDE')
+    (override / 'score_clock_espn.gfx').write_bytes(custom)
+    res_override = sb.source_style_movie('espn', explicit=None, style_dir=str(override),
+                                         dirs=[], env={}, cache_dir=str(tmp_path / 'no-cache'))
+    assert res_override['ok'] is True and res_override['source'] == 'folder'
+    assert pathlib.Path(res_override['path']).read_bytes() == custom
+
+
+def test_bundled_style_movies_apply_to_game_legacy_movies(tmp_path):
+    for sid in ('espn', 'prime'):
+        root = _legacy_root(tmp_path, 'game-' + sid, {GAME_A: _stock_movie(), GAME_B: _stock_movie()})
+        idx = suite_gen4b.build_index(root)
+        movie = sb.load_style_movie(sid, explicit=None, dirs=[], env={},
+                                    cache_dir=str(tmp_path / ('cache-' + sid)))
+        settings = sb.Settings(sid)
+        settings.set('x', '100')
+        res = sb.apply(root, idx, sid, settings, movie,
+                       backups_dir=str(tmp_path / ('backups-' + sid)), **_wk())
+        assert res['style'] == sid and res['changed'] >= 1 and res['noop'] is False
+        fresh = suite_gen4b.build_index(root)
+        expected = sb.write_settings(movie, sb.settings_string(settings))
+        assert suite_legacy.read_legacy(root, fresh, GAME_A, oodle=None) == expected
+        assert suite_legacy.read_legacy(root, fresh, GAME_B, oodle=None) == expected

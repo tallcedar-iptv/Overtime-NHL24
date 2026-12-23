@@ -64,7 +64,7 @@ def test_mods_js_uses_its_slice_and_calls_and_has_no_team_or_toggles():
     assert 'Nothing in this package can be chosen separately.' in text
     assert 'This package changes game data (rosters, lines, captains, goalie masks and gear).' in text
     assert 'Scorebug and other tools are in the Suite tab and need no mod package.' in text
-    assert "Style movies come automatically from your own CenterIceModdingSuite.exe (Centre Ice suite files) or the game's own files." in text
+    assert "Scorebug style movies are included with Overtime; no CenterIceModdingSuite.exe is needed." in text
     assert 'Game checked' in text and 'Suite synced to the current game files.' in text
     assert "call('mods_check')" in text and text.count("call('mods_check')") == 1
     assert text.index('<${PackageCard}') < text.index('<${GameCard}') < text.index('<${ChangesCard}')
@@ -118,15 +118,15 @@ def test_about_credit_and_about_window_url_guard():
 
 
 def test_docs_version_and_mods_sections():
-    assert VERSION == '0.1.9'
-    assert 'version = "0.1.9"' in (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
+    assert VERSION == '0.1.10'
+    assert 'version = "0.1.10"' in (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
     contract = (ROOT / 'docs' / 'CONTRACT.md').read_text(encoding='utf-8')
     assert '**Mods**' in contract and 'mods_ctl.py' in contract and 'mods_pkg.py' in contract
     assert "Settings key `mods`" in contract and 'backups/mods' in contract and 'Centre Ice Mods' in contract
     setup = (ROOT / 'docs' / 'SETUP.md').read_text(encoding='utf-8')
     assert '## Mods' in setup and 'cimspkg' in setup and 'cims_mod_backup' in setup
     changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    assert changelog.startswith('# Changelog\n\n## 0.1.9')
+    assert changelog.startswith('# Changelog\n\n## 0.1.10')
     assert 'Mods' in changelog and 'Centre Ice Mods' in changelog
 
 

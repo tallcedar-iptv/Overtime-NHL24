@@ -95,7 +95,7 @@ function PackageCard({ u, typing, setTyping, typed, setTyped, typedRef, changeTy
         <div class="md-note">Nothing in this package can be chosen separately.</div>
         <div class="md-note">This package changes game data (rosters, lines, captains, goalie masks and gear).</div>
         <div class="md-note">Scorebug and other tools are in the Suite tab and need no mod package.</div>
-        <div class="md-note">Style movies come automatically from your own CenterIceModdingSuite.exe (Centre Ice suite files) or the game's own files. They are never bundled or downloaded.</div>
+        <div class="md-note">Scorebug style movies are included with Overtime; no CenterIceModdingSuite.exe is needed. An optional style folder, Centre Ice suite files or the game's own files can override them.</div>
       </div>
     </div>
   <//>`;

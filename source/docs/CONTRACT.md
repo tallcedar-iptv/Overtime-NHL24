@@ -283,7 +283,8 @@ ranges, blob tiling) and stores only a manifest snapshot. The engine (`mods_engi
 refusal matrix, per-entry stock/installed state, its own disk-headroom formula, backup (`backups/mods/<stamp>/state.json`,
 `manifest.json`, `data.bin`), atomic temp+flush+replace writes with read-back, rollback, cancel and clean revert.
 Credit: "Centre Ice Mods" for the rating model and the `.cimspkg` format/engine ideas; this is an independent stdlib
-reimplementation and ships no Centre Ice binaries, payloads or game files. Tests use synthetic packages and temp fake
+reimplementation and ships no Centre Ice code, binaries, `.cimspkg` payloads or game files; the two scorebug style movies
+are bundled and credited in `NOTICE.md`. Tests use synthetic packages and temp fake
 game trees (`tests/fake_mods.py`); no live `S:/`, no 17 GB package.
 The Mods page is ordered 1 Mod package -> 2 Game / Check game -> 3 Changes. A fresh confirmed check shows Game checked and
 disables repeated checking until the package or a target file's stat signature changes; suite apply never triggers a
@@ -312,21 +313,23 @@ optional Oodle library (slot rows cached). Suite writes are allowed on top of an
 labelled layering note (`game.mods_installed`/`mods_state`/`mods_note`), not a revert-first block. Suite Game exposes
 `check_state`/`check_needed`/`check_confirmed`; redundant Check game is disabled once confirmed and re-enabled when the
 root or files change. The Suite sub-tab selected state is an accent shaded pill (`index.html` links `mods.css` and
-`suite.css`); the scorebug style movie is taken automatically from the user's `CenterIceModdingSuite.exe` bundle or the
-game's legacy movie (optional style folder override), never bundled or downloaded.
+`suite.css`); the scorebug style movies are bundled in `overtime_roster/assets/scorebug/score_clock_<id>.gfx` and used
+by default (`source: bundled`), with optional overrides from the style folder preference, the user's
+`CenterIceModdingSuite.exe` bundle or the game's legacy scoreclock movie; nothing is downloaded.
 
 Settings key `suite` keeps paths and short strings only (see "Settings" above). Folders: `backups/suite` (snapshots and
 undo JSON), `mods/suite` (mod JSON + history), `cache/suite` (index/slots/legacy caches), `suite/scorebug` (per-style
-settings JSON and the user's own style movies), `suite/meta` (user-picked `nhl_game-meta.xml` cache),
+settings JSON and user-sourced style movie cache), `suite/meta` (user-picked `nhl_game-meta.xml` cache),
 `suite/meta-cache` (game legacy `nhl_game-meta.xml` auto-discovery cache), `exports/suite`
 (created only by package build/exports). External inputs come from the user's own files only: texture replacement
-pictures (PNG/DDS/BMP/TGA) and `.db` files via picker; style movies from the user's own
-`CenterIceModdingSuite.exe` bundle `data/scorebug/score_clock_<id>.gfx` or the game legacy scoreclock files (cached in
-`suite/scorebug`); game metadata/DBs from the game legacy/cache; `.nhl24bug` packs via picker/auto-scan; `.cimspkg`
+pictures (PNG/DDS/BMP/TGA) and `.db` files via picker; scorebug style movies bundled in `overtime_roster/assets/scorebug/`
+(optional overrides from an explicit/env style path, the user's `CenterIceModdingSuite.exe` bundle
+`data/scorebug/score_clock_<id>.gfx`, or the game legacy scoreclock files cached in `suite/scorebug`); game
+metadata/DBs from the game legacy/cache; `.nhl24bug` packs via picker/auto-scan; `.cimspkg`
 via picker; the US 1.60 update from the user's fake-signed US 1.60 PKG or extracted `game-UPDATE` folder. Oodle
 (`oo2core_9_win64.dll`) is auto-discovered read-only from the app/Centre Ice folders or set explicitly; it is never
-bundled or copied and its SHA-256 is logged short. Missing inputs get plain messages (never downloads, never bundled
-assets). The Suite never uses the network; it reads local files only. Team names/colours come from the open roster
+bundled or copied and its SHA-256 is logged short. Missing inputs get plain messages (never downloads; the two bundled
+scorebug style movies ship in `overtime_roster/assets/scorebug/`). The Suite never uses the network; it reads local files only. Team names/colours come from the open roster
 (or the 32-abbreviation fallback).
 
 US 1.60 update helper: `suite_update_pick(kind='pkg'|'folder', path='')` records the user's source (picker, app
@@ -348,8 +351,8 @@ package gets the plain fake-signed message (`MSG_DECRYPT`). No `NHL24PC Install.
 Slices/calls and error messages follow `02_integration-design/output/formats-and-engine.md` §13 and `ui-and-tabs.md`
 §5. Tests (`tests/test_suite_tab.py`, engine tests) use synthetic temp fixtures only (no real game tree, no S:/, no
 network, no copyrighted assets). Credit: "Centre Ice Mods" (independent reimplementation of the Centre Ice Modding
-Suite formats: textures, scorebugs, roster databases and mod packaging; no Centre Ice binaries, game files or mod
-payloads are shipped).
+Suite formats: textures, scorebugs, roster databases and mod packaging; no Centre Ice code, binaries, game files or
+`.cimspkg` payloads are shipped; the bundled scorebug style movies are credited in `NOTICE.md`).
 
 ## Running and testing
 

@@ -24,6 +24,8 @@ NEEDED = [os.path.join(WEB, *p) for p in (
                                                         'suite-mods', 'suite-package')),
     *(('css', 'tabs', f'{name}.css') for name in TABS),
     ('vendor', 'react.production.min.js'), ('vendor', 'react-dom.production.min.js'), ('vendor', 'htm.module.js'))]
+NEEDED += [os.path.join(ASSETS, 'scorebug', name) for name in (
+    'score_clock_espn.gfx', 'score_clock_prime.gfx')]
 BACKGROUND = '#111116'
 TITLE_BAR = 0x161111        # the title bar's colour on Windows 11 (#111116 as Windows writes it: blue, green, red)
 LARGEST, SHARE, MIN_SIZE = (1760, 1100), (0.9, 0.94), (940, 640)   # the window: most of the screen
