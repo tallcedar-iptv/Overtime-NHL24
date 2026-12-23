@@ -1,0 +1,395 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "prospects.schema.json",
+  "title": "Overtime NHL 24 Prospects Canonical Dataset v1",
+  "description": "Canonical, repeatable prospects dataset for the optional Overtime NHL 24 prospects update. One player object per prospect; seasons/rankings/tournaments are nested. Raw scraped pages are never part of this format - only facts, derived features and provenance references.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "dataset_id", "generated_at_utc", "scope", "credits", "prospects"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "dataset_id": { "type": "string", "minLength": 1 },
+    "generated_at_utc": { "type": "string", "format": "date-time" },
+    "as_of_date": { "type": "string", "format": "date" },
+    "scope": { "$ref": "#/$defs/scope" },
+    "league_strength_ref": { "type": "string" },
+    "notes": { "type": "string" },
+    "credits": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/credit" }
+    },
+    "prospects": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/prospect" }
+    }
+  },
+  "$defs": {
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target_draft_year"],
+      "properties": {
+        "target_draft_year": { "type": "integer", "minimum": 2020, "maximum": 2035 },
+        "includes_wjc_2027": { "type": "boolean" },
+        "includes_drafted_amateur_players": { "type": "boolean" },
+        "includes_non_target_draft_class": { "type": "boolean" },
+        "notes": { "type": "string" }
+      }
+    },
+    "credit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "name", "credit"],
+      "properties": {
+        "source_id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "url": { "type": "string" },
+        "credit": { "type": "string", "minLength": 1 },
+        "license_note": { "type": "string" }
+      }
+    },
+    "provenance_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "covers", "fetched_at_utc", "url", "credit", "method"],
+      "properties": {
+        "source_id": { "type": "string", "minLength": 1 },
+        "covers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "fetched_at_utc": { "type": "string", "format": "date-time" },
+        "as_of_date": { "type": ["string", "null"], "format": "date" },
+        "url": { "type": "string" },
+        "credit": { "type": "string", "minLength": 1 },
+        "license_note": { "type": "string" },
+        "method": {
+          "type": "string",
+          "enum": ["user_fetch", "browser_export", "manual_entry", "csv_import", "seed", "derived"]
+        }
+      }
+    },
+    "prospect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prospect_id",
+        "identity",
+        "draft_class_year",
+        "status",
+        "seasons",
+        "rankings",
+        "tournaments",
+        "provenance"
+      ],
+      "properties": {
+        "prospect_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9]{4}$",
+          "description": "Stable slug plus birth year (or draft-year fallback). Never reuse or recycle."
+        },
+        "identity": { "$ref": "#/$defs/identity" },
+        "draft_class_year": { "type": "integer", "minimum": 2020, "maximum": 2035 },
+        "status": { "$ref": "#/$defs/status" },
+        "seasons": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/season" }
+        },
+        "rankings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ranking" }
+        },
+        "tournaments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/tournament" }
+        },
+        "derived": {
+          "anyOf": [
+            { "$ref": "#/$defs/derived_features" },
+            { "type": "null" }
+          ]
+        },
+        "model_outputs": {
+          "anyOf": [
+            { "$ref": "#/$defs/model_outputs" },
+            { "type": "null" }
+          ]
+        },
+        "notes": { "type": "string" },
+        "provenance": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/provenance_entry" }
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "position", "position_group"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "birth_date": {
+          "anyOf": [
+            { "type": "string", "format": "date" },
+            { "type": "null" }
+          ]
+        },
+        "position": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "position_group": { "type": "string", "enum": ["F", "D", "G"] },
+        "shoots": {
+          "anyOf": [
+            { "type": "string", "enum": ["L", "R"] },
+            { "type": "null" }
+          ]
+        },
+        "height_cm": {
+          "anyOf": [
+            { "type": "number", "minimum": 140, "maximum": 220 },
+            { "type": "null" }
+          ]
+        },
+        "weight_kg": {
+          "anyOf": [
+            { "type": "number", "minimum": 40, "maximum": 150 },
+            { "type": "null" }
+          ]
+        },
+        "nationality": {
+          "anyOf": [
+            { "type": "string", "pattern": "^[A-Z]{3}$" },
+            { "type": "null" }
+          ]
+        },
+        "hometown": {
+          "anyOf": [
+            { "type": "string" },
+            { "type": "null" }
+          ]
+        },
+        "external_ids": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "roster_status",
+        "include_in_draft_pool_default",
+        "current_team_level",
+        "as_of_date"
+      ],
+      "properties": {
+        "roster_status": {
+          "type": "string",
+          "enum": [
+            "undrafted_amateur",
+            "drafted_amateur",
+            "nhl_roster",
+            "ahl_roster",
+            "other_pro",
+            "retired",
+            "unknown"
+          ]
+        },
+        "include_in_draft_pool_default": {
+          "type": "boolean",
+          "description": "True for undrafted amateurs in scope and for drafted junior/NCAA players outside NHL/AHL systems; false for NHL/AHL roster players and out-of-scope draft classes."
+        },
+        "draft": {
+          "anyOf": [
+            { "$ref": "#/$defs/draft" },
+            { "type": "null" }
+          ]
+        },
+        "current_team": {
+          "anyOf": [
+            { "type": "string" },
+            { "type": "null" }
+          ]
+        },
+        "current_league_id": {
+          "anyOf": [
+            { "type": "string" },
+            { "type": "null" }
+          ]
+        },
+        "current_team_level": {
+          "type": "string",
+          "enum": ["junior", "ncaa", "euro_pro", "euro_junior", "ahl", "nhl", "other", "unknown"]
+        },
+        "as_of_date": { "type": "string", "format": "date" },
+        "status_source": {
+          "anyOf": [
+            { "type": "string" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["not_drafted", "drafted", "rights_expired", "unknown"]
+        },
+        "year": {
+          "anyOf": [{ "type": "integer", "minimum": 2000, "maximum": 2035 }, { "type": "null" }]
+        },
+        "round": {
+          "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 15 }, { "type": "null" }]
+        },
+        "pick": {
+          "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 400 }, { "type": "null" }]
+        },
+        "overall": {
+          "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 400 }, { "type": "null" }]
+        },
+        "team": {
+          "anyOf": [{ "type": "string", "maxLength": 8 }, { "type": "null" }]
+        }
+      }
+    },
+    "season": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["season", "season_type", "league_id", "team", "gp", "goals", "assists", "points"],
+      "properties": {
+        "season": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "season_type": { "type": "string", "enum": ["regular_season", "playoffs"] },
+        "league_id": { "type": "string", "minLength": 1 },
+        "league_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "team": { "type": "string", "minLength": 1 },
+        "team_abbrev": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "level": {
+          "anyOf": [
+            { "type": "string", "enum": ["junior", "ncaa", "euro_pro", "euro_junior", "ahl", "nhl", "other"] },
+            { "type": "null" }
+          ]
+        },
+        "age": {
+          "anyOf": [{ "type": "number", "minimum": 13, "maximum": 45 }, { "type": "null" }]
+        },
+        "gp": { "type": "integer", "minimum": 0 },
+        "goals": { "type": "integer", "minimum": 0 },
+        "assists": { "type": "integer", "minimum": 0 },
+        "points": { "type": "integer", "minimum": 0 },
+        "pim": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "plus_minus": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+        "shots": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "ppg": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+        "source_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "as_of_date": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] }
+      }
+    },
+    "ranking": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "rank", "list_size"],
+      "properties": {
+        "source_id": { "type": "string", "minLength": 1 },
+        "source_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "author": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "published_date": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] },
+        "list_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "rank": { "type": "integer", "minimum": 1 },
+        "list_size": { "type": "integer", "minimum": 1 },
+        "url": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "notes": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+      }
+    },
+    "tournament": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "status"],
+      "properties": {
+        "event_id": { "type": "string", "minLength": 1 },
+        "season": { "anyOf": [{ "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" }, { "type": "null" }] },
+        "team": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "status": { "type": "string", "enum": ["named", "played", "unknown"] },
+        "gp": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "goals": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "assists": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "points": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "ppg": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+        "role": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "source_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "as_of_date": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] }
+      }
+    },
+    "derived_features": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["features_version"],
+      "properties": {
+        "features_version": { "type": "string", "minLength": 1 },
+        "computed_at_utc": { "type": "string", "format": "date-time" },
+        "primary_season": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "prior_season": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "two_year_available": { "type": "boolean" },
+        "age_current": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "age_prior": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "age_expected_growth": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "ppg_current": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "ppg_prior": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "ppg_delta": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "ppg_ratio": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "nhle_ppg_current": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "nhle_ppg_prior": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "nhle_ppg_delta": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "nhle_ppg_ratio": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "league_factor_current": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "league_factor_prior": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "league_factor_ratio": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "transition_type": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "new_league": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+        "first_year_in_league": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+        "adaptation_index": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "rel_to_league_avg": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "rel_to_age_cohort_avg": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "consensus_rank": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "best_rank": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+        "worst_rank": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+        "rank_count": { "type": "integer", "minimum": 0 },
+        "log_consensus_rank": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "wjc_ppg": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "wjc_ppg_shrunk": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "flags": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "extra_features": {
+          "type": "object",
+          "additionalProperties": { "type": ["number", "boolean", "string", "null"] }
+        }
+      }
+    },
+    "model_outputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model_version", "computed_at_utc"],
+      "properties": {
+        "model_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "model_version": { "type": "string", "minLength": 1 },
+        "computed_at_utc": { "type": "string", "format": "date-time" },
+        "rating_scale": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "overall": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 100 }, { "type": "null" }] },
+        "potential": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 100 }, { "type": "null" }] },
+        "nhl_equivalency_ppg": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+        "star_probability": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] },
+        "nhler_probability": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] },
+        "confidence": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] },
+        "role_projection": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "notes": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+      }
+    }
+  }
+}

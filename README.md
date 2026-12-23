@@ -5,9 +5,27 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.13** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.14** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.14
+
+- **Scorebug high-resolution previewer with Show controls:** the Scorebug page now includes a bundled Ruffle/Flash
+  preview of the real ESPN+ and NHL on Prime Video scorebug movies, with Show toggles (Power play, Penalty kill, Shots,
+  Player info, Goal, Message, Animate, Whole screen, Dark background), score/period/clock/team controls and debounced
+  reload. It is lazy-loaded only when the Scorebug page opens and uses no network.
+- **Center Ice tab (Phase 2):** Suite now has a Center Ice page for arena logos (slots 0–33, Utah = 22): stock and
+  result previews, From file (PNG/JPG/JPEG/BMP/TGA/DDS), optional user-triggered **Fetch from TheFaceoff.net** (one
+  request at a time, cached locally with credit, personal use only), template check, apply, verify and undo through the
+  normal Suite backup/read-back transaction. No automatic fetch on startup or tab open.
+- **Prospects update foundation (2027 draft class):** bundled a credited 37-player 2027 seed (27 undrafted 2027, 9
+  drafted amateurs, 1 2028 context player; 54 season rows, 11 WJC named), the canonical dataset schema, a deterministic
+  two-season NHLe/age/rankings/WJC rating and potential model, provenance-preserving merge/CSV import, and a headless
+  game-apply engine verified on a copy of a real `RosterCustom` save (18 new, 4 updated, idempotent re-run, save CRC
+  checks pass). The game-facing Patch toggle/preview UI is the next step and is not exposed yet.
+- Everything from 0.1.13 (wrapped scorebug stat labels, Utah blue textures/save colours, division-logo DDS fix) is
+  unchanged.
 
 ## What's new in 0.1.13
 
@@ -79,7 +97,7 @@ Current version: **0.1.13** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.13` GitHub Release carry the rebuilt 0.1.13 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.14` GitHub Release carry the rebuilt 0.1.14 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet
@@ -94,8 +112,8 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
    - **Easiest — everything in one ZIP:** on the repository page press **Code → Download ZIP**, extract it. The ZIP
      contains `OvertimeNHL24.exe`, the included emulator build (`emulator\dist\`, the Tallcedar-native build: HajDEO
      v0.9.5 + hilals v1.0.2 + Utah Mammoth + the video-memory fix) and the source. The build renames Arizona to Utah in
-     game on APP_VER 01.00 and 01.60 by itself; the Mammoth jersey textures are fetched automatically on first Setup
-     when missing (or with **Apply Utah update to all builds**). A hilals build whose game is APP_VER 01.00 gets the
+     game on APP_VER 01.00 and 01.60 by itself; the 64 bundled Mammoth textures and team colours are applied by Setup
+     automatically when missing (or with **Apply Utah update to all builds**; **Restore stock Utah files** reverts them). A hilals build whose game is APP_VER 01.00 gets the
      rebuilt hilals v1.0.2 `nhl24.exe` from release `v0.1.7` (backup `nhl24.exe.hilals-1.0.2.stock` kept); on 01.60
      hilals' own exe stays. Then skip to step 3.
    - **Or just the app:** download `OvertimeNHL24.exe` from the
@@ -108,9 +126,9 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
    - press **Find game…** and pick your `game\` folder (this points every build at the one game folder);
    - pick a build in the list — *Tallcedar-native* is included and picked first — or press
      **Download hilals** / **Download HajDEO** to fetch one of those builds from GitHub into this folder (needs the
-     internet). The first time Setup opens with the Tallcedar-native build and no Utah textures in its `user` folder, the
-     app fetches hilals' Utah Mammoth textures in the background (needs the internet); **Apply Utah update to all builds**
-     re-applies them to every hilals/Tallcedar-native build (no custom roster slot, your rosters untouched). On a hilals
+     internet). Setup applies the 64 bundled Utah textures and team colours to the Tallcedar-native build (no internet needed);
+     **Apply Utah update to all builds** re-applies them to every hilals/Tallcedar-native build (no custom roster slot,
+     your rosters untouched), and **Restore stock Utah files** reverses the textures and colour change. On a hilals
      build with APP_VER 01.00 and hilals' shipped v1.0.2 `nhl24.exe`, the same update (or the automatic first Setup
      look) also replaces `nhl24.exe` with the rebuilt hilals 1.0.2 from release `v0.1.7` (about 60 MB, pinned SHA-256,
      hilals' own file kept beside it as `nhl24.exe.hilals-1.0.2.stock`; on APP_VER 01.60 hilals' own exe is kept);
@@ -141,11 +159,13 @@ updates itself, and how to rebuild it.
 - `emulator\dist\` — the included Tallcedar-native emulator build (patched HajDEO + hilals build with the Utah rename and
   memory fix). **Only the repository ZIP contains `emulator\dist\`**; if you download only the release `OvertimeNHL24.exe`,
   use Setup → **Download hilals** or **Download HajDEO** to fetch a build (or extract the repository ZIP).
-- The **scorebug style movies** `score_clock_espn.gfx` (ESPN+) and `score_clock_prime.gfx` (NHL on Prime Video) are
-  included in `source\overtime_roster\assets\scorebug\` and bundled in `OvertimeNHL24.exe`.
-- No NHL 24 game files, no US 1.60 update, no Oodle DLL, no Centre Ice SWF/Ruffle preview files, no `nhl_game-meta.xml`, no
-  `.cimspkg` mod package, no `ratings.json`, and no Utah textures are bundled or shipped. All other game-derived/third-party
-  inputs come from your own copy.
+- The **scorebug style movies** `score_clock_espn.gfx` (ESPN+) and `score_clock_prime.gfx` (NHL on Prime Video), plus
+  the offline high-resolution previewer (`preview.html`, `espn.swf`, `prime.swf`, Ruffle) are included in
+  `source\overtime_roster\assets\scorebug\` and bundled in `OvertimeNHL24.exe`.
+- The **Utah Mammoth bundle** (`source\overtime_roster\assets\utah\`: 64 DDS textures, manifest and team-colour
+  values) is included and applied to the game/build by Setup; **Restore stock Utah files** removes/restores it.
+- No NHL 24 game files, no US 1.60 update, no Oodle DLL, no `nhl_game-meta.xml`, no `.cimspkg` mod package and no
+  `ratings.json` are bundled or shipped. All other game-derived/third-party inputs come from your own copy.
 
 **You must supply:**
 1. **Your own dumped NHL 24 US base 01.00 game files** (`CUSA37933`) in `game\` (`game\eboot.bin` and `game\Data\`).
@@ -180,11 +200,11 @@ updates itself, and how to rebuild it.
    game files (so it affects Play Now/Franchise until you load a custom roster); Overtime backs it up and can revert it.
 6. **Optional `nhl_game-meta.xml`** for the Teams & DB editor's field labels — auto-discovered from your game files/cache
    or chosen from your own files; without it fields fall back to short tags.
-7. **Utah Mammoth textures** — not committed/bundled (modified game art). On a fresh install with a hilals/Tallcedar-native
-   build and internet, Setup **automatically fetches hilals' public Utah pack** on first load, copies only the `.dds`
-   textures into the build's `user\texture_override`, and for a hilals build on APP_VER 01.00 also installs the pinned
-   rebuilt hilals 1.0.2 exe (backup kept). If you are offline on first start, press **Apply Utah update to all builds**
-   later; no custom roster is changed. The Tallcedar-native `nhl24.exe` already renames Arizona to Utah in game.
+7. **Utah Mammoth bundle** — the 64 DDS textures and team-colour values are bundled (`assets/utah/`, owner-authorized);
+   Setup copies them into the build and patches `nhl_game.db` / `initial_experience.db` / existing `RosterCustom*` saves
+   through a backed-up Suite transaction (hilals' Utah pack plus Overtime additions, credited in `NOTICE.md`). A hilals
+   build on APP_VER 01.00 also gets the pinned rebuilt hilals 1.0.2 exe (backup kept). The Tallcedar-native `nhl24.exe`
+   already renames Arizona to Utah in game. **Restore stock Utah files** reverts the textures and colour change.
 
 ### Fresh slate: from only your US 01.00 game files to playing
 
@@ -193,8 +213,8 @@ updates itself, and how to rebuild it.
 2. Put your dumped US 01.00 game files in `game\` (`game\eboot.bin` and `game\Data\` must be there).
 3. Start `OvertimeNHL24.exe` (SmartScreen: **More info → Run anyway**), open **Setup**, press **Find game…**, pick `game\`,
    and pick the included **Tallcedar-native** build (or press **Download hilals** / **Download HajDEO** if you downloaded
-   only the exe). With internet, the first Setup look fetches the Utah Mammoth textures automatically; otherwise use
-   **Apply Utah update to all builds** later.
+   only the exe). Setup applies the bundled Utah Mammoth textures and team colours automatically; use
+   **Apply Utah update to all builds** for the other builds or **Restore stock Utah files** to revert.
 4. Bring your own US 1.60 update and apply it with **Suite → Game → US 1.60 update** (`Choose PKG…` or
    `Choose game-UPDATE folder…` → `Check update` → `Install update`, game closed, ~6 GB free). This is required for
    Mods and Suite writes; `game\` is never changed.
@@ -364,21 +384,23 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 
 ### Utah Mammoth textures and rename (all builds)
 
-The hilals build ships its **Utah Mammoth** textures as a separate release asset (`NHL24-Utah-Roster-*.zip`). The app
-uses only the `.dds` textures (not committed to this repository — they are modified game art), and for a hilals build on
-APP_VER 01.00 it also installs our rebuilt hilals v1.0.2 `nhl24.exe` from release `v0.1.7`:
+Overtime bundles the Utah Mammoth textures and team colours in `source/overtime_roster/assets/utah/` (64 DDS textures,
+manifest, colours; hilals' Utah pack plus Overtime additions, credited in `NOTICE.md`, bundled with repository owner
+authorization). Setup copies them into the build's `user\texture_override`, patches the team colours in `nhl_game.db`,
+`initial_experience.db` and existing `RosterCustom*` saves through a backed-up Suite transaction, and for a hilals build on
+APP_VER 01.00 also installs our rebuilt hilals v1.0.2 `nhl24.exe` from release `v0.1.7`:
 
 - **Automatic on a fresh install:** the first time Setup looks at a hilals/Tallcedar-native build whose
-  `user\texture_override` has no `.dds` files, the app fetches the textures on its own (downloads hilals' pack asset,
-  takes the textures only) and copies them into every hilals/Tallcedar-native build. It also runs automatically when a
-  hilals build has hilals' shipped v1.0.2 `nhl24.exe` and the game's effective APP_VER (the update overlay in
-  `game-UPDATE` wins) is **01.00**: it downloads the rebuilt exe (about 60 MB; progress in the Help bar), checks its
-  pinned SHA-256 and size, keeps hilals' own file as `nhl24.exe.hilals-1.0.2.stock` beside it and replaces `nhl24.exe`
-  atomically. Skipped while the game runs or a job is busy; **no custom roster is involved**.
-- **Apply Utah update to all builds** does the same by hand (or retries after an offline first start): if any of those
-  builds already has the textures they are copied to the others without downloading; otherwise the newest hilals release
-  with the Utah asset is downloaded and checked against GitHub's sha256. The scripts inside hilals' zip are never run.
-  Close NHL 24 first: the app refuses while it is running.
+  `user\texture_override` has no `.dds` files, the app copies the bundled textures into every hilals/Tallcedar-native
+  build and applies the blue team colours. It also runs automatically when a hilals build has hilals' shipped v1.0.2
+  `nhl24.exe` and the game's effective APP_VER (the update overlay in `game-UPDATE` wins) is **01.00**: it downloads the
+  rebuilt exe (about 60 MB; progress in the Help bar), checks its pinned SHA-256 and size, keeps hilals' own file as
+  `nhl24.exe.hilals-1.0.2.stock` beside it and replaces `nhl24.exe` atomically. Skipped while the game runs or a job is
+  busy; **no custom roster is involved**.
+- **Apply Utah update to all builds** does the same by hand (or retries after Setup points at the game folder): it
+  copies/repairs the bundled textures and applies the colours; no texture download is needed. Close NHL 24 first: the
+  app refuses while it is running.
+- **Restore stock Utah files** removes/restores the Utah textures and reverses the colour patch.
 - Which `nhl24.exe` the hilals build keeps:
 
   | hilals build's exe | Game APP_VER | What the app does |

@@ -46,7 +46,7 @@ not an exact reproduction; hidden prior group vectors/prior Edge are approximate
 
 ## Mods tab
 
-Overtime 0.1.13 keeps the **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
+Overtime 0.1.14 keeps the **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
 installs/reverts it through Overtime's own engine and backup (`backups/mods`, never Centre Ice's `user\cims_mod_backup`).
 It needs a US NHL 24 01.00 base plus the US 1.60 update (`game-UPDATE`), the game closed, and enough free space; it gates
 on stock sizes and SHA-256 hashes and never runs `CIMS-Mod-Installer.exe`. Credit for the `.cimspkg` format and engine
@@ -57,13 +57,15 @@ package changes game data only: Scorebug and the other Suite tools need no packa
 
 ## Suite tab
 
-Overtime 0.1.9 adds a **Suite** tab after Mods (Ctrl+7) that reimplements the Centre Ice Modding Suite formats for
+Overtime adds a **Suite** tab after Mods (Ctrl+7) that reimplements the Centre Ice Modding Suite formats for
 your own NHL 24 game folder: texture browser with PNG preview/export, replacement pictures and a mod list; scorebug
 (EA default, ESPN+ and NHL on Prime Video; EA default restores the original stock movies saved before the first custom
-write; 56/52 settings, `.nhl24bug` packs, movie settings block read/write, in-game readout, schematic preview, apply
-with backup/read-back/rollback); a generic T3DB roster database editor (loose `.db` always,
+write; 56/52 settings, `.nhl24bug` packs, movie settings block read/write, in-game readout, schematic preview and a
+bundled high-resolution Ruffle previewer with Show controls, apply with backup/read-back/rollback); Center Ice (arena
+center-logo slots 0-33 with stock/result previews, PNG/JPG/BMP/TGA/DDS import, optional user-triggered allow-listed
+Fetch from TheFaceoff.net with local credit/cache, template check, apply/verify/undo); a generic T3DB roster database editor (loose `.db` always,
 the five game databases read from the game with CSV export/import and copy from `nhl_game` to the other four); mod
-list apply/undo/restore stock under `backups/suite`; and a `.cimspkg` builder + read-only inspect. Installing a
+list apply/undo/restore stock under `backups/suite`; Center Ice; and a `.cimspkg` builder + read-only inspect. Installing a
 `.cimspkg` is the Mods tab. The **US 1.60 update helper** installs your own fake-signed US 1.60 PKG or extracted
 `game-UPDATE` folder with the bundled emulator extractor, checks the 24 stock targets and swaps `game-UPDATE` with
 rollback; `game\` is never changed and a retail Sony package gets a plain message.
@@ -80,8 +82,8 @@ manual `score_clock_*.gfx`; an optional style folder, your own `CenterIceModding
 movie can override them. No game data, meta XML, Oodle DLL or other external input is bundled or downloaded: `nhl_game-meta.xml` is discovered
 automatically from the game legacy files (cached under `suite/meta-cache`) or picked from your own files, the Oodle
 library is optional and discovered read-only next to Overtime or in your Centre Ice folder, team colours come from the
-open roster, and missing inputs show plain messages. The Suite never uses the network. Credit: **Centre Ice Mods** for the formats (independent
-reimplementation; no Centre Ice code, binaries, game files, `.cimspkg` payloads or other mod assets; the bundled scorebug style movies are credited in `NOTICE.md`). The Ratings Model in Patch credits
+open roster, and missing inputs show plain messages. The Suite uses the network only when you press **Fetch from TheFaceoff.net** on the Center Ice page (allow-listed hosts, one request at a time, local cache with credit); nothing is fetched on startup or tab open. Credit: **Centre Ice Mods** for the formats (independent
+reimplementation; no Centre Ice code, binaries, game files, `.cimspkg` payloads or other mod assets; the bundled scorebug style movies and Ruffle previewer are credited in `NOTICE.md`). The Ratings Model in Patch credits
 **MoneyPuck.com** for its public `seasonSummary` CSVs (free for non-commercial use, listed public CSVs only, per-user
 local cache, raw data not redistributed).
 
@@ -91,6 +93,7 @@ local cache, raw data not redistributed).
 - `docs\CORE24.md` — the roster engine (`nhl24_core\`).
 - `docs\STRATEGY24.md` — the evidence behind each strategy field.
 - `docs\SETUP.md` — the Setup tab: builds, settings, controls, launching.
+- `docs\PROSPECTS.md` — the 2027 prospects data/model core and headless game apply (offline; Patch UI next).
 - `docs\PERF.md` — the F9 overlay.
 
 ## Licence

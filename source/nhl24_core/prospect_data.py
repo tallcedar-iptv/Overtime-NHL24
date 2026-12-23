@@ -1,0 +1,819 @@
+"""Canonical prospects dataset: validation, derived features, model enrichment, CSV merge.
+
+Offline and deterministic.  No network, no import-time I/O.  Canonical facts live in a
+versioned JSON document validated against prospects_schema.json; derived features and
+model outputs are recomputable and carry a version.  The evaluation feeds are fetched
+only by explicit user action elsewhere; this module only merges/recomputes local data.
+"""
+from __future__ import annotations
+
+import csv
+import datetime as _dt
+import hashlib
+import json
+import math
+import pathlib
+import re
+
+from . import prospect_model
+
+SCHEMA_PATH = pathlib.Path(__file__).with_name('prospects_schema.json')
+FEATURES_VERSION = '1.0.0'
+SEED_PATH = pathlib.Path(__file__).with_name('prospects_2027.seed.json')
+
+# schema league_id -> prototype model league group (the prototype uses older names)
+LEAGUE_ID_TO_MODEL = {
+    'nhl': 'NHL', 'ahl': 'AHL', 'khl': 'KHL', 'shl': 'SHL', 'liiga': 'LIIGA', 'nl': 'SWISS_NLA',
+    'czech': 'CZE', 'ncaa_big_ten': 'NCAA_BIG10', 'ncaa_nchc': 'NCAA_NCHC',
+    'ncaa_hockey_east': 'NCAA_HOCKEY_EAST', 'ncaa_ccha': 'NCAA_CCHA', 'ncaa_ecac': 'NCAA_ECAC',
+    'ncaa_wcha': 'NCAA_WCHA', 'ohl': 'OHL', 'whl': 'WHL', 'qmjhl': 'QMJHL',
+    'allsvenskan': 'ALLSVENSKAN', 'mhl': 'MHL', 'vhl': 'VHL', 'ushl': 'USHL',
+    'usntdp_u18': 'NTDP', 'j20_nationell': 'SWEDEN_J20', 'u20_sm_sarja': 'FINLAND_U20',
+    'del': 'DEL', 'icehl': 'ICEHL', 'slovak': 'SLOVAK', 'nahl': 'NAHL', 'bchl': 'BCHL',
+    'echl': 'ECHL', 'usports': 'USPORTS',
+}
+# extra factors not in the prototype table (seed estimates from league_strength.csv)
+LEAGUE_FACTORS = dict(prospect_model.LEAGUE_FACTORS)
+LEAGUE_FACTORS.update({'MHL': 0.22, 'VHL': 0.36, 'SLOVAK': 0.35, 'ICEHL': 0.38})
+LEAGUE_FACTORS.setdefault('USPORTS', 0.35)
+
+# age -> expected scoring growth to the next age (age_growth_curve.seed.csv provisional/cited values)
+AGE_GROWTH = {16: 0.35, 17: 0.30, 18: 0.29, 19: 0.18, 20: 0.10, 21: 0.06,
+              22: 0.04, 23: 0.03, 24: 0.01, 25: 0.00}
+WJC_EVENT = 'wjc-20-2027'
+
+
+def _num(value, default=None):
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return default
+    return out if math.isfinite(out) else default
+
+
+def _round(value, places=4):
+    if value is None:
+        return None
+    return round(float(value), places)
+
+
+def load_schema():
+    return json.loads(SCHEMA_PATH.read_text(encoding='utf-8'))
+
+
+def _is_type(value, kind):
+    if kind == 'null':
+        return value is None
+    if kind == 'boolean':
+        return isinstance(value, bool)
+    if kind == 'integer':
+        return isinstance(value, int) and not isinstance(value, bool)
+    if kind == 'number':
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if kind == 'string':
+        return isinstance(value, str)
+    if kind == 'array':
+        return isinstance(value, list)
+    if kind == 'object':
+        return isinstance(value, dict)
+    return True
+
+
+def _resolve_ref(root, ref):
+    if not ref.startswith('#/'):
+        raise ValueError('unsupported schema ref ' + ref)
+    node = root
+    for part in ref[2:].split('/'):
+        node = node[part]
+    return node
+
+
+def _date_ok(value, fmt):
+    if value is None:
+        return True
+    text = str(value)
+    try:
+        if fmt == 'date':
+            _dt.date.fromisoformat(text)
+        elif fmt == 'date-time':
+            if text.endswith('Z'):
+                text = text[:-1] + '+00:00'
+            _dt.datetime.fromisoformat(text)
+        else:
+            return True
+    except ValueError:
+        return False
+    return True
+
+
+def _validate_node(value, schema, root, path, errors):
+    if '$ref' in schema:
+        return _validate_node(value, _resolve_ref(root, schema['$ref']), root, path, errors)
+    if 'anyOf' in schema:
+        ok = False
+        for option in schema['anyOf']:
+            probe = []
+            _validate_node(value, option, root, path, probe)
+            if not probe:
+                ok = True
+                break
+        if not ok:
+            errors.append(f'{path}: does not match any allowed shape')
+        return
+    if 'const' in schema and value != schema['const']:
+        errors.append(f'{path}: must be {schema["const"]!r}')
+    if 'enum' in schema and value not in schema['enum']:
+        errors.append(f'{path}: value {value!r} not in allowed set')
+    kind = schema.get('type')
+    if kind is not None:
+        kinds = kind if isinstance(kind, list) else [kind]
+        if not any(_is_type(value, k) for k in kinds):
+            errors.append(f'{path}: expected {" or ".join(kinds)}')
+            return
+    if value is None:
+        return
+    if isinstance(value, str):
+        if 'minLength' in schema and len(value) < schema['minLength']:
+            errors.append(f'{path}: too short')
+        if 'maxLength' in schema and len(value) > schema['maxLength']:
+            errors.append(f'{path}: too long')
+        if 'pattern' in schema and re.fullmatch(schema['pattern'], value) is None:
+            errors.append(f'{path}: does not match pattern')
+        if 'format' in schema and not _date_ok(value, schema['format']):
+            errors.append(f'{path}: invalid {schema["format"]}')
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if 'minimum' in schema and value < schema['minimum']:
+            errors.append(f'{path}: below minimum')
+        if 'maximum' in schema and value > schema['maximum']:
+            errors.append(f'{path}: above maximum')
+    if isinstance(value, list):
+        if 'minItems' in schema and len(value) < schema['minItems']:
+            errors.append(f'{path}: too few items')
+        item_schema = schema.get('items')
+        if item_schema:
+            for i, item in enumerate(value):
+                _validate_node(item, item_schema, root, f'{path}[{i}]', errors)
+    if isinstance(value, dict):
+        for key in schema.get('required', []):
+            if key not in value:
+                errors.append(f'{path}: missing {key}')
+        props = schema.get('properties', {})
+        addl = schema.get('additionalProperties', True)
+        for key, item in value.items():
+            if key in props:
+                _validate_node(item, props[key], root, f'{path}.{key}', errors)
+            elif addl is False:
+                errors.append(f'{path}: unexpected property {key}')
+            elif isinstance(addl, dict):
+                _validate_node(item, addl, root, f'{path}.{key}', errors)
+
+
+def validate_dataset(data):
+    """Validate a canonical dataset against the bundled schema; returns a list of error strings."""
+    errors = []
+    if not isinstance(data, dict):
+        return ['root: expected object']
+    _validate_node(data, load_schema(), load_schema(), 'dataset', errors)
+    if isinstance(data.get('prospects'), list):
+        ids = set()
+        credit_ids = {c.get('source_id') for c in data.get('credits', []) if isinstance(c, dict)}
+        for i, item in enumerate(data['prospects']):
+            if not isinstance(item, dict):
+                continue
+            pid = item.get('prospect_id')
+            if pid in ids:
+                errors.append(f'prospects[{i}].prospect_id: duplicate {pid}')
+            ids.add(pid)
+            for j, prov in enumerate(item.get('provenance') or []):
+                sid = prov.get('source_id') if isinstance(prov, dict) else None
+                if sid and credit_ids and sid not in credit_ids:
+                    errors.append(f'prospects[{i}].provenance[{j}].source_id: unknown credit {sid}')
+    return errors
+
+
+def assert_valid(data):
+    errors = validate_dataset(data)
+    if errors:
+        raise ValueError('invalid prospects dataset: ' + '; '.join(errors[:8]))
+    return True
+
+
+def load_dataset(path=None):
+    """Load and validate a canonical dataset from `path` (or the bundled seed)."""
+    path = pathlib.Path(path) if path is not None else SEED_PATH
+    data = json.loads(path.read_text(encoding='utf-8'))
+    assert_valid(data)
+    return data
+
+
+def dataset_hash(data):
+    """Stable hash of the canonical dataset facts (without derived/model blocks)."""
+    clean = dict(data)
+    clean['prospects'] = []
+    for item in data.get('prospects', []):
+        p = dict(item)
+        p.pop('derived', None)
+        p.pop('model_outputs', None)
+        clean['prospects'].append(p)
+    text = json.dumps(clean, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+# --- canonical facts -> model input ------------------------------------------------------------------------------
+def _model_position(position):
+    p = str(position or 'C').upper().strip()
+    if '/' in p:
+        p = p.split('/')[0].strip()
+    if p in ('D', 'LD', 'RD'):
+        return 'D' if p == 'D' else p
+    if p in ('C', 'LW', 'RW', 'F'):
+        return p
+    if p == 'G':
+        return 'G'
+    return 'C'
+
+
+def _model_league(league_id):
+    key = str(league_id or '').lower()
+    return LEAGUE_ID_TO_MODEL.get(key, key.upper() or 'UNKNOWN')
+
+
+def _height_in(cm):
+    value = _num(cm)
+    return int(round(value / 2.54)) if value else None
+
+
+def _weight_lb(kg):
+    value = _num(kg)
+    return int(round(value * 2.20462)) if value else None
+
+
+def _model_seasons(prospect):
+    out = []
+    for row in prospect.get('seasons', []):
+        if row.get('season_type') != 'regular_season':
+            continue
+        gp = int(row.get('gp') or 0)
+        if gp <= 0:
+            continue
+        goals, assists = row.get('goals'), row.get('assists')
+        out.append({
+            'season': row.get('season'),
+            'league': _model_league(row.get('league_id')),
+            'team': row.get('team'),
+            'gp': gp,
+            'g': goals if goals is not None else (None if str(prospect.get('identity', {}).get('position_group')) == 'G' else 0),
+            'a': assists if assists is not None else (None if str(prospect.get('identity', {}).get('position_group')) == 'G' else 0),
+            'pim': row.get('pim'),
+        })
+    return out
+
+
+def canonical_to_model_player(prospect, derived=None):
+    """Map one canonical prospect record to a prospect_model.evaluate_player input."""
+    ident = prospect.get('identity') or {}
+    status = prospect.get('status') or {}
+    draft = status.get('draft') or {}
+    roster = status.get('roster_status', 'unknown')
+    target_year = prospect.get('draft_class_year', 2027)
+    if roster == 'undrafted_amateur':
+        model_status = f'eligible_{target_year}'
+    elif roster == 'drafted_amateur':
+        model_status = 'drafted'
+    elif roster in ('nhl_roster', 'ahl_roster'):
+        model_status = 'nhl_roster' if roster == 'nhl_roster' else 'ahl_roster'
+    else:
+        model_status = roster
+    pool_default = bool(status.get('include_in_draft_pool_default', False)) or roster == 'drafted_amateur'
+    if draft.get('status') != 'drafted' and roster != 'drafted_amateur':
+        draft = {'year': target_year, 'round': 0, 'pick': 0, 'team': ''}
+    else:
+        # Drafted amateurs folded into the target draft pool (owner default) use the target
+        # class year for pool placement; the real round/pick and rights team stay as pedigree.
+        year_out = target_year if (roster == 'drafted_amateur' and pool_default) else draft.get('year')
+        draft = {'year': year_out, 'round': draft.get('round') or 0,
+                 'pick': draft.get('pick') or 0, 'team': draft.get('team') or ''}
+    flags = {'wjc_gp': 0, 'wjc_pts': 0}
+    wjc = [t for t in prospect.get('tournaments', []) if t.get('event_id') == WJC_EVENT]
+    if wjc:
+        flags['wjc_gp'] = sum(int(t.get('gp') or 0) for t in wjc)
+        flags['wjc_pts'] = sum(int(t.get('points') or 0) for t in wjc)
+    # Missing birth dates are estimated from the draft class year for the age curve only;
+    # the canonical record stays null and the derived flags mark missing_birth_date.
+    birth = ident.get('birth_date') or f'{int(target_year) - 18}-01-01'
+    player = {
+        'id': prospect.get('prospect_id'), 'name': ident.get('name'),
+        'position': _model_position(ident.get('position')),
+        'birth_date': birth,
+        'height_in': _height_in(ident.get('height_cm')),
+        'weight_lb': _weight_lb(ident.get('weight_kg')),
+        'status': model_status,
+        'draft': draft,
+        'seasons': _model_seasons(prospect),
+        'flags': flags,
+        'created': True,
+        'draftable_override': pool_default,
+    }
+    cons = (derived or {}).get('consensus_rank')
+    if cons is not None:
+        player['consensus_rank'] = max(1, int(round(cons)))
+    return player
+
+
+# --- derived features --------------------------------------------------------------------------------------------
+def _age_decimal(born, on_year, on_month=9, on_day=15):
+    if not born:
+        return None
+    try:
+        b = _dt.date.fromisoformat(str(born))
+        on = _dt.date(int(on_year), on_month, on_day)
+    except (TypeError, ValueError):
+        return None
+    return round((on - b).days / 365.2425, 2)
+
+
+def _season_rows(prospect):
+    rows = [r for r in prospect.get('seasons', []) if r.get('season_type') == 'regular_season'
+            and int(r.get('gp') or 0) > 0]
+    rows.sort(key=lambda r: (str(r.get('season') or ''), int(r.get('gp') or 0)), reverse=True)
+    return rows
+
+
+def _season_nhle(row, group):
+    league = _model_league(row.get('league_id'))
+    factor = LEAGUE_FACTORS.get(league, LEAGUE_FACTORS['UNKNOWN'])
+    gp = int(row.get('gp') or 0)
+    if gp <= 0 or group == 'G':
+        return None, factor
+    points = _num(row.get('points'))
+    if points is None:
+        points = _num(row.get('goals'), 0) + _num(row.get('assists'), 0)
+    return _round((points / gp) * factor, 4), factor
+
+
+def _transition_type(prior, current):
+    if not prior or not current:
+        return None
+    a, b = prior.get('level'), current.get('level')
+    if a == b and prior.get('league_id') == current.get('league_id'):
+        return 'same_league'
+    pair = (a, b)
+    if pair == ('junior', 'ncaa'):
+        return 'junior_to_ncaa'
+    if b == 'nhl' and a != 'nhl':
+        return f'{a}_to_nhl' if a in ('ncaa', 'ahl', 'euro_pro', 'junior') else 'other'
+    if b in ('ahl', 'euro_pro') and a in ('junior', 'ncaa', 'euro_junior'):
+        return 'junior_to_pro' if a == 'junior' else 'other'
+    if a == 'euro_junior' and b == 'euro_pro':
+        return 'euro_junior_to_euro_pro'
+    if b == 'nhl' and a == 'euro_pro':
+        return 'euro_pro_to_nhl'
+    return 'other' if prior.get('league_id') != current.get('league_id') else 'same_league'
+
+
+def _median(values):
+    values = sorted(v for v in values if v is not None)
+    if not values:
+        return None
+    mid = len(values) // 2
+    return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2.0
+
+
+def derive_features(dataset, computed_at=None):
+    """Return a copy of `dataset` with `derived` recomputed for every prospect."""
+    out = json.loads(json.dumps(dataset, ensure_ascii=False))
+    stamp = computed_at or out.get('generated_at_utc') or '1970-01-01T00:00:00Z'
+    as_of = out.get('as_of_date') or stamp[:10]
+    primary_nhle_by_league = {}
+    for p in out.get('prospects', []):
+        rows = _season_rows(p)
+        if rows:
+            nhle, _factor = _season_nhle(rows[0], (p.get('identity') or {}).get('position_group'))
+            if nhle is not None:
+                primary_nhle_by_league.setdefault(rows[0].get('league_id'), []).append(nhle)
+    for p in out.get('prospects', []):
+        p['derived'] = _derive_one(p, as_of, stamp, primary_nhle_by_league)
+    return out
+
+
+def _derive_one(prospect, as_of, stamp, cohorts):
+    ident = prospect.get('identity') or {}
+    status = prospect.get('status') or {}
+    group = ident.get('position_group') or 'F'
+    rows = _season_rows(prospect)
+    current = rows[0] if rows else None
+    prior = None
+    if current:
+        for row in rows[1:]:
+            if row.get('season') != current.get('season'):
+                prior = row
+                break
+    flags = []
+    if ident.get('birth_date') is None:
+        flags.append('missing_birth_date')
+    if current and sum(1 for r in rows if r.get('season') == current.get('season')) > 1:
+        flags.append('multiple_rows_primary_season')
+    if current is None:
+        flags.append('no_regular_season_stats')
+    if prior is None:
+        flags.append('prior_season_missing')
+    cur_league = current.get('league_id') if current else None
+    pri_league = prior.get('league_id') if prior else None
+    ppg_cur = _round(_num(current.get('points'), 0) / int(current.get('gp')), 4) if current and group != 'G' else None
+    if current and group != 'G' and current.get('points') is None:
+        pts = _num(current.get('goals'), 0) + _num(current.get('assists'), 0)
+        ppg_cur = _round(pts / int(current.get('gp')), 4)
+    ppg_pri = _round(_num(prior.get('points'), 0) / int(prior.get('gp')), 4) if prior and group != 'G' else None
+    if prior and group != 'G' and prior.get('points') is None:
+        pts = _num(prior.get('goals'), 0) + _num(prior.get('assists'), 0)
+        ppg_pri = _round(pts / int(prior.get('gp')), 4)
+    nhle_cur, factor_cur = _season_nhle(current, group) if current else (None, None)
+    nhle_pri, factor_pri = _season_nhle(prior, group) if prior else (None, None)
+    age_cur = None
+    if current:
+        age_cur = _num(current.get('age'))
+        if age_cur is None and ident.get('birth_date'):
+            age_cur = _age_decimal(ident.get('birth_date'), str(current.get('season'))[:4])
+    age_pri = None
+    if prior:
+        age_pri = _num(prior.get('age'))
+        if age_pri is None and ident.get('birth_date'):
+            age_pri = _age_decimal(ident.get('birth_date'), str(prior.get('season'))[:4])
+    age_exp = None
+    if age_pri is not None and nhle_pri is not None:
+        mult = AGE_GROWTH.get(int(round(age_pri)))
+        if mult is not None:
+            age_exp = _round(nhle_pri * (1.0 + mult), 4)
+    adaptation = _round(nhle_cur - age_exp, 4) if (nhle_cur is not None and age_exp is not None) else None
+    new_league = None
+    first_year = None
+    if current and prior:
+        new_league = cur_league != pri_league
+        first_year = new_league
+        if current.get('level') and prior.get('level') and current.get('level') != prior.get('level'):
+            flags.append(f'level_change_{prior.get("level")}_to_{current.get("level")}')
+        if new_league:
+            flags.append(f'league_transition_{_model_league(pri_league).lower()}_to_{_model_league(cur_league).lower()}')
+    transition = _transition_type(prior, current) if current else None
+    ranks = []
+    for r in prospect.get('rankings', []):
+        rv = r.get('rank')
+        if isinstance(rv, int) and not isinstance(rv, bool) and rv > 0:
+            ranks.append(rv)
+    consensus = _round(sum(ranks) / len(ranks), 4) if ranks else None
+    log_consensus = _round(math.log(consensus), 4) if consensus and consensus > 0 else None
+    wjc = [t for t in prospect.get('tournaments', []) if t.get('event_id') == WJC_EVENT]
+    wjc_ppg = None
+    wjc_shrunk = None
+    played = [t for t in wjc if t.get('status') == 'played' and int(t.get('gp') or 0) > 0]
+    if wjc:
+        flags.append('wjc_2027_named')
+    if played:
+        gp = sum(int(t.get('gp') or 0) for t in played)
+        pts = sum(int(t.get('points') or 0) for t in played)
+        if gp > 0:
+            wjc_ppg = _round(pts / gp, 4)
+            # Bayesian shrinkage toward an average WJC scoring rate (role/quality bias).
+            wjc_shrunk = _round((pts + 2.5 * 0.55) / (gp + 2.5), 4)
+    rel_league = None
+    cohort = cohorts.get(cur_league) or []
+    if nhle_cur is not None and len(cohort) >= 3:
+        med = _median(cohort)
+        if med:
+            rel_league = _round(nhle_cur / med, 4)
+        else:
+            flags.append('cohort_insufficient')
+    elif nhle_cur is not None:
+        flags.append('cohort_insufficient')
+    rel_age = None
+    # age-cohort median is only available when we have at least 3 peers; otherwise null.
+    derived = {
+        'features_version': FEATURES_VERSION,
+        'computed_at_utc': stamp,
+        'primary_season': current.get('season') if current else None,
+        'prior_season': prior.get('season') if prior else None,
+        'two_year_available': bool(current and prior),
+        'age_current': _round(age_cur, 2),
+        'age_prior': _round(age_pri, 2),
+        'age_expected_growth': age_exp,
+        'ppg_current': ppg_cur,
+        'ppg_prior': ppg_pri,
+        'ppg_delta': _round(ppg_cur - ppg_pri, 4) if (ppg_cur is not None and ppg_pri is not None) else None,
+        'ppg_ratio': _round(ppg_cur / ppg_pri, 4) if (ppg_cur is not None and ppg_pri) else None,
+        'nhle_ppg_current': nhle_cur,
+        'nhle_ppg_prior': nhle_pri,
+        'nhle_ppg_delta': _round(nhle_cur - nhle_pri, 4) if (nhle_cur is not None and nhle_pri is not None) else None,
+        'nhle_ppg_ratio': _round(nhle_cur / nhle_pri, 4) if (nhle_cur is not None and nhle_pri) else None,
+        'league_factor_current': factor_cur,
+        'league_factor_prior': factor_pri,
+        'league_factor_ratio': _round(factor_cur / factor_pri, 4) if (factor_cur is not None and factor_pri) else None,
+        'transition_type': transition,
+        'new_league': new_league,
+        'first_year_in_league': first_year,
+        'adaptation_index': adaptation,
+        'rel_to_league_avg': rel_league,
+        'rel_to_age_cohort_avg': rel_age,
+        'consensus_rank': consensus,
+        'best_rank': min(ranks) if ranks else None,
+        'worst_rank': max(ranks) if ranks else None,
+        'rank_count': len(ranks),
+        'log_consensus_rank': log_consensus,
+        'wjc_ppg': wjc_ppg,
+        'wjc_ppg_shrunk': wjc_shrunk,
+        'flags': sorted(set(flags)),
+    }
+    return derived
+
+
+# --- model enrichment --------------------------------------------------------------------------------------------
+def model_output_from_result(result):
+    """Map one prospect_model.evaluate_player result to schema model_outputs (nullable)."""
+    if not isinstance(result, dict) or result.get('status') != 'ok':
+        return None
+    tier = result.get('potential_tier') or {}
+    letter = result.get('potential_letter') or {}
+    conf = result.get('confidence')
+    conf_num = {'high': 0.85, 'medium': 0.6, 'low': 0.35}.get(conf)
+    notes = list(result.get('notes') or []) + list(result.get('warnings') or [])
+    notes.append(f"potential letter {letter.get('value')} ({letter.get('raw_field_value')}); "
+                 f"game overall {result.get('game_fields', {}).get('overall')}; "
+                 f"draftable {result.get('draftable_pool', {}).get('isdraftable')}")
+    return {
+        'model_name': 'overtime-prospects-nhle',
+        'model_version': str(result.get('model_version') or prospect_model.MODEL_VERSION),
+        'computed_at_utc': None,
+        'rating_scale': 'NHL24 overall 40-99 (Overtime card formula)',
+        'overall': result.get('projected_current_ovr'),
+        'potential': result.get('projected_peak_ovr'),
+        'nhl_equivalency_ppg': None,
+        'star_probability': None,
+        'nhler_probability': None,
+        'confidence': conf_num,
+        'role_projection': tier.get('name'),
+        'notes': '; '.join(notes)[:900] if notes else None,
+    }
+
+
+def enrich_dataset(dataset, computed_at=None, include_derived=True):
+    """Recompute derived features and model outputs for every prospect; validates the result."""
+    out = json.loads(json.dumps(dataset, ensure_ascii=False))
+    stamp = computed_at or out.get('generated_at_utc') or '1970-01-01T00:00:00Z'
+    if include_derived:
+        out = derive_features(out, computed_at=stamp)
+    for p in out.get('prospects', []):
+        derived = p.get('derived')
+        player = canonical_to_model_player(p, derived)
+        result = prospect_model.evaluate_player(player, as_of=str(out.get('as_of_date') or stamp[:10]))
+        model_out = model_output_from_result(result)
+        if model_out is not None:
+            model_out['computed_at_utc'] = stamp
+            if derived and derived.get('nhle_ppg_current') is not None:
+                model_out['nhl_equivalency_ppg'] = derived.get('nhle_ppg_current')
+        p['model_outputs'] = model_out
+    assert_valid(out)
+    return out
+
+
+# --- merge / CSV import ------------------------------------------------------------------------------------------
+def _merge_list(base, incoming, key_fields):
+    out = {tuple(str(x.get(k) or '') for k in key_fields): x for x in base if isinstance(x, dict)}
+    for item in incoming or []:
+        if isinstance(item, dict):
+            out[tuple(str(item.get(k) or '') for k in key_fields)] = item
+    return sorted(out.values(), key=lambda x: tuple(str(x.get(k) or '') for k in key_fields))
+
+
+def merge_prospects(low, high):
+    """Upsert `high` over `low` by prospect_id; facts nest-merge, stats/rankings/tournaments keyed."""
+    out = json.loads(json.dumps(low, ensure_ascii=False))
+    out['dataset_id'] = high.get('dataset_id') or out.get('dataset_id')
+    out['generated_at_utc'] = high.get('generated_at_utc') or out.get('generated_at_utc')
+    out['as_of_date'] = high.get('as_of_date') or out.get('as_of_date')
+    out['scope'] = {**(out.get('scope') or {}), **(high.get('scope') or {})}
+    credits = {c.get('source_id'): c for c in out.get('credits', []) if isinstance(c, dict)}
+    for c in high.get('credits', []):
+        if isinstance(c, dict) and c.get('source_id'):
+            credits[c['source_id']] = c
+    out['credits'] = list(credits.values())
+    by_id = {p.get('prospect_id'): p for p in out.get('prospects', []) if isinstance(p, dict)}
+    for incoming in high.get('prospects', []):
+        if not isinstance(incoming, dict):
+            continue
+        pid = incoming.get('prospect_id')
+        if pid not in by_id:
+            by_id[pid] = incoming
+            continue
+        base = by_id[pid]
+        merged = dict(base)
+        for field in ('identity', 'status'):
+            merged[field] = {**(base.get(field) or {}), **(incoming.get(field) or {})}
+            if field == 'identity':
+                ext = {**(base.get(field) or {}).get('external_ids', {}),
+                       **(incoming.get(field) or {}).get('external_ids', {})}
+                if ext:
+                    merged[field]['external_ids'] = ext
+        merged['draft_class_year'] = incoming.get('draft_class_year', base.get('draft_class_year'))
+        for field, keys in (('seasons', ('season', 'season_type', 'league_id', 'team')),
+                            ('rankings', ('source_id', 'published_date', 'list_name')),
+                            ('tournaments', ('event_id', 'team', 'season')),
+                            ('provenance', ('source_id', 'url', 'method'))):
+            merged[field] = _merge_list(base.get(field, []), incoming.get(field, []), keys)
+        merged['notes'] = incoming.get('notes') or base.get('notes')
+        by_id[pid] = merged
+    out['prospects'] = sorted(by_id.values(), key=lambda p: str(p.get('prospect_id')))
+    return out
+
+
+def _csv_rows(path):
+    if not path.exists():
+        return []
+    with path.open('r', encoding='utf-8-sig', newline='') as fh:
+        return list(csv.DictReader(fh))
+
+
+def _clean(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text if text != '' else None
+
+
+def _int_or_none(value):
+    value = _clean(value)
+    if value is None:
+        return None
+    try:
+        return int(float(value))
+    except ValueError:
+        return None
+
+
+def _float_or_none(value):
+    value = _clean(value)
+    if value is None:
+        return None
+    try:
+        out = float(value)
+        return out if math.isfinite(out) else None
+    except ValueError:
+        return None
+
+
+def _bool_or_none(value):
+    value = _clean(value)
+    if value is None:
+        return None
+    return value.lower() in ('1', 'true', 'yes', 'y')
+
+
+class CsvImportError(ValueError):
+    pass
+
+
+def import_csv_folder(folder, base_dataset=None):
+    """Upsert the four flat CSV templates into a canonical dataset (in memory)."""
+    folder = pathlib.Path(folder)
+    if base_dataset is None:
+        base_dataset = {
+            'schema_version': '1.0.0', 'dataset_id': 'overtime-nhl24-prospects-csv',
+            'generated_at_utc': '2026-12-23T00:00:00Z', 'as_of_date': '2026-12-23',
+            'scope': {'target_draft_year': 2027}, 'credits': [],
+            'prospects': [],
+        }
+    out = json.loads(json.dumps(base_dataset, ensure_ascii=False))
+    credits = {c.get('source_id'): c for c in out.get('credits', [])}
+    by_id = {p.get('prospect_id'): p for p in out.get('prospects', [])}
+    stamps = _csv_rows(folder / 'prospects.csv')
+    for row in stamps:
+        pid = _clean(row.get('prospect_id'))
+        if not pid:
+            raise CsvImportError('prospects.csv row without prospect_id')
+        p = by_id.get(pid)
+        if p is None:
+            p = {'prospect_id': pid, 'identity': {}, 'draft_class_year': _int_or_none(row.get('draft_class_year')) or 2027,
+                 'status': {}, 'seasons': [], 'rankings': [], 'tournaments': [], 'provenance': []}
+            by_id[pid] = p
+        ident = p['identity']
+        ident.update({
+            'name': _clean(row.get('name')) or ident.get('name') or pid,
+            'birth_date': _clean(row.get('birth_date')),
+            'position': _clean(row.get('position')) or ident.get('position') or 'C',
+            'position_group': _clean(row.get('position_group')) or ident.get('position_group') or 'F',
+            'shoots': _clean(row.get('shoots')),
+            'height_cm': _float_or_none(row.get('height_cm')),
+            'weight_kg': _float_or_none(row.get('weight_kg')),
+            'nationality': _clean(row.get('nationality')),
+            'hometown': _clean(row.get('hometown')),
+        })
+        status = p['status']
+        draft = {
+            'status': _clean(row.get('draft_status')) or 'not_drafted',
+            'year': _int_or_none(row.get('draft_year')),
+            'round': _int_or_none(row.get('draft_round')),
+            'pick': _int_or_none(row.get('draft_pick')),
+            'overall': _int_or_none(row.get('draft_overall')),
+            'team': _clean(row.get('draft_team')),
+        }
+        status.update({
+            'roster_status': _clean(row.get('roster_status')) or 'unknown',
+            'include_in_draft_pool_default': bool(_bool_or_none(row.get('include_in_draft_pool_default'))),
+            'draft': draft,
+            'current_team': _clean(row.get('current_team')),
+            'current_league_id': _clean(row.get('current_league_id')),
+            'current_team_level': _clean(row.get('current_team_level')) or 'unknown',
+            'as_of_date': _clean(row.get('as_of_date')) or out.get('as_of_date'),
+            'status_source': (_clean(row.get('source_ids')) or '').split(';')[0] or None,
+        })
+        source_ids = [s.strip() for s in (_clean(row.get('source_ids')) or '').split(';') if s.strip()]
+        if _clean(row.get('notes')):
+            p['notes'] = _clean(row.get('notes'))
+        for sid in source_ids:
+            if sid not in credits:
+                credits[sid] = {'source_id': sid, 'name': sid, 'credit': sid}
+            p['provenance'].append({'source_id': sid, 'covers': ['identity', 'status'],
+                                    'fetched_at_utc': out.get('generated_at_utc'),
+                                    'as_of_date': out.get('as_of_date'), 'url': '',
+                                    'credit': credits[sid].get('credit', sid), 'method': 'csv_import'})
+    for row in _csv_rows(folder / 'season_stats.csv'):
+        pid = _clean(row.get('prospect_id'))
+        if not pid or pid not in by_id:
+            raise CsvImportError(f'season_stats.csv references unknown prospect_id {pid!r}')
+        item = {
+            'season': _clean(row.get('season')), 'season_type': _clean(row.get('season_type')) or 'regular_season',
+            'league_id': _clean(row.get('league_id')),
+            'league_name': _clean(row.get('league_name')), 'team': _clean(row.get('team')),
+            'team_abbrev': _clean(row.get('team_abbrev')),
+            'level': None,
+            'age': _float_or_none(row.get('age')),
+            'gp': _int_or_none(row.get('gp')) or 0, 'goals': _int_or_none(row.get('goals')) or 0,
+            'assists': _int_or_none(row.get('assists')) or 0,
+            'points': _int_or_none(row.get('points')) or 0,
+            'pim': _int_or_none(row.get('pim')), 'plus_minus': _int_or_none(row.get('plus_minus')),
+            'shots': _int_or_none(row.get('shots')), 'ppg': _float_or_none(row.get('ppg')),
+            'source_id': _clean(row.get('source_id')),
+            'as_of_date': _clean(row.get('as_of_date')),
+        }
+        by_id[pid]['seasons'] = _merge_list(by_id[pid]['seasons'], [item],
+                                            ('season', 'season_type', 'league_id', 'team'))
+        sid = item.get('source_id')
+        if sid and sid not in credits:
+            credits[sid] = {'source_id': sid, 'name': sid, 'credit': sid}
+    for row in _csv_rows(folder / 'rankings.csv'):
+        pid = _clean(row.get('prospect_id'))
+        if not pid or pid not in by_id:
+            raise CsvImportError(f'rankings.csv references unknown prospect_id {pid!r}')
+        item = {
+            'source_id': _clean(row.get('source_id')), 'source_name': _clean(row.get('source_name')),
+            'author': _clean(row.get('author')), 'published_date': _clean(row.get('published_date')),
+            'list_name': _clean(row.get('list_name')), 'rank': _int_or_none(row.get('rank')) or 1,
+            'list_size': _int_or_none(row.get('list_size')) or 1, 'url': _clean(row.get('url')),
+            'notes': _clean(row.get('notes')),
+        }
+        by_id[pid]['rankings'] = _merge_list(by_id[pid]['rankings'], [item],
+                                             ('source_id', 'published_date', 'list_name'))
+        sid = item.get('source_id')
+        if sid and sid not in credits:
+            credits[sid] = {'source_id': sid, 'name': item.get('source_name') or sid, 'credit': sid}
+    for row in _csv_rows(folder / 'tournaments.csv'):
+        pid = _clean(row.get('prospect_id'))
+        if not pid or pid not in by_id:
+            raise CsvImportError(f'tournaments.csv references unknown prospect_id {pid!r}')
+        item = {
+            'event_id': _clean(row.get('event_id')) or WJC_EVENT, 'season': _clean(row.get('season')),
+            'team': _clean(row.get('team')), 'status': _clean(row.get('status')) or 'named',
+            'gp': _int_or_none(row.get('gp')), 'goals': _int_or_none(row.get('goals')),
+            'assists': _int_or_none(row.get('assists')), 'points': _int_or_none(row.get('points')),
+            'ppg': _float_or_none(row.get('ppg')), 'role': _clean(row.get('role')),
+            'source_id': _clean(row.get('source_id')), 'as_of_date': _clean(row.get('as_of_date')),
+        }
+        by_id[pid]['tournaments'] = _merge_list(by_id[pid]['tournaments'], [item],
+                                                ('event_id', 'team', 'season'))
+        sid = item.get('source_id')
+        if sid and sid not in credits:
+            credits[sid] = {'source_id': sid, 'name': sid, 'credit': sid}
+    out['credits'] = list(credits.values())
+    out['prospects'] = sorted(by_id.values(), key=lambda p: str(p.get('prospect_id')))
+    assert_valid(out)
+    return out
+
+
+def dataset_summary(dataset):
+    counts = {'prospects': len(dataset.get('prospects', []))}
+    for p in dataset.get('prospects', []):
+        group = (p.get('identity') or {}).get('position_group', '?')
+        status = (p.get('status') or {}).get('roster_status', '?')
+        counts[f'group_{group}'] = counts.get(f'group_{group}', 0) + 1
+        counts[f'status_{status}'] = counts.get(f'status_{status}', 0) + 1
+        if (p.get('status') or {}).get('include_in_draft_pool_default'):
+            counts['draft_pool_default'] = counts.get('draft_pool_default', 0) + 1
+        m = p.get('model_outputs') or {}
+        if m:
+            counts['modeled'] = counts.get('modeled', 0) + 1
+            if m.get('overall') is not None:
+                counts.setdefault('overall_min', m['overall'])
+                counts['overall_min'] = min(counts['overall_min'], m['overall'])
+                counts.setdefault('overall_max', m['overall'])
+                counts['overall_max'] = max(counts['overall_max'], m['overall'])
+    return counts

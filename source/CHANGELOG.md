@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.14
+
+- **Scorebug previewer (Phase 2):** bundled Ruffle plus the real ESPN+ and Prime SWF movies (`assets/scorebug/preview/`)
+  with Show controls (Power play, Penalty kill, Shots, Player info, Goal, Message, Animate, Whole screen, Dark
+  background), score/period/clock/team pickers and debounced reload; lazy-loaded only when the Scorebug page opens;
+  served through a safe local route; no network.
+- **Center Ice tab (Phase 2):** new Suite page for arena center logos (slots 0-33; Utah = 22) with stock/result
+  previews, file import (PNG/JPG/JPEG/BMP/TGA/DDS), explicit Fetch from TheFaceoff.net (allow-listed hosts only, 10 s
+  rate limit, local cache with `.source.txt` credit, personal use only), template check, apply, verify all slots and
+  undo via the normal Suite transaction. Network is used only when Fetch is pressed; no fetch on startup or tab open.
+- **Prospects update foundation (Phase 3, in progress):** bundled credited 37-player 2027 seed (27 undrafted 2027,
+  9 drafted amateurs, 1 2028 context; 54 season rows, 11 WJC named), canonical prospects JSON schema, deterministic
+  two-season NHLe/age/pedigree/WJC model, derived features, provenance-preserving merge, CSV template import, and a
+  headless game-apply engine (`prospect_update.py`) that creates/updates default-pool prospects on the open roster
+  (`YKzW=127`, `VrPQ=0` matching stock, team row or team-0 key only, no VoEQ; CHL lines refilled). Verified on a copy of
+  a real `RosterCustom0` save: 18 new + 4 stock prospects updated, idempotent second plan, valid CRCs/values, HUD
+  blocking problems none. The off-by-default Patch toggle/preview UI is the next step and is not exposed yet.
+- Docs/notices updated for bundled Ruffle (MIT/Apache), TheFaceoff.net credit and the new Suite page; existing
+  0.1.13 behaviour unchanged.
+
 ## 0.1.13
 
 - Utah colour/save fixes after real 0.1.12 testing:
