@@ -13,8 +13,9 @@ import time
 
 from nhl24_core import codec
 
-from . import (builds as builds_mod, paths, suite_engine, suite_gen4b, suite_image, suite_modlib,
-               suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texture, suite_update)
+from . import (builds as builds_mod, paths, suite_centerice, suite_engine, suite_gen4b, suite_image,
+               suite_modlib, suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texture,
+               suite_update)
 from .controller import Busy
 from .registry import Part
 from .suite_common import (Cancelled, MSG_S_DRIVE, OODLE_NOT_FOUND_MESSAGE, RestoreConflict, SuiteError,
@@ -24,6 +25,7 @@ PAGES = (
     {'id': 'game', 'label': 'Game', 'slice': 'suite'},
     {'id': 'settings', 'label': 'Settings', 'slice': 'suite'},
     {'id': 'textures', 'label': 'Textures', 'slice': 'suite_textures'},
+    {'id': 'centerice', 'label': 'Center Ice', 'slice': 'suite_centerice'},
     {'id': 'scorebug', 'label': 'Scorebug', 'slice': 'suite_scorebug'},
     {'id': 'teams', 'label': 'Teams & DB', 'slice': 'suite_teams'},
     {'id': 'mods', 'label': 'Mods & restore', 'slice': 'suite_mods'},
@@ -52,7 +54,7 @@ CREDIT = ('Centre Ice Mods: the Suite formats Overtime reimplements come from th
           'Ice binaries, game files or mod payloads are included.')
 
 NOTES = (
-    'Convert 27 new-uniform install, roster sync (NHL API), contracts editing, center ice, ice hotspots, '
+    'Convert 27 new-uniform install, roster sync (NHL API), contracts editing, ice hotspots, '
     'sounds and UI scripts are not in this version.',
 )
 
@@ -185,8 +187,9 @@ def _skipped_zero():
 
 
 class SuiteCtl(Part):
-    SLICES = {'suite': 'view', 'suite_textures': 'textures_view', 'suite_scorebug': 'scorebug_view',
-              'suite_teams': 'teams_view', 'suite_mods': 'mods_view', 'suite_package': 'package_view'}
+    SLICES = {'suite': 'view', 'suite_textures': 'textures_view', 'suite_centerice': 'centerice_view',
+              'suite_scorebug': 'scorebug_view', 'suite_teams': 'teams_view', 'suite_mods': 'mods_view',
+              'suite_package': 'package_view'}
     CALLS = {
         'suite_page': 'page', 'suite_refresh': 'refresh', 'suite_cancel': 'cancel',
         'suite_open_folder': 'open_folder', 'suite_setting': 'setting', 'suite_pick_setting': 'pick_setting',
@@ -194,6 +197,11 @@ class SuiteCtl(Part):
         'suite_tex_layer': 'tex_layer', 'suite_tex_export': 'tex_export',
         'suite_tex_replace_pick': 'tex_replace_pick', 'suite_tex_replace_path': 'tex_replace_path',
         'suite_tex_clear': 'tex_clear', 'suite_tex_add_mod': 'tex_add_mod',
+        'suite_centerice_slot': 'centerice_slot', 'suite_centerice_link': 'centerice_link',
+        'suite_centerice_fetch': 'centerice_fetch', 'suite_centerice_pick': 'centerice_pick',
+        'suite_centerice_path': 'centerice_path', 'suite_centerice_build': 'centerice_build',
+        'suite_centerice_export': 'centerice_export', 'suite_centerice_apply': 'centerice_apply',
+        'suite_centerice_verify': 'centerice_verify', 'suite_centerice_undo': 'centerice_undo',
         'suite_scorebug_style': 'scorebug_style', 'suite_scorebug_set': 'scorebug_set',
         'suite_scorebug_reset': 'scorebug_reset', 'suite_scorebug_teams': 'scorebug_teams',
         'suite_scorebug_colour': 'scorebug_colour', 'suite_scorebug_pack_pick': 'scorebug_pack_pick',
@@ -249,6 +257,16 @@ class SuiteCtl(Part):
         self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': ''}
         self.layer = None
         self.exported = ''
+        # center ice
+        self.centerice_slot_id = suite_centerice.DEFAULT_SLOT
+        self.centerice_link_text = ''
+        self.centerice_stock = None
+        self.centerice_result = None
+        self.centerice_source = None
+        self.centerice_status = ''
+        self.centerice_problem = ''
+        self.centerice_verify_state = {'state': 'idle', 'message': '', 'lines': []}
+        self.centerice_exported = ''
         # scorebug
         self.scorebug_style_id = suite_scorebug.DEFAULT_STYLE_ID
         self.scorebug_away = ''
@@ -502,6 +520,16 @@ class SuiteCtl(Part):
         self.exported = ''
         self.texture_scan = dict(_EMPTY_SCAN, skipped=_skipped_zero())
         self.slots_identity = ''
+        self._clear_centerice_caches_locked()
+
+    def _clear_centerice_caches_locked(self):
+        self.centerice_stock = None
+        self.centerice_result = None
+        self.centerice_source = None
+        self.centerice_status = ''
+        self.centerice_problem = ''
+        self.centerice_verify_state = {'state': 'idle', 'message': '', 'lines': []}
+        self.centerice_exported = ''
 
     def _sync_if_game_changed(self):
         """Stat-only drift check for fast slices: when TOC/CAS/root state changed, drop stale caches and resync."""
@@ -1054,6 +1082,7 @@ class SuiteCtl(Part):
                 self.picked = None
                 self.layer = None
                 self.texture_scan = dict(_EMPTY_SCAN, skipped=_skipped_zero())
+                self._clear_centerice_caches_locked()
             self._set_pref('oodle', stored)
             c.changed('suite', 'suite_textures')
             return None
@@ -1786,6 +1815,670 @@ class SuiteCtl(Part):
         return {'scan': scan, 'query': query, 'count': count, 'rows': rows, 'truncated': truncated,
                 'picked': picked, 'replacement': replacement, 'exported': exported,
                 'mod_name': mod_name, 'mod_names': mod_names, 'can': can, 'busy': busy}
+
+    # ------------------------------------------------------------------------------------------------------------------
+    # center ice
+    # ------------------------------------------------------------------------------------------------------------------
+    @staticmethod
+    def _centerice_template_view(report):
+        report = dict(report or {})
+        circle = report.get('circle')
+        if circle is not None and hasattr(circle, 'x'):
+            report['circle'] = {'x': float(circle.x), 'y': float(circle.y), 'r': float(circle.r)}
+        for key in ('center_error_px', 'radius_error_pct'):
+            value = report.get(key)
+            if isinstance(value, float) and (value != value or value in (float('inf'), float('-inf'))):
+                report[key] = None
+        report['issues'] = list(report.get('issues') or [])
+        return report
+
+    def _centerice_stock_view(self, stock):
+        if not isinstance(stock, dict) or not stock.get('image'):
+            return {'loaded': False, 'slot': None, 'w': 0, 'h': 0, 'mips': 0, 'bytes': 0,
+                    'fmt': '', 'preview': None, 'size_text': ''}
+        return {'loaded': True, 'slot': int(stock.get('slot', 0)),
+                'w': int(stock.get('w', 0)), 'h': int(stock.get('h', 0)),
+                'mips': int(stock.get('mips', 0)), 'bytes': int(stock.get('bytes', 0)),
+                'fmt': stock.get('fmt', 'bc7'), 'preview': dict(stock.get('preview') or {}),
+                'size_text': f"Slot {stock.get('slot')}: {stock.get('w')}x{stock.get('h')}, "
+                             f"{stock.get('mips')} mips, BC7."}
+
+    def _centerice_result_view(self, result):
+        if not isinstance(result, dict) or not result.get('image'):
+            return {'ready': False}
+        return {'ready': True, 'slot': int(result.get('slot', 0)),
+                'w': int(result.get('w', 0)), 'h': int(result.get('h', 0)),
+                'preview': dict(result.get('preview') or {}),
+                'template': self._centerice_template_view(result.get('template')),
+                'kind': result.get('kind', ''), 'mode_text': result.get('mode_text', ''),
+                'source': dict(result.get('source') or {})}
+
+    @staticmethod
+    def _centerice_result_for_store(slot, conversion, source):
+        image = conversion['image']
+        return {'slot': int(slot), 'w': int(image['w']), 'h': int(image['h']), 'image': image,
+                'preview': suite_centerice.preview_data(image),
+                'template': conversion['template'], 'kind': conversion.get('kind', ''),
+                'mode_text': conversion.get('mode_text', ''), 'source': dict(source or {})}
+
+    def _centerice_stock_for_job(self, root, slot, progress=None):
+        c = self.ctl
+        with c.lock:
+            cached = self.centerice_stock
+            if isinstance(cached, dict) and cached.get('image') and cached.get('slot') == slot:
+                return cached
+        self._ensure_oodle_job()
+        idx = self._index_for_job(root, progress=progress)
+        info = suite_centerice.read_stock(root, idx, slot, oodle=None, progress=progress,
+                                          cancelled=self._stop.is_set)
+        info['preview'] = suite_centerice.preview_data(info['image'])
+        return info
+
+    def _centerice_store_stock(self, info):
+        if not info:
+            return
+        with self.ctl.lock:
+            self.centerice_stock = info
+
+    def centerice_slot(self, slot):
+        c = self.ctl
+        try:
+            slot = suite_centerice.normalize_slot(slot)
+        except SuiteError as err:
+            return self._refuse(str(err))
+        busy = self._recheck_busy()
+        if busy:
+            return busy
+        with c.lock:
+            self.centerice_slot_id = slot
+            self.centerice_stock = None
+            self.centerice_result = None
+            self.centerice_source = None
+            self.centerice_status = f'Reading slot {slot}...'
+            self.centerice_problem = ''
+            self.centerice_verify_state = {'state': 'idle', 'message': '', 'lines': []}
+        c.changed('suite_centerice')
+
+        def work():
+            root = self._current_root()
+            self._ensure_oodle_job()
+            idx = self._index_for_job(root, progress=progress)
+            info = suite_centerice.read_stock(root, idx, slot, oodle=None, progress=progress,
+                                              cancelled=self._stop.is_set)
+            info['preview'] = suite_centerice.preview_data(info['image'])
+            return {'slot': slot, 'info': info}
+
+        def progress(text, done_n, total):
+            try:
+                ratio = (float(done_n) / float(total)) if total else -1
+            except Exception:  # noqa: BLE001
+                ratio = -1
+            amount = f'{done_n} of {total}' if total else ''
+            c.say(f'{text}...', 'info', ratio, amount)
+
+        def done(result):
+            with c.lock:
+                if self.centerice_slot_id != result['slot']:
+                    return
+                info = result['info']
+                self.centerice_stock = info
+                self.centerice_result = None
+                self.centerice_problem = ''
+                self.centerice_status = (f"Slot {info['slot']}: {info['w']}x{info['h']}, "
+                                         f"{info['mips']} mips, BC7.")
+            c.host.log(f"Center ice slot {result['slot']} read ({result['info']['w']}x"
+                       f"{result['info']['h']}, {result['info']['mips']} mips).")
+            c.say(f"Center ice slot {result['slot']} read.", 'good')
+            c.changed('suite_centerice')
+
+        def failed(message):
+            with c.lock:
+                if self.centerice_slot_id == slot:
+                    self.centerice_stock = None
+                    self.centerice_result = None
+                    self.centerice_problem = str(message)
+                    self.centerice_status = f'Slot {slot}: {message}'
+            c.host.log(_sanitize_log_text('Center ice stock read failed: ' + str(message)))
+            c.say(message, 'bad')
+            c.changed('suite_centerice')
+
+        return self._job('centerice-stock', 'Reading the center ice slot…', work, done, failed)
+
+    def centerice_link(self, text):
+        c = self.ctl
+        text = _clean_text(text, 2048).strip()
+        with c.lock:
+            self.centerice_link_text = text
+        c.changed('suite_centerice')
+        return None
+
+    def centerice_fetch(self, link=''):
+        c = self.ctl
+        link = _clean_text(link, 2048).strip() if link is not None else ''
+        if link:
+            with c.lock:
+                self.centerice_link_text = link
+        with c.lock:
+            if not link:
+                link = self.centerice_link_text
+            slot = self.centerice_slot_id
+        if not link:
+            return self._refuse(suite_centerice.MSG_EMPTY_LINK)
+        busy = self._recheck_busy()
+        if busy:
+            return busy
+        with c.lock:
+            self.centerice_problem = ''
+            self.centerice_status = 'Fetching (one request at a time, credited)...'
+        c.changed('suite_centerice')
+
+        def work():
+            root = self._current_root()
+            self._ensure_oodle_job()
+            with c.lock:
+                slot_now = self.centerice_slot_id
+            stock_info = self._centerice_stock_for_job(root, slot_now, progress=progress)
+            fetched = suite_centerice.fetch_image(link, cache_dir=suite_centerice.default_cache_dir())
+            conversion = suite_centerice.convert_fetch(fetched['image'], stock_info['image'],
+                                                       progress=progress, cancelled=self._stop.is_set)
+            return {'slot': slot_now, 'stock': stock_info, 'fetched': {
+                'path': fetched.get('path', ''), 'name': fetched.get('name', ''),
+                'url': fetched.get('url', ''), 'source': fetched.get('source', ''),
+                'cached': bool(fetched.get('cached'))}, 'conversion': conversion,
+                'image_size': (fetched['image']['w'], fetched['image']['h'])}
+
+        def progress(text, done_n, total):
+            try:
+                ratio = (float(done_n) / float(total)) if total else -1
+            except Exception:  # noqa: BLE001
+                ratio = -1
+            amount = f'{done_n} of {total}' if total else ''
+            c.say(f'{text}...', 'info', ratio, amount)
+
+        def done(result):
+            fetched = result['fetched']
+            conv = result['conversion']
+            template = conv['template']
+            source = {'kind': 'fetch', 'path': fetched['path'], 'name': fetched['name'],
+                      'label': fetched['name'], 'link': link}
+            with c.lock:
+                if self.centerice_slot_id != result['slot']:
+                    return
+                self.centerice_stock = result['stock']
+                self.centerice_result = self._centerice_result_for_store(result['slot'], conv, source)
+                self.centerice_source = {'kind': 'fetch', 'path': fetched['path'],
+                                         'name': fetched['name'], 'link': link}
+                self.centerice_problem = ''
+                iw, ih = result['image_size']
+                self.centerice_status = (
+                    f"Fetched {fetched['name']} ({iw}x{ih}). Relaid out to {conv['image']['w']}x"
+                    f"{conv['image']['h']}. Template check: {template['summary']} "
+                    f"Check the preview, then apply.")
+            c.host.log(f"Fetched center ice picture for slot {result['slot']}: "
+                       f"{_path_name(fetched['path'])} (cached={fetched['cached']}).")
+            c.say(f"Fetched {fetched['name']}.", 'good')
+            c.changed('suite_centerice')
+
+        def failed(message):
+            with c.lock:
+                self.centerice_result = None
+                self.centerice_problem = str(message)
+                self.centerice_status = f'Fetch failed: {message}'
+            c.host.log(_sanitize_log_text('Center ice fetch failed: ' + str(message)))
+            c.say(f'Fetch failed: {message}', 'bad')
+            c.changed('suite_centerice')
+
+        return self._job('centerice-fetch', 'Fetching the center ice picture…', work, done, failed)
+
+    def centerice_pick(self):
+        c = self.ctl
+        busy = self._recheck_busy()
+        if busy:
+            return busy
+        chosen = c.host.pick(False, '', suite_centerice.FILE_FILTER)
+        if chosen is None:
+            return {'type': True}
+        if not chosen:
+            return {'cancelled': True}
+        return self.centerice_path(chosen)
+
+    def centerice_path(self, path):
+        c = self.ctl
+        path = _strip_path(path or '')
+        if path and is_s_path(path):
+            return self._refuse(MSG_S_DRIVE)
+        if not path:
+            return self._refuse('Choose a picture file from your own files first.')
+        if not os.path.isfile(path):
+            return self._refuse(f'The picture is not there: {path}.')
+        busy = self._recheck_busy()
+        if busy:
+            return busy
+        path = os.path.abspath(path)
+        name = os.path.basename(path.replace('\\', '/'))
+        with c.lock:
+            self.centerice_source = {'kind': 'file', 'path': path, 'name': name, 'link': ''}
+            self.centerice_problem = ''
+            self.centerice_status = f'Converting {name}...'
+        c.changed('suite_centerice')
+
+        def work():
+            root = self._current_root()
+            self._ensure_oodle_job()
+            with c.lock:
+                slot_now = self.centerice_slot_id
+            stock_info = self._centerice_stock_for_job(root, slot_now, progress=progress)
+            image = suite_centerice.load_image_file(path)
+            conversion = suite_centerice.convert_file(image, stock_info['image'], progress=progress,
+                                                      cancelled=self._stop.is_set)
+            return {'slot': slot_now, 'stock': stock_info, 'conversion': conversion,
+                    'path': path, 'name': name, 'image_size': (image['w'], image['h'])}
+
+        def progress(text, done_n, total):
+            try:
+                ratio = (float(done_n) / float(total)) if total else -1
+            except Exception:  # noqa: BLE001
+                ratio = -1
+            amount = f'{done_n} of {total}' if total else ''
+            c.say(f'{text}...', 'info', ratio, amount)
+
+        def done(result):
+            conv = result['conversion']
+            template = conv['template']
+            source = {'kind': 'file', 'path': result['path'], 'name': result['name'], 'label': result['name']}
+            with c.lock:
+                if self.centerice_slot_id != result['slot']:
+                    return
+                self.centerice_stock = result['stock']
+                self.centerice_result = self._centerice_result_for_store(result['slot'], conv, source)
+                self.centerice_problem = ''
+                self.centerice_status = (
+                    f"{result['name']}: {conv['mode_text']}. Template check: {template['summary']} "
+                    f"Check the preview, then apply.")
+            c.host.log(f"Center ice picture loaded from file for slot {result['slot']}: {result['name']}.")
+            c.say(f"Loaded {result['name']}.", 'good')
+            c.changed('suite_centerice')
+
+        def failed(message):
+            with c.lock:
+                self.centerice_result = None
+                self.centerice_problem = str(message)
+                self.centerice_status = f'Could not use that file: {message}'
+            c.host.log(_sanitize_log_text('Center ice file load failed: ' + str(message)))
+            c.say(f'Could not use that file: {message}', 'bad')
+            c.changed('suite_centerice')
+
+        return self._job('centerice-file', 'Converting the center ice picture…', work, done, failed)
+
+    def centerice_build(self):
+        c = self.ctl
+        with c.lock:
+            source = dict(self.centerice_source or {})
+        if not source.get('path'):
+            return self._refuse('Choose a picture from a file or fetch one first.')
+        if is_s_path(source.get('path', '')):
+            return self._refuse(MSG_S_DRIVE)
+        if not os.path.isfile(source['path']):
+            return self._refuse(f"The picture is not there: {source['path']}.")
+        busy = self._recheck_busy()
+        if busy:
+            return busy
+        kind = source.get('kind', 'file')
+        name = source.get('name') or os.path.basename(source['path'].replace('\\', '/'))
+
+        def work():
+            root = self._current_root()
+            self._ensure_oodle_job()
+            with c.lock:
+                slot_now = self.centerice_slot_id
+            stock_info = self._centerice_stock_for_job(root, slot_now, progress=progress)
+            image = suite_centerice.load_image_file(source['path'])
+            if kind == 'fetch':
+                conversion = suite_centerice.convert_fetch(image, stock_info['image'], progress=progress,
+                                                           cancelled=self._stop.is_set)
+            else:
+                conversion = suite_centerice.convert_file(image, stock_info['image'], progress=progress,
+                                                          cancelled=self._stop.is_set)
+            return {'slot': slot_now, 'stock': stock_info, 'conversion': conversion,
+                    'path': source['path'], 'name': name}
+
+        def progress(text, done_n, total):
+            try:
+                ratio = (float(done_n) / float(total)) if total else -1
+            except Exception:  # noqa: BLE001
+                ratio = -1
+            amount = f'{done_n} of {total}' if total else ''
+            c.say(f'{text}...', 'info', ratio, amount)
+
+        def done(result):
+            conv = result['conversion']
+            template = conv['template']
+            with c.lock:
+                if self.centerice_slot_id != result['slot']:
+                    return
+                src = {'kind': kind, 'path': result['path'], 'name': result['name'], 'label': result['name']}
+                if source.get('link'):
+                    src['link'] = source['link']
+                self.centerice_stock = result['stock']
+                self.centerice_result = self._centerice_result_for_store(result['slot'], conv, src)
+                self.centerice_problem = ''
+                self.centerice_status = (
+                    f"Rebuilt {result['name']}: {conv['mode_text']}. Template check: {template['summary']} "
+                    f"Check the preview, then apply.")
+            c.say(f"Rebuilt {result['name']}.", 'good')
+            c.changed('suite_centerice')
+
+        def failed(message):
+            with c.lock:
+                self.centerice_result = None
+                self.centerice_problem = str(message)
+                self.centerice_status = f'Conversion failed: {message}'
+            c.say(f'Conversion failed: {message}', 'bad')
+            c.changed('suite_centerice')
+
+        return self._job('centerice-build', 'Building the center ice result…', work, done, failed)
+
+    def centerice_export(self, folder=''):
+        c = self.ctl
+        folder = _strip_path(folder or '')
+        if folder and is_s_path(folder):
+            return self._refuse(MSG_S_DRIVE)
+        if not folder:
+            chosen = c.host.pick(True, '')
+            if chosen is None:
+                return {'type': True}
+            if not chosen:
+                return {'cancelled': True}
+            folder = _strip_path(chosen)
+            if is_s_path(folder):
+                return self._refuse(MSG_S_DRIVE)
+        with c.lock:
+            result = self.centerice_result
+        if not isinstance(result, dict) or not result.get('image'):
+            return self._refuse(suite_centerice.MSG_NO_RESULT)
+        folder = os.path.abspath(folder)
+        if not os.path.isdir(folder):
+            return self._refuse(MSG_FOLDER_MISSING)
+        busy = self._recheck_busy()
+        if busy:
+            return busy
+        slot = int(result.get('slot', self.centerice_slot_id))
+        image = result['image']
+
+        def work():
+            path = suite_centerice.export_png(image, slot, folder)
+            return {'path': path}
+
+        def done(res):
+            with c.lock:
+                self.centerice_exported = res['path']
+            c.host.log(f'Exported center ice PNG: {_app_rel(res["path"])}')
+            c.say(f'Saved {_app_rel(res["path"])}.', 'good')
+            c.changed('suite_centerice')
+
+        def failed(message):
+            c.host.log(_sanitize_log_text('Center ice export failed: ' + str(message)))
+            c.say(message, 'bad')
+
+        return self._job('centerice-export', 'Exporting the center ice PNG…', work, done, failed)
+
+    def centerice_apply(self):
+        c = self.ctl
+        with c.lock:
+            result = self.centerice_result
+            slot = self.centerice_slot_id
+            facts = dict(self.facts or {})
+        if not isinstance(result, dict) or not result.get('image'):
+            return self._refuse(suite_centerice.MSG_NO_RESULT)
+        root = facts.get('root', '')
+        if not root:
+            return self._refuse(suite_engine.MSG_NO_GAME)
+        if not facts.get('shape_ok'):
+            return self._refuse(suite_engine.MSG_BAD_SHAPE)
+        image = {'w': int(result['image']['w']), 'h': int(result['image']['h']),
+                 'rgba': bytes(result['image']['rgba'])}
+        ident = c.shell.ask(
+            f'Write center ice slot {slot} into the game?',
+            [root,
+             "Overtime backs up the game's TOC files first and reads the result back. Undo puts them back.",
+             'The game must be closed.'],
+            [('Apply', 'apply', 'primary'), ('Cancel', 'cancel', 'plain')],
+            {'apply': lambda: self._run_centerice_apply(slot, image),
+             'go': lambda: self._run_centerice_apply(slot, image)}, tone='caution')
+        return {'asked': ident}
+
+    def _run_centerice_apply(self, slot, image):
+        c = self.ctl
+        recheck = self._recheck_busy()
+        if recheck:
+            return recheck
+
+        def work():
+            root = self._current_root()
+            self._ensure_oodle_job()
+            backups_dir = paths.app_path(paths.BACKUPS, 'suite')
+            cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
+            build_roots = [b.root for b in c.builds.all()]
+            res = suite_centerice.apply_centerice(
+                root, backups_dir, slot, image, oodle=None, progress=progress,
+                cancelled=self._stop.is_set, build_roots=build_roots, cache_dir=cache_dir)
+            return {'result': res, 'slot': slot}
+
+        def progress(text, done_n, total):
+            try:
+                ratio = (float(done_n) / float(total)) if total else -1
+            except Exception:  # noqa: BLE001
+                ratio = -1
+            amount = f'{done_n} of {total}' if total else ''
+            c.say(f'{text}...', 'info', ratio, amount)
+
+        def done(result):
+            res = result['result']
+            slot = result['slot']
+            if res.get('noop') or not res.get('changed'):
+                msg = f'Nothing changed: slot {slot} already has this center ice picture.'
+                self._refresh_backups()
+                c.host.log(f'Center ice slot {slot}: no change (already current).')
+                c.say(msg, 'info')
+                c.changed('suite', 'suite_centerice', 'suite_mods')
+                return
+            self._refresh_after_write()
+            backup = res.get('backup') or _path_name(res.get('dir', ''))
+            with c.lock:
+                if self.centerice_slot_id == slot and self.centerice_result:
+                    stock = dict(self.centerice_stock or {})
+                    stock.update({
+                        'slot': slot,
+                        'w': int(self.centerice_result['w']),
+                        'h': int(self.centerice_result['h']),
+                        'image': self.centerice_result['image'],
+                        'preview': dict(self.centerice_result.get('preview') or {}),
+                        'fmt': 'bc7',
+                    })
+                    if stock.get('mips'):
+                        self.centerice_stock = stock
+                self.centerice_verify_state = {'state': 'idle', 'message': '', 'lines': []}
+            msg = f'Applied center ice slot {slot}. Backup: {backup}.'
+            c.host.log(f'Center ice applied to slot {slot}. Backup: {backup}')
+            c.say(msg, 'good')
+            c.changed('suite', 'suite_centerice', 'suite_mods')
+
+        def failed(message):
+            self._refresh_backups()
+            with c.lock:
+                self.centerice_problem = str(message)
+            c.host.log(_sanitize_log_text('Center ice apply failed: ' + str(message)))
+            c.say(message, 'bad')
+            c.changed('suite_centerice', 'suite_mods')
+
+        return self._job('centerice-apply', 'Applying the center ice slot…', work, done, failed)
+
+    def centerice_verify(self):
+        c = self.ctl
+        with c.lock:
+            facts = dict(self.facts or {})
+        if not facts.get('root'):
+            return self._refuse(suite_engine.MSG_NO_GAME)
+        if not facts.get('shape_ok'):
+            return self._refuse(suite_engine.MSG_BAD_SHAPE)
+        busy = self._recheck_busy()
+        if busy:
+            return busy
+        with c.lock:
+            self.centerice_verify_state = {'state': 'running', 'message': 'Checking the center ice slots...', 'lines': []}
+            self.centerice_problem = ''
+        c.changed('suite_centerice')
+
+        def work():
+            root = self._current_root()
+            self._ensure_oodle_job()
+            idx = self._index_for_job(root, progress=progress)
+            return suite_centerice.verify_all(root, idx, oodle=None, progress=progress,
+                                              cancelled=self._stop.is_set)
+
+        def progress(text, done_n, total):
+            try:
+                ratio = (float(done_n) / float(total)) if total else -1
+            except Exception:  # noqa: BLE001
+                ratio = -1
+            amount = f'{done_n} of {total}' if total else ''
+            c.say(f'{text}...', 'info', ratio, amount)
+
+        def done(report):
+            lines = []
+            for item in report.get('items') or []:
+                slot = item.get('slot')
+                if item.get('checked'):
+                    lines.append(f"slot {slot} (NHL 27 slot {suite_centerice.nhl27_slot(slot)}): "
+                                 f"{item.get('summary', '')}")
+                else:
+                    lines.append(f"slot {slot}: {item.get('problem') or 'not checked'}")
+            with c.lock:
+                self.centerice_verify_state = {'state': 'ready', 'message': report.get('message', ''),
+                                         'lines': lines[:64], 'passed': int(report.get('passed', 0)),
+                                         'total': int(report.get('total', 0))}
+                self.centerice_status = report.get('message', '')
+                self.centerice_problem = ''
+            c.host.log(f"Center ice verify: {report.get('passed', 0)}/{report.get('total', 0)} slots match the template.")
+            c.say(report.get('message', ''), 'good' if report.get('passed') else 'caution')
+            c.changed('suite_centerice')
+
+        def failed(message):
+            with c.lock:
+                self.centerice_verify_state = {'state': 'error', 'message': str(message), 'lines': []}
+                self.centerice_problem = str(message)
+            c.host.log(_sanitize_log_text('Center ice verify failed: ' + str(message)))
+            c.say(message, 'bad')
+            c.changed('suite_centerice')
+
+        return self._job('centerice-verify', 'Checking the center ice slots…', work, done, failed)
+
+    def centerice_undo(self):
+        c = self.ctl
+        with c.lock:
+            root = (self.facts or {}).get('root', '')
+            shape_ok = bool((self.facts or {}).get('shape_ok'))
+        if not root or not shape_ok:
+            return self._refuse(suite_engine.MSG_NO_GAME if not root else suite_engine.MSG_BAD_SHAPE)
+        note, _has_orphan, undo_problem, anything = self._newest_undo_note()
+        if not anything and not undo_problem:
+            return self._refuse(suite_engine.MSG_NOTHING_UNDO)
+        if not note:
+            note = 'the last change'
+        ident = c.shell.ask(
+            'Undo the last change to the game?',
+            [note, 'The game returns to how it was before that change.'],
+            [('Undo', 'undo', 'primary'), ('Cancel', 'cancel', 'plain')],
+            {'undo': lambda: self._run_centerice_undo(), 'go': lambda: self._run_centerice_undo()}, tone='caution')
+        return {'asked': ident}
+
+    def _run_centerice_undo(self):
+        c = self.ctl
+        recheck = self._recheck_busy()
+        if recheck:
+            return recheck
+
+        def work():
+            root = self._current_root()
+            self._ensure_oodle_job()
+            backups_dir = paths.app_path(paths.BACKUPS, 'suite')
+            cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
+            build_roots = [b.root for b in c.builds.all()]
+            res = suite_centerice.undo_centerice(root, backups_dir, cache_dir=cache_dir,
+                                                 progress=progress, cancelled=self._stop.is_set,
+                                                 build_roots=build_roots)
+            return res
+
+        def progress(text, done_n, total):
+            try:
+                ratio = (float(done_n) / float(total)) if total else -1
+            except Exception:  # noqa: BLE001
+                ratio = -1
+            amount = f'{done_n} of {total}' if total else ''
+            c.say(f'{text}...', 'info', ratio, amount)
+
+        def done(result):
+            self._refresh_after_write()
+            with c.lock:
+                self.centerice_stock = None
+                self.centerice_result = None
+                self.centerice_source = None
+                self.centerice_status = 'Undid the last change. Read the slot again to see the stock picture.'
+                self.centerice_problem = ''
+                self.centerice_verify_state = {'state': 'idle', 'message': '', 'lines': []}
+            msg = result.get('message') or 'Undid the last change.'
+            backup = _path_name(result.get('dir', ''))
+            c.host.log(f'Center ice undo: {msg} Backup: {backup}')
+            c.say(msg, 'good')
+            c.changed('suite', 'suite_centerice', 'suite_mods')
+
+        def failed(message):
+            self._refresh_backups()
+            c.host.log(_sanitize_log_text('Center ice undo failed: ' + str(message)))
+            c.say(message, 'bad')
+            c.changed('suite_centerice', 'suite_mods')
+
+        return self._job('centerice-undo', 'Undoing the last change…', work, done, failed)
+
+    def centerice_view(self):
+        c = self.ctl
+        with c.lock:
+            slot = self.centerice_slot_id
+            link = self.centerice_link_text
+            stock = self._centerice_stock_view(self.centerice_stock)
+            result = self._centerice_result_view(self.centerice_result)
+            source = dict(self.centerice_source or {})
+            status = self.centerice_status
+            problem = self.centerice_problem
+            verify = dict(self.centerice_verify_state or {'state': 'idle', 'message': '', 'lines': []})
+            verify['lines'] = list(verify.get('lines') or [])
+            exported = self.centerice_exported
+            busy = bool(self.run or getattr(c, 'busy', None))
+            facts = dict(self.facts or {})
+            root = facts.get('root', '')
+            shape_ok = bool(facts.get('shape_ok'))
+            write_problem = self.write_problem
+            undo_count = len((self.undo_info or {}).get('entries') or [])
+        slot_info = next((x for x in suite_centerice.slot_list() if x['slot'] == slot),
+                         {'slot': slot, 'label': str(slot), 'name': '', 'nhl27': slot})
+        can = {
+            'fetch': bool(shape_ok and not busy),
+            'pick': bool(shape_ok and not busy),
+            'build': bool(source.get('path') and not busy),
+            'export': bool(result.get('ready') and not busy),
+            'apply': bool(shape_ok and not busy and result.get('ready')),
+            'verify': bool(shape_ok and not busy),
+            'undo': bool(root and shape_ok and not busy and not write_problem and undo_count),
+        }
+        return {'slots': suite_centerice.slot_list(), 'slot': slot,
+                'slot_label': slot_info.get('label', str(slot)), 'slot_note': suite_centerice.SLOT_NOTE,
+                'credit': suite_centerice.CREDIT, 'fetch_label': suite_centerice.FETCH_LABEL,
+                'link_placeholder': suite_centerice.LINK_PLACEHOLDER, 'link': link,
+                'stock': stock, 'result': result,
+                'source': {'kind': source.get('kind', ''), 'path': source.get('path', ''),
+                           'name': source.get('name', '')},
+                'status': status, 'problem': problem, 'verify': verify, 'exported': exported,
+                'can': can, 'busy': busy, 'write_problem': write_problem, 'undo_count': undo_count}
 
     # ------------------------------------------------------------------------------------------------------------------
     # scorebug

@@ -20,8 +20,9 @@ NEEDED = [os.path.join(WEB, *p) for p in (
     ('index.html',), ('css', 'app.css'), ('css', 'tokens.css'), ('css', 'look.css'),
     *(('js', f'{name}.js') for name in ('boot', 'main', 'bridge', 'store', 'lib', 'ui', 'shell', 'rail', 'savebar', 'logs')),
     *(('js', 'tabs', f'{name}.js') for name in TABS + ('emusettings', 'roster-dialogs', 'roster-card', 'roster-table',
-                                                        'roster-sheets', 'suite-textures', 'suite-scorebug', 'suite-teams',
-                                                        'suite-mods', 'suite-package')),
+                                                        'roster-sheets', 'suite-textures', 'suite-centerice',
+                                                        'suite-scorebug', 'suite-teams', 'suite-mods',
+                                                        'suite-package')),
     *(('css', 'tabs', f'{name}.css') for name in TABS),
     ('vendor', 'react.production.min.js'), ('vendor', 'react-dom.production.min.js'), ('vendor', 'htm.module.js'))]
 NEEDED += [os.path.join(ASSETS, 'scorebug', name) for name in (

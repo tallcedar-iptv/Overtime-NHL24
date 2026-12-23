@@ -335,8 +335,8 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
     app = make_app(root)
     part = app['part']
     assert part.TAB == 'suite'
-    assert set(part.SLICES) == {'suite', 'suite_textures', 'suite_scorebug', 'suite_teams',
-                                'suite_mods', 'suite_package'}
+    assert set(part.SLICES) == {'suite', 'suite_textures', 'suite_centerice', 'suite_scorebug',
+                                'suite_teams', 'suite_mods', 'suite_package'}
     assert all(k.startswith('suite') for k in part.SLICES)
     base = {'suite_page', 'suite_refresh', 'suite_cancel', 'suite_open_folder', 'suite_setting',
             'suite_pick_setting', 'suite_tex_list', 'suite_tex_search', 'suite_tex_pick',
@@ -349,7 +349,11 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
             'suite_db_set', 'suite_db_revert', 'suite_db_save', 'suite_db_export_csv',
             'suite_db_import_csv', 'suite_db_copy_five', 'suite_mods_apply', 'suite_mods_undo',
             'suite_mods_restore_stock', 'suite_mods_delete', 'suite_mods_open_backup',
-            'suite_pkg_pick', 'suite_pkg_build', 'suite_pkg_inspect', 'suite_pkg_open'}
+            'suite_pkg_pick', 'suite_pkg_build', 'suite_pkg_inspect', 'suite_pkg_open',
+            'suite_centerice_slot', 'suite_centerice_link', 'suite_centerice_fetch',
+            'suite_centerice_pick', 'suite_centerice_path', 'suite_centerice_build',
+            'suite_centerice_export', 'suite_centerice_apply', 'suite_centerice_verify',
+            'suite_centerice_undo'}
     update = {'suite_update_pick', 'suite_update_check', 'suite_update_apply', 'suite_update_rollback'}
     assert set(part.CALLS) == base | update
     assert all(k.startswith('suite_') for k in part.CALLS)
@@ -366,10 +370,10 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
     assert s['update']['can']['apply'] is False
     pages = {p['id']: p['slice'] for p in s['pages']}
     assert pages == {'game': 'suite', 'settings': 'suite', 'textures': 'suite_textures',
-                     'scorebug': 'suite_scorebug', 'teams': 'suite_teams', 'mods': 'suite_mods',
-                     'package': 'suite_package'}
-    assert [p['id'] for p in s['pages']] == ['game', 'settings', 'textures', 'scorebug', 'teams',
-                                             'mods', 'package']
+                     'centerice': 'suite_centerice', 'scorebug': 'suite_scorebug',
+                     'teams': 'suite_teams', 'mods': 'suite_mods', 'package': 'suite_package'}
+    assert [p['id'] for p in s['pages']] == ['game', 'settings', 'textures', 'centerice', 'scorebug',
+                                             'teams', 'mods', 'package']
     assert s['mods_tab'] is True
     game = s['game']
     assert game['root'] == str(root) and game['title'] == 'CUSA37933'

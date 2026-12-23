@@ -364,9 +364,7 @@ def _tga_read(data, max_side):
     return width, height, bytes(rgba)
 
 
-def read_image(path_or_bytes, *, max_side=DEFAULT_MAX_SIDE, max_bytes=DEFAULT_MAX_BYTES):
-    """Read PNG/DDS/BMP/TGA into {'w','h','rgba'} (RGBA bytes, row-major)."""
-    data, ext = _load_source(path_or_bytes, max_bytes)
+def _decode_known(data, ext, max_side):
     if data.startswith(PNG_SIG):
         w, h, rgba = _png_read(data, max_side)
         return {'w': w, 'h': h, 'rgba': rgba}
@@ -392,6 +390,520 @@ def read_image(path_or_bytes, *, max_side=DEFAULT_MAX_SIDE, max_bytes=DEFAULT_MA
         return {'w': w, 'h': h, 'rgba': rgba}
     except SuiteError:
         raise SuiteError(_unsupported_ext(ext or 'this'), 'image_format')
+
+
+def read_image(path_or_bytes, *, max_side=DEFAULT_MAX_SIDE, max_bytes=DEFAULT_MAX_BYTES):
+    """Read PNG/DDS/BMP/TGA into {'w','h','rgba'} (RGBA bytes, row-major). JPEG stays refused here."""
+    data, ext = _load_source(path_or_bytes, max_bytes)
+    return _decode_known(data, ext, max_side)
+
+
+# --- baseline JPEG (used by Center Ice file import; JPEG stays refused for texture replacement) ------------------------
+JPEG_BAD_MESSAGE = 'This JPEG picture is damaged or uses a format Overtime cannot read.'
+JPEG_PROGRESSIVE_MESSAGE = (
+    'This JPEG picture uses a progressive format Overtime cannot read yet. Save it as a PNG or a baseline JPEG and '
+    'choose it again.'
+)
+_JPEG_ZIGZAG = (
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5,
+    12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
+    35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+    58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+)
+
+
+def _jpeg_bad():
+    return SuiteError(JPEG_BAD_MESSAGE, 'bad_image')
+
+
+def _jpeg_build_htable(counts, symbols):
+    table = {}
+    code = 0
+    k = 0
+    for length in range(1, 17):
+        for _ in range(counts[length - 1]):
+            if k >= len(symbols):
+                raise _jpeg_bad()
+            table[(length, code)] = symbols[k]
+            k += 1
+            code += 1
+        code <<= 1
+    return table
+
+
+def _jpeg_huff(bits, table):
+    code = 0
+    for length in range(1, 17):
+        code = (code << 1) | bits.bit()
+        sym = table.get((length, code))
+        if sym is not None:
+            return sym
+    raise _jpeg_bad()
+
+
+class _JpegBits:
+    def __init__(self, data):
+        self.data = data
+        self.pos = 0
+        self.buf = 0
+        self.n = 0
+
+    def bit(self):
+        if self.n == 0:
+            if self.pos >= len(self.data):
+                raise _jpeg_bad()
+            self.buf = self.data[self.pos]
+            self.pos += 1
+            self.n = 8
+        self.n -= 1
+        return (self.buf >> self.n) & 1
+
+    def read(self, count):
+        value = 0
+        for _ in range(count):
+            value = (value << 1) | self.bit()
+        return value
+
+    def extend(self, size):
+        if size == 0:
+            return 0
+        value = self.read(size)
+        if value < (1 << (size - 1)):
+            value -= (1 << size) - 1
+        return value
+
+
+_JPEG_IDCT = None
+
+
+def _jpeg_basis():
+    global _JPEG_IDCT
+    if _JPEG_IDCT is None:
+        import math
+        basis = []
+        for x in range(8):
+            row = []
+            for u in range(8):
+                c = (1.0 / math.sqrt(2.0)) if u == 0 else 1.0
+                row.append(c * math.cos((2 * x + 1) * u * math.pi / 16.0) / 2.0)
+            basis.append(row)
+        _JPEG_IDCT = basis
+    return _JPEG_IDCT
+
+
+def _jpeg_idct(coeff):
+    basis = _jpeg_basis()
+    temp = [0.0] * 64
+    for v in range(8):
+        base = v * 8
+        row = coeff[base:base + 8]
+        if any(row):
+            for x in range(8):
+                bx = basis[x]
+                temp[base + x] = sum(row[u] * bx[u] for u in range(8))
+    out = bytearray(64)
+    for x in range(8):
+        col = [temp[v * 8 + x] for v in range(8)]
+        if any(col):
+            for y in range(8):
+                by = basis[y]
+                value = 128.0 + sum(col[v] * by[v] for v in range(8))
+                iv = int(value + 0.5) if value >= 0 else int(value - 0.5)
+                out[y * 8 + x] = 0 if iv < 0 else (255 if iv > 255 else iv)
+        else:
+            for y in range(8):
+                out[y * 8 + x] = 128
+    return out
+
+
+def _jpeg_scan_segments(data, pos):
+    segments = []
+    cur = bytearray()
+    i = pos
+    n = len(data)
+    while i < n:
+        b = data[i]
+        i += 1
+        if b != 0xFF:
+            cur.append(b)
+            continue
+        while i < n and data[i] == 0xFF:
+            i += 1
+        if i >= n:
+            break
+        nb = data[i]
+        i += 1
+        if nb == 0x00:
+            cur.append(0xFF)
+        elif 0xD0 <= nb <= 0xD7:
+            segments.append(bytes(cur))
+            cur = bytearray()
+        elif nb == 0xD9:
+            break
+        else:
+            break
+    segments.append(bytes(cur))
+    return segments
+
+
+def _jpeg_read(data, max_side):
+    if len(data) < 4 or data[0:2] != b'\xff\xd8':
+        raise _jpeg_bad()
+    pos = 2
+    quant = {}
+    huff = {}
+    frame = None
+    restart = 0
+    adobe_transform = None
+    scan = None
+    scan_pos = 0
+    n = len(data)
+    while pos < n:
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        while pos < n and data[pos] == 0xFF:
+            pos += 1
+        if pos >= n:
+            break
+        marker = data[pos]
+        pos += 1
+        if marker == 0xD9:
+            break
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            continue
+        if pos + 2 > n:
+            raise _jpeg_bad()
+        seg_len = struct.unpack('>H', data[pos:pos + 2])[0]
+        if seg_len < 2 or pos + seg_len > n:
+            raise _jpeg_bad()
+        seg = data[pos + 2:pos + seg_len]
+        pos += seg_len
+        if marker == 0xDB:
+            i = 0
+            while i < len(seg):
+                pq, tq = seg[i] >> 4, seg[i] & 15
+                i += 1
+                if pq == 0:
+                    if i + 64 > len(seg):
+                        raise _jpeg_bad()
+                    quant[tq] = list(seg[i:i + 64])
+                    i += 64
+                elif pq == 1:
+                    if i + 128 > len(seg):
+                        raise _jpeg_bad()
+                    quant[tq] = [struct.unpack('>H', seg[i + 2 * j:i + 2 * j + 2])[0] for j in range(64)]
+                    i += 128
+                else:
+                    raise _jpeg_bad()
+        elif marker == 0xC4:
+            i = 0
+            while i < len(seg):
+                if i + 17 > len(seg):
+                    raise _jpeg_bad()
+                tc, th = seg[i] >> 4, seg[i] & 15
+                counts = list(seg[i + 1:i + 17])
+                i += 17
+                total = sum(counts)
+                if i + total > len(seg):
+                    raise _jpeg_bad()
+                symbols = list(seg[i:i + total])
+                i += total
+                huff[(tc, th)] = _jpeg_build_htable(counts, symbols)
+        elif marker in (0xC0, 0xC1, 0xC2):
+            if marker == 0xC2:
+                raise SuiteError(JPEG_PROGRESSIVE_MESSAGE, 'image_format')
+            if len(seg) < 6:
+                raise _jpeg_bad()
+            precision, height, width, ncomp = struct.unpack('>BHHB', seg[0:6])
+            if precision != 8 or ncomp not in (1, 3) or len(seg) < 6 + 3 * ncomp:
+                raise _jpeg_bad()
+            comps = []
+            for j in range(ncomp):
+                cid, hv, tq = seg[6 + 3 * j], seg[7 + 3 * j], seg[8 + 3 * j]
+                comps.append({'id': cid, 'h': hv >> 4, 'v': hv & 15, 'tq': tq, 'dc': 0, 'ac': 0})
+                if comps[-1]['h'] < 1 or comps[-1]['v'] < 1:
+                    raise _jpeg_bad()
+            _check_dims(width, height, max_side)
+            frame = {'w': width, 'h': height, 'comps': comps}
+        elif marker == 0xDD:
+            if len(seg) != 2:
+                raise _jpeg_bad()
+            restart = struct.unpack('>H', seg)[0]
+        elif marker == 0xEE:
+            if len(seg) >= 12 and seg[0:5] == b'Adobe':
+                adobe_transform = seg[11]
+        elif marker == 0xDA:
+            if frame is None or len(seg) < 4:
+                raise _jpeg_bad()
+            count = seg[0]
+            if len(seg) < 1 + 2 * count + 3:
+                raise _jpeg_bad()
+            for j in range(count):
+                cid = seg[1 + 2 * j]
+                td, ta = seg[2 + 2 * j] >> 4, seg[2 + 2 * j] & 15
+                comp = next((c for c in frame['comps'] if c['id'] == cid), None)
+                if comp is None:
+                    raise _jpeg_bad()
+                comp['dc'] = td
+                comp['ac'] = ta
+            ss, se, ahal = seg[1 + 2 * count], seg[2 + 2 * count], seg[3 + 2 * count]
+            if ss != 0 or se != 63 or ahal != 0:
+                raise SuiteError(JPEG_PROGRESSIVE_MESSAGE, 'image_format')
+            scan = {'comps': frame['comps']}
+            scan_pos = pos
+            break
+    if frame is None or scan is None:
+        raise _jpeg_bad()
+    w, h = frame['w'], frame['h']
+    comps = frame['comps']
+    for c in comps:
+        if c['tq'] not in quant:
+            raise _jpeg_bad()
+        if (0, c['dc']) not in huff or (1, c['ac']) not in huff:
+            raise _jpeg_bad()
+    max_h = max(c['h'] for c in comps)
+    max_v = max(c['v'] for c in comps)
+    mcu_w = 8 * max_h
+    mcu_h = 8 * max_v
+    mcus_x = (w + mcu_w - 1) // mcu_w
+    mcus_y = (h + mcu_h - 1) // mcu_h
+    planes = []
+    for c in comps:
+        stride = mcus_x * c['h'] * 8
+        rows = mcus_y * c['v'] * 8
+        c['stride'] = stride
+        c['plane'] = bytearray(stride * rows)
+        c['dc_pred'] = 0
+        planes.append(c)
+    segments = _jpeg_scan_segments(data, scan_pos)
+    seg_index = 0
+    bits = _JpegBits(segments[0] if segments else b'')
+    mcu_total = 0
+    for my in range(mcus_y):
+        for mx in range(mcus_x):
+            if restart and mcu_total and mcu_total % restart == 0:
+                seg_index += 1
+                if seg_index >= len(segments):
+                    raise _jpeg_bad()
+                bits = _JpegBits(segments[seg_index])
+                for c in comps:
+                    c['dc_pred'] = 0
+            for c in comps:
+                q = quant[c['tq']]
+                dc_table = huff[(0, c['dc'])]
+                ac_table = huff[(1, c['ac'])]
+                for by in range(c['v']):
+                    for bx in range(c['h']):
+                        coeff = [0.0] * 64
+                        size = _jpeg_huff(bits, dc_table)
+                        diff = bits.extend(size)
+                        c['dc_pred'] += diff
+                        coeff[0] = c['dc_pred'] * q[0]
+                        k = 1
+                        while k < 64:
+                            rs = _jpeg_huff(bits, ac_table)
+                            run, s = rs >> 4, rs & 15
+                            if s == 0:
+                                if run == 15:
+                                    k += 16
+                                    continue
+                                break
+                            k += run
+                            if k >= 64:
+                                raise _jpeg_bad()
+                            coeff[_JPEG_ZIGZAG[k]] = bits.extend(s) * q[k]
+                            k += 1
+                        pixels = _jpeg_idct(coeff)
+                        base_x = (mx * c['h'] + bx) * 8
+                        base_y = (my * c['v'] + by) * 8
+                        stride = c['stride']
+                        plane = c['plane']
+                        for py in range(8):
+                            start = (base_y + py) * stride + base_x
+                            plane[start:start + 8] = pixels[py * 8:py * 8 + 8]
+            mcu_total += 1
+    rgba = bytearray(w * h * 4)
+    if len(comps) == 1:
+        c0 = comps[0]
+        cw = max(1, (w * c0['h'] + max_h - 1) // max_h)
+        ch = max(1, (h * c0['v'] + max_v - 1) // max_v)
+        for y in range(h):
+            cy = min(ch - 1, (y * ch) // h)
+            row = cy * c0['stride']
+            for x in range(w):
+                cx = min(cw - 1, (x * cw) // w)
+                v = c0['plane'][row + cx]
+                o = (y * w + x) * 4
+                rgba[o] = v
+                rgba[o + 1] = v
+                rgba[o + 2] = v
+                rgba[o + 3] = 255
+        return w, h, bytes(rgba)
+    if len(comps) == 3:
+        c0, c1, c2 = comps
+        rgb_ids = [c['id'] for c in comps] == [ord('R'), ord('G'), ord('B')]
+        rgb_mode = rgb_ids or adobe_transform == 0
+        def dims(c):
+            return (max(1, (w * c['h'] + max_h - 1) // max_h),
+                    max(1, (h * c['v'] + max_v - 1) // max_v))
+        d0, d1, d2 = dims(c0), dims(c1), dims(c2)
+        for y in range(h):
+            y0 = min(d0[1] - 1, (y * d0[1]) // h)
+            y1 = min(d1[1] - 1, (y * d1[1]) // h)
+            y2 = min(d2[1] - 1, (y * d2[1]) // h)
+            r0 = y0 * c0['stride']
+            r1 = y1 * c1['stride']
+            r2 = y2 * c2['stride']
+            for x in range(w):
+                a = c0['plane'][r0 + min(d0[0] - 1, (x * d0[0]) // w)]
+                b = c1['plane'][r1 + min(d1[0] - 1, (x * d1[0]) // w)]
+                c = c2['plane'][r2 + min(d2[0] - 1, (x * d2[0]) // w)]
+                if rgb_mode:
+                    red, green, blue = a, b, c
+                else:
+                    cb = b - 128
+                    cr = c - 128
+                    red = a + 1.402 * cr
+                    green = a - 0.344136 * cb - 0.714136 * cr
+                    blue = a + 1.772 * cb
+                o = (y * w + x) * 4
+                rgba[o] = 0 if red < 0 else (255 if red > 255 else int(red + 0.5))
+                rgba[o + 1] = 0 if green < 0 else (255 if green > 255 else int(green + 0.5))
+                rgba[o + 2] = 0 if blue < 0 else (255 if blue > 255 else int(blue + 0.5))
+                rgba[o + 3] = 255
+        return w, h, bytes(rgba)
+    raise _jpeg_bad()
+
+
+def _gdiplus_jpeg(data, max_side):
+    """Windows fallback decoder for JPEG files our baseline decoder cannot read (for example progressive JPEG).
+
+    Decodes with Windows' built-in GDI+ into a temporary PNG, then reads that with the stdlib PNG reader. Returns
+    None on any failure (the caller reports its own plain error); never touches the network.
+    """
+    if os.name != 'nt' or not data.startswith(b'\xff\xd8'):
+        return None
+    import ctypes
+    import tempfile
+    import uuid
+    from ctypes import wintypes
+    jpg_path = png_path = None
+    try:
+        class StartupInput(ctypes.Structure):
+            _fields_ = [('GdiplusVersion', ctypes.c_uint32), ('DebugEventCallback', ctypes.c_void_p),
+                        ('SuppressBackgroundThread', wintypes.BOOL), ('SuppressExternalCodecs', wintypes.BOOL)]
+        gdi = ctypes.windll.gdiplus
+        gdi.GdiplusStartup.argtypes = [ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_void_p]
+        gdi.GdiplusStartup.restype = ctypes.c_int
+        gdi.GdiplusShutdown.argtypes = [ctypes.c_size_t]
+        token = ctypes.c_size_t()
+        startup = StartupInput(1, None, False, False)
+        if gdi.GdiplusStartup(ctypes.byref(token), ctypes.byref(startup), None) != 0:
+            return None
+        try:
+            fd, jpg_path = tempfile.mkstemp(suffix='.jpg', prefix='ot24-jpeg-')
+            with os.fdopen(fd, 'wb') as f:
+                f.write(data)
+            bitmap = ctypes.c_void_p()
+            gdi.GdipCreateBitmapFromFile.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+            gdi.GdipCreateBitmapFromFile.restype = ctypes.c_int
+            if gdi.GdipCreateBitmapFromFile(jpg_path, ctypes.byref(bitmap)) != 0 or not bitmap.value:
+                return None
+            try:
+                width = ctypes.c_uint()
+                height = ctypes.c_uint()
+                gdi.GdipGetImageWidth.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint)]
+                gdi.GdipGetImageHeight.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint)]
+                if gdi.GdipGetImageWidth(bitmap, ctypes.byref(width)) != 0                         or gdi.GdipGetImageHeight(bitmap, ctypes.byref(height)) != 0:
+                    return None
+                _check_dims(width.value, height.value, max_side)
+                clsid = uuid.UUID('{557cf406-1a04-11d3-9a73-0000f81ef32e}')  # PNG encoder
+                clsid_buf = ctypes.create_string_buffer(clsid.bytes_le, 16)
+                fd2, png_path = tempfile.mkstemp(suffix='.png', prefix='ot24-jpeg-')
+                os.close(fd2)
+                gdi.GdipSaveImageToFile.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_void_p,
+                                                   ctypes.c_void_p]
+                gdi.GdipSaveImageToFile.restype = ctypes.c_int
+                if gdi.GdipSaveImageToFile(bitmap, png_path, clsid_buf, None) != 0:
+                    return None
+                with open(png_path, 'rb') as f:
+                    png = f.read()
+            finally:
+                gdi.GdipDisposeImage(bitmap)
+        finally:
+            gdi.GdiplusShutdown(token)
+        w, h, rgba = _png_read(png, max_side)
+        return {'w': w, 'h': h, 'rgba': rgba}
+    except Exception:  # noqa: BLE001 (any GDI+ failure falls back to the caller's plain message)
+        return None
+    finally:
+        for path in (jpg_path, png_path):
+            if path:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+
+
+def _jpeg_progressive_hint(data):
+    """True when the JPEG has an SOF2 frame and a scan with progressive spectral/refinement fields."""
+    pos = 2
+    n = len(data)
+    sof2 = False
+    progress = False
+    while pos + 4 <= n:
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        while pos < n and data[pos] == 0xFF:
+            pos += 1
+        if pos >= n:
+            break
+        marker = data[pos]
+        pos += 1
+        if marker in (0xD8, 0xD9, 0x01) or 0xD0 <= marker <= 0xD7:
+            continue
+        if pos + 2 > n:
+            break
+        seg_len = struct.unpack('>H', data[pos:pos + 2])[0]
+        if seg_len < 2 or pos + seg_len > n:
+            break
+        seg = data[pos + 2:pos + seg_len]
+        pos += seg_len
+        if marker == 0xC2:
+            sof2 = True
+        elif marker == 0xDA:
+            if len(seg) >= 4:
+                count = seg[0]
+                at = 1 + 2 * count
+                if at + 3 <= len(seg):
+                    ss, se, ahal = seg[at], seg[at + 1], seg[at + 2]
+                    if ss != 0 or se != 63 or ahal != 0:
+                        progress = True
+            break
+    return sof2 and progress
+
+
+def read_image_any(path_or_bytes, *, max_side=DEFAULT_MAX_SIDE, max_bytes=DEFAULT_MAX_BYTES):
+    """Read PNG/JPG/JPEG/BMP/TGA/DDS (Center Ice import; JPEG is decoded from baseline files)."""
+    data, ext = _load_source(path_or_bytes, max_bytes)
+    ext_u = (ext or '').upper()
+    if data.startswith(b'\xff\xd8') or ext_u in ('JPG', 'JPEG'):
+        try:
+            w, h, rgba = _jpeg_read(data, max_side)
+        except SuiteError as err:
+            if err.code == 'too_large':
+                raise
+            if err.code == 'image_format' and _jpeg_progressive_hint(data):
+                fallback = _gdiplus_jpeg(data, max_side)
+                if fallback is not None:
+                    return fallback
+            raise
+        return {'w': w, 'h': h, 'rgba': rgba}
+    if ext_u in ('JPG', 'JPEG'):
+        raise _jpeg_bad()
+    return _decode_known(data, ext, max_side)
 
 
 

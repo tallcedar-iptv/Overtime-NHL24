@@ -31,6 +31,9 @@ BASE_CALLS = {
     'suite_db_export_csv', 'suite_db_import_csv', 'suite_db_copy_five', 'suite_mods_apply',
     'suite_mods_undo', 'suite_mods_restore_stock', 'suite_mods_delete', 'suite_mods_open_backup',
     'suite_pkg_pick', 'suite_pkg_build', 'suite_pkg_inspect', 'suite_pkg_open',
+    'suite_centerice_slot', 'suite_centerice_link', 'suite_centerice_fetch', 'suite_centerice_pick',
+    'suite_centerice_path', 'suite_centerice_build', 'suite_centerice_export', 'suite_centerice_apply',
+    'suite_centerice_verify', 'suite_centerice_undo',
 }
 UPDATE_CALLS = {'suite_update_pick', 'suite_update_check', 'suite_update_apply', 'suite_update_rollback'}
 ONLINE_BANNED = re.compile('puck ?' 'peak|shad' 'net|lob' 'by|multi' 'player|face' 'off|blue' 'line|dis' 'cord|cof' 'fee', re.I)
@@ -59,11 +62,11 @@ def test_tab_order_labels_and_shortcuts():
 
 def test_needed_lists_all_suite_files_and_they_exist():
     needed = {pathlib.Path(p).name for p in app_main.NEEDED}
-    assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-scorebug.js', 'suite-teams.js',
-            'suite-mods.js', 'suite-package.js', 'score_clock_espn.gfx', 'score_clock_prime.gfx',
-            'preview.html', 'espn.swf', 'prime.swf', 'ruffle.js'} <= needed
+    assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-centerice.js', 'suite-scorebug.js',
+            'suite-teams.js', 'suite-mods.js', 'suite-package.js', 'score_clock_espn.gfx',
+            'score_clock_prime.gfx', 'preview.html', 'espn.swf', 'prime.swf', 'ruffle.js'} <= needed
     assert app_main.missing_files() == []
-    assert len(SUITE_JS) == 6
+    assert len(SUITE_JS) == 7
 
 
 def test_registry_part_slices_and_calls():
@@ -73,18 +76,18 @@ def test_registry_part_slices_and_calls():
     cls = classes['suite']
     assert cls.__name__ == 'SuiteCtl' and cls.TAB == 'suite'
     slices = registry.slices()
-    assert set(cls.SLICES) == {'suite', 'suite_textures', 'suite_scorebug', 'suite_teams',
-                               'suite_mods', 'suite_package'}
+    assert set(cls.SLICES) == {'suite', 'suite_textures', 'suite_centerice', 'suite_scorebug',
+                               'suite_teams', 'suite_mods', 'suite_package'}
     assert all(name.startswith('suite') for name in cls.SLICES)
     assert all(slices.get(name) == 'suite' for name in cls.SLICES)
     assert set(cls.CALLS) == BASE_CALLS | UPDATE_CALLS
     assert all(name.startswith('suite_') for name in cls.CALLS)
-    assert len(cls.CALLS) == 51
+    assert len(cls.CALLS) == 60
     assert 'suite_pkg_install' not in cls.CALLS and 'suite_pkg_revert' not in cls.CALLS
     pages = {p['id']: p['slice'] for p in suite_ctl.PAGES}
     assert pages == {'game': 'suite', 'settings': 'suite', 'textures': 'suite_textures',
-                     'scorebug': 'suite_scorebug', 'teams': 'suite_teams', 'mods': 'suite_mods',
-                     'package': 'suite_package'}
+                     'centerice': 'suite_centerice', 'scorebug': 'suite_scorebug',
+                     'teams': 'suite_teams', 'mods': 'suite_mods', 'package': 'suite_package'}
     assert set(pages.values()) <= set(cls.SLICES)
 
 
@@ -126,14 +129,15 @@ def test_suite_js_uses_only_declared_slices_and_calls():
     suite_js = (JS / 'suite.js').read_text(encoding='utf-8')
     assert 'export default function Suite' in suite_js and 'export const tip' in suite_js
     assert 'export const enter' not in suite_js and 'onKey' not in suite_js and 'Modals' not in suite_js
-    for name in ('suite-textures.js', 'suite-scorebug.js', 'suite-teams.js', 'suite-mods.js', 'suite-package.js'):
+    for name in ('suite-textures.js', 'suite-centerice.js', 'suite-scorebug.js', 'suite-teams.js',
+                 'suite-mods.js', 'suite-package.js'):
         assert f"import {name[:-3].replace('-', ' ').title().replace(' ', '')}" in suite_js or name in suite_js
         assert re.search(rf"from './{re.escape(name)}'", suite_js)
 
 
 def test_suite_pages_match_the_slice_mapping():
     suite_js = (JS / 'suite.js').read_text(encoding='utf-8')
-    for pid in ('game', 'settings', 'textures', 'scorebug', 'teams', 'mods', 'package'):
+    for pid in ('game', 'settings', 'textures', 'centerice', 'scorebug', 'teams', 'mods', 'package'):
         assert f"page === '{pid}'" in suite_js
     assert "call('suite_page'" in suite_js
     assert 'pages' in suite_js and 'u.pages' in suite_js
@@ -186,7 +190,11 @@ def test_suite_js_no_string_styles_no_urls_and_no_banned_words():
         assert re.search(r'style=\$\{\s*[`\'"]|style="', text) is None, path.name
         for word in banned:
             assert word not in text, f'{path.name}: {word}'
-        assert not ONLINE_BANNED.search(text), path.name
+        checked = text
+        if path.name == 'suite-centerice.js':
+            # The user-triggered Center Ice fetch names its allow-listed site; every other online word stays banned.
+            checked = re.sub(r'TheFaceoff\.net|thefaceoff\.net', '', text)
+        assert not ONLINE_BANNED.search(checked), path.name
 
 
 def test_suite_subnav_selected_state_is_strong_and_accessible():
@@ -313,8 +321,8 @@ def test_node_syntax_check_if_available():
 
 
 def test_stage04_typed_path_enter_uses_refs_and_ui_fixes_are_present():
-    for name in ('mods.js', 'suite.js', 'suite-textures.js', 'suite-scorebug.js', 'suite-teams.js',
-                 'suite-package.js'):
+    for name in ('mods.js', 'suite.js', 'suite-textures.js', 'suite-centerice.js', 'suite-scorebug.js',
+                 'suite-teams.js', 'suite-package.js'):
         path = JS / name if name != 'mods.js' else WEB / 'js' / 'tabs' / 'mods.js'
         text = path.read_text(encoding='utf-8')
         assert 'useRef' in text, name

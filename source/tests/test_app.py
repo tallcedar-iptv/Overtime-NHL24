@@ -33,11 +33,19 @@ def test_the_page_and_python_have_the_same_tabs():
 def test_nothing_of_the_online_game_is_left():
     """Outside the credits and the parts that are not ours (vendor, fonts, the Roster Tool's own names)."""
     bad = []
+    # The explicit user-triggered Center Ice fetch names its allow-listed site only in these two files.
+    fetch_files = {'overtime_roster/app/centerice_net.py',
+                   'overtime_roster/web/js/tabs/suite-centerice.js'}
     for folder in ('overtime_roster', 'packaging'):
         for p in (ROOT / folder).rglob('*'):
             if p.suffix in ('.py', '.js', '.css', '.html', '.ps1') and 'vendor' not in p.parts:
-                bad += [f'{p.relative_to(ROOT)}:{n}: {line.strip()[:90]}' for n, line in
-                        enumerate(p.read_text(encoding='utf-8').splitlines(), 1) if GONE.search(line)]
+                rel = str(p.relative_to(ROOT)).replace('\\', '/')
+                for n, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
+                    check = line
+                    if rel in fetch_files:
+                        check = re.sub(r'faceoff', '', check, flags=re.I)
+                    if GONE.search(check):
+                        bad.append(f'{rel}:{n}: {line.strip()[:90]}')
     # the game's own words: a site's name, and a setting of shadPS4
     bad = [b for b in bad if not re.search(r'dailyface' r'off|daily face' r'off|dis' r'cord_rpc', b, re.I)]
     assert bad == []

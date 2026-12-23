@@ -7,6 +7,7 @@ import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Tag, Why, Empty, PathText, TextField, ProgressBar } from '../ui.js';
 import TexturesPage from './suite-textures.js';
+import CenterIcePage from './suite-centerice.js';
 import ScorebugPage from './suite-scorebug.js';
 import TeamsPage from './suite-teams.js';
 import ModsPage from './suite-mods.js';
@@ -14,7 +15,7 @@ import PackagePage from './suite-package.js';
 
 export const tip = 'Suite: textures, scorebug, roster databases, mod list, package builder and the US 1.60 update helper for your own NHL 24 game folder.';
 
-const WRITE_PAGES = new Set(['textures', 'scorebug', 'teams', 'mods']);
+const WRITE_PAGES = new Set(['textures', 'centerice', 'scorebug', 'teams', 'mods']);
 
 function GamePage({ u, go }) {
   const g = u.game;
@@ -235,6 +236,7 @@ export default function Suite({ active, go }) {
     ${page === 'game' && html`<${GamePage} u=${u} go=${go}/>`}
     ${page === 'settings' && html`<${SettingsPage} u=${u} go=${go}/>`}
     ${page === 'textures' && html`<${TexturesPage} go=${go} active=${active}/>`}
+    ${page === 'centerice' && html`<${CenterIcePage} go=${go} active=${active}/>`}
     ${page === 'scorebug' && html`<${ScorebugPage} go=${go} active=${active}/>`}
     ${page === 'teams' && html`<${TeamsPage} go=${go} active=${active}/>`}
     ${page === 'mods' && html`<${ModsPage} go=${go} active=${active}/>`}
