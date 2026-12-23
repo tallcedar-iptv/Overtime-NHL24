@@ -99,6 +99,34 @@
 .tab-suite .cm-pkgrow { display: flex; flex-direction: column; gap: 4px; }
 .tab-suite .cm-teams .field { min-width: 0; }
 
+.tab-suite .cm-scorebug-page { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex;
+  flex-direction: column; gap: var(--gap); padding-right: 2px; }
+.tab-suite .cm-scorebug-page > .card { flex: none; }
+.tab-suite .cm-inline.cm-topbar { flex-wrap: wrap; }
+.tab-suite .cm-bugbox { position: relative; width: 100%; overflow: hidden; border-radius: 6px; background: var(--panel-deep);
+  box-shadow: inset 0 0 0 1px var(--line); }
+.tab-suite .cm-bugbox.cm-bug-band { aspect-ratio: 1000 / 135; }
+.tab-suite .cm-bugbox.cm-bug-full { aspect-ratio: 16 / 9; }
+.tab-suite .cm-bugframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block;
+  background: transparent; pointer-events: none; }
+.tab-suite .cm-bugplaceholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3);
+  font-size: 13px; }
+.tab-suite .cm-showrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.tab-suite .cm-showrow .field-label { flex: none; }
+.tab-suite .cm-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-soft);
+  cursor: pointer; }
+.tab-suite .cm-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--on); cursor: pointer; }
+.tab-suite .cm-check.disabled { color: var(--text-off); cursor: default; }
+.tab-suite .cm-gamerow { align-items: flex-end; gap: 8px 10px; }
+.tab-suite .cm-pickfield { display: flex; flex-direction: column; gap: 4px; flex: 1 1 190px; min-width: 160px; }
+.tab-suite .cm-pickfield .field { width: 100%; }
+.tab-suite .cm-numfield { display: flex; flex-direction: column; gap: 4px; width: 78px; flex: none; }
+.tab-suite .cm-numfield.cm-numwide { width: 92px; }
+.tab-suite .cm-numfield .field { width: 100%; }
+.tab-suite .cm-scorebug-cols { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  gap: var(--gap); align-items: start; }
+.tab-suite .cm-side { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+
 @media (max-width: 1100px) {
   .tab-suite .cm-subnav { gap: 4px 6px; }
   .tab-suite .cm-subpage { padding: 4px 10px; font-size: 13px; }
@@ -106,7 +134,9 @@
   .tab-suite .cm-setting { grid-template-columns: 1fr; }
   .tab-suite .cm-teams, .tab-suite .cm-fields { grid-template-columns: 1fr; }
   .tab-suite .cm-rows { max-height: 360px; }
+  .tab-suite .cm-scorebug-cols { grid-template-columns: 1fr; }
 }
 .compact .tab-suite .columns.cm { grid-template-columns: 1fr; }
 .compact .tab-suite .cm-setting { grid-template-columns: 1fr; }
 .compact .tab-suite .cm-body { gap: 6px; }
+.compact .tab-suite .cm-scorebug-cols { grid-template-columns: 1fr; }

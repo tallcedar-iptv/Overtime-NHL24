@@ -42,9 +42,9 @@ MSG_NO_UNDO = 'There is nothing to undo for this game folder.'
 
 SETTING_KEYS = ('tex_mod', 'scorebug_style', 'scorebug_away', 'scorebug_home', 'oodle', 'style_dir',
                 'pkg_modded', 'pkg_stock', 'pkg_output', 'pkg_name', 'pkg_version', 'pkg_notes')
-PREF_KEYS = ('page', 'tex_mod', 'scorebug_style', 'scorebug_away', 'scorebug_home', 'oodle', 'style_dir',
-             'pkg_modded', 'pkg_stock', 'pkg_output', 'pkg_name', 'pkg_version', 'pkg_notes',
-             'update_source', 'update_kind', 'update_backup', 'update_installed')
+PREF_KEYS = ('page', 'tex_mod', 'scorebug_style', 'scorebug_away', 'scorebug_home', 'scorebug_preview',
+             'oodle', 'style_dir', 'pkg_modded', 'pkg_stock', 'pkg_output', 'pkg_name', 'pkg_version',
+             'pkg_notes', 'update_source', 'update_kind', 'update_backup', 'update_installed')
 PATH_KEYS = ('oodle', 'style_dir', 'pkg_modded', 'pkg_stock', 'pkg_output', 'update_source')
 
 CREDIT = ('Centre Ice Mods: the Suite formats Overtime reimplements come from the Centre Ice Modding Suite '
@@ -58,6 +58,9 @@ NOTES = (
 
 _ABBR_RE = re.compile(r'^[A-Z0-9]{2,4}$')
 _EMPTY_PREVIEW = {'url': '', 'w': 0, 'h': 0, 'note': ''}
+_EMPTY_PREVIEWER = {'available': False, 'style': '', 'movie': '', 'view': 'band', 'query': '', 'path': '',
+                    'note': '', 'template': {'movie': '', 'available': False, 'ok': False, 'exists': False,
+                                             'source': ''}}
 _EMPTY_TEMPLATE = {'path': '', 'exists': False, 'ok': False, 'problem': '', 'note': '', 'source': ''}
 _EMPTY_IN_GAME = {'state': 'unknown', 'style': '', 'changed': 0, 'settings': '', 'text': '',
                   'problem': '', 'checked': 0.0}
@@ -196,7 +199,7 @@ class SuiteCtl(Part):
         'suite_scorebug_colour': 'scorebug_colour', 'suite_scorebug_pack_pick': 'scorebug_pack_pick',
         'suite_scorebug_pack_import': 'scorebug_pack_import',
         'suite_scorebug_pack_export': 'scorebug_pack_export', 'suite_scorebug_apply': 'scorebug_apply',
-        'suite_scorebug_read': 'scorebug_read',
+        'suite_scorebug_read': 'scorebug_read', 'suite_scorebug_preview': 'scorebug_preview_set',
         'suite_db_pick': 'db_pick', 'suite_db_open': 'db_open', 'suite_db_close': 'db_close',
         'suite_db_pick_meta': 'db_pick_meta', 'suite_db_table': 'db_table',
         'suite_db_filter': 'db_filter', 'suite_db_set': 'db_set', 'suite_db_revert': 'db_revert',
@@ -258,6 +261,8 @@ class SuiteCtl(Part):
         self.scorebug_pack_note = ''
         self.template_cache = dict(_EMPTY_TEMPLATE)
         self.scorebug_preview = dict(_EMPTY_PREVIEW)
+        self.scorebug_preview_options = suite_scorebug.default_preview_options()
+        self.scorebug_previewer = dict(_EMPTY_PREVIEWER)
         self.in_game = dict(_EMPTY_IN_GAME)
         self.teams_cache = suite_scorebug.fallback_teams()
         # databases
@@ -306,9 +311,11 @@ class SuiteCtl(Part):
         home = prefs.get('scorebug_home', '')
         style_dir = prefs.get('style_dir', '')
         template = self._template_for(style, style_dir)
+        preview_options = suite_scorebug.parse_preview_options(prefs.get('scorebug_preview', ''))
         teams = self._teams_from_roster()
         away_r, home_r = self._resolved_teams(teams, away, home)
         preview = self._preview_for(style, settings, teams, away_r, home_r)
+        previewer = self._previewer_for(style, settings, teams, away_r, home_r, preview_options, template)
         oodle_status = suite_oodle.status()
         oodle_problem = ''
         oodle_pref = prefs.get('oodle', '')
@@ -366,6 +373,8 @@ class SuiteCtl(Part):
             self.scorebug = settings
             self.template_cache = template
             self.scorebug_preview = preview
+            self.scorebug_preview_options = preview_options
+            self.scorebug_previewer = previewer
             self.teams_cache = teams
             self.oodle_status = oodle_status
             self.oodle_problem = oodle_problem
@@ -449,11 +458,15 @@ class SuiteCtl(Part):
             settings = self.scorebug
             away = self.scorebug_away
             home = self.scorebug_home
+            options = self.scorebug_preview_options
+            template = self.template_cache
         away_r, home_r = self._resolved_teams(teams, away, home)
         preview = self._preview_for(style, settings, teams, away_r, home_r)
+        previewer = self._previewer_for(style, settings, teams, away_r, home_r, options, template)
         with c.lock:
             self.teams_cache = teams
             self.scorebug_preview = preview
+            self.scorebug_previewer = previewer
         c.changed('suite_scorebug')
 
     def hide(self):
@@ -780,6 +793,15 @@ class SuiteCtl(Part):
         except Exception:  # noqa: BLE001
             return dict(_EMPTY_PREVIEW)
 
+    def _previewer_for(self, style, settings, teams, away, home, options=None, template=None):
+        try:
+            return dict(suite_scorebug.preview_payload(style, settings, teams, away, home, options,
+                                                       template))
+        except Exception as err:  # noqa: BLE001
+            out = dict(_EMPTY_PREVIEWER)
+            out['note'] = str(err)
+            return out
+
     @staticmethod
     def _template_for(style, style_dir):
         try:
@@ -1041,11 +1063,12 @@ class SuiteCtl(Part):
                 return self._refuse(MSG_S_DRIVE)
             with c.lock:
                 style = self.scorebug_style_id
+                settings = self.scorebug
             template = self._template_for(style, path)
             self._set_pref('style_dir', path)
             with c.lock:
                 self.template_cache = template
-            c.changed('suite', 'suite_scorebug')
+            self._scorebug_commit(settings, template=template)
             return None
         if key == 'scorebug_style':
             return self.scorebug_style_id(value)
@@ -1773,19 +1796,22 @@ class SuiteCtl(Part):
             teams = self.teams_cache
             if style is None:
                 style = self.scorebug_style_id
-                if style not in suite_scorebug.STYLE_IDS:
+                if style not in suite_scorebug.ALL_STYLE_IDS:
                     style = settings.style
             away = self.scorebug_away
             home = self.scorebug_home
+            options = self.scorebug_preview_options
+            if template is None:
+                template = self.template_cache
         away_r, home_r = self._resolved_teams(teams, away, home)
         if preview is None:
             preview = self._preview_for(style, settings, teams, away_r, home_r)
-        if template is None:
-            template = self.template_cache
+        previewer = self._previewer_for(style, settings, teams, away_r, home_r, options, template)
         with c.lock:
             self.scorebug = settings
             self.scorebug_style_id = style
             self.scorebug_preview = preview
+            self.scorebug_previewer = previewer
             self.template_cache = template
             if pack_fields:
                 self.scorebug_pack_problem = pack_fields.get('problem', self.scorebug_pack_problem)
@@ -1874,6 +1900,23 @@ class SuiteCtl(Part):
             self.scorebug_away = a
             self.scorebug_home = h
             settings = self.scorebug
+        self._scorebug_commit(settings)
+        return None
+
+    def scorebug_preview_set(self, key, value=None):
+        c = self.ctl
+        with c.lock:
+            current = self.scorebug_preview_options
+            settings = self.scorebug
+        if isinstance(key, dict):
+            new = suite_scorebug.normalise_preview_options(key, base=current)
+        else:
+            new = suite_scorebug.update_preview_option(current, str(key or ''), value)
+            if new is None:
+                return self._refuse('That preview option does not exist.')
+        self._set_pref('scorebug_preview', suite_scorebug.preview_options_to_string(new))
+        with c.lock:
+            self.scorebug_preview_options = new
         self._scorebug_commit(settings)
         return None
 
@@ -2061,6 +2104,11 @@ class SuiteCtl(Part):
             idx = self._index_for_job(root)
             backups_dir = paths.app_path(paths.BACKUPS, 'suite')
             build_roots = [b.root for b in c.builds.all()]
+            try:
+                suite_scorebug.export_team_logos(root, idx, paths.app_path(paths.CACHE, 'suite', 'scorebug-logos'),
+                                                 oodle=None, cancelled=self._stop.is_set)
+            except Exception:  # noqa: BLE001
+                pass
             if suite_scorebug.is_default_style(style):
                 result = suite_scorebug.restore_default(
                     root, idx, backups_dir=backups_dir, oodle=None, progress=progress,
@@ -2156,6 +2204,11 @@ class SuiteCtl(Part):
             root_j = self._current_root()
             self._ensure_oodle_job()
             idx = self._index_for_job(root_j, progress=progress)
+            try:
+                suite_scorebug.export_team_logos(root_j, idx, paths.app_path(paths.CACHE, 'suite', 'scorebug-logos'),
+                                                 oodle=None, progress=progress, cancelled=self._stop.is_set)
+            except Exception:  # noqa: BLE001
+                pass
             res = suite_scorebug.read_game(root_j, idx, styles=None,
                                            style_dir=style_dir or None, oodle=None)
             return {'read': res, 'root': root_j}
@@ -2206,6 +2259,8 @@ class SuiteCtl(Part):
             in_game = dict(self.in_game or _EMPTY_IN_GAME)
             template = dict(self.template_cache or _EMPTY_TEMPLATE)
             preview = dict(self.scorebug_preview or _EMPTY_PREVIEW)
+            preview_options = suite_scorebug.normalise_preview_options(self.scorebug_preview_options)
+            previewer = dict(self.scorebug_previewer or _EMPTY_PREVIEWER)
             pack_problem = self.scorebug_pack_problem
             pack_note = self.scorebug_pack_note
             busy = bool(self.run or getattr(c, 'busy', None))
@@ -2245,6 +2300,7 @@ class SuiteCtl(Part):
             'settings_string': string,
             'teams': {'away': away_r, 'home': home_r, 'list': listed},
             'colours': colours, 'in_game': in_game, 'template': template, 'preview': preview,
+            'preview_options': preview_options, 'previewer': previewer,
             'pack': {'problem': pack_problem, 'note': pack_note},
             'can': can, 'write_note': write_note, 'busy': busy,
         }

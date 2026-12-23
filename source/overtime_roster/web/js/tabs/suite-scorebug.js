@@ -1,10 +1,26 @@
 // Suite - Scorebug page. ESPN+ / NHL on Prime Video settings, .nhl24bug packs, team colours from the open roster,
-// in-game readout, schematic preview and the gated write through both scoreclock legacy movies (needs your own style
-// movie). Slice `suite_scorebug`.
-import { html, cls, useState, useRef } from '../lib.js';
-import { useSlice } from '../store.js';
+// the bundled Ruffle live preview with Show controls, in-game readout and the gated write through both scoreclock
+// legacy movies. Slice `suite_scorebug`.
+import { html, cls, useState, useRef, useEffect } from '../lib.js';
+import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select } from '../ui.js';
+
+const SHOW_OPTIONS = [
+  ['pp', 'Power play'],
+  ['pk', 'Penalty kill'],
+  ['shots', 'Shots'],
+  ['info', 'Player info'],
+  ['goal', 'Goal'],
+  ['popup', 'Message'],
+];
+
+function ShowCheck({ label, on, disabled, onChange }) {
+  return html`<label class=${cls('cm-check', disabled && 'disabled')}>
+    <input type="checkbox" checked=${!!on} disabled=${!!disabled} onChange=${(e) => onChange(e.target.checked)} />
+    <span>${label}</span>
+  </label>`;
+}
 
 function ColourRow({ row }) {
   const onChange = (primary, secondary) => call('suite_scorebug_colour', row.abbr, primary, secondary);
@@ -53,20 +69,52 @@ function templateSourceText(source) {
   return text;
 }
 
+function TemplateInfo({ u, isDefault }) {
+  return html`
+    <${PathText} path=${u.template && !isDefault ? u.template.path : ''} unset=${isDefault ? 'EA default uses no style movie file.' : 'No style movie file needs to be picked: Overtime finds it automatically.'}/>
+    ${u.template && html`<div class="cm-chips">
+      <${Tag} tone=${u.template.ok ? 'good' : (u.template.exists ? 'caution' : '')}>${isDefault ? 'EA default' : (u.template.ok ? 'Style movie ready' : (u.template.exists ? 'No settings block' : 'Automatic source'))}<//>
+      ${u.template.source && html`<${Tag}>${templateSourceText(u.template.source)}<//>`}
+      ${u.previewer && u.previewer.available && html`<${Tag} tone="good">Live preview ready<//>`}
+    </div>`}
+    ${u.template && u.template.note && html`<div class="cm-note" role="status">${u.template.note}</div>`}
+    ${u.template && u.template.problem && html`<div class="cm-note" role="status">${u.template.problem}</div>`}
+    ${u.previewer && u.previewer.note && html`<div class="cm-note" role="status">${u.previewer.note}</div>`}
+    <div class="cm-note">The ESPN+ and NHL on Prime Video style movies are included with Overtime and used automatically;
+      no CenterIceModdingSuite.exe or Centre Ice mod package is needed. An optional style folder, your own
+      CenterIceModdingSuite.exe or the game's own scoreclock movie can override them. Nothing is downloaded.</div>`;
+}
+
 export default function SuiteScorebug({ go, active }) {
   const u = useSlice('suite_scorebug');
+  const meta = useMeta();
   const [packTyping, setPackTyping] = useState(false);
   const [packPath, setPackPath] = useState('');
   const packRef = useRef('');
   const [expTyping, setExpTyping] = useState(false);
   const [expPath, setExpPath] = useState('');
   const expRef = useRef('');
+  const base = String((meta && meta.preview_base) || '/scorebug-preview/');
+  const previewer = (u && u.previewer) || {};
+  const rawSrc = u && previewer.available && previewer.path
+    ? (base.endsWith('/') ? base : base + '/') + previewer.path
+    : '';
+  const [frameSrc, setFrameSrc] = useState('');
+  useEffect(() => {
+    if (!rawSrc) { setFrameSrc(''); return undefined; }
+    const timer = setTimeout(() => setFrameSrc(rawSrc), 280);
+    return () => clearTimeout(timer);
+  }, [rawSrc]);
   if (!u) return null;
   const busy = !!u.busy;
   const styleOptions = (u.styles || []).map((s) => ({ value: s.id, label: s.name }));
   const teamOptions = (u.teams && u.teams.list ? u.teams.list : []).map((t) => ({ value: t.abbr, label: t.name && t.name !== t.abbr ? `${t.abbr} — ${t.name}` : t.abbr }));
   const away = u.teams ? u.teams.away : '';
   const home = u.teams ? u.teams.home : '';
+  const options = u.preview_options || { show: {}, animate: false, whole_screen: false, dark: false,
+    away_score: '2', home_score: '3', period: '2ND', clock: '12:34', zoom: '1.6' };
+  const show = options.show || {};
+  const setOption = (key, value) => call('suite_scorebug_preview', key, value);
   const editRows = [];
   const seen = new Set();
   for (const c of (u.colours || [])) {
@@ -87,93 +135,130 @@ export default function SuiteScorebug({ go, active }) {
   const closeExp = () => { expRef.current = ''; setExpPath(''); setExpTyping(false); };
   const inGame = u.in_game || { state: 'unknown' };
   const isDefault = u.style === 'ea';
-  return html`<div class="columns cm">
-    <div class="col">
-      <${Card} n="1" title="Scorebug settings">
+  return html`<div class="cm-scorebug-page">
+    <${Card} n="1" title="Scorebug">
+      <div class="card-body cm-body">
+        <div class="cm-inline cm-topbar">
+          <span class="field-label">Style</span>
+          <${Select} value=${u.style} options=${styleOptions} onChange=${(v) => call('suite_scorebug_style', v)}/>
+          <div class="cm-buttons">
+            <${Button} small disabled=${!u.can.reset || busy} onClick=${() => call('suite_scorebug_reset')}>Reset to defaults<//>
+            <${Button} small disabled=${!u.can.import || busy} onClick=${pickPack}>Import pack…<//>
+            <${Button} small disabled=${!u.can.export || busy} onClick=${doExport}>Export pack…<//>
+            <${Button} small disabled=${!u.can.read || busy} onClick=${() => call('suite_scorebug_read')}>Read from game<//>
+            <${Button} small kind="primary" disabled=${!u.can.apply || busy} onClick=${() => call('suite_scorebug_apply')}
+              title=${isDefault ? "Replaces both scoreclock movies with the game's original EA default scorebug that Overtime saved before its first scorebug write. The game must be closed." : "Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie)."}>${isDefault ? 'Restore EA default' : 'Write to game'}<//>
+          </div>
+        </div>
+        ${isDefault ? html`<div class="cm-note">EA's default scorebug is the game's original scorebug. There are no layout or colour settings to edit; choose ESPN+ or NHL on Prime Video to customise a style, or press Restore EA default to put the original scorebug back.</div>` : html`
+        <div class="cm-chips">
+          <${Tag}>${u.changed_count} setting(s) changed<//>
+        </div>
+        <code class="cm-code">${u.settings_string || '(defaults)'}</code>`}
+        ${u.write_note && html`<div class="cm-note" role="status">${u.write_note}</div>`}
+        ${packTyping && html`<div class="cm-typed">
+          <${TextField} value=${packPath} placeholder="Full path to a .nhl24bug pack"
+            onChange=${changePackPath} onEnter=${usePackPath} ariaLabel="Full path to a .nhl24bug pack"/>
+          <${Button} small disabled=${!packPath.trim()} onClick=${usePackPath}>Import this pack<//>
+          <${Button} small onClick=${closePack}>Close<//>
+        </div>`}
+        ${expTyping && html`<div class="cm-typed">
+          <${TextField} value=${expPath} placeholder="Full path to an existing folder"
+            onChange=${changeExpPath} onEnter=${useExportPath} ariaLabel="Full path to an existing folder"/>
+          <${Button} small disabled=${!expPath.trim()} onClick=${useExportPath}>Export to this folder<//>
+          <${Button} small onClick=${closeExp}>Close<//>
+        </div>`}
+        <div class="cm-note" role="status">${inGame.text || inGame.problem || (inGame.state === 'none' ? 'Nothing custom is written in the game yet.' : (inGame.state === 'unknown' ? 'Read the scorebug from the game to see what is written now.' : ''))}</div>
+        ${u.pack && u.pack.problem && html`<${Why} text=${u.pack.problem}/>`}
+        ${u.pack && u.pack.note && html`<div class="cm-note" role="status">${u.pack.note}</div>`}
+      </div>
+    <//>
+
+    <${Card} n="2" title="Live preview" aside=${!isDefault && previewer.available ? html`<${Tag} tone="good">Ruffle preview<//>` : null}>
+      <div class="card-body cm-body">
+        ${previewer.available ? html`
+          <div class=${cls('cm-bugbox', previewer.view === 'full' ? 'cm-bug-full' : 'cm-bug-band')}>
+            ${frameSrc
+              ? html`<iframe class="cm-bugframe" title="Scorebug preview" src=${frameSrc} tabIndex=${-1}></iframe>`
+              : html`<div class="cm-bugplaceholder">Loading preview…</div>`}
+          </div>` : (u.preview && u.preview.url
+          ? html`<img class="cm-preview cm-band" alt="Rough scorebug preview" src=${u.preview.url}/>`
+          : html`<${Empty} small>${isDefault ? 'No preview for EA default.' : (previewer.note || 'No preview yet.')}<//>`)}
+        ${previewer.available && previewer.note && html`<div class="cm-note" role="status">${previewer.note}</div>`}
+        ${!isDefault && html`
+        <div class="cm-showrow">
+          <span class="field-label">Show</span>
+          ${SHOW_OPTIONS.map(([key, label]) => html`<${ShowCheck} key=${key} label=${label}
+            on=${!!(show && show[key])} onChange=${(on) => setOption(key, on)}/>`)}
+          <${ShowCheck} label="Animate" on=${!!options.animate} onChange=${(on) => setOption('animate', on)}/>
+          <${ShowCheck} label="Whole screen" on=${!!options.whole_screen} onChange=${(on) => setOption('whole_screen', on)}/>
+          <${ShowCheck} label="Dark background" on=${!!options.dark} onChange=${(on) => setOption('dark', on)}/>
+        </div>
+        <div class="cm-showrow cm-gamerow">
+          <div class="cm-pickfield">
+            <span class="field-label">Away</span>
+            <${Select} className="cm-teampick" value=${away} options=${teamOptions}
+              onChange=${(v) => call('suite_scorebug_teams', v, home)}/>
+          </div>
+          <div class="cm-numfield">
+            <span class="field-label">Score</span>
+            <${TextField} className="cm-numinput" value=${options.away_score}
+              onChange=${(v) => setOption('away_score', v)} ariaLabel="Away score"/>
+          </div>
+          <div class="cm-pickfield">
+            <span class="field-label">Home</span>
+            <${Select} className="cm-teampick" value=${home} options=${teamOptions}
+              onChange=${(v) => call('suite_scorebug_teams', away, v)}/>
+          </div>
+          <div class="cm-numfield">
+            <span class="field-label">Score</span>
+            <${TextField} className="cm-numinput" value=${options.home_score}
+              onChange=${(v) => setOption('home_score', v)} ariaLabel="Home score"/>
+          </div>
+          <div class="cm-numfield cm-numwide">
+            <span class="field-label">Period</span>
+            <${TextField} className="cm-numinput" value=${options.period}
+              onChange=${(v) => setOption('period', v)} ariaLabel="Period"/>
+          </div>
+          <div class="cm-numfield cm-numwide">
+            <span class="field-label">Clock</span>
+            <${TextField} className="cm-numinput" value=${options.clock}
+              onChange=${(v) => setOption('clock', v)} ariaLabel="Clock"/>
+          </div>
+        </div>`}
+      </div>
+    <//>
+
+    ${!isDefault ? html`<div class="cm-scorebug-cols">
+      <${Card} n="3" title="Scorebug settings">
         <div class="card-body cm-body">
-          <div class="cm-inline">
-            <span class="field-label">Style</span>
-            <${Select} value=${u.style} options=${styleOptions} onChange=${(v) => call('suite_scorebug_style', v)}/>
-          </div>
-          ${isDefault ? html`<div class="cm-note">EA's default scorebug is the game's original scorebug. There are no layout or colour settings to edit; choose ESPN+ or NHL on Prime Video to customise a style, or press Restore EA default to put the original scorebug back.</div>` : html`
-          <div class="cm-chips">
-            <${Tag}>${u.changed_count} setting(s) changed<//>
-          </div>
-          <code class="cm-code">${u.settings_string || '(defaults)'}</code>
           <div class="cm-folds">
             ${(u.groups || []).map((group, gi) => html`<details key=${group.group} class="cm-fold" open=${gi === 0}>
               <summary>${group.group}</summary>
               ${(group.items || []).map((item) => html`<${SettingRow} key=${item.key} item=${item}/>`)}
             </details>`)}
-          </div>`}
-          <div class="cm-buttons">
-            <${Button} disabled=${!u.can.reset || busy} onClick=${() => call('suite_scorebug_reset')}>Reset to defaults<//>
-            <${Button} disabled=${!u.can.import || busy} onClick=${pickPack}>Import pack…<//>
-            <${Button} disabled=${!u.can.export || busy} onClick=${doExport}>Export pack…<//>
-            <${Button} disabled=${!u.can.read || busy} onClick=${() => call('suite_scorebug_read')}>Read from game<//>
-            <${Button} kind="primary" disabled=${!u.can.apply || busy} onClick=${() => call('suite_scorebug_apply')}
-              title=${isDefault ? "Replaces both scoreclock movies with the game's original EA default scorebug that Overtime saved before its first scorebug write. The game must be closed." : "Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie)."}>${isDefault ? 'Restore EA default' : 'Write to game'}<//>
           </div>
-          ${u.write_note && html`<div class="cm-note" role="status">${u.write_note}</div>`}
-          ${packTyping && html`<div class="cm-typed">
-            <${TextField} value=${packPath} placeholder="Full path to a .nhl24bug pack"
-              onChange=${changePackPath} onEnter=${usePackPath} ariaLabel="Full path to a .nhl24bug pack"/>
-            <${Button} small disabled=${!packPath.trim()} onClick=${usePackPath}>Import this pack<//>
-            <${Button} small onClick=${closePack}>Close<//>
-          </div>`}
-          ${expTyping && html`<div class="cm-typed">
-            <${TextField} value=${expPath} placeholder="Full path to an existing folder"
-              onChange=${changeExpPath} onEnter=${useExportPath} ariaLabel="Full path to an existing folder"/>
-            <${Button} small disabled=${!expPath.trim()} onClick=${useExportPath}>Export to this folder<//>
-            <${Button} small onClick=${closeExp}>Close<//>
-          </div>`}
-          <div class="cm-note" role="status">${inGame.text || inGame.problem || (inGame.state === 'none' ? 'Nothing custom is written in the game yet.' : (inGame.state === 'unknown' ? 'Read the scorebug from the game to see what is written now.' : ''))}</div>
-          ${u.pack && u.pack.problem && html`<${Why} text=${u.pack.problem}/>`}
-          ${u.pack && u.pack.note && html`<div class="cm-note" role="status">${u.pack.note}</div>`}
         </div>
       <//>
-    </div>
-    <div class="col">
-      <${Card} n="2" title="Preview">
-        <div class="card-body cm-body">
-          ${u.preview && u.preview.url && html`<img class="cm-preview cm-band" alt="Rough scorebug preview" src=${u.preview.url}/>`}
-          ${(!u.preview || !u.preview.url) && html`<${Empty} small>${isDefault ? 'No preview for EA default.' : 'No preview yet.'}<//>`}
-          ${u.preview && u.preview.note && html`<div class="cm-note">${u.preview.note}</div>`}
-        </div>
-      <//>
-
-      ${!isDefault && html`
-      <${Card} n="3" title="Teams">
-        <div class="card-body cm-body">
-          <div class="cm-teams">
-            <${Field} label="Away">
-              <${Select} value=${away} options=${teamOptions} onChange=${(v) => call('suite_scorebug_teams', v, home)}/>
-            <//>
-            <${Field} label="Home">
-              <${Select} value=${home} options=${teamOptions} onChange=${(v) => call('suite_scorebug_teams', away, v)}/>
-            <//>
+      <div class="cm-side">
+        <${Card} n="4" title="Teams & colours">
+          <div class="card-body cm-body">
+            <div class="cm-colours">
+              ${editRows.map((row) => html`<${ColourRow} key=${row.abbr} row=${row}/>`)}
+            </div>
+            <div class="cm-note">Team names and colours come from your open roster. Colours can be changed here.</div>
           </div>
-          <div class="cm-colours">
-            ${editRows.map((row) => html`<${ColourRow} key=${row.abbr} row=${row}/>`)}
+        <//>
+        <${Card} n="5" title="Style movie">
+          <div class="card-body cm-body">
+            <${TemplateInfo} u=${u} isDefault=${isDefault}/>
           </div>
-          <div class="cm-note">Team names and colours come from your open roster. Colours can be changed here.</div>
-        </div>
-      <//>`}
-
-      <${Card} n="4" title="Style movie">
-        <div class="card-body cm-body">
-          <${PathText} path=${u.template && !isDefault ? u.template.path : ''} unset=${isDefault ? 'EA default uses no style movie file.' : 'No style movie file needs to be picked: Overtime finds it automatically.'}/>
-          ${u.template && html`<div class="cm-chips">
-            <${Tag} tone=${u.template.ok ? 'good' : (u.template.exists ? 'caution' : '')}>${isDefault ? 'EA default' : (u.template.ok ? 'Style movie ready' : (u.template.exists ? 'No settings block' : 'Automatic source'))}</${Tag}>
-            ${u.template.source && html`<${Tag}>${templateSourceText(u.template.source)}</${Tag}>`}
-          </div>`}
-          ${u.template && u.template.note && html`<div class="cm-note" role="status">${u.template.note}</div>`}
-          ${u.template && u.template.problem && html`<div class="cm-note" role="status">${u.template.problem}</div>`}
-          <div class="cm-note">The ESPN+ and NHL on Prime Video style movies are included with Overtime and used automatically;
-            no CenterIceModdingSuite.exe or Centre Ice mod package is needed. An optional style folder, your own
-            CenterIceModdingSuite.exe or the game's own scoreclock movie can override them. Nothing is downloaded.</div>
-        </div>
-      <//>
-    </div>
+        <//>
+      </div>
+    </div>` : html`<${Card} n="3" title="Style movie">
+      <div class="card-body cm-body">
+        <${TemplateInfo} u=${u} isDefault=${isDefault}/>
+      </div>
+    <//>`}
   </div>`;
 }

@@ -2167,3 +2167,357 @@ def render_preview(style, settings, teams=None):
     else:
         canvas = _draw_espn(settings, away, home)
     return canvas.to_png()
+
+
+# --- Bundled Ruffle previewer, preview options and team logos ---------------------------------------------------------
+PREVIEW_ASSET_DIR = os.path.join(PACKAGE_DIR, 'assets', 'scorebug', 'preview')
+PREVIEW_MOVIES = {'espn': 'espn.swf', 'prime': 'prime.swf'}
+PREVIEW_SHOW_KEYS = ('pp', 'pk', 'shots', 'info', 'goal', 'popup')
+PREVIEW_TEXT_LIMIT = 12
+PREVIEW_UNAVAILABLE = 'The bundled scorebug preview movie is missing. Reinstall Overtime.'
+# nhl24_index from the Suite's team table; LogoId = index if index < 30 else index + 2.
+TEAM_LOGO_INDEX = {
+    'ANA': 0, 'WPG': 1, 'BOS': 2, 'BUF': 3, 'CGY': 4, 'CAR': 5, 'CHI': 6, 'COL': 7,
+    'CBJ': 8, 'DAL': 9, 'DET': 10, 'EDM': 11, 'FLA': 12, 'LAK': 13, 'MIN': 14, 'MTL': 15,
+    'NSH': 16, 'NJD': 17, 'NYI': 18, 'NYR': 19, 'OTT': 20, 'PHI': 21, 'UTA': 22, 'PIT': 23,
+    'STL': 24, 'SJS': 25, 'TBL': 26, 'TOR': 27, 'VAN': 28, 'WSH': 29, 'VGK': 30, 'SEA': 31,
+}
+TEAM_LOGO_ALIASES = {'LA': 'LAK', 'SJ': 'SJS', 'ARZ': 'UTA', 'PHX': 'UTA'}
+LOGO_PALETTE = (
+    (24, 52, 112), (150, 24, 32), (0, 82, 128), (128, 36, 114),
+    (16, 104, 72), (154, 84, 18), (84, 60, 132), (32, 92, 116),
+)
+
+
+def logo_id_for(abbr):
+    """The game's medium team-logo id for an abbreviation, or None when there is no such team."""
+    key = _clean_abbr(abbr)
+    key = TEAM_LOGO_ALIASES.get(key, key)
+    base = TEAM_LOGO_INDEX.get(key)
+    if base is None:
+        return None
+    return base if base < 30 else base + 2
+
+
+def team_for_logo_id(logo_id):
+    """Team abbreviation for a medium team-logo id, or '' when unknown."""
+    try:
+        number = int(logo_id)
+    except (TypeError, ValueError):
+        return ''
+    for abbr, base in TEAM_LOGO_INDEX.items():
+        if (base if base < 30 else base + 2) == number:
+            return abbr
+    return ''
+
+
+def logo_slot(logo_id):
+    return f'ui/textures/common/teamlogos/medium/t{int(logo_id)}'
+
+
+def logo_cache_path(logo_id, folder=None):
+    abbr = team_for_logo_id(logo_id)
+    if not abbr:
+        return ''
+    base = folder or paths.app_path(paths.CACHE, 'suite', 'scorebug-logos')
+    return os.path.join(str(base), f't{int(logo_id)}.png')
+
+
+_LOGO_FALLBACK_CACHE = {}
+
+
+def fallback_logo_png(logo_id):
+    """A clean, deterministic badge PNG for a team when the game's logo texture is not cached."""
+    abbr = team_for_logo_id(logo_id)
+    if not abbr:
+        return None
+    number = int(logo_id)
+    if number in _LOGO_FALLBACK_CACHE:
+        return _LOGO_FALLBACK_CACHE[number]
+    primary = LOGO_PALETTE[number % len(LOGO_PALETTE)]
+    secondary = (232, 238, 246)
+    ink = (12, 18, 28)
+    size = 128
+    canvas = suite_image.Canvas(size, size)
+    cx = cy = size // 2
+    _circle(canvas, cx, cy, 60, (ink[0], ink[1], ink[2], 255))
+    _circle(canvas, cx, cy, 56, (secondary[0], secondary[1], secondary[2], 255))
+    _circle(canvas, cx, cy, 50, (primary[0], primary[1], primary[2], 255))
+    scale = max(2, min(6, 100 // max(1, len(abbr) * 6 - 1)))
+    width = _text_width(abbr, scale)
+    height = 7 * scale
+    canvas.text(cx - width // 2, cy - height // 2, abbr, scale, (255, 255, 255, 255))
+    png = canvas.to_png()
+    if len(_LOGO_FALLBACK_CACHE) > 64:
+        _LOGO_FALLBACK_CACHE.clear()
+    _LOGO_FALLBACK_CACHE[number] = png
+    return png
+
+
+def logo_png(logo_id, folder=None):
+    """Cached game logo PNG when present, else the clean fallback badge; None for an unknown id."""
+    path = logo_cache_path(logo_id, folder)
+    if not path:
+        return None
+    try:
+        if os.path.isfile(path) and os.path.getsize(path) <= 4 * 1024 * 1024:
+            with open(path, 'rb') as f:
+                data = f.read()
+            if data[:8] == b'\x89PNG\r\n\x1a\n':
+                return data
+    except OSError:
+        pass
+    return fallback_logo_png(logo_id)
+
+
+def export_team_logos(root, index, folder=None, *, oodle=None, progress=None, cancelled=None):
+    """Read the game's medium team logo textures into the local PNG cache (best effort)."""
+    res_map = (index or {}).get('res') or {}
+    wanted = []
+    for abbr, base in sorted(TEAM_LOGO_INDEX.items()):
+        logo_id = base if base < 30 else base + 2
+        slot = logo_slot(logo_id)
+        if slot in res_map:
+            wanted.append((abbr, logo_id, slot))
+    if not wanted:
+        return 0
+    out_dir = str(folder) if folder else paths.app_path(paths.CACHE, 'suite', 'scorebug-logos')
+    made = 0
+    for i, (abbr, logo_id, slot) in enumerate(wanted):
+        if cancelled is not None and cancelled():
+            break
+        target = os.path.join(out_dir, f't{logo_id}.png')
+        if os.path.isfile(target):
+            continue
+        if progress is not None:
+            try:
+                progress(f'Reading {abbr} logo…', i, len(wanted))
+            except TypeError:
+                progress(f'Reading {abbr} logo…')
+        try:
+            from . import suite_bc, suite_texture
+            data = suite_texture.read_slot(root, index, slot, oodle=oodle)
+            res = data['res']
+            fmt = data['fmt']
+            start = suite_texture.texture_offset(res, 0, 0)
+            mip = data['chunk'][start:start + res.mip_sizes[0]]
+            rgba = suite_bc.decode_image(fmt, mip, res.width, res.height)
+            png = suite_image.write_png(res.width, res.height, rgba)
+            os.makedirs(out_dir, exist_ok=True)
+            write_atomic(target, png)
+            made += 1
+        except Exception:  # noqa: BLE001 (a missing or unreadable logo falls back to the badge)
+            continue
+    return made
+
+
+def default_preview_options():
+    """The Show controls' starting values (scores, period, clock and zoom as in the Centre Ice preview)."""
+    show = {key: False for key in PREVIEW_SHOW_KEYS}
+    show['pk'] = True
+    show['shots'] = True
+    return {'show': show, 'animate': False, 'whole_screen': False, 'dark': False,
+            'away_score': '2', 'home_score': '3', 'period': '2ND', 'clock': '12:34', 'zoom': '1.6'}
+
+
+def _preview_bool(value, default=False):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ('1', 'true', 'on', 'yes'):
+        return True
+    if text in ('0', 'false', 'off', 'no', ''):
+        return False
+    return bool(default)
+
+
+def _preview_text(value, default, limit=PREVIEW_TEXT_LIMIT):
+    if value is None:
+        return default
+    text = str(value).strip()
+    filtered = ''.join(ch for ch in text if ' ' <= ch <= '~' and ch not in ';=|')
+    filtered = filtered.strip()[:limit].strip()
+    return filtered if filtered else default
+
+
+def _preview_zoom(value, default='1.6'):
+    try:
+        number = float(str(value).strip())
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(number):
+        return default
+    number = max(0.5, min(4.0, number))
+    return _format_number(number)
+
+
+def _preview_key(key):
+    text = str(key or '').strip()
+    low = text.lower()
+    if low in PREVIEW_SHOW_KEYS:
+        return low
+    aliases = {
+        'whole': 'whole_screen', 'whole_screen': 'whole_screen', 'full': 'whole_screen',
+        'animate': 'animate', 'dark': 'dark', 'zoom': 'zoom',
+        'period': 'period', 'clock': 'clock',
+        'away_score': 'away_score', 'awayscore': 'away_score', 'away': 'away_score',
+        'home_score': 'home_score', 'homescore': 'home_score', 'home': 'home_score',
+    }
+    return aliases.get(low)
+
+
+def _preview_apply(out, key, value):
+    canon = _preview_key(key)
+    if canon is None:
+        return False
+    if canon in PREVIEW_SHOW_KEYS:
+        out['show'][canon] = _preview_bool(value, out['show'][canon])
+    elif canon in ('animate', 'whole_screen', 'dark'):
+        out[canon] = _preview_bool(value, out[canon])
+    elif canon == 'zoom':
+        out['zoom'] = _preview_zoom(value, out['zoom'])
+    else:
+        out[canon] = _preview_text(value, out[canon])
+    return True
+
+
+def normalise_preview_options(raw=None, base=None):
+    """Canonical preview options dict from a dict/string or another options dict."""
+    out = default_preview_options()
+    if isinstance(base, dict):
+        base_opts = normalise_preview_options(base)
+        out = {'show': dict(base_opts['show']), **{k: base_opts[k] for k in base_opts if k != 'show'}}
+    if isinstance(raw, dict):
+        show = raw.get('show')
+        if isinstance(show, dict):
+            for key, value in show.items():
+                _preview_apply(out, key, value)
+        for key, value in raw.items():
+            if key == 'show':
+                continue
+            _preview_apply(out, key, value)
+    elif isinstance(raw, str):
+        for part in raw.split(';'):
+            if '=' not in part:
+                continue
+            key, value = part.split('=', 1)
+            _preview_apply(out, key.strip(), value.strip())
+    return out
+
+
+def parse_preview_options(text):
+    return normalise_preview_options(text if isinstance(text, str) else '')
+
+
+def preview_options_to_string(options=None):
+    opts = normalise_preview_options(options)
+    parts = [f'{key}={1 if opts["show"][key] else 0}' for key in PREVIEW_SHOW_KEYS]
+    parts += [f'animate={1 if opts["animate"] else 0}',
+              f'whole_screen={1 if opts["whole_screen"] else 0}',
+              f'dark={1 if opts["dark"] else 0}',
+              f'away_score={opts["away_score"]}', f'home_score={opts["home_score"]}',
+              f'period={opts["period"]}', f'clock={opts["clock"]}', f'zoom={opts["zoom"]}']
+    return ';'.join(parts)
+
+
+def update_preview_option(options, key, value):
+    """A new options dict with one control changed; None when the key is not a preview option."""
+    canon = _preview_key(key)
+    if canon is None:
+        return None
+    out = normalise_preview_options(options)
+    _preview_apply(out, canon, value)
+    return out
+
+
+def preview_available(style, preview_dir=None):
+    info = style_info(style)
+    movie = PREVIEW_MOVIES.get(info['id'], '')
+    if not movie:
+        return False
+    base = preview_dir or PREVIEW_ASSET_DIR
+    return (os.path.isfile(os.path.join(base, 'preview.html'))
+            and os.path.isfile(os.path.join(base, movie)))
+
+
+def _preview_quote(value):
+    """Percent-encode one query value (spaces as %20, ASCII-safe)."""
+    out = []
+    for byte in str(value).encode('utf-8'):
+        ch = chr(byte)
+        if ('A' <= ch <= 'Z') or ('a' <= ch <= 'z') or ('0' <= ch <= '9') or ch in '-._~':
+            out.append(ch)
+        else:
+            out.append(f'%{byte:02X}')
+    return ''.join(out)
+
+
+def preview_query(style, settings, teams=None, away=None, home=None, options=None, preview_dir=None):
+    """The preview.html FlashVars query string for a style, settings, teams and preview options."""
+    info = style_info(style)
+    sid = info['id']
+    if sid not in PREVIEW_MOVIES or not preview_available(sid, preview_dir):
+        return ''
+    if not isinstance(settings, Settings):
+        settings = Settings(sid)
+    opts = normalise_preview_options(options)
+    away_t, home_t = _preview_teams({'away': away, 'home': home, 'list': teams or []}, settings)
+    whole = bool(opts['whole_screen'])
+    state = ','.join(key for key in PREVIEW_SHOW_KEYS if opts['show'][key])
+    params = [
+        ('movie', PREVIEW_MOVIES[sid]),
+        ('view', 'full' if whole else 'band'),
+        ('band', '0.135'),
+        ('state', state),
+        ('instant', '0' if opts['animate'] else '1'),
+        ('cfg', settings_string(settings)),
+        ('awayScore', opts['away_score']),
+        ('homeScore', opts['home_score']),
+        ('period', opts['period']),
+        ('clock', opts['clock']),
+    ]
+    for side, team in (('away', away_t), ('home', home_t)):
+        params.append((side + 'Name', team['abbr']))
+        params.append((side + 'Color', '0x' + team['primary']))
+        params.append((side + 'Secondary', '0x' + team['secondary']))
+        logo_id = logo_id_for(team['abbr'])
+        if logo_id is not None:
+            params.append((side + 'Logo', f'logos/t{logo_id}.png'))
+    if not whole:
+        params.append(('zoom', opts['zoom']))
+    if opts['dark']:
+        params.append(('bg', 'dark'))
+    return '&'.join(f'{_preview_quote(k)}={_preview_quote(v)}' for k, v in params)
+
+
+def preview_payload(style, settings, teams=None, away=None, home=None, options=None,
+                    template=None, preview_dir=None):
+    """The slice's `previewer` dict: availability, style movie, FlashVars query/path and template info."""
+    info = style_info(style)
+    sid = info['id']
+    opts = normalise_preview_options(options)
+    movie = PREVIEW_MOVIES.get(sid, '')
+    available = preview_available(sid, preview_dir)
+    tpl = template if isinstance(template, dict) else {}
+    template_info = {
+        'movie': movie, 'available': available,
+        'ok': bool(tpl.get('ok')), 'exists': bool(tpl.get('exists')),
+        'source': str(tpl.get('source') or ''),
+    }
+    view = 'full' if opts['whole_screen'] else 'band'
+    if sid == DEFAULT_STYLE_ID:
+        note = PREVIEW_NOTE_DEFAULT
+        query = ''
+    elif not available:
+        note = PREVIEW_UNAVAILABLE
+        query = ''
+    else:
+        note = ''
+        query = preview_query(sid, settings, teams, away, home, opts, preview_dir)
+    return {
+        'available': bool(available), 'style': sid, 'movie': movie, 'view': view,
+        'query': query, 'path': ('preview.html?' + query) if query else '',
+        'note': note, 'template': template_info,
+    }

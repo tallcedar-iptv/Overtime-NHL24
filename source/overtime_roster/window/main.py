@@ -10,7 +10,7 @@ import webbrowser
 
 from .. import APP_NAME, BRAND, REPO, SUBTITLE, VERSION
 from . import startlog, startup, watchdog, webview2
-from .server import QUEUE, WEB
+from .server import PREVIEW_PREFIX, QUEUE, WEB, start_preview_server
 
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(PACKAGE, 'assets')
@@ -26,6 +26,11 @@ NEEDED = [os.path.join(WEB, *p) for p in (
     ('vendor', 'react.production.min.js'), ('vendor', 'react-dom.production.min.js'), ('vendor', 'htm.module.js'))]
 NEEDED += [os.path.join(ASSETS, 'scorebug', name) for name in (
     'score_clock_espn.gfx', 'score_clock_prime.gfx')]
+NEEDED += [os.path.join(ASSETS, 'scorebug', 'preview', *p) for p in (
+    ('preview.html',), ('espn.swf',), ('prime.swf',), ('ruffle', 'ruffle.js'),
+    ('ruffle', 'core.ruffle.c80159b526e567babaf5.js'),
+    ('ruffle', 'core.ruffle.f000070ea72f8ae4fe3a.js'),
+    ('ruffle', '72a20ef1c0b8ceb37720.wasm'), ('ruffle', '826bb0938097485a2c9d.wasm'))]
 NEEDED.append(os.path.join(ASSETS, 'utah', 'manifest.json'))
 BACKGROUND = '#111116'
 TITLE_BAR = 0x161111        # the title bar's colour on Windows 11 (#111116 as Windows writes it: blue, green, red)
@@ -61,7 +66,8 @@ def meta():
     """What the header and the About window show (the page's `meta`)."""
     from ..app import about
     return {'app_name': APP_NAME, 'version': VERSION, 'title': [BRAND, SUBTITLE, VERSION],
-            'repo': f'https://github.com/{REPO}', 'credits': [dict(c) for c in about.CREDITS], 'note': about.NOTE}
+            'repo': f'https://github.com/{REPO}', 'credits': [dict(c) for c in about.CREDITS], 'note': about.NOTE,
+            'preview_base': PREVIEW_PREFIX}
 
 
 def build(reopen=True):
@@ -137,6 +143,7 @@ def run_browser(host, api, port=0, open_browser=True, ready=None, quit=None, why
     from .server import AppServer
     startup.close_splash()
     server = AppServer(api, host, port)
+    host.meta['preview_base'] = PREVIEW_PREFIX
     url = server.url
     print(f'{APP_NAME} {VERSION} is running at {url}'.encode('ascii', 'replace').decode(), flush=True)
     if ready:
@@ -235,7 +242,8 @@ def roomy_server():
 
 
 WEB_TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
-             '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json'}
+             '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json',
+             '.wasm': 'application/wasm', '.swf': 'application/x-shockwave-flash'}
 
 
 def web_types():
@@ -261,6 +269,8 @@ def run_window(host, api, quit=None, ctl=None):
         flags = os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '')
         if '--disable-gpu' not in flags:
             os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = (flags + ' --disable-gpu').strip()
+    preview_server = start_preview_server()
+    host.meta['preview_base'] = preview_server.url
     width, height, x, y = window_box(webview)
     window = webview.create_window(f'{APP_NAME} {VERSION}', os.path.join(WEB, 'index.html'), js_api=api,
                                    width=width, height=height, x=x, y=y, min_size=MIN_SIZE,
@@ -410,6 +420,8 @@ def selftest_window(timeout=120.0):
             roomy_server()
             web_types()
             host, _controller, api = build(reopen=False)
+            preview_server = start_preview_server()
+            host.meta['preview_base'] = preview_server.url
             window = webview.create_window(f'{APP_NAME} {VERSION}', os.path.join(WEB, 'index.html'), js_api=api,
                                            width=WIDTH, height=HEIGHT, hidden=True, background_color=BACKGROUND)
             host.add_transport(lambda text: window.evaluate_js(f'window.OT && window.OT.receive({text})'))

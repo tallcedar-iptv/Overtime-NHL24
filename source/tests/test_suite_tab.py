@@ -344,7 +344,7 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
             'suite_tex_clear', 'suite_tex_add_mod', 'suite_scorebug_style', 'suite_scorebug_set',
             'suite_scorebug_reset', 'suite_scorebug_teams', 'suite_scorebug_colour',
             'suite_scorebug_pack_pick', 'suite_scorebug_pack_import', 'suite_scorebug_pack_export',
-            'suite_scorebug_apply', 'suite_scorebug_read', 'suite_db_pick', 'suite_db_open',
+            'suite_scorebug_apply', 'suite_scorebug_read', 'suite_scorebug_preview', 'suite_db_pick', 'suite_db_open',
             'suite_db_close', 'suite_db_pick_meta', 'suite_db_table', 'suite_db_filter',
             'suite_db_set', 'suite_db_revert', 'suite_db_save', 'suite_db_export_csv',
             'suite_db_import_csv', 'suite_db_copy_five', 'suite_mods_apply', 'suite_mods_undo',
@@ -386,11 +386,17 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
     assert set(view(app, 'suite_textures')['can']) == {'scan', 'pick', 'export', 'add'}
     sb = view(app, 'suite_scorebug')
     assert set(sb) == {'style', 'styles', 'groups', 'changed_count', 'settings_string', 'teams',
-                       'colours', 'in_game', 'template', 'preview', 'pack', 'can', 'write_note', 'busy'}
+                       'colours', 'in_game', 'template', 'preview', 'preview_options', 'previewer',
+                       'pack', 'can', 'write_note', 'busy'}
     assert set(sb['in_game']) == {'state', 'style', 'changed', 'settings', 'text', 'problem', 'checked'}
     assert sb['in_game']['state'] == 'unknown' and sb['in_game']['checked'] == 0.0
     assert set(sb['template']) == {'path', 'exists', 'ok', 'problem', 'note', 'source'}
     assert set(sb['preview']) == {'url', 'w', 'h', 'note'}
+    assert set(sb['preview_options']) == {'show', 'animate', 'whole_screen', 'dark', 'away_score',
+                                          'home_score', 'period', 'clock', 'zoom'}
+    assert set(sb['preview_options']['show']) == {'pp', 'pk', 'shots', 'info', 'goal', 'popup'}
+    assert set(sb['previewer']) == {'available', 'style', 'movie', 'view', 'query', 'path', 'note', 'template'}
+    assert set(sb['previewer']['template']) == {'movie', 'available', 'ok', 'exists', 'source'}
     teams = view(app, 'suite_teams')
     assert set(teams['source']) == {'kind', 'path', 'label', 'db', 'problem'}
     assert set(teams['meta']) == {'path', 'loaded', 'problem'}
@@ -1380,6 +1386,73 @@ def test_update_controller_gate_stale_state_and_cancel(tmp_path, make_app, monke
     assert 'update_backup' not in prefs and 'update_installed' not in prefs
 
 
+def test_scorebug_preview_options_and_previewer_query(tmp_path, make_app):
+    root = plain_root(tmp_path, 'preview-opts')
+    app = make_app(root)
+    part, ctl = app['part'], app['ctl']
+    sbv = view(app, 'suite_scorebug')
+    assert sbv['style'] == 'ea' and sbv['previewer']['available'] is False
+    assert sbv['previewer']['note'] == suite_scorebug.PREVIEW_NOTE_DEFAULT
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    assert call(app, 'suite_scorebug_teams', 'UTA', 'SEA') == {'ok': True}
+    sbv = view(app, 'suite_scorebug')
+    pv = sbv['previewer']
+    assert pv['available'] is True and pv['style'] == 'espn' and pv['movie'] == 'espn.swf'
+    assert pv['view'] == 'band' and pv['path'].startswith('preview.html?')
+    assert pv['template'] == {'movie': 'espn.swf', 'available': True, 'ok': True, 'exists': True,
+                              'source': 'bundled'}
+    assert 'movie=espn.swf' in pv['query'] and 'view=band' in pv['query']
+    assert 'state=pk%2Cshots' in pv['query'] and 'instant=1' in pv['query']
+    assert 'zoom=1.6' in pv['query'] and 'bg=dark' not in pv['query']
+    assert 'awayName=' in pv['query'] and 'homeLogo=logos%2Ft33.png' in pv['query']
+    opts = sbv['preview_options']
+    assert opts['show'] == {'pp': False, 'pk': True, 'shots': True, 'info': False, 'goal': False, 'popup': False}
+    assert opts['away_score'] == '2' and opts['home_score'] == '3'
+    assert opts['period'] == '2ND' and opts['clock'] == '12:34' and opts['zoom'] == '1.6'
+    # preview control changes update the slice and the preview query; values are sanitised
+    assert call(app, 'suite_scorebug_preview', 'animate', True) == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'whole_screen', True) == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'dark', True) == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'pp', '1') == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'info', 'true') == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'away_score', ' 5 ') == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'home_score', '4') == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'period', 'OT') == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'clock', '05:00') == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'zoom', '2') == {'ok': True}
+    assert call(app, 'suite_scorebug_preview', 'nope', '1') == {
+        'error': 'That preview option does not exist.'}
+    sbv = view(app, 'suite_scorebug')
+    opts = sbv['preview_options']
+    assert opts['animate'] is True and opts['whole_screen'] is True and opts['dark'] is True
+    assert opts['show']['pp'] is True and opts['show']['info'] is True
+    assert opts['away_score'] == '5' and opts['home_score'] == '4'
+    assert opts['period'] == 'OT' and opts['clock'] == '05:00' and opts['zoom'] == '2'
+    q = sbv['previewer']['query']
+    assert sbv['previewer']['view'] == 'full'
+    assert 'view=full' in q and 'instant=0' in q and 'bg=dark' in q
+    assert 'zoom=' not in q
+    assert 'state=pp%2Cpk%2Cshots%2Cinfo' in q
+    assert 'cfg=' in q and 'awayScore=5' in q and 'homeScore=4' in q
+    assert 'period=OT' in q and 'clock=05%3A00' in q
+    # preview options persist as one short string in the suite settings
+    suite_prefs = ctl.prefs.get('suite') or {}
+    assert isinstance(suite_prefs.get('scorebug_preview'), str)
+    assert 'animate=1' in suite_prefs['scorebug_preview'] and 'whole_screen=1' in suite_prefs['scorebug_preview']
+    assert 'clock=05:00' in suite_prefs['scorebug_preview']
+    # restart restores them
+    app2 = make_app(root)
+    sbv2 = view(app2, 'suite_scorebug')
+    assert sbv2['preview_options']['clock'] == '05:00' and sbv2['preview_options']['dark'] is True
+    # dictionary bulk update also works and settings/colour changes refresh the query
+    assert call(app, 'suite_scorebug_preview', {'period': '3RD', 'pp': False}) == {'ok': True}
+    assert view(app, 'suite_scorebug')['preview_options']['period'] == '3RD'
+    assert call(app, 'suite_scorebug_set', 'x', '120') == {'ok': True}
+    assert 'cfg=x%3D120' in view(app, 'suite_scorebug')['previewer']['query']
+    assert call(app, 'suite_scorebug_colour', 'UTA', '6cace4', '010101') == {'ok': True}
+    assert 'awayColor=0x6CACE4' in view(app, 'suite_scorebug')['previewer']['query']
+
+
 def test_scorebug_ea_default_restore_flow(tmp_path, make_app):
     stock = _stock_movie()
     root = legacy_root(tmp_path, {GAME_A: stock, GAME_B: stock})
@@ -1393,6 +1466,9 @@ def test_scorebug_ea_default_restore_flow(tmp_path, make_app):
     assert sbv['style'] == 'ea' and sbv['groups'] == [] and sbv['changed_count'] == 0
     assert sbv['template']['source'] == 'default' and sbv['template']['ok'] is True
     assert sbv['preview']['url'] == '' and sbv['preview']['note'] == suite_scorebug.PREVIEW_NOTE_DEFAULT
+    assert sbv['previewer']['available'] is False
+    assert call(app, 'suite_scorebug_preview', 'dark', True) == {'ok': True}
+    assert view(app, 'suite_scorebug')['preview_options']['dark'] is True
     assert sbv['can']['apply'] is True and sbv['can']['reset'] is False and sbv['can']['import'] is False
     assert call(app, 'suite_scorebug_set', 'x', '120') == {
         'error': 'Choose ESPN+ or NHL on Prime Video first to edit scorebug settings.'}

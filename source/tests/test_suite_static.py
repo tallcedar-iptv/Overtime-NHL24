@@ -26,7 +26,7 @@ BASE_CALLS = {
     'suite_tex_add_mod', 'suite_scorebug_style', 'suite_scorebug_set', 'suite_scorebug_reset',
     'suite_scorebug_teams', 'suite_scorebug_colour', 'suite_scorebug_pack_pick',
     'suite_scorebug_pack_import', 'suite_scorebug_pack_export', 'suite_scorebug_apply',
-    'suite_scorebug_read', 'suite_db_pick', 'suite_db_open', 'suite_db_close', 'suite_db_pick_meta',
+    'suite_scorebug_read', 'suite_scorebug_preview', 'suite_db_pick', 'suite_db_open', 'suite_db_close', 'suite_db_pick_meta',
     'suite_db_table', 'suite_db_filter', 'suite_db_set', 'suite_db_revert', 'suite_db_save',
     'suite_db_export_csv', 'suite_db_import_csv', 'suite_db_copy_five', 'suite_mods_apply',
     'suite_mods_undo', 'suite_mods_restore_stock', 'suite_mods_delete', 'suite_mods_open_backup',
@@ -60,7 +60,8 @@ def test_tab_order_labels_and_shortcuts():
 def test_needed_lists_all_suite_files_and_they_exist():
     needed = {pathlib.Path(p).name for p in app_main.NEEDED}
     assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-scorebug.js', 'suite-teams.js',
-            'suite-mods.js', 'suite-package.js', 'score_clock_espn.gfx', 'score_clock_prime.gfx'} <= needed
+            'suite-mods.js', 'suite-package.js', 'score_clock_espn.gfx', 'score_clock_prime.gfx',
+            'preview.html', 'espn.swf', 'prime.swf', 'ruffle.js'} <= needed
     assert app_main.missing_files() == []
     assert len(SUITE_JS) == 6
 
@@ -78,7 +79,7 @@ def test_registry_part_slices_and_calls():
     assert all(slices.get(name) == 'suite' for name in cls.SLICES)
     assert set(cls.CALLS) == BASE_CALLS | UPDATE_CALLS
     assert all(name.startswith('suite_') for name in cls.CALLS)
-    assert len(cls.CALLS) == 50
+    assert len(cls.CALLS) == 51
     assert 'suite_pkg_install' not in cls.CALLS and 'suite_pkg_revert' not in cls.CALLS
     pages = {p['id']: p['slice'] for p in suite_ctl.PAGES}
     assert pages == {'game': 'suite', 'settings': 'suite', 'textures': 'suite_textures',
@@ -222,6 +223,9 @@ def test_suite_ui_update_checked_synced_and_scorebug_wording():
     assert 'u.template.source' in scorebug
     assert "if (text === 'bundled') return 'Bundled with Overtime';" in scorebug
     assert 'Style movie ready' in scorebug
+    assert 'suite_scorebug_preview' in scorebug
+    assert 'Power play' in scorebug and 'Penalty kill' in scorebug and 'Whole screen' in scorebug
+    assert 'Dark background' in scorebug
 
 
 def test_suite_python_has_only_allowed_source_helpers():

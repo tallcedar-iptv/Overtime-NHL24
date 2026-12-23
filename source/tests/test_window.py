@@ -96,3 +96,85 @@ def test_selftest_window_fails_in_words_without_a_toolkit(monkeypatch, capsys):
     assert app_main.selftest_window() == 1
     out = capsys.readouterr().out
     assert 'the window toolkit is not there' in out and out.strip().endswith('FAIL')
+
+
+# --- bundled Scorebug preview server routes ----------------------------------------------------------------------------
+def test_preview_response_types_assets_logos_and_path_safety():
+    import os
+    from overtime_roster.window import server
+
+    code, body, ctype, cache = server.preview_response('preview.html')
+    assert code == 200 and ctype == 'text/html' and b'RufflePlayer' in body
+    assert server.preview_response('espn.swf')[0] == 200
+    code, body, ctype, cache = server.preview_response('espn.swf')
+    assert ctype == 'application/x-shockwave-flash' and len(body) > 100000 and cache.startswith('public')
+    code, body, ctype, cache = server.preview_response('prime.swf')
+    assert code == 200 and len(body) > 100000 and ctype == 'application/x-shockwave-flash'
+    code, body, ctype, cache = server.preview_response('ruffle/ruffle.js')
+    assert code == 200 and ctype == 'text/javascript' and b'Ruffle' in body
+    code, body, ctype, cache = server.preview_response('ruffle/ruffle.js')
+    assert 'wasm' not in ctype
+    assert server.TYPES['.wasm'] == 'application/wasm'
+    wasm = os.path.join(server.PREVIEW_DIR, 'ruffle', '72a20ef1c0b8ceb37720.wasm')
+    assert os.path.isfile(wasm) and os.path.getsize(wasm) > 1000000
+    for bad in ('../main.py', '..\\main.py', 'ruffle/../../web/index.html', '', 'logos/../preview.html',
+                'logos/t22.png/extra', 'logos/t999.png', 'logos/tabc.png', 'missing.html'):
+        code, body, ctype, cache = server.preview_response(bad)
+        assert code == 404 and cache == 'no-store', bad
+    code, body, ctype, cache = server.preview_response('logos/t22.png')
+    assert code == 200 and ctype == 'image/png' and body[:8] == b'\x89PNG\r\n\x1a\n'
+    assert cache.startswith('public')
+    code, body, ctype, cache = server.preview_response('logos/t33.png')
+    assert code == 200 and ctype == 'image/png' and body[:8] == b'\x89PNG\r\n\x1a\n'
+
+
+def test_preview_server_and_app_server_serve_the_preview_route():
+    import http.client
+    from overtime_roster.window import server
+
+    class DummyApi:
+        EXPOSED = frozenset()
+
+    preview = server.PreviewServer()
+    preview.serve_background()
+    app = server.AppServer(DummyApi(), None)
+    app.serve_background()
+    try:
+        for srv, prefix in ((preview, ''), (app, '')):
+            port = srv.server_address[1]
+            conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+            try:
+                conn.request('GET', '/scorebug-preview/preview.html?view=band', headers={'Host': f'127.0.0.1:{port}'})
+                reply = conn.getresponse()
+                body = reply.read()
+                assert reply.status == 200 and reply.getheader('Content-Type') == 'text/html'
+                assert b'RufflePlayer' in body
+                conn.request('GET', '/scorebug-preview/logos/t22.png', headers={'Host': f'127.0.0.1:{port}'})
+                reply = conn.getresponse()
+                body = reply.read()
+                assert reply.status == 200 and reply.getheader('Content-Type') == 'image/png'
+                assert body[:8] == b'\x89PNG\r\n\x1a\n'
+                conn.request('GET', '/scorebug-preview/../main.py', headers={'Host': f'127.0.0.1:{port}'})
+                reply = conn.getresponse()
+                reply.read()
+                assert reply.status == 404
+                conn.request('GET', '/scorebug-preview/preview.html', headers={'Host': 'example.com'})
+                reply = conn.getresponse()
+                reply.read()
+                assert reply.status == 403
+            finally:
+                conn.close()
+        port = preview.server_address[1]
+        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        try:
+            conn.request('GET', '/api/events', headers={'Host': f'127.0.0.1:{port}'})
+            reply = conn.getresponse()
+            reply.read()
+            assert reply.status == 404
+        finally:
+            conn.close()
+    finally:
+        preview.shutdown()
+        preview.server_close()
+        app.shutdown()
+        app.server_close()

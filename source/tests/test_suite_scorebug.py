@@ -824,3 +824,141 @@ def test_bundled_style_movies_apply_to_game_legacy_movies(tmp_path):
         expected = sb.write_settings(movie, sb.settings_string(settings))
         assert suite_legacy.read_legacy(root, fresh, GAME_A, oodle=None) == expected
         assert suite_legacy.read_legacy(root, fresh, GAME_B, oodle=None) == expected
+
+
+# --- bundled Ruffle previewer options, query building, team logos ----------------------------------------------------
+def test_preview_options_defaults_normalise_strings_and_updates():
+    assert sb.PREVIEW_SHOW_KEYS == ('pp', 'pk', 'shots', 'info', 'goal', 'popup')
+    opts = sb.default_preview_options()
+    assert opts['show'] == {'pp': False, 'pk': True, 'shots': True, 'info': False, 'goal': False, 'popup': False}
+    assert opts['animate'] is False and opts['whole_screen'] is False and opts['dark'] is False
+    assert (opts['away_score'], opts['home_score'], opts['period'], opts['clock'], opts['zoom']) == (
+        '2', '3', '2ND', '12:34', '1.6')
+    # string roundtrip and parsing
+    opts = sb.update_preview_option(opts, 'animate', 'true')
+    opts = sb.update_preview_option(opts, 'whole_screen', 1)
+    opts = sb.update_preview_option(opts, 'dark', 'on')
+    opts = sb.update_preview_option(opts, 'pp', True)
+    opts = sb.update_preview_option(opts, 'info', 'yes')
+    opts = sb.update_preview_option(opts, 'away_score', ' 5 ')
+    opts = sb.update_preview_option(opts, 'home_score', '4')
+    opts = sb.update_preview_option(opts, 'period', 'OT')
+    opts = sb.update_preview_option(opts, 'clock', '05:00')
+    opts = sb.update_preview_option(opts, 'zoom', '2.5')
+    text = sb.preview_options_to_string(opts)
+    assert text == ('pp=1;pk=1;shots=1;info=1;goal=0;popup=0;animate=1;whole_screen=1;dark=1;'
+                    'away_score=5;home_score=4;period=OT;clock=05:00;zoom=2.5')
+    back = sb.parse_preview_options(text)
+    assert back == opts
+    # aliases, invalid keys, clamping and printable-ASCII filtering
+    aliased = sb.normalise_preview_options({'full': True, 'awayScore': ' 9 ', 'homeScore': '8',
+                                            'away': '7', 'whole': False, 'zoom': '99'})
+    assert aliased['whole_screen'] is False and aliased['away_score'] == '7' and aliased['zoom'] == '4'
+    assert sb.update_preview_option(opts, 'nope', '1') is None
+    cleaned = sb.update_preview_option(opts, 'period', ' ;=|\n ')
+    assert cleaned['period'] == 'OT'  # empty after filtering keeps the current value
+    cleaned = sb.update_preview_option(opts, 'period', ' 1ST\n')
+    assert cleaned['period'] == '1ST'
+    assert sb.normalise_preview_options('garbage') == sb.default_preview_options()
+    assert sb.parse_preview_options(None) == sb.default_preview_options()
+    assert sb.normalise_preview_options({'show': {'pk': False, 'bogus': True}, 'dark': False})['show']['pk'] is False
+    # base merge preserves other options
+    merged = sb.normalise_preview_options({'period': '3RD'}, base=opts)
+    assert merged['period'] == '3RD' and merged['clock'] == '05:00' and merged['show']['pp'] is True
+
+
+def test_preview_query_encodes_flashvars_teams_logos_dark_full_and_zoom():
+    settings = sb.Settings('espn')
+    settings.set('x', '120')
+    settings.set('cClock', '#112233')
+    settings.set_team_colour('UTA', '6cace4', '010101')
+    opts = sb.default_preview_options()
+    opts = sb.update_preview_option(opts, 'pp', True)
+    opts = sb.update_preview_option(opts, 'clock', '12:34')
+    teams = [{'abbr': 'UTA', 'name': 'Utah Hockey Club', 'primary': '999999', 'secondary': '111111'},
+             {'abbr': 'SEA', 'name': 'Seattle Kraken', 'primary': '001628', 'secondary': '99D9D9'}]
+    q = sb.preview_query('espn', settings, teams, 'UTA', 'SEA', opts)
+    assert q.startswith('movie=espn.swf&view=band&band=0.135&state=pp%2Cpk%2Cshots&instant=1&cfg=')
+    assert 'cfg=x%3D120%3BcClock%3D0x112233%3BteamColors%3DUTA%3A6CACE4%3A010101' in q
+    assert 'awayScore=2&homeScore=3&period=2ND&clock=12%3A34' in q
+    assert 'awayName=UTA&awayColor=0x6CACE4&awaySecondary=0x010101&awayLogo=logos%2Ft22.png' in q
+    assert 'homeName=SEA&homeColor=0x001628&homeSecondary=0x99D9D9&homeLogo=logos%2Ft33.png' in q
+    assert q.endswith('&zoom=1.6') and 'bg=dark' not in q
+    # full screen omits zoom; animate turns instant off; dark adds bg; empty state allowed
+    opts2 = sb.normalise_preview_options({'whole_screen': True, 'animate': True, 'dark': True})
+    q2 = sb.preview_query('prime', sb.Settings('prime'), teams, 'SEA', 'UTA', opts2)
+    assert 'movie=prime.swf&view=full&band=0.135&state=pk%2Cshots&instant=0' in q2
+    assert 'zoom=' not in q2 and q2.endswith('&bg=dark')
+    assert 'awayLogo=logos%2Ft33.png' in q2 and 'homeLogo=logos%2Ft22.png' in q2
+    # unknown team abbreviation gets no logo path; EA default and missing assets have no query
+    odd = [{'abbr': 'XXX', 'name': 'Team X', 'primary': '123456', 'secondary': '654321'},
+           {'abbr': 'YYY', 'name': 'Team Y', 'primary': '234567', 'secondary': '765432'}]
+    q3 = sb.preview_query('espn', settings, odd, 'XXX', 'YYY', opts)
+    assert 'Logo=' not in q3 and 'awayName=XXX' in q3 and 'homeName=YYY' in q3
+    assert sb.preview_query('ea', settings, teams, 'UTA', 'SEA', opts) == ''
+    missing = pathlib.Path(__file__).parent / 'does-not-exist-preview'
+    assert sb.preview_available('espn', str(missing)) is False
+    assert sb.preview_query('espn', settings, teams, 'UTA', 'SEA', opts, preview_dir=str(missing)) == ''
+    # payload: available bundle, missing bundle and EA default
+    payload = sb.preview_payload('espn', settings, teams, 'UTA', 'SEA', opts,
+                                 {'ok': True, 'exists': True, 'source': 'bundled'})
+    assert payload['available'] is True and payload['style'] == 'espn' and payload['movie'] == 'espn.swf'
+    assert payload['view'] == 'band' and payload['path'] == 'preview.html?' + payload['query']
+    assert payload['note'] == ''
+    assert payload['template'] == {'movie': 'espn.swf', 'available': True, 'ok': True, 'exists': True,
+                                   'source': 'bundled'}
+    missing_payload = sb.preview_payload('prime', sb.Settings('prime'), teams, 'UTA', 'SEA', opts,
+                                         preview_dir=str(missing))
+    assert missing_payload['available'] is False and missing_payload['path'] == '' and missing_payload['query'] == ''
+    assert missing_payload['note'] == sb.PREVIEW_UNAVAILABLE
+    ea_payload = sb.preview_payload('ea', settings, teams, 'UTA', 'SEA', opts)
+    assert ea_payload['available'] is False and ea_payload['note'] == sb.PREVIEW_NOTE_DEFAULT
+    assert ea_payload['template']['movie'] == ''
+
+
+def test_team_logo_ids_badges_cache_and_game_texture_export(tmp_path, monkeypatch):
+    assert sb.logo_id_for('ANA') == 0 and sb.logo_id_for('WSH') == 29
+    assert sb.logo_id_for('VGK') == 32 and sb.logo_id_for('SEA') == 33
+    assert sb.logo_id_for('UTA') == 22 and sb.logo_id_for('LAK') == 13 and sb.logo_id_for('LA') == 13
+    assert sb.logo_id_for('SJS') == 25 and sb.logo_id_for('SJ') == 25
+    assert sb.logo_id_for('XXX') is None
+    assert sb.team_for_logo_id(32) == 'VGK' and sb.team_for_logo_id(33) == 'SEA'
+    assert sb.team_for_logo_id(999) == '' and sb.team_for_logo_id('x') == ''
+    png = sb.fallback_logo_png(22)
+    assert png[:8] == b'\x89PNG\r\n\x1a\n' and png == sb.fallback_logo_png(22)
+    assert png != sb.fallback_logo_png(33) and sb.fallback_logo_png(999) is None
+    assert sb.logo_png(22) == png
+    # cached game PNG is served when present and valid; anything else falls back to the badge
+    cache = tmp_path / 'logo-cache'
+    cache.mkdir()
+    assert sb.logo_cache_path(22, str(cache)).endswith('t22.png')
+    assert sb.logo_cache_path(999, str(cache)) == ''
+    (cache / 't22.png').write_bytes(png)
+    assert sb.logo_png(22, str(cache)) == png
+    (cache / 't22.png').write_bytes(b'not a png')
+    assert sb.logo_png(22, str(cache)) == png
+    assert sb.logo_png(999, str(cache)) is None
+    # export reads the game's medium team logo texture slots and writes the cache PNGs atomically
+    from types import SimpleNamespace
+    from overtime_roster.app import suite_bc, suite_texture
+    slot = sb.logo_slot(22)
+    out = tmp_path / 'exported-logos'
+    assert sb.export_team_logos(str(tmp_path / 'game'), {'res': {}}, str(out)) == 0
+    assert not out.exists()
+    calls = []
+
+    def fake_read(root, index, name, *, oodle=None):
+        calls.append(name)
+        return {'res': SimpleNamespace(width=4, height=4, slices=1, mips=1, mip_sizes=[16]),
+                'fmt': 'bc7', 'chunk': bytes(16)}
+
+    monkeypatch.setattr(suite_texture, 'read_slot', fake_read)
+    monkeypatch.setattr(suite_bc, 'decode_image', lambda fmt, data, w, h: bytes((10, 20, 30, 255)) * (w * h))
+    index = {'res': {slot: {'loc': {}}}}
+    assert sb.export_team_logos(str(tmp_path / 'game'), index, str(out)) == 1
+    assert calls == [slot]
+    target = out / 't22.png'
+    assert target.is_file() and target.read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
+    assert not list(out.glob('*.ot24-tmp'))
+    assert sb.export_team_logos(str(tmp_path / 'game'), index, str(out)) == 0
+    assert sb.logo_png(22, str(out)) == target.read_bytes()
