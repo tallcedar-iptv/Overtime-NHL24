@@ -417,6 +417,23 @@ def settings_string(settings):
     return ';'.join(parts)
 
 
+def settings_equal(style, settings, game_text):
+    """True when the editable Settings match the settings text stored in the game."""
+    if not isinstance(settings, Settings):
+        return False
+    try:
+        sid = style_info(style)['id']
+        if settings.style != sid or sid not in STYLE_IDS:
+            return False
+        other = from_settings_string(sid, game_text)
+        if settings.ordered_values() != other.ordered_values():
+            return False
+        return (sorted(tuple(c) for c in settings.team_colours)
+                == sorted(tuple(c) for c in other.team_colours))
+    except SuiteError:
+        return False
+
+
 def from_settings_string(style, text):
     """Parse a settings string into a Settings object (unknown keys and malformed parts ignored)."""
     s = Settings(style)

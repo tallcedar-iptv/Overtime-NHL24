@@ -12,7 +12,7 @@ import urllib.error
 import pytest
 
 from nhl24_core import slots
-from overtime_roster.app import builds as B, ghrelease as gh, paths, procs, setup_ctl
+from overtime_roster.app import builds as B, ghrelease as gh, paths, procs, setup_ctl, utah_bundle
 from overtime_roster.window import main as app_main
 from setup_kit import install
 from test_patch_builds import FakeGitHub, make_zip
@@ -55,6 +55,18 @@ def fresh(tmp_path, monkeypatch, web):
     web.add(gh.REPOS['hilals'], 'v1.0.2', {'NHL24-PC-v1.0.2-ready-to-run.zip': make_zip(HILALS)})
     web.add(gh.REPOS['hilals'], 'v1.0.1', {'NHL24-PC-v1.0.1-ready-to-run.zip': make_zip(HILALS)})
     web.add(gh.REPOS['hajdeo'], 'v0.9.5', {'NHL24-PC-v0.9.5.zip': make_zip(HAJDEO)})
+    assets = tmp_path / 'bundled-utah'
+    assets.mkdir()
+    files = []
+    import json
+    for name, data in (('a.dds', b'dds a'), ('b.dds', b'dds b')):
+        (assets / name).write_bytes(data)
+        files.append({'name': name, 'size': len(data),
+                      'sha256': hashlib.sha256(data).hexdigest()})
+    manifest = (json.dumps({'bundle': utah_bundle.BUNDLE_ID, 'files': files}, indent=2) + '\n').encode()
+    (assets / 'manifest.json').write_bytes(manifest)
+    monkeypatch.setattr(utah_bundle, 'DIR', str(assets))
+    monkeypatch.setattr(utah_bundle, 'MANIFEST_SHA256', hashlib.sha256(manifest).hexdigest())
     _host, ctl, api = app_main.build(reopen=False)
     return home, hajdeo, ctl, api
 
@@ -144,6 +156,22 @@ def add_utah(web, data, tag='v1.0.2', name='NHL24-Utah-Roster-2026-10-30.zip'):
                           'digest': 'sha256:' + hashlib.sha256(data).hexdigest()})
 
 
+def test_bundled_utah_assets_are_present():
+    import json
+    folder = pathlib.Path(setup_ctl.UTAH_ASSET_DIR_DEFAULT)
+    manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+    assert manifest['bundle'] == utah_bundle.BUNDLE_ID
+    listed = {item['name']: item for item in manifest['files']}
+    assert len(listed) >= 32
+    files = sorted(folder.glob('*.dds'))
+    assert sorted(p.name for p in files) == sorted(listed)
+    for p in files:
+        raw = p.read_bytes()
+        item = listed[p.name]
+        assert raw[:4] == b'DDS ' and len(raw) == item['size']
+        assert hashlib.sha256(raw).hexdigest() == item['sha256']
+
+
 def test_utah_for_finds_only_the_pack_asset():
     rel = {'assets': [{'name': 'NHL24-PC-v1.0.2-ready-to-run.zip'}, {'name': 'nhl24.exe'},
                       {'name': 'NHL24-Utah-Roster-2026-10-30.zip'}]}
@@ -228,7 +256,7 @@ def test_the_utah_update_fills_a_build_that_is_missing_its_textures(fresh, web):
         assert sorted(x.name for x in p.glob('*.dds')) == ['a.dds', 'b.dds']
 
 
-def test_the_utah_update_downloads_the_pack_when_no_textures_are_here(fresh, web):
+def test_the_utah_update_uses_bundled_textures_when_no_textures_are_here(fresh, web):
     home, hajdeo, ctl, api = fresh
     install(home / 'emulator' / 'dist', B.VRAM)
     ctl.builds.refresh()
@@ -244,7 +272,8 @@ def test_the_utah_update_downloads_the_pack_when_no_textures_are_here(fresh, web
         assert sorted(x.name for x in p.glob('*.dds')) == ['a.dds', 'b.dds']
         assert (p / 'a.dds').read_bytes() == b'dds a'
     v = ctl.parts['setup'].view()['utah']
-    assert v['installed'] and v['tag'] == '1.0.2' and v['textures'] == 2
+    assert v['installed'] and v['tag'] == 'bundled' and v['textures'] == 2
+    assert v['where']
     hilals = ctl.builds.get('hilals')
     assert not pathlib.Path(hilals.save_dir).exists() or not list(pathlib.Path(hilals.save_dir).glob('RosterCustom*'))
 
@@ -346,7 +375,7 @@ def set_textures(build, names=('a.dds', 'b.dds')):
     if names:
         tex.mkdir(parents=True, exist_ok=True)
         for n in names:
-            (tex / n).write_bytes(b'dds ' + n.encode())
+            (tex / n).write_bytes({b'a.dds': b'dds a', b'b.dds': b'dds b'}.get(n.encode(), b'dds ' + n.encode()))
     return tex
 
 
@@ -472,17 +501,18 @@ def test_a_failed_exe_download_keeps_textures_and_reports_caution(fresh, web, mo
         assert dds_names(b) == ['a.dds', 'b.dds']
 
 
-def test_a_texture_download_failure_still_ends_bad(fresh, web, monkeypatch):
+def test_a_missing_bundled_utah_asset_ends_bad(fresh, web, monkeypatch, tmp_path):
     home, hajdeo, ctl, api = fresh
     stock_hash(monkeypatch)
     pin_exe(monkeypatch, web)
     hilals, root = add_hilals(home, ctl, textures=False)
     _vram, vroot = add_vram(home, ctl)
     set_textures(ctl.builds.get(B.VRAM), ())
-    web.error = urllib.error.URLError('offline')
+    monkeypatch.setattr(utah_bundle, 'DIR', str(tmp_path / 'missing-utah'))
     api.setup_utah()
     settle(ctl)
     assert ctl.status['tone'] == 'bad'
+    assert 'bundled Utah textures are missing' in ctl.status['text']
     assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
     assert web.asked.count(PIN_URL) == 0
 
@@ -746,6 +776,7 @@ def test_setup_look_does_not_download_the_exe_on_0160(fresh, web, monkeypatch):
     stock_hash(monkeypatch)
     pin_exe(monkeypatch, web)
     hilals, root = add_hilals(home, ctl, app_ver='01.60', textures=True)
+    set_textures(hilals, ('a.dds', 'b.dds'))
     asked = len(web.asked)
     api.setup_look()
     settle(ctl)
@@ -873,6 +904,29 @@ def test_auto_utah_skips_a_hilals_build_without_a_user_folder(fresh, web, monkey
     reply = api.setup_utah()
     assert 'user folder' in reply['error']
     assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE and web.asked.count(PIN_URL) == 0
+
+
+def test_utah_restore_removes_bundle_and_restores_previous_files(fresh, web):
+    home, hajdeo, ctl, api = fresh
+    vram, vroot = add_vram(home, ctl)
+    tex = pathlib.Path(vram.user_dir) / 'texture_override'
+    shutil.rmtree(tex, ignore_errors=True)
+    tex.mkdir(parents=True)
+    (tex / 'a.dds').write_bytes(b'previous custom a')
+    (tex / 'extra.dds').write_bytes(b'unrelated')
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    assert (tex / 'a.dds').read_bytes() == b'dds a'
+    assert (tex / 'b.dds').read_bytes() == b'dds b'
+    part = ctl.parts['setup']
+    part._run_utah_restore()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    assert (tex / 'a.dds').read_bytes() == b'previous custom a'
+    assert not (tex / 'b.dds').exists()
+    assert (tex / 'extra.dds').read_bytes() == b'unrelated'
+    assert ctl.parts['setup'].view()['utah']['installed'] is False
 
 
 def test_setup_view_reports_the_hilals_exe_state(fresh, web, monkeypatch):

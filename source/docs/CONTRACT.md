@@ -330,8 +330,9 @@ user-sourced style movie cache), `suite/meta` (user-picked `nhl_game-meta.xml` c
 (created only by package build/exports). External inputs come from the user's own files only: texture replacement
 pictures (PNG/DDS/BMP/TGA) and `.db` files via picker; scorebug style movies bundled in `overtime_roster/assets/scorebug/`
 (optional overrides from an explicit/env style path, the user's `CenterIceModdingSuite.exe` bundle
-`data/scorebug/score_clock_<id>.gfx`, or the game legacy scoreclock files cached in `suite/scorebug`); game
-metadata/DBs from the game legacy/cache; `.nhl24bug` packs via picker/auto-scan; `.cimspkg`
+`data/scorebug/score_clock_<id>.gfx`, or the game legacy scoreclock files cached in `suite/scorebug`); Utah textures and
+team colours are bundled in `overtime_roster/assets/utah/` (`manifest.json` + `colours.json`, applied by Setup with
+backups/undo, no hilals download); game metadata/DBs from the game legacy/cache; `.nhl24bug` packs via picker/auto-scan; `.cimspkg`
 via picker; the US 1.60 update from the user's fake-signed US 1.60 PKG or extracted `game-UPDATE` folder. Oodle
 (`oo2core_9_win64.dll`) is auto-discovered read-only from the app/Centre Ice folders or set explicitly; it is never
 bundled or copied and its SHA-256 is logged short. Missing inputs get plain messages (never downloads; the two bundled

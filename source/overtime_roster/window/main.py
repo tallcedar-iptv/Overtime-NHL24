@@ -26,6 +26,7 @@ NEEDED = [os.path.join(WEB, *p) for p in (
     ('vendor', 'react.production.min.js'), ('vendor', 'react-dom.production.min.js'), ('vendor', 'htm.module.js'))]
 NEEDED += [os.path.join(ASSETS, 'scorebug', name) for name in (
     'score_clock_espn.gfx', 'score_clock_prime.gfx')]
+NEEDED.append(os.path.join(ASSETS, 'utah', 'manifest.json'))
 BACKGROUND = '#111116'
 TITLE_BAR = 0x161111        # the title bar's colour on Windows 11 (#111116 as Windows writes it: blue, green, red)
 LARGEST, SHARE, MIN_SIZE = (1760, 1100), (0.9, 0.94), (940, 640)   # the window: most of the screen
@@ -372,6 +373,13 @@ def selftest():
         ok = os.path.isfile(path)
         bad += not ok
         lines.append(f'{"ok  " if ok else "FAIL"}  file {_short(path)}')
+    try:
+        from ..app import utah_bundle
+        got = utah_bundle.entries(verify_hashes=False)
+        lines.append(f'ok    Utah bundle: {len(got)} textures')
+    except Exception as err:  # noqa: BLE001
+        bad += 1
+        lines.append(f'FAIL  Utah bundle: {err}')
     lines.append(f'info  icon {"present" if os.path.isfile(ICON) else "missing"}; '
                  f'window: {webview2.why_not() or "can be drawn"}')
     try:    # Mozilla's list of certificates is in the exe: a PC without the newest roots still reaches GitHub

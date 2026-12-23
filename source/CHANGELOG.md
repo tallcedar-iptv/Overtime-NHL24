@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.12
+
+- Scorebug already-in-game gate: after Write to game or Read from game, if the selected style and settings (or EA
+  default and stock game) already match the game, the primary button is disabled and the page says
+  "Current selection is already in the game (most recent write to the game)." Editing any setting or switching
+  style re-enables it; EA default says "EA default is already in the game." Read from game is unchanged.
+- Bundled scorebug stat-overlay fix: patched ESPN+ and Prime GFX movies no longer use the game's unstable freshly
+  populated TextField height for `_shots` layout (numbers/label shifted up) and shrink long stat labels such as
+  FACEOFFS WON to fit inside the shots column instead of being clipped/spilling onto the ice. Settings block is
+  preserved; fingerprints updated.
+- Utah update is now bundled (no hilals download): `overtime_roster/assets/utah/` ships 45 DDS files with a pinned
+  `manifest.json` (sizes/SHA-256) and `colours.json`. Setup copies/repairs them atomically into every
+  hilals/Tallcedar-native `user\texture_override` (backing up colliding originals under `backups/utah/<build>/`).
+  Additions include the remaining Coyotes UI logo tiers for division realignment (`extrasmall/t22` hash
+  `5aa42af81034ef3d`, plus fallback/stylized/mono tiers) and a Utah-blue team-select city background
+  (`f4e69971545beac0`).
+- Utah team colours: Setup applies the bundled `#4D88C0` / `#18181A` team-colour edits to `nhl_game.db` and
+  `initial_experience.db` in one Suite write transaction (US 01.00 + 1.60 gate, game closed, backup/readback/undo,
+  preflight refusal on unexpected values); fixes Arizona-red menu/background tints, arena crowd light and gear/kit
+  swatches. `Restore stock Utah files` in Setup removes/restores the bundled textures and undoes the colour change
+  (refusing if a newer Suite change is in the way). Existing custom roster/franchise saves keep their own stored
+  colours until re-saved/re-patched.
+- Main `suite_t3db.parse_meta` note: colour edits use short field tags; existing saves/other mods are not silently
+  touched.
+
 ## 0.1.11
 
 - Scorebug now has three choices: **EA default**, **ESPN+** and **NHL on Prime Video**. New settings default to EA

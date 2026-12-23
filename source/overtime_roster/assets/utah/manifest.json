@@ -1,0 +1,231 @@
+{
+  "bundle": "utah-1",
+  "source": "hilals/nhl24pc Utah Mammoth pack (textures only) plus Overtime Utah logo/branding/UI textures",
+  "files": [
+    {
+      "name": "05d3327713173820.dds",
+      "size": 1398248,
+      "sha256": "e0086aca8e9e0f85f7a6da325a0ef581ec7f250937919267ec73f168421274ea"
+    },
+    {
+      "name": "143053146ba88b69.dds",
+      "size": 5592580,
+      "sha256": "2a877c983060d9a1e6bc8c7db609796bb4482579bd185ce515a987f2d48296ed"
+    },
+    {
+      "name": "18a2a36e35c8d431.dds",
+      "size": 87556,
+      "sha256": "ed1c08064fdb38d41a811bd37e1a76bd0ca30d1823fd51dec5385d30de5562b0"
+    },
+    {
+      "name": "2581ccdfca66e636.dds",
+      "size": 1398276,
+      "sha256": "ecfd286b6d75c9282a1141f6ef52f4ed6f8bb5c684063e027d54db3f81e678c2"
+    },
+    {
+      "name": "273f4fa71855e738.dds",
+      "size": 349700,
+      "sha256": "2b6bd1d08145cce94b597c3df7fe5c2264a4d78e2fe4244a3e9785bdc5411747"
+    },
+    {
+      "name": "2ea872f8256a77b3.dds",
+      "size": 349700,
+      "sha256": "9c4a87def3df73292158ba62a7317d174d0132e460e141cf9e2ab1d7deb51bbf"
+    },
+    {
+      "name": "3690be5285881bd6.dds",
+      "size": 22020,
+      "sha256": "746257f2448f39ed349fdadfc45b5c9a07083c0455f92d2fb89d3e15f16bf875"
+    },
+    {
+      "name": "378358e5d1ecc65f.dds",
+      "size": 87556,
+      "sha256": "f896bc42caea80b999536fc270f8aad8cbb3cc280113c431f53997baadef4682"
+    },
+    {
+      "name": "3ba4a768ea0ad82f.dds",
+      "size": 349700,
+      "sha256": "2b6bd1d08145cce94b597c3df7fe5c2264a4d78e2fe4244a3e9785bdc5411747"
+    },
+    {
+      "name": "445ea78e5a459415.dds",
+      "size": 8788,
+      "sha256": "099403b9835a19e1e9a0f4c29da5dd1ff425826a3014c27113b87f98f2483d1b"
+    },
+    {
+      "name": "47106e287fc4fe4f.dds",
+      "size": 349700,
+      "sha256": "97537dcafbb09c2c7790adccda30331f673fcee007b5592731b22c1666af3760"
+    },
+    {
+      "name": "540681c3d2b0daac.dds",
+      "size": 1398276,
+      "sha256": "7279e249322cac94693b283c05d0e6dd99b76e0876d848da38ece75fcabdf91b"
+    },
+    {
+      "name": "5aa42af81034ef3d.dds",
+      "size": 8788,
+      "sha256": "ef2b3ca92f190bd63719d87bd80ab58c869b921e9353bf956d763b6394ad743e"
+    },
+    {
+      "name": "5f236bf75943d23f.dds",
+      "size": 5592580,
+      "sha256": "205c06869ed33225c84643a1b9d3da7e09683996d8c963f759832bf33e1982e3"
+    },
+    {
+      "name": "64aa53e4928eb8df.dds",
+      "size": 8788,
+      "sha256": "ef2b3ca92f190bd63719d87bd80ab58c869b921e9353bf956d763b6394ad743e"
+    },
+    {
+      "name": "670ca9c2108744dc.dds",
+      "size": 1398276,
+      "sha256": "6c6be6f3db4703112e2bfbeb7c894e28dcc36e74c090229746cef67df2bac624"
+    },
+    {
+      "name": "698b4883382b4476.dds",
+      "size": 349700,
+      "sha256": "2b6bd1d08145cce94b597c3df7fe5c2264a4d78e2fe4244a3e9785bdc5411747"
+    },
+    {
+      "name": "811cedae65326d35.dds",
+      "size": 36676,
+      "sha256": "14cf547de14a2730faaeb4b9613c78c3b6ecb081b281e9e4c656eed313daf97f"
+    },
+    {
+      "name": "85b5bfc25d5376f1.dds",
+      "size": 22020,
+      "sha256": "133646591b1c36d12bb9a791798db8884039b65d315faab226ca175937e0f350"
+    },
+    {
+      "name": "865ed38c6a94a6b5.dds",
+      "size": 699212,
+      "sha256": "1b556dec07a64f96f32d8b42ba2c2fd81806afb7a1187a99a2de100241ad64ce"
+    },
+    {
+      "name": "867a81f251163565.dds",
+      "size": 349672,
+      "sha256": "17dc85ab769e212504554b09d38909732da15ae58c96c63d10f46abdf4fe7487"
+    },
+    {
+      "name": "98ed80325bfc2b5d.dds",
+      "size": 349700,
+      "sha256": "2b6bd1d08145cce94b597c3df7fe5c2264a4d78e2fe4244a3e9785bdc5411747"
+    },
+    {
+      "name": "9ffbf5485d8df852.dds",
+      "size": 1398248,
+      "sha256": "551e03dc3bf88820d89a3cd4a4952859fe469020e5aaf45168b98ddafdafe919"
+    },
+    {
+      "name": "a5e1678a55c9674d.dds",
+      "size": 699212,
+      "sha256": "1babc4f25f830fb96683d9c05130e6ae82b6e698c2d3ae0acc5e65de35ec1336"
+    },
+    {
+      "name": "adfeb51d8a4f145b.dds",
+      "size": 349672,
+      "sha256": "1ce7251a1d606cf438016e805d2741896f456c2ea14b3b68b59fd6b23dd40ef7"
+    },
+    {
+      "name": "af965d6f7d3caf0c.dds",
+      "size": 349700,
+      "sha256": "2b6bd1d08145cce94b597c3df7fe5c2264a4d78e2fe4244a3e9785bdc5411747"
+    },
+    {
+      "name": "b0482c4d2c92a27c.dds",
+      "size": 699212,
+      "sha256": "1050922ab3714f7522183202ffe04aa4571f7d3c64a1efc0cae3d47ec015dcf5"
+    },
+    {
+      "name": "bb5ee05a0fe57a55.dds",
+      "size": 22020,
+      "sha256": "d8c3f63db8f1e007058e662706b2f162b7aafe1a02a896e82974621312cdbd5f"
+    },
+    {
+      "name": "bc81d09dc9cbaf11.dds",
+      "size": 349700,
+      "sha256": "51ad60e1a43a86d8413e726a8b437ad0a93d311d9d430d75f9c4274e0383c7f1"
+    },
+    {
+      "name": "c1bb8fd38a40bea3.dds",
+      "size": 349672,
+      "sha256": "e3050b8c11c3ea74fa0bed2c77c133032af0e9bdae90e2cd4c3810983fc277eb"
+    },
+    {
+      "name": "c69ea847a6987556.dds",
+      "size": 1398276,
+      "sha256": "abcb2877cb56f812062f63ce27f99fc74d1d62c7c8546fc6ef60409c7c9c94eb"
+    },
+    {
+      "name": "cc14b5eb63d7d9f8.dds",
+      "size": 22020,
+      "sha256": "8758e2ec0e4d088a7b3b9c4ea3d8925025e8ff7c5a3fb443858ec59efa343b0e"
+    },
+    {
+      "name": "cc86e49365a6fc7b.dds",
+      "size": 349700,
+      "sha256": "2b6bd1d08145cce94b597c3df7fe5c2264a4d78e2fe4244a3e9785bdc5411747"
+    },
+    {
+      "name": "d2d06633bd787714.dds",
+      "size": 87556,
+      "sha256": "161eca036b3717278f9142a9e3129cf3595dfebb932e5a84365ada08b0d57e85"
+    },
+    {
+      "name": "dc0c3002269e44ef.dds",
+      "size": 87556,
+      "sha256": "33125ba4ce322bd419a0f19b8e521bf5cfeefe531bc39f795569984b325061b8"
+    },
+    {
+      "name": "def860bbed720a14.dds",
+      "size": 349700,
+      "sha256": "2b6bd1d08145cce94b597c3df7fe5c2264a4d78e2fe4244a3e9785bdc5411747"
+    },
+    {
+      "name": "e18500ba1f1cd6de.dds",
+      "size": 349700,
+      "sha256": "148ae4c3b1f6a3ebe2505c9daa021ea6b7327b5880d0b2316e4c1f30820ec6bc"
+    },
+    {
+      "name": "e678f7d5ecc16dba.dds",
+      "size": 349700,
+      "sha256": "2b6bd1d08145cce94b597c3df7fe5c2264a4d78e2fe4244a3e9785bdc5411747"
+    },
+    {
+      "name": "e763f93a68f30db9.dds",
+      "size": 349672,
+      "sha256": "c09cbb9a9901cef8ae424975f69cefce49bfa3116f587b837689265dd6979831"
+    },
+    {
+      "name": "f4e69971545beac0.dds",
+      "size": 1152128,
+      "sha256": "5fba24050bee06787a911f8d7520c0cf154c26cba153b1d3ab9a7bd4c13f4fdf"
+    },
+    {
+      "name": "f8ce18844d7e4925.dds",
+      "size": 5592580,
+      "sha256": "76e9683e6bab63bf3f22a9f1a42ad3f860a0235c3e2dcbf5549e8c407474a01e"
+    },
+    {
+      "name": "fa3953d96b749871.dds",
+      "size": 699212,
+      "sha256": "c0db378f4d4db6ec18f636790692b66ece9f01590f96504830f7265cbd6939a2"
+    },
+    {
+      "name": "fbd012dc7c0cf483.dds",
+      "size": 1398276,
+      "sha256": "dd67d4c20bd7b58a308e1ce357431ce7729fb512711d6e8a8d301b3ca7ea7edc"
+    },
+    {
+      "name": "fc14be917082e5ed.dds",
+      "size": 699212,
+      "sha256": "1050922ab3714f7522183202ffe04aa4571f7d3c64a1efc0cae3d47ec015dcf5"
+    },
+    {
+      "name": "fc2950b65babe710.dds",
+      "size": 1398276,
+      "sha256": "6338b2be5cee35b4b74aa130fb51456e48431bd1586b6bc817a27c5431eb3a8f"
+    }
+  ]
+}

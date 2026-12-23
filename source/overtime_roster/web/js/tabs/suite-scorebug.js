@@ -114,6 +114,7 @@ export default function SuiteScorebug({ go, active }) {
             <${Button} kind="primary" disabled=${!u.can.apply || busy} onClick=${() => call('suite_scorebug_apply')}
               title=${isDefault ? "Replaces both scoreclock movies with the game's original EA default scorebug that Overtime saved before its first scorebug write. The game must be closed." : "Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie)."}>${isDefault ? 'Restore EA default' : 'Write to game'}<//>
           </div>
+          ${u.write_note && html`<div class="cm-note" role="status">${u.write_note}</div>`}
           ${packTyping && html`<div class="cm-typed">
             <${TextField} value=${packPath} placeholder="Full path to a .nhl24bug pack"
               onChange=${changePackPath} onEnter=${usePackPath} ariaLabel="Full path to a .nhl24bug pack"/>

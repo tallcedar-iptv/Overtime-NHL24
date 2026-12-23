@@ -10,7 +10,9 @@
 | `launch.py` | the checks before the start, the start, the game's end |
 | `pcinfo.py` | free memory, what uses the most, the screen |
 | `rostercopy.py` | a roster to another build |
-| `ghrelease.py` | the builds' GitHub releases: finding a release, the Utah Mammoth pack, checked downloads and safe unzip |
+| `ghrelease.py` | the builds' GitHub releases: finding a release, checked builds/exe downloads and safe unzip |
+| `utah_bundle.py` | the bundled Utah textures manifest, hash verification, atomic copy/repair and backup/restore |
+| `utah_colours.py` | the bundled Utah team-colour edits for `nhl_game.db` / `initial_experience.db` |
 
 ## Where the builds are
 
@@ -23,9 +25,11 @@ or beside that folder is searched, so the app stays self-contained if other fold
 ## Writing a build's files
 
 Looking writes nothing except the once-per-session automatic Utah update (`_auto_utah` in `SetupCtl.look()`): it may copy
-Utah textures into `user\texture_override` and, for a hilals build on APP_VER 01.00 whose `nhl24.exe` is hilals' shipped
-v1.0.2 file, replace `nhl24.exe` with the pinned rebuilt hilals 1.0.2 (keeping `nhl24.exe.hilals-1.0.2.stock`). Every other
-write goes through `configfile.write(build, path, bytes, rev)`:
+the bundled Utah textures into `user\texture_override`, apply the the reversible Utah team-colour edits to the pointed
+game's `nhl_game.db`/`initial_experience.db` through the Suite transaction (US 01.00 + 1.60 gate, backup/undo), and, for a
+hilals build on APP_VER 01.00 whose `nhl24.exe` is hilals' shipped v1.0.2 file, replace `nhl24.exe` with the pinned
+rebuilt hilals 1.0.2 (keeping `nhl24.exe.hilals-1.0.2.stock`). Every other write goes through
+`configfile.write(build, path, bytes, rev)`:
 
 1. refused while any `nhl24.exe` runs, and when Windows does not say;
 2. refused when the file is not the one the page showed (`rev`, its SHA-1). The page loads it again;
@@ -95,23 +99,32 @@ again (`Emulator::Relaunch`): the new process is followed, its exit code is not 
 
 ## Utah Mammoth textures and the rebuilt hilals exe (`setup_utah`)
 
-`ghrelease.utah_for(release)` finds hilals' separate Utah asset (a zip with `slot/` and `user/texture_override/*.dds`);
-`ghrelease.unpack_utah` safely extracts it (same name/link/size checks as the builds) and refuses a zip without a roster
-slot or textures. `setup_ctl.install_utah` (`setup_utah`) applies the Utah update to **all** hilals-based builds in one
-step (the hilals build and the Tallcedar-native build):
+`setup_ctl.install_utah` (`setup_utah`) applies the Utah update to **all** hilals-based builds in one step (the hilals
+build and the Tallcedar-native build) with **no network for textures**:
 
-1. **Textures first.** If any of those builds already has `.dds` files in `user\texture_override`, those are used as the
-   source (no download). Otherwise it downloads the newest hilals release that has the Utah asset (checked against
-   GitHub's sha256) and takes its `user/texture_override/*.dds`. The pack's own scripts are never run. The `.dds` files
-   are copied into every hilals/Tallcedar-native build's `user\texture_override` (created if missing). Roster saves are
-   never read or written: no custom roster slot is added, nothing is replaced.
-2. **The hilals build's `nhl24.exe`** (hilals build only; the Tallcedar-native exe is never touched). hilals' shipped
+1. **Bundled textures first.** `overtime_roster/assets/utah/` contains 45 DDS files (hilals' Utah pack plus Overtime's
+   missing Coyotes logo tiers, including the division-realignment `extrasmall/t22` slot, and a Utah-blue team-select
+   city background) with `manifest.json` (sizes and SHA-256, pinned by `MANIFEST_SHA256` in `utah_bundle.py`).
+   `setup_ctl` verifies the manifest and every source hash, then atomically copies/repairs those files into every
+   hilals/Tallcedar-native build's `user\texture_override` (created if missing). Existing differing files are backed up
+   under `backups/utah/<build>/` before replacement; unrelated `.dds` files are left alone. Roster saves are never
+   read or written.
+2. **Utah team colours in the game database (reversible).** When the pointed game is US 01.00 + 1.60 and writable,
+   `utah_colours.apply_to_game` uses `suite_t3db` + `suite_legacy.replace_legacy`/`suite_engine.write_transaction` to
+   change team 22's stock red colours to `#4D88C0` / `#18181A` in `nhl_game.db` and `initial_experience.db` (one
+   snapshot/undo entry, backup/readback; preflight refuses unexpected cell values from other mods). Requires the user's
+   Oodle DLL; base-only, running game, Oodle missing or conflicts leave textures applied and report the colour note.
+3. **The hilals build's `nhl24.exe`** (hilals build only; the Tallcedar-native exe is never touched). hilals' shipped
    v1.0.2 exe only has the Utah hook for APP_VER 01.60, so on 01.00 the app replaces it with the pinned rebuilt hilals
-   1.0.2 (hook tries 01.00 then 01.60; see below).
+   1.0.2 (hook tries 01.00 then 01.60; see below); this is the only remaining download in the Utah step.
 
 Without a hilals or Tallcedar-native build the action is refused; nothing is written while NHL 24 runs or the app is
-busy; `game\` and other builds' `user\` folders are untouched. The result is remembered in `setup.utah` (`tag, textures,
-builds, when, source, exe`) and shown on the Setup card (`installed`, `textures`, `where`, and `exe`).
+busy; `game\` is never touched by the texture copy itself (only the explicit Utah team-colour transaction writes game
+DBs). The result is remembered in `setup.utah` (`tag, textures, builds, when, source, exe, colours`) and
+`setup.utah_colours` (`applied, root, when, backup_dir, counts`). **Restore stock Utah files** (`setup_utah_restore`)
+removes/restores the bundled textures (only files matching the bundle or with a saved backup) and undoes the
+`utah-colours` Suite transaction; if a newer Suite change is on top it refuses and says to undo in
+Suite → Mods & restore first. Existing custom roster/franchise saves keep their own stored colours until re-saved.
 
 ### The pinned rebuilt hilals exe
 

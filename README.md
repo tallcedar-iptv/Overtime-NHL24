@@ -5,9 +5,25 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.11** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.12** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.12
+
+- **Scorebug:** after Write to game / Read from game, the button is disabled with "Current selection is already in
+  the game (most recent write to the game)" when the selected style+settings match; **EA default** reports "EA default
+  is already in the game." Long in-game stat labels (FACEOFFS WON) now fit inside the shots column and numbers no
+  longer shift upward (patched bundled ESPN+/Prime GFX movies).
+- **Utah is bundled and blue:** Setup applies **45 bundled Utah DDS textures** (no hilals download) with a pinned
+  manifest and atomic copy/repair: hilals' Utah pack plus missing Coyotes logo tiers (fixes the division-realignment
+  logo), and a Utah-blue team-select background. Setup also applies the `#4D88C0` / `#18181A` team colours to
+  `nhl_game.db` and `initial_experience.db` through one backed-up Suite transaction, fixing the Arizona-red menu
+  backgrounds/crowd light/gear swatches. **Restore stock Utah files** in Setup removes/restores the textures and undoes
+  the colour change (or use Suite → Mods & restore). Existing custom roster/franchise saves keep their stored colours
+  until re-saved.
+- Everything from 0.1.11 (EA default/ESPN+/Prime scorebug options, saved EA stock movies, bundled scorebug GFX) is
+  unchanged.
 
 ## What's new in 0.1.11
 
@@ -49,7 +65,7 @@ Current version: **0.1.11** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.11` GitHub Release carry the rebuilt 0.1.11 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.12` GitHub Release carry the rebuilt 0.1.12 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet
@@ -135,9 +151,11 @@ updates itself, and how to rebuild it.
    EA scorebug before its first scorebug write, so choosing **EA default → Restore EA default** puts EA's original
    scorebug back without undoing other Overtime changes. **ESPN+** and **NHL on Prime Video** use the bundled style
    movies automatically (`Source: Bundled with Overtime`), alongside the settings editor, `.nhl24bug` pack
-   import/export, schematic preview, in-game readout and gated apply engine. If you want a different style movie, point
-   Suite → Settings at a style folder; a `CenterIceModdingSuite.exe` bundle or the game's own legacy scoreclock movie
-   (when it carries a settings block) also still work as overrides/fallbacks. Nothing is downloaded.
+   import/export, schematic preview, in-game readout and gated apply engine. When the selected style/settings are
+   already in the game, Write to game is disabled with a clear note; editing a setting re-enables it. If you want a
+   different style movie, point Suite → Settings at a style folder; a `CenterIceModdingSuite.exe` bundle or the game's
+   own legacy scoreclock movie (when it carries a settings block) also still work as overrides/fallbacks. Nothing is
+   downloaded.
 5. **Optional Centre Ice `.cimspkg` mod package** (for example `Center Ice mod 2026.12.15.cimspkg`) — your own local
    package for the **Mods** tab; none is bundled or downloaded. It is **not needed** for the roster patch, Scorebug,
    game setup or Suite tools; the scorebug styles are already included in Overtime. The 2026.12.15 package is one
@@ -172,10 +190,10 @@ updates itself, and how to rebuild it.
    **Check** → **Apply** → **Save**. Then in NHL 24 go to **Customize Rosters → Load Custom Roster**, pick the saved
    custom roster, and start a new Play Now, Season or Franchise. A Franchise already in progress keeps the roster it was
    created with; Overtime only edits the custom roster save, not the game's base database or existing Franchise saves.
-7. Optional: put your own `oo2core_9_win64.dll` beside the exe for Suite texture tools; install your own `.cimspkg` on the
-   **Mods** tab; use **Suite** for textures/scorebug/DB/package/US 1.60 tools — the Scorebug page offers **EA default**
-   (restores the game's original scorebug), **ESPN+** and **NHL on Prime Video** (bundled style movies), so it works
-   without `CenterIceModdingSuite.exe` or the mod package. **What changes with the Centre Ice mod?**
+7. Optional: put your own `oo2core_9_win64.dll` beside the exe for Suite texture tools and the Utah colour patch;
+   install your own `.cimspkg` on the **Mods** tab; use **Suite** for textures/scorebug/DB/package/US 1.60 tools — the
+   Scorebug page offers **EA default** (restores the game's original scorebug), **ESPN+** and **NHL on Prime Video**
+   (bundled style movies), so it works without `CenterIceModdingSuite.exe` or the mod package. **What changes with the Centre Ice mod?**
    Without it you have stock game files plus whatever you change in your custom roster saves (Overtime's roster patch does
    not need the mod). With it, the mod's 59 game-file entries replace the stock rosters/lines/captains/goalie masks/gear
    dataset as above; its ratings/rosters are its own 2026-12-14 data, not Overtime's custom roster. Loading a custom

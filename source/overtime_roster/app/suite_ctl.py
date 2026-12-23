@@ -2099,17 +2099,24 @@ class SuiteCtl(Part):
                     msg = res.get('message') or suite_scorebug.MSG_DEFAULT_ALREADY
                     c.host.log(f'Scorebug restore: {msg}')
                     c.say(msg, 'info')
+                    self._remember_in_game('stock', '', 0, '', suite_scorebug.MSG_STOCK)
                     c.changed('suite', 'suite_scorebug', 'suite_mods')
                     return
                 backup = res.get('backup') or _path_name(res.get('dir', ''))
                 msg = suite_scorebug.MSG_DEFAULT_RESTORED + (f' Backup: {backup}.' if backup else '')
                 c.host.log(f'Scorebug restored EA default; backup {backup}.')
                 c.say(msg, 'good')
+                self._remember_in_game('stock', '', 0, '', suite_scorebug.MSG_STOCK)
                 c.changed('suite', 'suite_scorebug', 'suite_mods')
                 return
             backup = res.get('backup') or _path_name(res.get('dir', ''))
             msg = (f'Wrote the {suite_scorebug.style_name(style)} scorebug into the game. '
                    f'Backup: {backup}.')
+            settings_text = suite_scorebug.settings_string(settings)
+            self._remember_in_game(
+                'custom', style, settings.changed_count, settings_text,
+                suite_scorebug.MSG_IN_GAME_KNOWN.format(name=suite_scorebug.style_name(style),
+                                                          n=settings.changed_count))
             c.host.log(f"Scorebug applied ({res.get('bytes', 0)} bytes per movie), source {src.get('source', '')}; "
                        f"backup {backup}.")
             c.say(msg, 'good')
@@ -2121,6 +2128,20 @@ class SuiteCtl(Part):
             c.changed('suite_scorebug')
 
         return self._job('apply', 'Writing the scorebug into the game…', work, done, failed)
+
+    def _remember_in_game(self, state, style, changed, settings, text):
+        with self.ctl.lock:
+            self.in_game = {'state': state, 'style': style or '', 'changed': int(changed or 0),
+                            'settings': settings or '', 'text': text or '', 'problem': '',
+                            'checked': time.time()}
+
+    @staticmethod
+    def _scorebug_matches_game(style, settings, in_game):
+        if suite_scorebug.is_default_style(style):
+            return (in_game or {}).get('state') == 'stock'
+        if (in_game or {}).get('state') != 'custom' or (in_game or {}).get('style') != style:
+            return False
+        return suite_scorebug.settings_equal(style, settings, (in_game or {}).get('settings', ''))
 
     def scorebug_read(self):
         c = self.ctl
@@ -2203,8 +2224,13 @@ class SuiteCtl(Part):
             listed = self._teams_with_overrides(teams, settings)
             colours = [{'abbr': row[0], 'primary': row[1], 'secondary': row[2]}
                        for row in (settings.team_colours or [])]
+        already = self._scorebug_matches_game(style, settings, in_game)
+        write_note = ''
+        if already:
+            write_note = ('EA default is already in the game.' if is_default
+                          else 'Current selection is already in the game (most recent write to the game).')
         can = {
-            'apply': bool(shape_ok and not busy and not write_problem
+            'apply': bool(shape_ok and not busy and not write_problem and not already
                           and (is_default or template.get('ok') or template.get('exists'))),
             'reset': bool(not is_default and not busy),
             'export': bool(not is_default and not busy),
@@ -2220,7 +2246,7 @@ class SuiteCtl(Part):
             'teams': {'away': away_r, 'home': home_r, 'list': listed},
             'colours': colours, 'in_game': in_game, 'template': template, 'preview': preview,
             'pack': {'problem': pack_problem, 'note': pack_note},
-            'can': can, 'busy': busy,
+            'can': can, 'write_note': write_note, 'busy': busy,
         }
 
     # ------------------------------------------------------------------------------------------------------------------

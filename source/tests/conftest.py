@@ -27,6 +27,16 @@ def own_app_folder(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def isolated_utah_assets(monkeypatch, tmp_path):
+    """Tests do not copy the real 34 MB bundled Utah textures unless they test them."""
+    from overtime_roster.app import utah_bundle
+    empty = tmp_path / 'no-bundled-utah'
+    empty.mkdir(exist_ok=True)
+    monkeypatch.setattr(utah_bundle, 'DIR', str(empty))
+    monkeypatch.setattr(utah_bundle, 'MANIFEST_SHA256', '')
+
+
+@pytest.fixture(autouse=True)
 def isolated_oodle(monkeypatch, tmp_path):
     """Tests never discover or load the real machine's Oodle DLL by accident."""
     from overtime_roster.app import suite_oodle

@@ -386,7 +386,7 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
     assert set(view(app, 'suite_textures')['can']) == {'scan', 'pick', 'export', 'add'}
     sb = view(app, 'suite_scorebug')
     assert set(sb) == {'style', 'styles', 'groups', 'changed_count', 'settings_string', 'teams',
-                       'colours', 'in_game', 'template', 'preview', 'pack', 'can', 'busy'}
+                       'colours', 'in_game', 'template', 'preview', 'pack', 'can', 'write_note', 'busy'}
     assert set(sb['in_game']) == {'state', 'style', 'changed', 'settings', 'text', 'problem', 'checked'}
     assert sb['in_game']['state'] == 'unknown' and sb['in_game']['checked'] == 0.0
     assert set(sb['template']) == {'path', 'exists', 'ok', 'problem', 'note', 'source'}
@@ -655,6 +655,11 @@ def test_scorebug_flow_style_set_pack_apply_read(tmp_path, make_app, monkeypatch
     answer(app, qid, 'apply')
     assert 'Wrote the ESPN+ scorebug into the game.' in ctl.status['text']
     assert tree_hashes(root) != before
+    sbv_after = view(app, 'suite_scorebug')
+    assert sbv_after['in_game']['state'] == 'custom' and sbv_after['in_game']['style'] == 'espn'
+    assert sbv_after['in_game']['settings'] == sbv['settings_string']
+    assert sbv_after['can']['apply'] is False
+    assert sbv_after['write_note'] == 'Current selection is already in the game (most recent write to the game).'
     built = suite_scorebug.write_settings(espn_movie, sbv['settings_string'])
     fresh = suite_gen4b.build_index(root)
     assert suite_legacy.read_legacy(root, fresh, GAME_A, oodle=None) == built
@@ -671,6 +676,8 @@ def test_scorebug_flow_style_set_pack_apply_read(tmp_path, make_app, monkeypatch
     # reset settings and export/import a pack (preserving imported Mods)
     assert call(app, 'suite_scorebug_reset') == {'ok': True}
     assert view(app, 'suite_scorebug')['changed_count'] == 0
+    assert view(app, 'suite_scorebug')['can']['apply'] is True
+    assert view(app, 'suite_scorebug')['write_note'] == ''
     out_dir = tmp_path / 'packs'
     out_dir.mkdir()
     assert call(app, 'suite_scorebug_pack_export', str(tmp_path / 'missing')) == \
@@ -1417,6 +1424,9 @@ def test_scorebug_ea_default_restore_flow(tmp_path, make_app):
     assert call(app, 'suite_scorebug_read') == {'ok': True}
     settle(ctl)
     assert view(app, 'suite_scorebug')['in_game']['state'] == 'stock'
+    sbv_ea = view(app, 'suite_scorebug')
+    assert sbv_ea['can']['apply'] is False
+    assert sbv_ea['write_note'] == 'EA default is already in the game.'
     # Restoring when the game is already EA default is a plain no-op, not an error.
     reply = call(app, 'suite_scorebug_apply')
     answer(app, reply['asked'], 'apply')

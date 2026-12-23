@@ -3,10 +3,10 @@ windows, copying a roster to another build, and the Play button's call. The list
 Setup's builder owns this module, with builds.py, configfile.py, emusettings.py, emuinput.py, launch.py, pcinfo.py and
 rostercopy.py. docs/SETUP.md.
 
-Looking writes nothing, with one exception: the once-per-session automatic Utah update (_auto_utah) copies the Utah
-textures into every hilals-based build and, for a hilals build on APP_VER 01.00 whose nhl24.exe is hilals' shipped v1.0.2
-file, replaces nhl24.exe with the pinned rebuilt hilals 1.0.2 (keeping the stock file as a backup). Every other build file
-changes only through the calls that say so, each after a press of the player's.
+Looking writes nothing, with one exception: the once-per-session automatic Utah update (_auto_utah) copies the bundled
+Utah textures (assets/utah, no network) into every hilals-based build and, for a hilals build on APP_VER 01.00 whose
+nhl24.exe is hilals' shipped v1.0.2 file, replaces nhl24.exe with the pinned rebuilt hilals 1.0.2 (keeping the stock file
+as a backup). Every other build file changes only through the calls that say so, each after a press of the player's.
 """
 import os
 import shutil
@@ -15,12 +15,21 @@ import time
 
 import nhl24_core as core
 
-from . import builds, configfile, durable, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, patch_ctl, paths, pcinfo, rostercopy
+from . import builds, configfile, durable, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, patch_ctl, paths, pcinfo, rostercopy, utah_bundle
 from .registry import Part
 
 PERF = {'on': bool, 'fps': bool, 'view': ('off', 'compact', 'detailed')}
 BACKUP_SUFFIX = '.hilals-1.0.2.stock'     # nhl24.exe.hilals-1.0.2.stock beside hilals' exe
 STAGED_SUFFIX = '.ot24-new'
+UTAH_ASSET_DIR_DEFAULT = utah_bundle.DIR
+
+
+def bundled_utah_files():
+    """The verified Utah texture files shipped inside Overtime (no network download)."""
+    try:
+        return [item['path'] for item in utah_bundle.entries(verify_hashes=False)]
+    except utah_bundle.BundleError:
+        return []
 
 
 def _stat_sig(path):
@@ -38,7 +47,7 @@ class SetupCtl(Part):
              'setup_find_set': 'find_set', 'setup_auto': 'auto', 'setup_set': 'set_one', 'setup_settings': 'settings',
              'setup_settings_save': 'settings_save', 'setup_input': 'input', 'setup_input_save': 'input_save',
              'setup_perf': 'set_perf', 'setup_vram_gc': 'set_vram_gc', 'setup_vram': 'setup_vram',
-             'setup_download': 'download', 'setup_utah': 'install_utah',
+             'setup_download': 'download', 'setup_utah': 'install_utah', 'setup_utah_restore': 'restore_utah',
              'setup_copy_targets': 'copy_targets', 'setup_copy': 'copy', 'setup_play': 'play'}
     TAB = 'setup'
 
@@ -93,11 +102,15 @@ class SetupCtl(Part):
             {'key': '', 'label': 'Rosters', 'path': now.save_dir if os.path.isdir(now.save_dir) else ''},
             {'key': '', 'label': "Overtime's backups", 'path': paths.app_dir(paths.BACKUPS)}]}
         targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
-        utah = (c.prefs.get('setup') or {}).get('utah') or {}
+        setup_prefs = c.prefs.get('setup') or {}
+        utah = setup_prefs.get('utah') or {}
+        colours = setup_prefs.get('utah_colours') or {}
         hilals = c.builds.get('hilals')
         out['utah'] = {'have': bool(targets), 'builds': [b.name for b in targets],
                        'installed': bool(utah), 'tag': utah.get('tag', ''), 'when': utah.get('when', ''),
                        'textures': utah.get('textures', 0), 'where': list(utah.get('builds') or []),
+                       'colours': {'applied': bool(colours.get('applied')), 'root': colours.get('root', ''),
+                                   'when': colours.get('when', ''), 'backup': colours.get('backup_dir', '')},
                        'exe': None if hilals is None else self._exe_view(hilals)}
         out['problems'] = launch.problems(now)
         out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())
@@ -143,10 +156,10 @@ class SetupCtl(Part):
 
     def _auto_utah(self, running):
         """A freshly installed hilals-based build gets the Utah update on its own, once per session: when any hilals or
-        Tallcedar-native build has no .dds textures yet, or when the hilals build still has hilals' shipped v1.0.2
-        nhl24.exe and the game's APP_VER is 01.00 (that replacement is a pinned ~60 MB download; 01.60 and unknown
-        versions never fetch it). Textures are copied from another build when present, else downloaded from hilals'
-        release asset. Does nothing when the game is running or the app is busy, and the check is not used up then."""
+        Tallcedar-native build is missing any bundled .dds texture, or when the hilals build still has hilals' shipped
+        v1.0.2 nhl24.exe and the game's APP_VER is 01.00 (that replacement is a pinned ~60 MB download; 01.60 and unknown
+        versions never fetch it). Textures are copied from Overtime's bundled assets (no network). Does nothing when the
+        game is running or the app is busy, and the check is not used up then."""
         c = self.ctl
         if self._utah_auto_tried or c.busy or running or configfile.blocked():
             return
@@ -588,8 +601,15 @@ class SetupCtl(Part):
     def _utah_signature(self, targets):
         sig = []
         for b in targets:
+            tex = os.path.join(b.user_dir, 'texture_override')
+            try:
+                listing = tuple(sorted((n, s.st_size, s.st_mtime_ns) for n, s in
+                                       ((n, os.stat(os.path.join(tex, n))) for n in os.listdir(tex)
+                                        if n.lower().endswith('.dds'))))
+            except OSError:
+                listing = ()
             sig.append((b.id, b.root, b.exe, _stat_sig(b.exe), os.path.isdir(b.user_dir),
-                        _stat_sig(os.path.join(b.user_dir, 'texture_override'))))
+                        _stat_sig(tex), listing))
             eboot = b.eboot
             sig.append(('eboot', b.id, eboot, _stat_sig(eboot) if eboot else None))
             if eboot:
@@ -612,15 +632,16 @@ class SetupCtl(Part):
         if cached is not None and cached[0] == sig:
             return cached[1]
         textures = False
-        for b in targets:
-            folder = os.path.join(b.user_dir, 'texture_override')
-            try:
-                has = any(n.lower().endswith('.dds') for n in os.listdir(folder))
-            except OSError:
-                has = False
-            if not has:
-                textures = True
-                break
+        try:
+            for b in targets:
+                folder = os.path.join(b.user_dir, 'texture_override')
+                if not utah_bundle.quick_status(folder)['complete']:
+                    textures = True
+                    break
+        except utah_bundle.BundleError:
+            need = None
+            self._utah_need_cache = (sig, need)
+            return need
         hilals = c.builds.get('hilals')
         exe = False
         if hilals is not None:
@@ -629,7 +650,8 @@ class SetupCtl(Part):
             except OSError:
                 state, version = 'unknown', ''
             exe = state == 'stock' and version == '01.00'
-        need = {'textures': textures, 'exe': exe} if (textures or exe) else None
+        colours = self._utah_colours_need()
+        need = {'textures': textures, 'exe': exe, 'colours': colours} if (textures or exe or colours) else None
         self._utah_need_cache = (sig, need)
         return need
 
@@ -777,13 +799,13 @@ class SetupCtl(Part):
             return {'state': 'failed', 'version': version, 'why': str(err) or type(err).__name__}
 
     def install_utah(self, auto=False):
-        """Apply the Utah Mammoth update to every hilals-based build: copy hilals' Utah jersey/logo textures into their
-        user\texture_override, then, for the hilals build only, replace hilals' shipped v1.0.2 nhl24.exe with the pinned
-        rebuilt hilals 1.0.2 (Utah rename on APP_VER 01.00 and 01.60) when the game's effective APP_VER is 01.00 and
-        the exe is the shipped file. On APP_VER 01.60, unknown versions or another exe the hilals exe is left as it is.
-        Roster saves are never touched. Textures come from a build that has them, else hilals' newest Utah pack release
-        (checked sha256). The Tallcedar-native nhl24.exe is never touched (it already has the hook for 01.00 and 01.60).
-        A failure updating the exe never undoes the textures: it is reported with tone 'caution'."""
+        """Apply the Utah Mammoth update to every hilals-based build: copy Overtime's bundled Utah jersey/logo/UI
+        textures (assets/utah, no network) into their user\texture_override, then, for the hilals build only, replace
+        hilals' shipped v1.0.2 nhl24.exe with the pinned rebuilt hilals 1.0.2 (Utah rename on APP_VER 01.00 and 01.60)
+        when the game's effective APP_VER is 01.00 and the exe is the shipped file. On APP_VER 01.60, unknown versions or
+        another exe the hilals exe is left as it is. Roster saves are never touched. The Tallcedar-native nhl24.exe is
+        never touched (it already has the hook for 01.00 and 01.60). A failure updating the exe never undoes the
+        textures: it is reported with tone 'caution'."""
         c = self.ctl
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
@@ -795,66 +817,39 @@ class SetupCtl(Part):
                 return self._refuse(f'{b.name} has no user folder yet. Start it once, press Check again, then try.')
         if configfile.blocked():
             return self._refuse('NHL 24 is running. Close it first, then apply the Utah update.')
-        top = paths.app_dir(paths.CACHE, 'download')
         title = 'Utah Mammoth textures'
         hilals = c.builds.get('hilals')
 
-        def local_textures():
-            order = sorted(targets, key=lambda b: b.id != builds.VRAM)
-            for b in order:
-                folder = os.path.join(b.user_dir, 'texture_override')
-                try:
-                    files = [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.lower().endswith('.dds')]
-                except OSError:
-                    files = []
-                if files:
-                    return files, 'local', 'local'
-            return [], '', ''
-
         def work():
-            files, source, tag = local_textures()
-            folder = None
             try:
-                if not files:
-                    found = next(((r, a) for r in gh.releases(gh.REPOS['hilals']) if (a := gh.utah_for(r)) is not None), None)
-                    if found is None:
-                        raise gh.ReleaseError("hilals' releases have no Utah Mammoth pack yet. Nothing was changed.")
-                    release, asset = found
-                    if not asset['sha256']:
-                        raise gh.ReleaseError(f"GitHub gives no checksum for {asset['name']}, so it cannot be checked. It was "
-                                              'not downloaded.')
-                    for old in os.listdir(top):
-                        shutil.rmtree(os.path.join(top, old), ignore_errors=True)
-                    folder = tempfile.mkdtemp(prefix='utah-', dir=top)
-                    where = os.path.join(folder, 'download')
-                    os.mkdir(where)
-                    label = f"hilals' Utah Mammoth pack ({release['version']})"
-
-                    def progress(got, size):
-                        c.say(f'Downloading {label}...', 'info', got / max(size, 1), f'{got >> 20} of {size >> 20} MB')
-                    path = gh.download(asset, where, progress)
-                    c.say(f'Unpacking {label}...', 'info', -1)
-                    pack = gh.unpack_utah(path, os.path.join(folder, 'pack'))
-                    files, source, tag = pack['textures'], 'download', release['version']
-                applied = []
-                for b in targets:
-                    dest = os.path.join(b.user_dir, 'texture_override')
-                    try:
-                        os.makedirs(dest, exist_ok=True)
-                        for src in files:
-                            out = os.path.join(dest, os.path.basename(src))
-                            if os.path.normcase(os.path.abspath(src)) != os.path.normcase(os.path.abspath(out)):
-                                shutil.copyfile(src, out)
-                    except OSError as err:
-                        raise gh.file_problem(err, 'the Utah textures') from err
-                    applied.append(b.name)
-                exe = self._update_hilals_exe_safe(hilals) if hilals is not None else None
-                return {'tag': tag, 'textures': len(files), 'builds': applied, 'source': source, 'exe': exe}
-            except OSError as err:
-                raise gh.file_problem(err, 'the Utah Mammoth pack') from err
-            finally:
-                if folder:
-                    shutil.rmtree(folder, ignore_errors=True)
+                entries_ = utah_bundle.entries(verify_hashes=True)
+            except utah_bundle.BundleError as err:
+                raise gh.ReleaseError(str(err)) from err
+            applied = []
+            added = repaired = unchanged = backed_up = extra = []
+            for b in targets:
+                dest = os.path.join(b.user_dir, 'texture_override')
+                backup_dir = paths.app_path(paths.BACKUPS, 'utah', b.id or 'build')
+                try:
+                    stats = utah_bundle.sync_folder(dest, entries_, backup_dir=backup_dir)
+                except utah_bundle.BundleError as err:
+                    raise gh.ReleaseError(str(err)) from err
+                except OSError as err:
+                    raise gh.file_problem(err, 'the Utah textures') from err
+                added += stats['added']
+                repaired += stats['repaired']
+                unchanged += stats['unchanged']
+                backed_up += stats.get('backed_up') or []
+                extra += stats['extra']
+                applied.append(b.name)
+            exe = self._update_hilals_exe_safe(hilals) if hilals is not None else None
+            colours = self._apply_utah_colours()
+            return {'tag': 'bundled', 'bundle': utah_bundle.BUNDLE_ID,
+                    'textures': len(entries_), 'builds': applied, 'source': 'bundled', 'exe': exe,
+                    'colours': colours,
+                    'added': sorted(set(added)), 'repaired': sorted(set(repaired)),
+                    'unchanged': sorted(set(unchanged)), 'backed_up': sorted(set(backed_up)),
+                    'extra': sorted(set(extra))}
 
         def done(result):
             exe = result.get('exe') or {}
@@ -878,11 +873,30 @@ class SetupCtl(Part):
             else:
                 note = ''
             tone = 'caution' if state == 'failed' else 'good'
+            colours = result.get('colours') or {}
+            cstate = colours.get('state', '')
+            cnote = ''
+            cpref = dict((c.prefs.get('setup') or {}).get('utah_colours') or {})
+            if cstate in ('applied', 'already'):
+                res_c = colours.get('result') or {}
+                cpref = {'applied': True, 'root': colours.get('root', ''),
+                         'when': time.strftime('%Y-%m-%d %H:%M'),
+                         'backup_dir': res_c.get('dir', '') or cpref.get('backup_dir', ''),
+                         'counts': res_c.get('counts') or cpref.get('counts') or {}}
+                cnote = (' Utah team colours applied (blue #4D88C0).' if cstate == 'applied'
+                         else ' Utah team colours already applied.')
+            elif cstate == 'problem':
+                cpref['last_problem'] = colours.get('problem', '')
+                cnote = f" Utah team colours were not changed: {colours.get('problem', '')}"
+            tone = 'caution' if (state == 'failed' or cstate == 'problem') else 'good'
             text = (f"Utah Mammoth textures applied to {', '.join(result['builds'])}: {result['textures']} textures each"
-                    + (f" (hilals' pack {result['tag']})." if result['source'] == 'download' else '.')
-                    + (f' {note}' if note else ''))
+                    + ' (bundled with Overtime).'
+                    + (f' {note}' if note else '') + cnote)
             state_obj = {**result, 'when': time.strftime('%Y-%m-%d %H:%M')}
-            c.remember(setup={**(c.prefs.get('setup') or {}), 'utah': state_obj})
+            setup_new = {**(c.prefs.get('setup') or {}), 'utah': state_obj}
+            if cpref:
+                setup_new['utah_colours'] = cpref
+            c.remember(setup=setup_new)
             self._digests.clear()
             self._utah_need_cache = None
             c.changed('setup')
@@ -893,6 +907,154 @@ class SetupCtl(Part):
             c.changed('setup')
             c.say(message, 'bad')
         c.job(f'Applying {title}...', work, done, failed, expected=(gh.ReleaseError,))
+        return None
+
+    def _utah_game_root(self):
+        c = self.ctl
+        now = c.builds.current
+        if now is None or not now.eboot:
+            return ''
+        try:
+            folder = (builds.game_info(now.eboot) or {}).get('folder') or ''
+        except Exception:  # noqa: BLE001
+            folder = ''
+        return os.path.abspath(folder) if folder else ''
+
+    def _utah_colours_need(self):
+        """True when the pointed game supports the colour patch and it has not been applied for this root yet."""
+        root = self._utah_game_root()
+        if not root:
+            return False
+        state = (self.ctl.prefs.get('setup') or {}).get('utah_colours') or {}
+        if (state.get('applied') and state.get('root')
+                and os.path.normcase(os.path.abspath(str(state['root']))) == os.path.normcase(root)):
+            return False
+        from . import suite_engine
+        try:
+            facts = suite_engine.game_facts(root)
+        except Exception:  # noqa: BLE001
+            return False
+        return bool(facts.get('shape_ok') and facts.get('update_present') and facts.get('writable'))
+
+    def _apply_utah_colours(self):
+        """Apply the bundled Utah team colours to the pointed game; returns a plain state dict."""
+        c = self.ctl
+        root = self._utah_game_root()
+        if not root:
+            return {'state': 'skipped', 'root': '', 'problem': ''}
+        from . import suite_engine, suite_gen4b, suite_oodle, utah_colours
+        try:
+            facts = suite_engine.game_facts(root)
+        except SuiteError as err:
+            return {'state': 'problem', 'root': root, 'problem': str(err)}
+        if not (facts.get('shape_ok') and facts.get('update_present')):
+            return {'state': 'skipped', 'root': root, 'problem': ''}
+        if not facts.get('writable'):
+            return {'state': 'problem', 'root': root,
+                    'problem': facts.get('write_problem') or 'The game files are not writable.'}
+        if not suite_oodle.available():
+            suite_oodle.discover()
+        if not suite_oodle.available():
+            return {'state': 'problem', 'root': root,
+                    'problem': suite_oodle.status().get('problem') or 'The Oodle library is needed for team colours.'}
+        try:
+            cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
+            backups_dir = paths.app_path(paths.BACKUPS, 'suite')
+            idx = suite_gen4b.load_or_build_index(root, cache_dir=cache_dir)
+            build_roots = [b.root for b in c.builds.all()]
+            res = utah_colours.apply_to_game(root, idx, oodle=None, backups_dir=backups_dir,
+                                             cache_dir=cache_dir, build_roots=build_roots)
+        except SuiteError as err:
+            return {'state': 'problem', 'root': root, 'problem': str(err)}
+        if res.get('noop') or res.get('already'):
+            return {'state': 'already', 'root': root, 'result': res}
+        return {'state': 'applied', 'root': root, 'result': res}
+
+    def restore_utah(self):
+        """Remove the bundled Utah textures and undo the Utah team-colour DB change (reversible)."""
+        c = self.ctl
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        if configfile.blocked():
+            return self._refuse('NHL 24 is running. Close it first, then restore the stock files.')
+        ident = c.shell.ask(
+            'Remove the Utah textures and restore the stock game colours?',
+            ["Overtime puts back any texture files it replaced on disk and removes the Utah textures it copied.",
+             'The Utah team-colour database change is undone through Suite backups. Other mods are not touched.'],
+            [('Restore stock', 'restore', 'danger'), ('Cancel', 'cancel', 'plain')],
+            {'restore': lambda: self._run_utah_restore(), 'go': lambda: self._run_utah_restore()}, tone='danger')
+        return {'asked': ident}
+
+    def _run_utah_restore(self):
+        c = self.ctl
+        recheck = self._recheck_busy() if hasattr(self, '_recheck_busy') else None
+        if recheck:
+            return recheck
+
+        def work():
+            targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
+            tex = {'restored': [], 'removed': [], 'skipped': []}
+            try:
+                entries_ = utah_bundle.entries(verify_hashes=False)
+            except utah_bundle.BundleError:
+                entries_ = []
+            for b in targets:
+                dest = os.path.join(b.user_dir, 'texture_override')
+                backup_dir = paths.app_path(paths.BACKUPS, 'utah', b.id or 'build')
+                stats = utah_bundle.restore_folder(dest, entries_, backup_dir=backup_dir)
+                for key in ('restored', 'removed', 'skipped'):
+                    tex[key] += stats.get(key) or []
+            state = (c.prefs.get('setup') or {}).get('utah_colours') or {}
+            root = self._utah_game_root() or state.get('root', '')
+            colour_problem = ''
+            colour_done = False
+            if state.get('applied') and root:
+                from . import suite_engine
+                try:
+                    backups_dir = paths.app_path(paths.BACKUPS, 'suite')
+                    cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
+                    build_roots = [b.root for b in c.builds.all()]
+                    undo = suite_engine.read_undo(root, backups_dir)
+                    entries_u = list(undo.get('entries') or [])
+                    if entries_u and entries_u[-1].get('kind') == 'utah-colours':
+                        suite_engine.undo_last(root, backups_dir, cache_dir=cache_dir,
+                                               build_roots=build_roots)
+                        colour_done = True
+                    else:
+                        colour_problem = ('A newer Suite change is in the way; undo or restore it in '
+                                          'Suite -> Mods & restore first.')
+                except SuiteError as err:
+                    colour_problem = str(err)
+            return {'textures': {k: sorted(set(v)) for k, v in tex.items()},
+                    'colours': {'done': colour_done, 'problem': colour_problem}}
+
+        def done(result):
+            setup_old = dict(c.prefs.get('setup') or {})
+            setup_old.pop('utah', None)
+            setup_old.pop('utah_colours', None)
+            c.remember(setup=setup_old)
+            self._digests.clear()
+            self._utah_need_cache = None
+            tex = result['textures']
+            col = result['colours']
+            parts = [f"Utah textures removed: {len(tex['removed'])}; previous files put back: {len(tex['restored'])}."]
+            if col['done']:
+                parts.append('Stock game colours restored.')
+            elif col['problem']:
+                parts.append('Team colours not restored: ' + col['problem'])
+            if tex['skipped']:
+                parts.append(f"Left alone (changed by you): {', '.join(tex['skipped'][:6])}")
+            tone = 'caution' if (col['problem'] or tex['skipped']) else 'good'
+            text = ' '.join(parts)
+            c.host.log(text)
+            c.say(text, tone)
+            c.changed('setup')
+
+        def failed(message):
+            c.say(message, 'bad')
+            c.changed('setup')
+
+        c.job('Restoring the stock Utah files...', work, done, failed)
         return None
 
     # --- Play --------------------------------------------------------------------------------------------------------------

@@ -22,7 +22,7 @@ const WHERE_INFO = [
     'Each build keeps its own saves, settings and controls apart, in its own user folder.'] },
   { head: 'Get a build', items: ["Download hilals or HajDEO from its GitHub page into this app's folder. A build brings no game.",
     'Our Tallcedar-native build (HajDEO + hilals + Utah Mammoth + memory fix) is already in this folder and is the one picked first.',
-    "Apply Utah update to all builds copies hilals' Utah textures into every hilals and Tallcedar-native build. On a hilals build whose game is APP_VER 01.00 and whose nhl24.exe is hilals' shipped v1.0.2 file, it also replaces that exe with our rebuilt hilals 1.0.2 (Utah rename on 01.00 and 01.60, pinned SHA-256, hilals' own file kept as nhl24.exe.hilals-1.0.2.stock); on 01.60 hilals' own exe is kept. Rosters are not touched."] },
+    "Apply Utah update to all builds copies Overtime's bundled Utah textures (no download) into every hilals and Tallcedar-native build and applies them when Setup points at the game. On a hilals build whose game is APP_VER 01.00 and whose nhl24.exe is hilals' shipped v1.0.2 file, it also replaces that exe with our rebuilt hilals 1.0.2 (Utah rename on 01.00 and 01.60, pinned SHA-256, hilals' own file kept as nhl24.exe.hilals-1.0.2.stock); on 01.60 hilals' own exe is kept. Rosters are not touched."] },
   { head: 'Folders', items: ['Where the build, the game, its settings and its rosters are.',
     'Auto undoes a folder you picked.'] },
   { head: 'Memory', items: ['NHL 24 takes about 8 GB from Windows at its start. With little free, Windows uses the disk instead and the game slows down.',
@@ -86,10 +86,13 @@ function WhereCard({ s }) {
       ${s.utah && s.utah.have && html`<div class="su-get su-utah">
         <span class="su-gl">Utah Mammoth:</span>
         <${Button} small disabled=${off} onClick=${() => call('setup_utah')}
-          title="Copies hilals' Utah Mammoth jersey and logo textures into every hilals and Tallcedar-native build's user\\texture_override. On a hilals build whose game is APP_VER 01.00 with hilals' shipped nhl24.exe, it also replaces that exe with the rebuilt hilals 1.0.2 (Utah rename on APP_VER 01.00 and 01.60; pinned SHA-256; hilals' own file kept as nhl24.exe.hilals-1.0.2.stock); on 01.60 hilals' own exe is kept; rosters are not touched. The Tallcedar-native build renames the team to Utah in game (APP_VER 01.00 and 01.60). Uses textures already here when present, else downloads hilals' pack from GitHub.">Apply Utah update to all builds<//>
+          title="Copies Overtime's bundled Utah Mammoth textures into every hilals and Tallcedar-native build's user\\texture_override (no download) and, when the pointed game is US 01.00 + 1.60, applies the reversible Utah team colours (#4D88C0) to the game database. On a hilals build whose game is APP_VER 01.00 with hilals' shipped nhl24.exe, it also replaces that exe with the rebuilt hilals 1.0.2 (Utah rename on APP_VER 01.00 and 01.60; pinned SHA-256; hilals' own file kept as nhl24.exe.hilals-1.0.2.stock); on 01.60 hilals' own exe is kept; rosters are not touched. The Tallcedar-native build renames the team to Utah in game (APP_VER 01.00 and 01.60).">Apply Utah update to all builds<//>
+        <${Button} small disabled=${off || (!s.utah.installed && !(s.utah.colours && s.utah.colours.applied))} onClick=${() => call('setup_utah_restore')}
+          title="Removes the bundled Utah textures Overtime copied or overwrote, restores any previous texture files, and undoes the Utah team-colour database change through Suite backups.">Restore stock Utah files<//>
         <span class="small-note">${s.utah.installed
           ? `Applied${s.utah.tag && s.utah.tag !== 'local' ? ` ${s.utah.tag}` : ''}${s.utah.when ? ` (${s.utah.when})` : ''}: ${s.utah.textures} textures${s.utah.where && s.utah.where.length ? ` to ${s.utah.where.join(', ')}` : ''}.`
-          : "Mammoth jersey and logo textures into every hilals and Tallcedar-native build. Textures only; rosters are kept."}</span>
+          : "Mammoth jersey, logo and Utah blue textures into every hilals and Tallcedar-native build (no download). Rosters are kept."}</span>
+        ${s.utah.colours && s.utah.colours.applied && html`<span class="small-note">Utah team colours: applied${s.utah.colours.when ? ` (${s.utah.colours.when})` : ''}. Restore stock Utah files reverses this.</span>`}
         ${s.utah.exe && utahExeNote(s.utah.exe) && html`<span class="small-note">${utahExeNote(s.utah.exe)}</span>`}
       </div>`}
       ${b && html`<${Folders} b=${b} busy=${off}/>`}
