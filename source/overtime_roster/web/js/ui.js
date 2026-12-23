@@ -128,26 +128,26 @@ export function PathText({ path, unset }) {
   return html`<div class="field path" title=${path}><span class="head">${head}</span><span class="tail">${tail}</span></div>`;
 }
 
-export function ProgressBar({ value, active, indeterminate }) {
+export function ProgressBar({ value, active, indeterminate, label }) {
   return html`<div class=${cls('progress', active && 'active', indeterminate && 'indeterminate')}
-    role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round((value || 0) * 100)}>
+    role="progressbar" aria-label=${label || 'Working'} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round((value || 0) * 100)}>
     <div class="fill" style=${{ transform: `scaleX(${Math.max(0, Math.min(1, value || 0))})` }}></div>
     <div class="sweep"></div>
   </div>`;
 }
 
 // an input the player types in: Python's value is shown unless the player is typing
-export function TextField({ value, disabled, onChange, delay = 250, className, placeholder, onEnter }) {
+export function TextField({ value, disabled, onChange, delay = 250, className, placeholder, onEnter, ariaLabel }) {
   const [text, setText] = useState(value || '');
   const typing = useRef(false);
   const timer = useRef(null);
   useEffect(() => { if (!typing.current) setText(value || ''); }, [value]);
   useEffect(() => () => clearTimeout(timer.current), []);
   return html`<input class=${cls('field', className)} value=${text} disabled=${disabled} placeholder=${placeholder}
-    spellcheck="false"
+    spellcheck="false" aria-label=${ariaLabel || null}
     onFocus=${() => { typing.current = true; }}
     onBlur=${() => { typing.current = false; clearTimeout(timer.current); if (text !== (value || '')) onChange(text); }}
-    onKeyDown=${(e) => { if (e.key === 'Enter') { clearTimeout(timer.current); onChange(text); onEnter && onEnter(); } }}
+    onKeyDown=${(e) => { if (e.key === 'Enter') { clearTimeout(timer.current); onChange(text); onEnter && onEnter(text); } }}
     onInput=${(e) => { const t = e.target.value; setText(t); clearTimeout(timer.current);
       timer.current = setTimeout(() => onChange(t), delay); }}/>`;
 }

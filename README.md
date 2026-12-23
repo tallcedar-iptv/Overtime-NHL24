@@ -2,12 +2,32 @@
 
 A Windows desktop app that plays NHL 24 on PC through the community shadPS4-based builds, changes their picture
 settings, updates them from GitHub, and edits rosters, lines and strategies in NHL 24's custom roster saves. Rosters,
-lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and an optional,
-clearly approximate attribute-based rating refresh is included.
+lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
+approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.8** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.9** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.9
+
+- **Ratings Model** in Patch (Roster + ratings mode, alongside Roster update): computes group
+  ratings and the proven overall for every NHL and AHL player in the open roster from your own user-triggered stats check
+  (MoneyPuck.com public `seasonSummary` CSVs + NHL Edge + NHL.com club stats for NHL; AHL hockeytech feed for AHL) with
+  an embedded calibrated model. ECHL/European/junior/legacy/free agents stay unchanged and are counted separately;
+  `ratings.json` is calibration-only and never read or shipped by the app. Nothing is fetched at startup and nothing
+  applies automatically. Credit: **MoneyPuck.com** (public CSVs, non-commercial, no
+  raw redistribution) and the **AHL hockeytech feed**.
+- **Mods** tab (Ctrl+6): installs/reverts your own local Centre Ice `.cimspkg` package through Overtime's engine with
+  hash gates, backups, atomic writes, rollback and clean stock revert. No package is bundled.
+- **Suite** tab (Ctrl+7): reimplements the Centre Ice Modding Suite formats for your own game folder - texture
+  browser and replacements, scorebug settings/packs/apply, generic T3DB roster database editor, Suite mod list with
+  undo/restore, `.cimspkg` builder/inspect, and the **US 1.60 update helper** (fake-signed US 1.60 PKG or extracted
+  `game-UPDATE`, 24 stock targets verified, backup/rollback, never edits `game/`).
+- External inputs (Oodle DLL, scorebug style movies, game meta XML, packages, update PKG) come from your own Centre Ice
+  materials or game files; missing inputs show plain messages. Credit: **Centre Ice Mods** (independent
+  reimplementation; no binaries, payloads or game files shipped).
+- This repository and the `v0.1.9` GitHub Release carry the rebuilt 0.1.9 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet
@@ -44,9 +64,9 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
      hilals' own file kept beside it as `nhl24.exe.hilals-1.0.2.stock`; on APP_VER 01.60 hilals' own exe is kept);
    - open a roster under **Which roster do you work on?** (if the list is empty, start NHL 24 once, go to **Customize
      Rosters** and save a custom roster), or press **Play NHL 24**.
-5. **To update rosters to today's NHL:** open **Patch** → choose **Roster update** (raw updates only) or
-   **Roster + ratings** (also the approximate rating refresh) → **Check** → **Apply** → **Save**. The full walk-through
-   is below under *Update your rosters to today's NHL*.
+6. **To update rosters to today's NHL:** open **Patch** → choose **Roster update** (today's NHL rosters and lines
+   only) or **Roster + ratings** (also the Ratings Model for every NHL and AHL player) → **Check** →
+   **Apply** → **Save**. The full walk-through is below under *Update your rosters to today's NHL*.
 
 Everything after this section is the detailed reference: folder layout, every setting, the rating model, how the app
 updates itself, and how to rebuild it.
@@ -59,6 +79,78 @@ updates itself, and how to rebuild it.
 - An emulator build. One is included: `emulator\dist\` (the Tallcedar-native build: HajDEO v0.9.5 + hilals v1.0.2 +
   Utah Mammoth + the video-memory fix; see `emulator\README.md`). hilals' DLSS build and HajDEO's own build can be downloaded from their
   GitHub pages inside the app (Setup, *Download hilals* / *Download HajDEO*).
+
+## What you get and what you must supply
+
+**Included in the repository ZIP / release:**
+- `OvertimeNHL24.exe` — the Windows app (also attached to each GitHub Release; the app updates itself from the newest
+  published Release that has this asset).
+- `source\` — the app source and tests.
+- `emulator\dist\` — the included Tallcedar-native emulator build (patched HajDEO + hilals build with the Utah rename and
+  memory fix). **Only the repository ZIP contains `emulator\dist\`**; if you download only the release `OvertimeNHL24.exe`,
+  use Setup → **Download hilals** or **Download HajDEO** to fetch a build (or extract the repository ZIP).
+- No NHL 24 game files, no US 1.60 update, no Oodle DLL, no Centre Ice style movies/SWF files, no `nhl_game-meta.xml`, no
+  `.cimspkg` mod package, no `ratings.json`, and no Utah textures are bundled or shipped. All game-derived/third-party
+  inputs come from your own copy.
+
+**You must supply:**
+1. **Your own dumped NHL 24 US base 01.00 game files** (`CUSA37933`) in `game\` (`game\eboot.bin` and `game\Data\`).
+   EU `CUSA37934` is read-only/unsupported for writes.
+2. **Your own US 1.60 update** — **YES, you need to bring this file.** Overtime does not include or download it. Supply
+   either your fake-signed US 1.60 PKG (`CUSA37933`, patch 01.60) or an extracted `game-UPDATE` folder. In Overtime open
+   **Suite → Game → US 1.60 update**, press **Choose PKG…** or **Choose game-UPDATE folder…**, then **Check update** and
+   **Install update**. Close NHL 24 first and have about 6 GB free; Overtime verifies the 24 stock US 1.60 targets, backs
+   up the previous `game-UPDATE`, swaps atomically and can roll back. It never edits `game\`. Without US 1.60, Overtime
+   can read/preview but Suite game-file writes and Mods install are refused (US 01.00 base alone is read-only for writes).
+3. **Optional Oodle library `oo2core_9_win64.dll`** — **not required for playing the game or for Patch roster updates**,
+   but needed for Oodle-compressed game data (most Suite texture reading/previews and some Suite game-file reads/writes).
+   Bring your own copy, put it next to `OvertimeNHL24.exe`, in the app folder or in your Centre Ice Mods folder (Overtime
+   discovers it read-only, never downloads or bundles it), or set it explicitly in **Suite → Settings**.
+4. **Optional scorebug style movie** — **you do not need the Centre Ice mod package for the Scorebug tab.** Overtime
+   includes the settings editor, `.nhl24bug` pack import/export, schematic preview, in-game readout and the gated apply
+   engine. To **Write to game**, it needs your own style movie: Overtime automatically reads `score_clock_espn.gfx` /
+   `score_clock_prime.gfx` from your own `CenterIceModdingSuite.exe` bundle (put that exe in the app folder or your Centre
+   Ice Mods folder), or falls back to the game's own legacy scoreclock movie when it carries a settings block. You can
+   also point Suite → Settings at a style folder with the `.gfx` file. No style movies are bundled or downloaded.
+5. **Optional Centre Ice `.cimspkg` mod package** (for example `Center Ice mod 2026.12.15.cimspkg`) — your own local
+   package for the **Mods** tab; none is bundled or downloaded. It is **not needed** for the roster patch, Scorebug,
+   game setup or Suite tools. The 2026.12.15 package is one whole-package install (59 TOC/CAS entries): rosters as of
+   2026-12-14 (trades, call-ups, AHL rosters, Daily Faceoff lines), 2026-27 captains/alternates, NHL goalie home masks
+   and changed-team goalie gear colours. It contains **no scorebugs, no jersey/arena visual mods, no Be A Pro goalie
+   changes and no NHL 27 jersey/texture catalogue**, and it does not give the Suite extra textures to load. It changes
+   game files (so it affects Play Now/Franchise until you load a custom roster); Overtime backs it up and can revert it.
+6. **Optional `nhl_game-meta.xml`** for the Teams & DB editor's field labels — auto-discovered from your game files/cache
+   or chosen from your own files; without it fields fall back to short tags.
+7. **Utah Mammoth textures** — not committed/bundled (modified game art). On a fresh install with a hilals/Tallcedar-native
+   build and internet, Setup **automatically fetches hilals' public Utah pack** on first load, copies only the `.dds`
+   textures into the build's `user\texture_override`, and for a hilals build on APP_VER 01.00 also installs the pinned
+   rebuilt hilals 1.0.2 exe (backup kept). If you are offline on first start, press **Apply Utah update to all builds**
+   later; no custom roster is changed. The Tallcedar-native `nhl24.exe` already renames Arizona to Utah in game.
+
+### Fresh slate: from only your US 01.00 game files to playing
+
+1. On the GitHub repository page press **Code → Download ZIP** (recommended: it includes `emulator\dist\`), or download
+   `OvertimeNHL24.exe` from the Releases page; extract/move it to a writable folder such as `C:\Apps\PC Gaming\Overtime-NHL24`.
+2. Put your dumped US 01.00 game files in `game\` (`game\eboot.bin` and `game\Data\` must be there).
+3. Start `OvertimeNHL24.exe` (SmartScreen: **More info → Run anyway**), open **Setup**, press **Find game…**, pick `game\`,
+   and pick the included **Tallcedar-native** build (or press **Download hilals** / **Download HajDEO** if you downloaded
+   only the exe). With internet, the first Setup look fetches the Utah Mammoth textures automatically; otherwise use
+   **Apply Utah update to all builds** later.
+4. Bring your own US 1.60 update and apply it with **Suite → Game → US 1.60 update** (`Choose PKG…` or
+   `Choose game-UPDATE folder…` → `Check update` → `Install update`, game closed, ~6 GB free). This is required for
+   Mods and Suite writes; `game\` is never changed.
+5. Press **Play NHL 24** once; in NHL 24 go to **Customize Rosters** and save a custom roster (create one if needed).
+   Return to Overtime and open that roster under Setup → **Which roster do you work on?**.
+6. Open **Patch** → choose **Roster update** or **Roster + ratings** (AHL clubs and New AHL players are on by default) →
+   **Check** → **Apply** → **Save**. Then in NHL 24 go to **Customize Rosters → Load Custom Roster**, pick the saved
+   custom roster, and start a new Play Now, Season or Franchise. A Franchise already in progress keeps the roster it was
+   created with; Overtime only edits the custom roster save, not the game's base database or existing Franchise saves.
+7. Optional: put your own `oo2core_9_win64.dll` beside the exe for Suite texture tools; install your own `.cimspkg` on the
+   **Mods** tab; use **Suite** for textures/scorebug/DB/package/US 1.60 tools. **What changes with the Centre Ice mod?**
+   Without it you have stock game files plus whatever you change in your custom roster saves (Overtime's roster patch does
+   not need the mod). With it, the mod's 59 game-file entries replace the stock rosters/lines/captains/goalie masks/gear
+   dataset as above; its ratings/rosters are its own 2026-12-14 data, not Overtime's custom roster. Loading a custom
+   roster switches gameplay/roster use to that save.
 
 ## Folder layout
 
@@ -118,12 +210,12 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 2. Under **What to patch**, pick one of the two:
    - **Roster update** — today's NHL rosters, lines and numbers only. Nobody's existing rating is changed (a new
      player's overall is still an estimate from this season's numbers).
-   - **Roster + ratings** — the same, plus the attribute-based rating refresh (approximate — not EA-accurate). Once
-     it is applied, a later Check finds it already applied and says the roster is up to date instead of offering it
-     again; roster and line changes that appear later still apply. The app remembers each roster's ratings from before
-     the refresh (per build and slot), so the refresh does not stack on itself. If you change a player's rating by
-     hand or restore an older backup, that rating becomes his new starting point and the refresh can apply to him
-     again.
+   - **Roster + ratings** — the same roster/line update, plus the calibrated raw-stat Ratings Model for
+     every NHL and AHL player in the open roster. It is not an exact reproduction (calibrated estimate:
+     see *The Ratings Model* below). Once applied, a later Check finds it already applied and says the
+     roster is up to date; roster and line changes that appear later still apply. The app remembers each roster's
+     ratings from before the model wrote them (per build and slot), so the model does not stack on itself. If you
+     change a player's rating by hand or restore an older backup, that rating becomes his new starting point.
 
    Then, under **Parts of the update**, choose what the roster update may change:
 
@@ -135,31 +227,31 @@ written to disk only when you press **Save**. Your rosters are never touched whi
    | Jersey numbers | on | The numbers the players wear now; whoever wore it gives way. Source: NHL.com. |
    | Captains | on | The C and the A's from each club's last game report. A captain who missed that game keeps his C. Source: NHL.com game reports. |
    | Real lines | on | Lines, defence pairs, goalies, power play and penalty kill as Daily Faceoff last listed them. What it does not list is dealt. Source: Daily Faceoff. |
-   | AHL clubs | off | Puts players the game has on the AHL club that lists them. Source: theahl.com. |
-   | New AHL players | off | Also makes the AHL players the game does not have (a few hundred, estimated ratings). Needs AHL clubs. |
+   | AHL clubs | on | Puts players the game has on the AHL club that lists them; AHL players on no AHL list go to free agents. Source: theahl.com. |
+   | New AHL players | on | Also makes the AHL players the game does not have (a few hundred, estimated ratings). Needs AHL clubs. |
 
-   The attribute-based rating refresh is not in this list: the **What to patch** mode above chooses it (see the
-   section below). You can change the switches at any time; with a comparison on the page it is made again without
-   downloading again.
-   The rating refresh is not in this list: the two modes above choose it.
+   The Ratings Model is not in this list: the two **What to patch** modes above choose it. You can change
+   the switches at any time; with a comparison on the page it is made again without downloading again.
 3. Press **Check** (or **Update & save** below for Check + Apply + Save in one step). The app downloads today's numbers
    and compares the open roster with them. **Nothing has changed yet.** Where the numbers come from: NHL.com rosters,
-   season numbers and game reports; Daily Faceoff lines and injuries; theahl.com when AHL is on; and for the rating
-   refresh NHL Edge. They are cached for 10 minutes (the first Check with the rating refresh on takes a minute or so:
-   every skater's Edge numbers are fetched). If a site cannot be reached, the copy saved from before is used and the
-   source line says so; without a saved copy, that part is left out and the preview tells you (for example, without
-   Daily Faceoff the update holds back releases, because it cannot tell who is hurt).
+   season numbers and game reports; Daily Faceoff lines and injuries; theahl.com when AHL is on; and in **Roster +
+   ratings** the Ratings Model reads MoneyPuck.com public `seasonSummary` CSVs, NHL Edge, NHL.com club stats
+   and the AHL hockeytech feed stats. Nothing is fetched at startup or on tab show; only Check downloads. Copies are
+   cached for 10 minutes (the first Check in Roster + ratings takes a minute or so: every skater's Edge numbers are
+   fetched). If a site cannot be reached, the copy saved from before is used and the source line says so; without a
+   saved copy, that part is left out and the preview tells you (for example, without Daily Faceoff the update holds
+   back releases, because it cannot tell who is hurt).
 4. Review the preview:
    - **Changed by you** — changes that would undo what you edited by hand (moved, created, traded or released a player,
      gave a number or letter, set a club's lines). They are kept unless you tick **Change it**.
    - **Changes by club** — press a club's name to see each change and untick single ones; the tick beside the club
      leaves the whole club as it is.
-   - **Attribute-based rating refresh (approximate — not EA-accurate)** — shown in the Roster + ratings mode: how
-     many players would change and how many were skipped and why, or that no rating changes are left (already
-     applied — up to date). Press **See every player's old and new overall** for the whole list: old →
-     new overall, every attribute that would change, and a confidence tag (`high`, `low`, `skipped`). Players with
-     enough games change (`high` and `low`); `skipped` players are left as they are, unless they are under 75 (then
-     they are raised to 75 and marked `low`). Untick a player in his club's list to leave him out.
+   - **Ratings Model** — shown in the Roster + ratings mode: how many roster players were evaluated,
+     how many NHL/AHL players were modelled (NHL and AHL counts), how many other-league players (ECHL, European,
+     junior, legacy, free agents) stay unchanged, and how many would change or kept their prior rating with a
+     low-confidence reason. Press **See every NHL/AHL player's old and new overall** for the whole list: league,
+     old → new overall, group ratings, every attribute that would change, confidence tag (`high`, `low`, `skipped`)
+     and reason. Untick a player in his club's list to leave him out.
    - **To know** — warnings and notes from the download.
    - **What's in your roster now** (right) — the counts from the open roster itself, and how far it is from today's NHL.
 5. Press **Apply N changes**. The changes go into the open roster as one undo step; **Undo the update** takes the whole
@@ -174,56 +266,40 @@ written to disk only when you press **Save**. Your rosters are never touched whi
    the card). The game uses it for a new **Franchise** or Season started after loading it; a Franchise already in
    progress keeps the roster it was created with. Only real roster files are changed — nothing in game\ is touched.
 
-### The attribute-based rating refresh (approximate — not EA-accurate)
+### The Ratings Model (Roster + ratings)
 
 - Off by default: the default mode is **Roster update**, which changes no existing rating; only new players get the
-  estimated overall above. Choose **Roster + ratings** to include it. A refresh is not stacked on itself: after it is
-  applied, the next Check asks for no rating change and the roster shows **up to date — changes already applied**.
-- It is a guess from numbers, **not EA's ratings formula**, and does not claim to reproduce it.
-- **What it reads:** what a player does *per 60 minutes of ice time* over up to three seasons (the current one and the
-  two before, weighted 0.5 / 0.3 / 0.2): points, goals, assists, shots and power-play goals per 60, plus ice time per
-  game, plus/minus, face-offs, and NHL Edge (skating speed, speed bursts per 60, shot speed, defensive-zone share).
-  Rate stats put a 13-minute third-liner on the same scale as a 20-minute first-liner. Goalies: save percentage, goals
-  against per 60, shots against per game, starts and wins — used only to nudge them: save percentage alone cannot
-  tell a good goalie from a busy one, so a goalie's stored rating keeps most of the weight (at most ±4 points plus
-  the age curve's pull). Goalies have their own age curve, declining from 33 and steep after 35: an old goalie on a
-  poor year drops further, while a starter in his prime keeps his rating.
-- **Small samples are pulled toward the league rate** (per-60 rates by minutes played, save percentage by shots), so a
-  hot streak in a handful of games cannot make a superstar; a player needs at least one season of 20 NHL games (10 for
-  goalies) to be rated at all. Playing time counts too, and so does **age**: a young player on a rising rate gets a
-  few points more (around +4 at 21–22, +3 at 24, falling to 0 by 27–28 and a little less past 30) — that is why
-  young players are no longer stuck at an old low rating. So a top young scorer can sit near the stars, and an
-  ordinary season barely moves a settled player.
-- **Defencemen keep much of their stored rating.** Their defensive play (positioning, blocks, matchups) is not in the
-  numbers read here, so the model may only pull them so far: 85% of the model at 23 and under, 50% at 24–28, 35% at
-  29 and over. A refresh lifts a defenceman at most 15 points (10 at 24 and over) and drops him at most 4 points (3
-  at 24–28, 2 at 29 and over). A big offensive season lifts a defenceman without making him the league's best; a
-  good defensive defenceman such as a top-pair shutdown player cannot be buried by a low-scoring year.
-- **Nobody on an NHL club roster ends below 75.** A target under 75 is lifted to 75. A player the numbers cannot rate
-  (too few NHL games, no type or numbers, too few peers) but who is on an NHL roster is lifted to 75 too, by the same
-  attribute shift, and marked `low` with the reason "below the 75 roster minimum". AHL and free-agent players are not
-  touched by this.
-- Players are compared inside their position group (forwards, defencemen, goalies); a group under 10 players with
-  enough data is skipped. Playing type (Sniper, Playmaker, Two-way forward, Power forward, Grinder, Enforcer,
-  Offensive / Defensive / Two-way / Enforcer defenceman; goalies) decides which attributes carry the change and how the
-  stat profile shapes them.
-- It writes **attributes only**: shooting (wrist and slap accuracy and power), hands (puck control, passing, deking),
-  skating (speed, acceleration, agility), face-offs for centres, and awareness, defence, body and strength as fits the
-  type; goalies get goalie attributes only (angles, rebound control, vision, shot recovery, poise). The stored overall
-  then follows the attributes through the same formula the app uses when attributes are edited on a player's card; it
-  is never set on its own. Playing type, role, position, potential and X-Factors are left alone. An attribute changes
-  only when it would move by **2 points or more**.
-- **Confidence flags** in the preview:
-  - `high` — two or more seasons, a full season's games over them (82 skaters, 40 goalies), and NHL Edge for skaters.
-  - `low` — fewer games, one season, or no NHL Edge numbers. Computed the same way and **applied too** when ticked,
-    but listed as low confidence so you know the sample is thin (or you can untick him). **No NHL Edge numbers** is not
-    a skip: Edge is only the skating and shot-speed supplement, so without it he is still rated from his NHL.com
-    season numbers (missing Edge inputs count as neutral). A player with too few NHL games (under 20 in every season,
-    or 10 for goalies — usually a rookie or a first few games) is `skipped` instead and keeps his stored rating, except
-    that the 75 floor lifts him if he is under it: a stored 77 stays 77.
-  - `skipped` — too few NHL games to rate (no season of 20 for skaters, 10 for goalies), no type in the roster, or the
-    roster is not the format this reads. Nothing is written for him, and the reason is shown — except the roster floor:
-    if he is on an NHL club roster and under 75 he becomes `low` and is raised to 75.
+  estimated overall above. Choose **Roster + ratings** to include the model. A model run is not stacked on itself:
+  after it is applied, the next Check plans no rating change and the roster shows **up to date — changes already
+  applied**; roster and line changes that appear later still apply.
+- **What it reads (user-triggered Check only):** NHL players use MoneyPuck.com public `seasonSummary` skater/goalie CSVs
+  (current + prior seasons; listed public CSVs only, free for non-commercial use, cached per user, credit
+  **MoneyPuck.com**), NHL Edge current-season skater numbers and NHL.com club stats. AHL players use the public AHL
+  hockeytech feed (bootstrap seasons/teams plus skater and goalie season stats, current + prior regular seasons,
+  cached). Nothing is fetched at startup or on tab show, and nothing is applied automatically.
+- **Scope:** every NHL (clubs 1-32) and AHL (clubs 37-68) player in the open roster is rated. ECHL, European, junior,
+  legacy and free-agent players are outside the model scope: their ratings are left unchanged and the preview counts
+  them as **other leagues unchanged**, not as skipped noise. The counts show the total roster players evaluated, the
+  NHL/AHL players modelled (with NHL and AHL split) and the other-league players left unchanged.
+- **How it works:** calibrated constants embedded in the app compute six skater group ratings (shoot, puck, sense,
+  skate, physical, defense) or three goalie groups (reflex, control, athletics) from blended current/prior stats with
+  exposure shrinkage; the overall uses the proven formula: forwards 16/16/16/20/10/22, defencemen
+  9/11/10/11/9/50, goalies 60/20/20, `floor((sum + 30) / 100)` (drop cap `max(start-6, overall)`). Groups map to all 25
+  skater / 19 goalie card attributes using this app's estimated offsets; type, role, potential, position, number and
+  letters are left alone. Only changed attributes are written and the proven overall is written directly.
+- **Limits:** this is not an exact reproduction. Offline validation against the 799-row calibration
+  snapshot: skater 5-fold OOF MAE ~0.84 (99% within +/-3), goalie LOO MAE ~0.81 (99% within +/-3); hidden prior
+  group vectors and prior-season Edge are approximated. AHL ratings are calibrated to the game's AHL range (mean
+  ~70.5, median ~71, range ~54-82; top scorers/starters high 70s/low 80s, depth mid-60s/low 70s) with the same
+  overall formulas and attribute mapping. Missing or thin raw data keeps the prior rating with a low-confidence
+  reason (picked/hand-set goalies are preserved); skater `gp <= 3` uses the prior season and start.
+- **Confidence flags:** `high` — enough current data and confidence; `low` — thin/missing data or anchored to the
+  prior rating (reason shown); `skipped` — no usable raw statistics, prior rating kept with the reason shown.
+- **Calibration-only file:** `ratings.json` is calibration/validation data only. The app never reads, imports, ships
+  or exposes it; there is no third mode, no ratings-file picker and no feed import. External 799-row validation runs
+  only in env-gated tests when `OT24_CI_SNAPSHOT`/`OT24_CI_RAW_DIR` are set (skipped when unset; no snapshot data in
+  the repo). Credit: **MoneyPuck.com**
+  and the **AHL hockeytech feed**.
 
 ### Utah Mammoth textures and rename (all builds)
 

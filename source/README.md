@@ -28,6 +28,61 @@ Tests never reach a real install, your settings or the internet; they run on mad
 tests that read a real save copy run when `OT24_TEST_SAVES` names a folder holding copied `RosterCustomN` slots
 (`docs\CONTRACT.md`). The F9 overlay tests use the installed Edge for its stand-in window.
 
+## Ratings Model in Patch
+
+Patch has two modes: **Roster update** and **Roster + ratings**. Roster + ratings applies today's NHL rosters and lines
+and computes ratings for every NHL and AHL player in the open roster on a user-triggered Check:
+MoneyPuck.com public `seasonSummary` CSVs + NHL Edge + NHL.com club stats for NHL players and the AHL hockeytech feed
+(skaters + goalies) for AHL players feed a calibrated raw-stat model (embedded constants) that maps groups to card
+attributes and writes the proven overall. ECHL, European, junior, legacy and free-agent players are left
+unchanged and counted separately as other leagues unchanged; the preview shows total roster players evaluated, NHL/AHL
+modelled and other leagues unchanged; missing/thin stats keep the prior rating with a low-confidence reason. Nothing is
+fetched at startup and nothing applies automatically. There is no third mode and no ratings-file picker/import: the app
+never reads or exposes `ratings.json` (calibration-only, never read, imported or shipped by the app). Credit: **MoneyPuck.com** for the public `seasonSummary` CSVs (free for non-commercial use, listed public CSVs
+only, per-user local cache, raw data not redistributed), NHL Edge/NHL.com and the **AHL hockeytech feed**. Known limits:
+not an exact reproduction; hidden prior group vectors/prior Edge are approximated. Offline validation (skater
+5-fold OOF MAE ~0.84, 99% within +/-3; goalie LOO MAE ~0.81, 99% within +/-3) runs in tests when
+`OT24_CI_SNAPSHOT`/`OT24_CI_RAW_DIR` names an external snapshot (skipped when unset; no snapshot data is in the repo).
+
+## Mods tab
+
+Overtime 0.1.9 adds a **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
+installs/reverts it through Overtime's own engine and backup (`backups/mods`, never Centre Ice's `user\cims_mod_backup`).
+It needs a US NHL 24 01.00 base plus the US 1.60 update (`game-UPDATE`), the game closed, and enough free space; it gates
+on stock sizes and SHA-256 hashes and never runs `CIMS-Mod-Installer.exe`. Credit for the `.cimspkg` format and engine
+ideas: **Centre Ice Mods** (independent reimplementation; no binaries, payloads or game files are shipped).
+The page runs 1 Mod package -> 2 Game / Check game -> 3 Changes. Confirmed checks show Game checked and are not repeated
+until the package or target files change; Install/Revert automatically syncs the Suite tab's cached game state. The
+package changes game data only: Scorebug and the other Suite tools need no package.
+
+## Suite tab
+
+Overtime 0.1.9 adds a **Suite** tab after Mods (Ctrl+7) that reimplements the Centre Ice Modding Suite formats for
+your own NHL 24 game folder: texture browser with PNG preview/export, replacement pictures and a mod list; scorebug
+settings (ESPN+ 56 / NHL on Prime Video 52, `.nhl24bug` packs, movie settings block read/write, in-game readout,
+schematic preview, apply with backup/read-back/rollback); a generic T3DB roster database editor (loose `.db` always,
+the five game databases read from the game with CSV export/import and copy from `nhl_game` to the other four); mod
+list apply/undo/restore stock under `backups/suite`; and a `.cimspkg` builder + read-only inspect. Installing a
+`.cimspkg` is the Mods tab. The **US 1.60 update helper** installs your own fake-signed US 1.60 PKG or extracted
+`game-UPDATE` folder with the bundled emulator extractor, checks the 24 stock targets and swaps `game-UPDATE` with
+rollback; `game\` is never changed and a retail Sony package gets a plain message.
+
+The Suite handles the full real game index (about 1.41M entries, cached) and scans ~171k textures in seconds with the
+optional Oodle library; Suite writes are layered on top of an installed Mods package (auto-synced after Mods
+Install/Revert), and the Suite Game page shows US 1.60 already installed instead of asking to install it again when
+`game-UPDATE` 01.60 is present. The selected Suite sub-tab is highlighted. US 01.00 base only is read-only for game
+files (reads, previews, PNG exports, loose DBs, packs, package build work); US 01.00 + US 1.60 allows gated writes; EU is
+read-only. The game must be closed for writes and Overtime backs up
+first. No game data, scorebug style movie, meta XML, Oodle DLL or other external input is bundled or downloaded: the
+style movie is taken automatically from your own `CenterIceModdingSuite.exe` Centre Ice suite files or the game's
+legacy movie (optional style folder override; no manual `score_clock_*.gfx` hunting), `nhl_game-meta.xml` is discovered
+automatically from the game legacy files (cached under `suite/meta-cache`) or picked from your own files, the Oodle
+library is optional and discovered read-only next to Overtime or in your Centre Ice folder, team colours come from the
+open roster, and missing inputs show plain messages. The Suite never uses the network. Credit: **Centre Ice Mods** for the formats (independent
+reimplementation; no Centre Ice binaries, game files or mod payloads). The Ratings Model in Patch credits
+**MoneyPuck.com** for its public `seasonSummary` CSVs (free for non-commercial use, listed public CSVs only, per-user
+local cache, raw data not redistributed).
+
 ## Documentation
 
 - `docs\CONTRACT.md` — how the app is put together.

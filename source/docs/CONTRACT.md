@@ -11,10 +11,12 @@ with the same class names looks the same at once.
 | Tab | Python (`overtime_roster/app/`) | Page (`overtime_roster/web/`) |
 |---|---|---|
 | **Setup** (`docs/SETUP.md`) | `setup_ctl.py`, `builds.py`, `configfile.py`, `emusettings.py`, `emuinput.py`, `launch.py`, `pcinfo.py`, `rostercopy.py`, `gpuinfo.py` | `js/tabs/setup.js`, `js/tabs/emusettings.js`, `css/tabs/setup.css` |
-| **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update), `ghrelease.py` | `js/tabs/patch.js`, `css/tabs/patch.css` |
+| **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update + Ratings Model), `ghrelease.py` | `js/tabs/patch.js`, `css/tabs/patch.css` |
 | **Roster** | `roster_ctl.py`, `roster_check.py`, `roster_trial.py`, `trade_ctl.py`, `newplayer_ctl.py`, `sheets_ctl.py`, `sheets_xlsx.py`, `session.py`, `save_ctl.py`, `myedits.py`, `teamlook.py` | `js/tabs/roster.js`, `js/tabs/roster-*.js`, `js/savebar.js`, `css/tabs/roster.css` |
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
+| **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_engine.py` | `js/tabs/mods.js`, `css/tabs/mods.css` (prefix `md-`) |
+| **Suite** (`docs/CONTRACT.md` "Suite") | `suite_ctl.py`, `suite_*.py`, `mods_pkg.py` | `js/tabs/suite.js`, `js/tabs/suite-*.js`, `css/tabs/suite.css` (prefix `cm-`) |
 | **Performance overlay (F9)** | reserved: the new package `overtime_roster/perf/`, and `overtime_roster/hud/` | its switch goes on Setup, through Setup's builder |
 | **About: app updates** | `update_ctl.py` | `js/shell.js` (AboutWindow), `css/app.css` |
 
@@ -99,7 +101,11 @@ asks about unsaved edits first, or runs `go` at once when there are none.
 ### Settings
 
 Keys in use: `build` (the picked id), `builds` (`{id: {root}}`, folders picked by hand), `rosters` (`{build id: slot}`, the
-roster open last). Use one key per part for yours: `setup`, `patch`, `roster`, `lines`, `strategy`, `perf`.
+roster open last). Use one key per part for yours: `setup`, `patch`, `roster`, `lines`, `strategy`, `rosterupdate`, `mods`,
+`suite`, `perf`. The `rosterupdate` key also keeps `mode` (`'roster' | 'ratings'`) and per-slot rating `bases` (`{start, prior_g, written, league}`). The `suite` key keeps paths and short strings only:
+`page`, `tex_mod`, `scorebug_style`, `scorebug_away`, `scorebug_home`, `oodle`, `style_dir`, `pkg_modded`,
+`pkg_stock`, `pkg_output`, `pkg_name`, `pkg_version`, `pkg_notes`, `update_source`, `update_kind`,
+`update_backup`, `update_installed` (persisted rollback state; paths/roots only, never file contents).
 
 Folders: `paths.app_dir('cache', ...)`, `'backups'`, `'logs'`. Each is made when asked for.
 
@@ -218,13 +224,13 @@ import { Card, Panel, Button, Modal } from '../ui.js';
 ```
 
 `style` is an object, never a string. `cardDraft.current` (`savebar.js`) holds the Roster card's typed values for Ctrl+S.
-Keys taken by the window: Ctrl+Page Up / Down and Q / E (tabs), Ctrl+1 to 5, Ctrl+S, Alt+Up / Down (teams), D (Details), Escape.
+Keys taken by the window: Ctrl+Page Up / Down and Q / E (tabs), Ctrl+1 to 7 (Mods = Ctrl+6, Suite = Ctrl+7), Ctrl+S, Alt+Up / Down (teams), D (Details), Escape.
 
 ## Look
 
 Parts in `ui.js`: `Button Toggle Checkbox Segmented Card Panel Field Featured Keycap Tag Why Empty PathText ProgressBar
 TextField Select Info Modal Table money`. Colours, fonts and sizes only from `tokens.css`. Class prefixes: `su-` and `emu-`
-Setup, `gp-` Patch, `ro-` Roster, `ln-` Lines, `st-` Strategy. Red is for what can be pressed or is picked, green for on and good.
+Setup, `gp-` Patch, `ro-` Roster, `ln-` Lines, `st-` Strategy, `md-` Mods, `cm-` Suite. Red is for what can be pressed or is picked, green for on and good.
 Only the dim behind a dialog may use `backdrop-filter`: the window draws without the graphics card. The window is never smaller
 than 940 x 640; under 720 lines `#app` has the class `compact`.
 
@@ -242,8 +248,108 @@ part in `registry.PARTS`. It must not slow the game or change its files.
 
 Only `net.urlopen(net.request(url), timeout)`, which sends the User-Agent `overtime-nhl24` and nothing about the player. Never at the
 app's start: only after the player opens Patch or presses a button. Addresses: `api.github.com` and GitHub's download hosts for
-the builds, and inside the core those that `docs/CORE24.md` names under "Update to today's NHL". `tests/test_app.py` starts the app with every socket
+the builds, and inside the core those that `docs/CORE24.md` names under "Update to today's NHL". Mods never uses the network: it reads the user's local `.cimspkg` and checks local game files only. Patch's Roster + ratings mode adds the additive `moneypuck` (MoneyPuck.com public `seasonSummary` CSVs) and `ahl_stats` (AHL hockeytech feed) core sources to the existing `stats`/`ratings`/NHL Edge calls, and only a user-triggered Check fetches (`refresh=True`); app start, tab show, Apply/Undo/Save/re-plan use cached/in-memory data only. There is no third ratings mode and no ratings-file picker or import. `tests/test_app.py` starts the app with every socket
 watched; `tests/conftest.py` fails any test that reaches outside this PC.
+
+## Ratings Model (Patch)
+
+Patch has exactly two modes: **Roster update** (`mode='roster'`) and **Roster + ratings** (`mode='ratings'`). They are
+app-level choices over the update switches; `ratings` is not shown in the parts list. Roster + ratings runs the normal
+roster/line update and `update.Run(..., rating_model='centre_ice')` together in the same preview/apply/undo/save step.
+Check calls `roster.preview_update(options, refresh=True, bases=...)` -> `sources.gather({'nhl','stats','ratings',
+'moneypuck','ahl_stats'}, ...)` -> `centre_ice.plan_estimated`; only Check may fetch (never at start/tab show/Apply/Undo/
+Save/re-plan). The model rates every NHL (clubs 1-32) and AHL (clubs 37-68) player in the open roster; ECHL, European,
+junior, legacy and free-agent players are left unchanged and counted as `outside`, not as skipped rows. Missing/thin raw
+data keeps the prior rating with a low-confidence reason. `ratings.json` is calibration-only: the app never reads, imports or exposes it; there is
+no `feed` slice, no `rosterupdate_ci_*` call and no ratings-file picker. Slice `rosterupdate` carries `mode {ratings}`;
+slice `rosterupdate_ratings` carries the modal rows and metadata. Settings key `rosterupdate`: `mode`, `options`, `bases`
+(per-slot `{start, prior_g, written, league}` anchors so a re-Check after Apply is idempotent), `done` and `version` (2 = AHL clubs + new AHL players on by default). An old
+`mode: 'ci'` pref is migrated to `mode: 'ratings'` (with the `ratings` option on) and stale feed/ratings-file keys are
+dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_counts` with confidence plus scope counts
+(`nhl`, `ahl`, `modeled`/`nhl_ahl`, `outside`, `total`), and rating rows with `league`, `groups`, `confidence`, `reason`,
+`status` and `attrs`; the modal title is "Ratings Model (MoneyPuck.com + NHL Edge + NHL.com + AHL stats)".
+The controller passes `rating_model='centre_ice'` to `preview_update` and never fetches except on Check. MoneyPuck.com
+CSVs and AHL stats use the existing per-user web cache (listed public `seasonSummary` CSVs only, free for non-commercial
+use, no redistribution, credit MoneyPuck.com; AHL hockeytech feed credited). Credited: MoneyPuck.com, NHL Edge, NHL.com and AHL hockeytech.
+
+## Mods
+
+Settings key `mods`: `{package: '<abs path to .cimspkg>'}` (path only; no package content or hashes).
+Folders: `backups/mods` (Overtime's own mod backups), `mods/imports` (validated manifest snapshots), `cache/mods` (hash-check cache).
+Overtime never reads, modifies or deletes Centre Ice's `user\cims_mod_backup` (its presence only blocks Apply with a note).
+Mods is a non-team tab after Strategy (no rail, no Save bar); Ctrl+1..6, Q/E and L1/R1 cycle through it; Ctrl+S and Alt+Up/Down stay team tabs only.
+The package reader (`mods_pkg.py`) validates the local `CIMSPKG1` container strictly (magic, manifest schema, safe paths,
+ranges, blob tiling) and stores only a manifest snapshot. The engine (`mods_engine.py`) is headless: root/version facts,
+refusal matrix, per-entry stock/installed state, its own disk-headroom formula, backup (`backups/mods/<stamp>/state.json`,
+`manifest.json`, `data.bin`), atomic temp+flush+replace writes with read-back, rollback, cancel and clean revert.
+Credit: "Centre Ice Mods" for the rating model and the `.cimspkg` format/engine ideas; this is an independent stdlib
+reimplementation and ships no Centre Ice binaries, payloads or game files. Tests use synthetic packages and temp fake
+game trees (`tests/fake_mods.py`); no live `S:/`, no 17 GB package.
+The Mods page is ordered 1 Mod package -> 2 Game / Check game -> 3 Changes. A fresh confirmed check shows Game checked and
+disables repeated checking until the package or a target file's stat signature changes; suite apply never triggers a
+mod check. After a successful Install or Revert, `ModsCtl` calls `SuiteCtl.on_mods_changed(action)`: Suite clears cached
+game facts/index/slot state, refreshes, and shows `Mod package installed/reverted; Suite synced to current game files.`
+The Mods tab is the `.cimspkg` package installer only; Scorebug and the Suite tools need no package.
+
+## Suite
+
+The Suite tab (`SuiteCtl`, `suite_ctl.py`) is a non-team tab appended after Mods (after Strategy when Mods is absent),
+with no rail and no Save bar; Ctrl+1..9 follows `TABS`, so Suite is Ctrl+7 after Mods. Its pages come from the `suite`
+slice `pages` list (only built pages; no dead buttons): `game`/`settings` (slice `suite`), `textures`
+(`suite_textures`), `scorebug` (`suite_scorebug`), `teams` (`suite_teams`), `mods` (`suite_mods`), `package`
+(`suite_package`). There are no `suite_game`/`suite_settings` slices. Every `suite_*` call and slice name starts with
+`suite`; the base calls are the 46 in the stage 02 design plus the US 1.60 update helper calls
+`suite_update_pick`, `suite_update_check`, `suite_update_apply`, `suite_update_rollback` (no `suite_pkg_install` or
+`suite_pkg_revert`: `.cimspkg` install/revert is the Mods tab; Suite builds and inspects only). Jobs are one at a time
+(`self.run`, `self._stop`), slice views take `ctl.lock` only to copy state and never hash/scan/create folders/call the
+network, and writes go through `suite_engine.write_transaction` (gate, process check, fresh index, disk plan, snapshot
+journal, readback, undo entry) with backups under `backups/suite`.
+
+Large games are supported: the bundle index caps are 4,000,000 entries / 1.6 GB decompressed JSON / 192 MB gzip and
+500,000 texture rows; non-bundle TOCs such as `layout.toc` are skipped by bounds checking, index building is linear and
+scoped CAS handles make a real 1.41M-entry index build about 20-35 s and a ~213k-RES texture scan about 8-12 s with the
+optional Oodle library (slot rows cached). Suite writes are allowed on top of an installed Mods package with the
+labelled layering note (`game.mods_installed`/`mods_state`/`mods_note`), not a revert-first block. Suite Game exposes
+`check_state`/`check_needed`/`check_confirmed`; redundant Check game is disabled once confirmed and re-enabled when the
+root or files change. The Suite sub-tab selected state is an accent shaded pill (`index.html` links `mods.css` and
+`suite.css`); the scorebug style movie is taken automatically from the user's `CenterIceModdingSuite.exe` bundle or the
+game's legacy movie (optional style folder override), never bundled or downloaded.
+
+Settings key `suite` keeps paths and short strings only (see "Settings" above). Folders: `backups/suite` (snapshots and
+undo JSON), `mods/suite` (mod JSON + history), `cache/suite` (index/slots/legacy caches), `suite/scorebug` (per-style
+settings JSON and the user's own style movies), `suite/meta` (user-picked `nhl_game-meta.xml` cache),
+`suite/meta-cache` (game legacy `nhl_game-meta.xml` auto-discovery cache), `exports/suite`
+(created only by package build/exports). External inputs come from the user's own files only: texture replacement
+pictures (PNG/DDS/BMP/TGA) and `.db` files via picker; style movies from the user's own
+`CenterIceModdingSuite.exe` bundle `data/scorebug/score_clock_<id>.gfx` or the game legacy scoreclock files (cached in
+`suite/scorebug`); game metadata/DBs from the game legacy/cache; `.nhl24bug` packs via picker/auto-scan; `.cimspkg`
+via picker; the US 1.60 update from the user's fake-signed US 1.60 PKG or extracted `game-UPDATE` folder. Oodle
+(`oo2core_9_win64.dll`) is auto-discovered read-only from the app/Centre Ice folders or set explicitly; it is never
+bundled or copied and its SHA-256 is logged short. Missing inputs get plain messages (never downloads, never bundled
+assets). The Suite never uses the network; it reads local files only. Team names/colours come from the open roster
+(or the 32-abbreviation fallback).
+
+US 1.60 update helper: `suite_update_pick(kind='pkg'|'folder', path='')` records the user's source (picker, app
+`updates/` folder or fixed Centre Ice materials folder discovery); `suite_update_check` inspects a PKG with the bundled
+`emulator/dist/nhl24.exe --extract-pkg ... --pkg-info` (requires `CUSA37933`, `patch`, `01.60`) or verifies an extracted
+folder against the 21 stock patch targets + 3 absent add targets; `suite_update_apply` extracts into a temp staging
+folder on the game drive, verifies, then swaps `game-UPDATE` into place (never touching `game/`), requiring the game
+closed and ~6 GB free. Both `suite_update_apply` and `suite_update_rollback` ask for confirmation first, enforce the
+US write gates (EU/unknown/wrong base/Centre Ice backup/`<root>-mods` are refused; an installed Mods package is layered
+like every Suite write and shown as a note on Suite Game), and validate that any rollback backup is a plain
+`game-UPDATE.ot24-backup-*` folder directly under the current root. When the game already has the stock US 01.60 update
+(`game-UPDATE` with `01.60`, `patch_layer`), the view exposes `game.update_present` and `update.already_installed`/
+`state='installed'` with `can.apply=false`; Suite Game shows US 1.60 already installed and hides the install/choose UI
+(rollback remains only when Overtime installed it or a backup exists). `suite_update_rollback`
+restores the previous `game-UPDATE` or removes it, and rollback state is persisted (`update_backup`/`update_installed`),
+revalidated when the game root changes, and rediscovered from `game-UPDATE.ot24-backup-*` after a restart. A retail Sony
+package gets the plain fake-signed message (`MSG_DECRYPT`). No `NHL24PC Install.bat` dependency, no S: drive access.
+
+Slices/calls and error messages follow `02_integration-design/output/formats-and-engine.md` §13 and `ui-and-tabs.md`
+§5. Tests (`tests/test_suite_tab.py`, engine tests) use synthetic temp fixtures only (no real game tree, no S:/, no
+network, no copyrighted assets). Credit: "Centre Ice Mods" (independent reimplementation of the Centre Ice Modding
+Suite formats: textures, scorebugs, roster databases and mod packaging; no Centre Ice binaries, game files or mod
+payloads are shipped).
 
 ## Running and testing
 
@@ -261,4 +367,6 @@ with `nhl24.exe` (any bytes), `bbport_dlss.dll` for hilals and the Tallcedar-nat
 `user\home\1000\savedata\CUSA37933`; `tests/fake_builds.py` has `make_build`, `tests/conftest.py` the fixture `two_builds`.
 `tests/fake_core.py` stands in for an open roster; `tests/test_real_save.py` uses the real core when `OT24_TEST_SAVES` names a
 folder with a copied `RosterCustom0`. Other switches: `OT24_DEVTOOLS=1` (the window's developer tools),
-`OT24_GPU=1` (draw with the graphics card), `OT24_NO_WEBVIEW2=1` (use the browser).
+`OT24_GPU=1` (draw with the graphics card), `OT24_NO_WEBVIEW2=1` (use the browser), `OT24_CI_SNAPSHOT` (a folder with
+the external Centre Ice `ratings.json`/`weeks.json` for the gated 799-row validation; skipped when unset, no snapshot
+data is in the repository).

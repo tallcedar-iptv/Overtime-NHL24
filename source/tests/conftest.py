@@ -27,6 +27,18 @@ def own_app_folder(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def isolated_oodle(monkeypatch, tmp_path):
+    """Tests never discover or load the real machine's Oodle DLL by accident."""
+    from overtime_roster.app import suite_oodle
+    monkeypatch.setattr(suite_oodle, '_default_dirs', lambda: [str(tmp_path / 'no-oodle')])
+    monkeypatch.delenv('OT24_OODLE_PATH', raising=False)
+    monkeypatch.delenv('OT24_OODLE_DLL', raising=False)
+    suite_oodle.reset()
+    yield
+    suite_oodle.reset()
+
+
+@pytest.fixture(autouse=True)
 def no_internet(monkeypatch):
     """Only this PC can be reached; anything else fails the test that tried."""
     real = socket.socket.connect

@@ -5,9 +5,11 @@ update_options, preview_update and apply_update (docs/CORE24.md "Update to today
     Apply   makes the changes that are ticked, in the open roster, as one step for Undo.
     Save    is the app's own Save (save_ctl.py): only it writes the roster.
 
-Nothing is looked up at the app's start, only when the player presses Check. The download runs on a copy of the roster read
-for it alone, so ctl.lock is free and the window stays alive; the comparison with the open roster (under a second) then works
-from what was downloaded. docs/CONTRACT.md.
+Two modes only: `Roster update` (moves, lines, numbers and so on) and `Roster + ratings` (the same roster update plus
+the calibrated Ratings Model for every NHL and AHL player in the open roster). Nothing is looked up
+at the app's start, only when the player presses Check. The download runs on a copy of the roster read for it alone, so
+ctl.lock is free and the window stays alive; the comparison with the open roster (under a second) then works from what
+was downloaded. docs/CONTRACT.md.
 """
 import re
 import threading
@@ -19,9 +21,9 @@ from .registry import Part
 from .shell import friendly_date
 
 ELSEWHERE = 'Other clubs'
+RATING_MODEL = 'centre_ice'
 WORDS = {'moves': 'on the move', 'create': 'new', 'releases': 'leaving', 'numbers': 'numbers', 'letters': 'letters',
-         'lines': 'lines', 'ahl': 'AHL moves', 'ahl_create': 'new in the AHL', 'ratings': 'rating refresh'}
-
+         'lines': 'lines', 'ahl': 'AHL moves', 'ahl_create': 'new in the AHL', 'ratings': 'rating changes'}
 
 PLAIN = {'network': "Today's NHL rosters could not be downloaded. Check the internet connection, then try again. Nothing was "
                     'changed.',
@@ -35,8 +37,9 @@ class Stopped(Exception):
 class RosterUpdateCtl(Part):
     SLICES = {'rosterupdate': 'view', 'rosterupdate_list': 'list_view', 'rosterupdate_ratings': 'ratings_view'}
     CALLS = {'rosterupdate_check': 'check', 'rosterupdate_cancel': 'cancel', 'rosterupdate_option': 'set_option',
-             'rosterupdate_club': 'pick_club', 'rosterupdate_pick': 'pick', 'rosterupdate_take': 'take_conflict',
-             'rosterupdate_list': 'open_list', 'rosterupdate_ratings': 'open_ratings', 'rosterupdate_apply': 'apply',
+             'rosterupdate_mode': 'set_mode', 'rosterupdate_club': 'pick_club', 'rosterupdate_pick': 'pick',
+             'rosterupdate_take': 'take_conflict', 'rosterupdate_list': 'open_list',
+             'rosterupdate_ratings': 'open_ratings', 'rosterupdate_apply': 'apply',
              'rosterupdate_run': 'run', 'rosterupdate_undo': 'undo'}
 
     def __init__(self, ctl):
@@ -46,13 +49,37 @@ class RosterUpdateCtl(Part):
         self.running = ''               # '' | 'check' | 'apply'
         self._forget()
 
+    def started(self):
+        """Migrate old settings: the removed third `ci` mode becomes `Roster + ratings`; stale old-mode keys are
+        dropped; the old AHL-off defaults become AHL clubs + new AHL players on."""
+        p = self._prefs()
+        if not isinstance(p, dict) or not p:
+            return
+        keep = {'mode', 'options', 'bases', 'done', 'version'}
+        stale = bool(set(p) - keep)
+        old_version = p.get('version') or 1
+        if old_version < 2:
+            opts = dict(p.get('options') or {})
+            opts['ahl'] = True
+            opts['ahl_create'] = True
+            p = {**p, 'options': opts, 'version': 2}
+            stale = True
+        if p.get('mode') == 'ci' or stale:
+            opts = dict(p.get('options') or {})
+            if p.get('mode') == 'ci':
+                opts['ratings'] = True
+            clean = {k: v for k, v in p.items() if k in keep}
+            self.ctl.remember(rosterupdate={**clean, 'version': 2,
+                                            'mode': 'ratings' if p.get('mode') == 'ci' else self.mode(),
+                                            'options': opts})
+
     def _forget(self):
         self.plan = None                # the last comparison (preview_update's Update, and `when`, `state`)
         self.skip, self.take = set(), set()
         self.applied = None             # {id, count, failed, saved, before} of the update made in this roster
         self.problem = ''
         self.listing = None             # the club whose changes are shown
-        self.ratings_open = False       # the rating refresh window is open
+        self.ratings_open = False       # the ratings window is open
 
     def _push(self):
         self.ctl.changed('rosterupdate', 'rosterupdate_list', 'rosterupdate_ratings', 'patch')
@@ -65,7 +92,7 @@ class RosterUpdateCtl(Part):
         """The Patch tab shows: a comparison made before other edits is made again, from what was downloaded."""
         c = self.ctl
         with c.lock:
-            old = self.plan and c.session and self.plan['state'] != self._state()
+            old = bool(self.plan and c.session and self.plan['state'] != self._state())
         if old and not c.busy:
             self._look(False)
 
@@ -77,8 +104,41 @@ class RosterUpdateCtl(Part):
         self.ctl.remember(rosterupdate={**self._prefs(), **kv})
 
     def options(self):
-        kept = self._prefs().get('options') or {}
-        return {o['key']: bool(kept.get(o['key'], o['default'])) for o in core.update_options()}
+        p = self._prefs()
+        kept = p.get('options') or {}
+        legacy_ci = p.get('mode') == 'ci'
+        return {o['key']: True if (legacy_ci and o['key'] == 'ratings') else bool(kept.get(o['key'], o['default']))
+                for o in core.update_options()}
+
+    def mode(self):
+        p = self._prefs()
+        m = p.get('mode')
+        if m == 'ci':                     # old third mode: treated as Roster + ratings during migration
+            return 'ratings'
+        if m in ('roster', 'ratings'):
+            return m
+        opts = p.get('options') or {}
+        return 'ratings' if opts.get('ratings') else 'roster'
+
+    def set_mode(self, value):
+        if value not in ('roster', 'ratings'):
+            return {'error': 'There is no such mode.'}
+        if self.ctl.busy:
+            return self._refuse(f'Wait for this to finish first: {self.ctl.busy}')
+        old = self.mode()
+        if old == value:
+            self._push()
+            return None
+        opts = self.options()
+        opts['ratings'] = (value == 'ratings')
+        self._remember(mode=value, options=opts)
+        self.skip, self.take = set(), set()
+        self.problem = ''
+        # Roster + ratings needs stats the other mode never downloaded; never fetch on a mode change.
+        # Drop the old comparison so the player presses Check (the one user-triggered fetch).
+        self.plan = None
+        self._push()
+        return None
 
     def _state(self):
         """What tells one state of the open roster from another. Under ctl.lock."""
@@ -89,34 +149,34 @@ class RosterUpdateCtl(Part):
     def _place(session):
         return f'{session.build_id}/{session.slot}'
 
-    # --- rating bases: the rating each player had before the refresh first wrote his new one, per roster slot
+    # --- rating bases: the rating each player had before the ratings model first wrote his new one, per slot
     def _bases(self, session):
-        """{str(player id): [rating before the refresh, what it wrote]} remembered for this roster. Under ctl.lock.
-        Handed to the core so a roster the refresh already changed is found up to date instead of refreshed again."""
+        """{str(player id): {start, prior_g, written}} remembered for this roster. Under ctl.lock."""
         return dict(((self._prefs().get('bases') or {}).get(self._place(session))) or {})
 
     def _keep_bases(self, session, rows, skip=()):
-        """Remember the bases after a rating refresh was applied: base = the prior used, written = the new overall.
-        Under ctl.lock. A later hand edit makes the current rating differ from `written`, so it becomes the base."""
-        skipped = {x for x in skip}
+        """Remember the bases after a Ratings Model apply: start is kept across weekly re-runs while the current
+        overall still equals what was written; a hand edit makes the current rating the new base. Under ctl.lock."""
+        skipped = {str(x) for x in skip}
         all_bases = dict(self._prefs().get('bases') or {})
         place = self._place(session)
         here = dict(all_bases.get(place) or {})
         for r in rows or ():
-            if not r.get('attrs') or f"rating:{r['id']}" in skipped:
+            if r.get('status') != 'change' or r.get('id') is None or f"rating:{r['id']}" in skipped:
                 continue
             k = str(r['id'])
-            entry = here.get(k)
-            base = entry[0] if isinstance(entry, (list, tuple)) and len(entry) == 2 and entry[1] == r['overall'] \
-                else r['overall']
-            here[k] = [base, r['new_overall']]
+            prev = here.get(k) if isinstance(here.get(k), dict) else {}
+            base_start = prev.get('start') if prev.get('written') == r.get('overall') and 'start' in prev \
+                else r.get('overall')
+            here[k] = {'start': base_start, 'prior_g': dict(r.get('groups') or {}),
+                       'written': r.get('new_overall'), 'league': r.get('league', '')}
         if here != (all_bases.get(place) or {}):
             all_bases[place] = here
             self._remember(bases=all_bases)
 
     # --- looking
     def check(self):
-        """Download today's rosters and compare the open roster with them."""
+        """Download today's rosters (and stats in Roster + ratings mode) and compare the open roster with them."""
         return self._look(True)
 
     def _look(self, fresh):
@@ -140,8 +200,9 @@ class RosterUpdateCtl(Part):
             try:
                 sources = None
                 if fresh:
-                    sources = core.open_folder(folder).preview_update(options, refresh=True, progress=progress,
-                                                                      bases=bases)['sources']
+                    sources = core.open_folder(folder).preview_update(
+                        options, refresh=True, progress=progress, bases=bases,
+                        rating_model=RATING_MODEL)['sources']
                 with c.lock:
                     self._compare(session, options, sources)
                 return True
@@ -162,16 +223,19 @@ class RosterUpdateCtl(Part):
 
     def _compare(self, session, options, sources=None):
         """Compare the open roster with what is downloaded. Under ctl.lock, in a job."""
-        plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session))
+        plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session),
+                                             rating_model=RATING_MODEL)
         plan['sources'] = sources or (self.plan or {}).get('sources') or plan['sources']
         plan['when'], plan['state'] = time.time(), self._state()
         self.plan = plan
 
-    def _job(self, kind, text, work, done):
+    def _job(self, kind, text, work, done, on_failed=None):
         c = self.ctl
 
         def failed(message):
             self.problem = message
+            if on_failed is not None:
+                on_failed(message)
             self._end()
             c.say(message, 'bad')
         if c.busy:
@@ -199,6 +263,8 @@ class RosterUpdateCtl(Part):
     # --- what to change
     def set_option(self, key, on):
         """A switch of the update. With a comparison on the page it is made again, without a new download."""
+        if key == 'ratings':
+            return self.set_mode('ratings' if on else 'roster')
         options = self.options()
         if key not in options:
             return {'error': 'There is no such switch.'}
@@ -233,7 +299,7 @@ class RosterUpdateCtl(Part):
         self.ctl.changed('rosterupdate_list')
 
     def open_ratings(self, on=True):
-        """Open the window that lists every player the rating refresh looked at (or close it)."""
+        """Open the window that lists every player the ratings model looked at (or close it)."""
         self.ratings_open = bool(on)
         self.ctl.changed('rosterupdate_ratings')
 
@@ -241,20 +307,41 @@ class RosterUpdateCtl(Part):
         out = []
         for r in (self.plan or {}).get('ratings') or []:
             key = f"rating:{r['id']}"
-            out.append({'key': key, 'id': r['id'], 'name': r['name'], 'team': r['team'], 'team_name': r.get('team_name', ''),
-                        'position': r['position'], 'type': r.get('type', ''), 'overall': r['overall'],
-                        'new_overall': r['new_overall'], 'confidence': r['confidence'], 'reason': r['reason'],
-                        'attrs': r['attrs'], 'on': key not in self.skip})
+            out.append({'key': key, 'id': r['id'], 'name': r['name'], 'team': r['team'],
+                        'team_name': r.get('team_name', ''), 'position': r['position'], 'type': r.get('type', ''),
+                        'league': r.get('league', ''), 'overall': r['overall'], 'new_overall': r['new_overall'],
+                        'confidence': r['confidence'], 'reason': r['reason'], 'status': r.get('status', ''),
+                        'attrs': r['attrs'], 'groups': r.get('groups') or {}, 'notes': r.get('notes') or [],
+                        'on': key not in self.skip})
         return out
+
+    @staticmethod
+    def _rating_counts(rows, plan=None):
+        """Confidence counts and scope counts: NHL/AHL modelled, other leagues left unchanged, total evaluated."""
+        rows = rows or []
+        scope = (plan or {}).get('counts') or {}
+        nhl = sum(1 for r in rows if r.get('league') == 'NHL')
+        ahl = sum(1 for r in rows if r.get('league') == 'AHL')
+        modeled = len(rows)
+        outside = max(0, int(scope.get('ratings_outside', 0) or 0))
+        total = max(modeled + outside, int(scope.get('ratings_total', 0) or 0))
+        return {
+            'high': sum(1 for r in rows if r['confidence'] == 'high'),
+            'low': sum(1 for r in rows if r['confidence'] == 'low' and r.get('status') != 'skipped'),
+            'skipped': sum(1 for r in rows if r['confidence'] == 'skipped' or r.get('status') == 'skipped'),
+            'changed': sum(1 for r in rows if r['attrs']),
+            'nhl': nhl, 'ahl': ahl, 'modeled': modeled, 'nhl_ahl': modeled,
+            'outside': outside, 'total': total,
+        }
 
     def ratings_view(self):
         rows = self._rating_rows()
-        rows.sort(key=lambda r: (0 if r['attrs'] else 1 if r['confidence'] == 'high' else
-                                 2 if r['confidence'] == 'low' else 3, r['team'], r['name']))
-        counts = {k: sum(1 for r in rows if r['confidence'] == k) for k in ('high', 'low', 'skipped')}
-        counts['changed'] = sum(1 for r in rows if r['attrs'])
-        return {'open': bool(self.ratings_open and self.plan), 'rows': rows, 'counts': counts, 'busy': bool(self.ctl.busy),
-                'when': friendly_date(self.plan['when']) if self.plan else ''}
+        rows.sort(key=lambda r: (0 if (r['status'] == 'change' or r['attrs']) else
+                                 1 if r['confidence'] == 'high' else
+                                 2 if r['status'] != 'skipped' else 3, r['team'], r['name']))
+        counts = self._rating_counts(rows, self.plan)
+        return {'open': bool(self.ratings_open and self.plan), 'rows': rows, 'counts': counts,
+                'busy': bool(self.ctl.busy), 'when': friendly_date(self.plan['when']) if self.plan else ''}
 
     def _chosen(self):
         if not self.plan:
@@ -276,8 +363,9 @@ class RosterUpdateCtl(Part):
                 if 'error' in made:
                     raise core.CoreError(made['error'])
                 if made['changed']:
-                    self.applied = {'id': made['edit_id'], 'count': sum(made['done'].values()), 'failed': list(made['failed']),
-                                    'saved': False, 'before': None, 'had_ratings': bool(made['done'].get('ratings'))}
+                    self.applied = {'id': made['edit_id'], 'count': sum(made['done'].values()),
+                                    'failed': list(made['failed']), 'saved': False, 'before': None,
+                                    'had_ratings': bool(made['done'].get('ratings'))}
                     if self.applied['had_ratings']:
                         self._keep_bases(session, (self.plan or {}).get('ratings'), skip)
                 self._compare(session, self.plan['options'])
@@ -313,8 +401,9 @@ class RosterUpdateCtl(Part):
 
         def work():
             try:
-                sources = core.open_folder(session.folder).preview_update(options, refresh=True, progress=progress,
-                                                                          bases=bases)['sources']
+                sources = core.open_folder(session.folder).preview_update(
+                    options, refresh=True, progress=progress, bases=bases,
+                    rating_model=RATING_MODEL)['sources']
                 with c.lock:
                     self._compare(session, options, sources)
                     plan = self.plan
@@ -438,7 +527,8 @@ class RosterUpdateCtl(Part):
             s = c.session
             self._note_saved()
             options = self.options()
-            mode = {'ratings': bool(options.get('ratings', False))} if 'ratings' in options else None
+            m = self.mode()
+            mode = {'ratings': m == 'ratings'}
             out = {'roster': {'id': s.slot, 'name': s.name, 'place': s.label} if s else None, 'busy': bool(c.busy),
                    'run': {'kind': self.running, 'can_cancel': self.running == 'check'} if self.running else None,
                    'mode': mode,
@@ -454,15 +544,22 @@ class RosterUpdateCtl(Part):
                     'failed': self.applied['failed'][:20] if self.applied else []}
 
     def _words(self, s, waiting):
-        p = self.plan
-        if self.running:
-            return {'tone': 'info', 'text': "Getting today's NHL rosters. Nothing is changed." if self.running == 'check'
-                    else f'Updating {s.name}...'}
+        if self.running == 'check':
+            text = ('Getting today\'s NHL rosters and stats (MoneyPuck.com, NHL Edge, NHL.com, AHL). Nothing is changed.'
+                    if self.mode() == 'ratings' else "Getting today's NHL rosters. Nothing is changed.")
+            return {'tone': 'info', 'text': text}
+        if self.running in ('apply', 'run'):
+            return {'tone': 'info', 'text': f'Updating {s.name}...'}
         if self.problem:
             return {'tone': 'bad', 'text': self.problem}
         if waiting:
             return {'tone': 'caution', 'text': f'{s.name} is updated here but not saved yet. The game sees it after Save.'}
+        p = self.plan
         if not p:
+            if self.mode() == 'ratings':
+                return {'tone': '', 'text': f'Press Check to get ratings for {s.name} from '
+                                            'MoneyPuck.com, NHL Edge, NHL.com and the AHL feed, together with the roster '
+                                            'update. Only pressing Check downloads anything; looking changes nothing.'}
             return {'tone': '', 'text': f"Press Check to compare {s.name} with today's NHL. Looking changes nothing."}
         n = len(p['changes']) + len(p['conflicts'])
         if not n:
@@ -488,11 +585,11 @@ class RosterUpdateCtl(Part):
             rows.append(club)
         options = core.update_options()
         ratings = self._rating_rows()
-        rating_counts = {k: sum(1 for r in ratings if r['confidence'] == k) for k in ('high', 'low', 'skipped')}
-        rating_counts['changed'] = sum(1 for r in ratings if r['attrs'])
+        rating_counts = self._rating_counts(ratings, p)
+        counts_rows = [{'key': o['key'], 'title': 'Ratings Model' if o['key'] == 'ratings' else o['label'],
+                        'n': p['counts'].get(o['key'], 0)} for o in options if p['counts'].get(o['key'])]
         return {'clubs': rows, 'total': len(p['changes']), 'when': friendly_date(p['when']),
-                'counts': [{'key': o['key'], 'title': 'Rating refresh' if o['key'] == 'ratings' else o['label'],
-                           'n': p['counts'].get(o['key'], 0)} for o in options if p['counts'].get(o['key'])],
+                'counts': counts_rows,
                 'conflicts': [{'key': x['key'], 'name': x['name'], 'team': x['team'], 'text': x['text'], 'reason': x['reason'],
                                'on': x['key'] in self.take} for x in p['conflicts']],
                 'notes': p['notes'], 'sources': [{'name': x['name'], 'as_of': friendly_date(x['as_of']), 'saved': x['saved'],

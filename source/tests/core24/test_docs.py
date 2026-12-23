@@ -81,5 +81,12 @@ def test_the_shapes(roster, savedata, backups):
 def test_the_update_s_shapes_are_in_the_doc(name):
     assert {'Update': {'options', 'sources', 'changes', 'conflicts', 'notes', 'teams', 'counts', 'ratings'},
             'Change': {'key', 'switch', 'kind', 'id', 'name', 'position', 'team', 'text', 'reason'},
-            'Rating': {'id', 'name', 'team', 'team_name', 'position', 'type', 'bucket', 'overall', 'new_overall',
-                       'confidence', 'reason', 'attrs'}}[name] == shape(name)
+            'Rating': {'id', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
+                       'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes'}}[name] == shape(name)
+
+
+@pytest.mark.parametrize('name', ['FeedPlan', 'CiRating'])
+def test_the_centre_ice_shapes_are_in_the_doc(name):
+    assert {'FeedPlan': {'rows', 'counts', 'unmatched', 'notes', 'feed'},
+            'CiRating': {'id', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
+                         'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes'}}[name] == shape(name)

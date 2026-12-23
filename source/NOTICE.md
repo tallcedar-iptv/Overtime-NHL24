@@ -17,6 +17,9 @@ version (`LICENSE`). Parts keep their own licences, whose notices are kept in th
 | [shadPS4](https://github.com/shadps4-emu/shadPS4) | the shadPS4 team | GPL-2.0-or-later | The emulator all the builds are made from |
 | React, htm | Meta, Jason Miller | MIT, Apache-2.0 | `source/overtime_roster/web/vendor` (`LICENSES.txt`) |
 | Titillium Web | Accademia di Belle Arti di Urbino | OFL 1.1 | `source/overtime_roster/web/fonts` (`OFL.txt`) |
+| Centre Ice Mods | Centre Ice Mods | third-party (name credit only; no binaries or game data shipped) | Independent reimplementation of the Centre Ice Modding Suite formats and engine ideas: textures, scorebugs, roster databases, mod packaging and the US 1.60 update helper. Also the Centre Ice rating model ideas. No Centre Ice code, binaries, `.cimspkg` payloads, game files or mod assets are included |
+| MoneyPuck.com | MoneyPuck.com | free for non-commercial use (listed public CSVs only; no raw data redistributed) | Public `seasonSummary` skater/goalie CSVs used by the user-triggered Roster + ratings Check in Patch (the primary NHL raw-stat source), cached per user only; credit MoneyPuck.com. No MoneyPuck data is bundled or redistributed |
+| AHL hockeytech feed | theahl.com / hockeytech | public league stats feed | AHL skater/goalie season stats used by the user-triggered Roster + ratings Check for AHL players, cached per user only; credited; no raw data bundled or redistributed |
 
 ## The Tallcedar-native build (`emulator\`)
 

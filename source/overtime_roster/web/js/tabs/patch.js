@@ -24,7 +24,12 @@ const ABOUT = [
   ] },
   { head: 'What to patch', items: [
     "Roster update puts in today's NHL only: moves, new players, releases, numbers, captains and real lines. Nobody's existing rating is changed; a new player's overall is an estimate from this season's numbers.",
-    'Roster + ratings also runs the attribute-based rating refresh (approximate, not EA-accurate). Once it is applied, a later Check finds it already applied and says the roster is up to date instead of offering it again.',
+    'Roster + ratings does all of that and also computes ratings for every NHL and AHL player in the open roster from real stats: MoneyPuck.com public CSVs + NHL Edge + NHL.com club stats for NHL players, and AHL hockeytech feed stats for AHL players. It changes only the card attributes and overall; players outside the NHL/AHL scope (ECHL, European, junior, legacy, free agents) are left unchanged and shown as other leagues unchanged in the counts.',
+  ] },
+  { head: 'Ratings Model', items: [
+    'The model is computed from MoneyPuck.com public CSVs (cached on your PC), NHL Edge, NHL.com club stats and the AHL feed stats. Only pressing Check downloads anything: nothing is fetched at startup or on tab show, and nothing is applied until you press Apply. Group ratings are estimated with a model calibrated against a 799-row baseline snapshot (an approximation, not an exact reproduction; low-GP and missing-data players keep their prior rating and are marked low confidence).',
+    "The overall is worked out from the group ratings with the proven formula: forwards 16/16/16/20/10/22, defencemen 9/11/10/11/9/50, goalies 60/20/20, floor((sum + 30) / 100). Turning group ratings into the card's attributes is this app's best estimate, not the original model's code. A player's type, role, potential, position, number and letters are left as they are.",
+    'Credit: MoneyPuck.com (non-commercial use, listed public CSVs only), NHL Edge, NHL.com and the AHL hockeytech feed.',
   ] },
   { head: 'What it does not do', items: [
     'What you changed by hand is left alone, unless you tick it.',
@@ -34,8 +39,16 @@ const ABOUT = [
 
 const MODES = [
   { value: 'roster', label: 'Roster update', title: "Today's NHL rosters and lines only. Existing ratings stay as they are." },
-  { value: 'ratings', label: 'Roster + ratings', title: "Today's NHL rosters and lines plus the attribute-based rating refresh (approximate)." },
+  { value: 'ratings', label: 'Roster + ratings', title: "Today's NHL rosters and lines plus ratings for every NHL and AHL player from raw stats." },
 ];
+
+const n0 = (v) => (Number(v) || 0).toLocaleString('en');
+const scopeText = (c) => `${n0(c.total)} roster players evaluated: ${n0(c.modeled)} NHL/AHL modelled ` +
+  `(${n0(c.nhl)} NHL, ${n0(c.ahl)} AHL), ${n0(c.outside)} other leagues unchanged`;
+const groupsText = (g) => {
+  const parts = Object.entries(g || {}).map(([k, v]) => `${k} ${v}`);
+  return parts.length ? `Groups: ${parts.join(' · ')}` : 'Groups: not computed (prior rating kept)';
+};
 
 const FOLDS = 'overtime24.patch.open';
 function readFold() {
@@ -121,6 +134,7 @@ function RosterCard({ u, save, go }) {
   const [fold, setFold] = useState(readFold);
   const p = u.plan;
   const busy = u.busy;
+  const checked = Boolean(p);
   const open = fold || (p && p.total ? 'changes' : 'parts');
   const set = (id, on) => {
     const next = on ? id : 'none';
@@ -132,7 +146,7 @@ function RosterCard({ u, save, go }) {
   const at = u.waiting ? 2 : u.chosen ? 1 : 0;
   return html`<${Card} n="1" title="Roster update" grow featured className="gp-main"
       aside=${html`<${Tag} tone=${u.unsaved ? 'caution' : 'good'}>${u.unsaved ? 'Not saved yet' : 'Saved'}<//>
-        ${p && at > 0 && html`<${Button} small className="gp-refresh" disabled=${busy} onClick=${() => call('rosterupdate_check')}
+        ${checked && at > 0 && html`<${Button} small className="gp-refresh" disabled=${busy} onClick=${() => call('rosterupdate_check')}
           title="Gets today's rosters and compares again">Check again<//>`}`}>
     <div class="card-body gp-top">
       <div class=${cls('gp-state', u.state.tone)} role="status"><span class="gp-mark"></span><span>${u.state.text}</span></div>
@@ -140,12 +154,13 @@ function RosterCard({ u, save, go }) {
       <div class="gp-buttons">
         ${u.run && u.run.can_cancel ? html`<${Button} big className="gp-patch" onClick=${() => call('rosterupdate_cancel')}>Cancel<//>`
           : at === 1 ? html`<${Button} kind="featured" big className="gp-patch" disabled=${busy}
-            onClick=${() => call('rosterupdate_apply')}>Apply ${u.chosen.toLocaleString('en')} ${u.chosen === 1 ? 'change' : 'changes'}<//>`
-          : html`<${Button} kind=${p ? 'ghost' : 'featured'} big className="gp-patch" disabled=${busy}
-            onClick=${() => call('rosterupdate_check')}>${p ? 'Check again' : 'Check'}<//>`}
+            onClick=${() => call('rosterupdate_apply')}>Apply ${u.chosen.toLocaleString('en')} ${(u.chosen === 1 ? 'change' : 'changes')}<//>`
+          : html`<${Button} kind=${checked ? 'ghost' : 'featured'} big className="gp-patch" disabled=${busy}
+            onClick=${() => call('rosterupdate_check')}>${(p ? 'Check again' : 'Check')}<//>`}
         <${Button} big kind="primary" className="gp-patch-run" disabled=${busy}
           onClick=${() => call('rosterupdate_run')}
-          title="One step: check today's NHL, apply the ticked changes and save the roster (a backup is made). Changes you made by hand stay for review.">Update & save<//>
+          title="One step: check today's NHL, apply the ticked changes and save the roster (a backup is made). Changes you made by hand stay for review.">
+          Update & save<//>
         <${Info} title="The roster update" sections=${ABOUT} label="What the roster update does"/>
         ${u.can_undo && html`<${Button} kind="gold-line" disabled=${busy} title="Takes the whole update back"
           onClick=${() => call('rosterupdate_undo')}>Undo the update<//>`}
@@ -160,10 +175,10 @@ function RosterCard({ u, save, go }) {
       ${u.mode && html`<div class="gp-mode">
         <span class="field-label">What to patch</span>
         <${Segmented} options=${MODES} value=${u.mode.ratings ? 'ratings' : 'roster'} disabled=${busy}
-          onChange=${(v) => call('rosterupdate_option', 'ratings', v === 'ratings')}/>
+          onChange=${(v) => call('rosterupdate_mode', v)}/>
         <span class="small-note">${u.mode.ratings
-          ? "Today's NHL rosters and lines plus the attribute-based rating refresh (approximate). Already applied? Check says the roster is up to date."
-          : "Today's NHL rosters and lines only. Existing ratings stay as they are."}</span>
+            ? "Today's NHL rosters and lines plus ratings for every NHL and AHL player from raw stats (MoneyPuck.com, NHL Edge, NHL.com, AHL). Already applied? Check says the roster is up to date."
+            : "Today's NHL rosters and lines only. Existing ratings stay as they are."}</span>
       </div>`}
       <div class="gp-layers-head">
         <span class="field-label">What the update puts in</span>
@@ -179,14 +194,14 @@ function RosterCard({ u, save, go }) {
           count=${`${p.total.toLocaleString('en')} in ${p.clubs.filter((c) => c.total && c.code).length} NHL clubs`}
           sub="Untick a club to leave it as it is; press its name to see each change."
           open=${open === 'changes'} onOpen=${(v) => set('changes', v)}><${Clubs} p=${p} busy=${busy}/><//>`}
-      ${p && p.rating_counts && (p.rating_counts.high + p.rating_counts.low + p.rating_counts.skipped > 0) && html`<${Group} id="ratingrefresh"
-          title="Attribute-based rating refresh (approximate — not EA-accurate)" on=${p.rating_counts.changed > 0}
+      ${p && p.rating_counts && (p.rating_counts.total > 0 || p.rating_counts.high + p.rating_counts.low + p.rating_counts.skipped > 0) && html`<${Group} id="ratingrefresh"
+          title="Ratings Model" on=${p.rating_counts.changed > 0}
           count=${p.rating_counts.changed > 0 ? `${p.rating_counts.changed} would change` : 'already applied — up to date'}
-          sub=${p.rating_counts.changed > 0 ? `${p.rating_counts.high} high confidence, ${p.rating_counts.low} low confidence (applied too, with care), ${p.rating_counts.skipped} skipped for too little data` : 'No rating changes to make: this roster already has the refresh.'}
+          sub=${`${scopeText(p.rating_counts)} · ${p.rating_counts.changed > 0 ? `${p.rating_counts.high} high confidence, ${p.rating_counts.low} low confidence, ${p.rating_counts.skipped} left unchanged for too little data` : 'no rating changes to make: this roster already has these ratings'}`}
           open=${open === 'ratingrefresh'} onOpen=${(v) => set('ratingrefresh', v)}>
         <div class="gp-rsum">
-          <p class="small-note">A guess from NHL numbers — points, shots and NHL Edge numbers per 60 minutes over up to three seasons (small samples shrunk toward the league rate), plus ice time and age — by position and playing type, not EA's formula. Only attributes are written; the overall follows them. A player changes only when an attribute would move by 2 points or more. Defencemen keep much of their stored rating (their defensive play is not in these numbers) and goalies are only nudged (at most 4 points). Nobody on an NHL roster ends under 75.</p>
-          <${Button} small onClick=${() => call('rosterupdate_ratings', true)}>See every player's old and new overall<//>
+          <p class="small-note">Ratings Model from real stats (MoneyPuck.com + NHL Edge + NHL.com + AHL stats): MoneyPuck.com public CSVs, NHL Edge and NHL.com club stats for NHL players; AHL hockeytech stats for AHL players. Group ratings map to the card's attributes; the overall uses the proven formula over the groups. Players outside the NHL/AHL scope (ECHL, European, junior, legacy, free agents) are left unchanged and shown above as other leagues unchanged; missing or thin stats keep the prior rating with a low-confidence reason. Fetched only when you press Check.</p>
+          <${Button} small onClick=${() => call('rosterupdate_ratings', true)}>See every NHL/AHL player's old and new overall<//>
         </div>
       <//>`}
       <${Group} id="parts" title="Parts of the update" count=${`${on} of ${u.switches.length} on`} on=${on > 0}
@@ -322,17 +337,18 @@ export function Modals() {
               onClick=${() => { call('patch_versions', ''); call('patch_update', v.id, r.tag); }}>Install ${r.version}<//>`}
       </li>`)}</ul>
     <//>`}
-    ${rt && rt.open && html`<${Modal} wide title="Attribute-based rating refresh (approximate — not EA-accurate)"
+    ${rt && rt.open && html`<${Modal} wide title="Ratings Model (MoneyPuck.com + NHL Edge + NHL.com + AHL stats)"
         className="gp-notes-modal gp-ratings-modal" onClose=${closeRatings}
         buttons=${html`<${Button} kind="pick" big onClick=${closeRatings}>Close<//>`}>
-      <p class="small-note">A guess from NHL numbers per 60 minutes over up to three seasons and NHL Edge, plus ice time and age, by position and playing type — not EA's formula. <b>high</b>: two or more full seasons of numbers (and NHL Edge); applied when ticked. <b>low</b>: fewer games, one season or no NHL Edge numbers; computed the same way and applied too, but treat with care. <b>skipped</b>: too few NHL games to say. Every player can be unticked in his club's list in Changes by club.</p>
-      <div class="gp-rlegend"><span class="gp-rcount">${rt.counts.changed} would change</span><span>${rt.counts.high} high confidence</span><span>${rt.counts.low} low confidence</span><span>${rt.counts.skipped} skipped, too little data</span></div>
+      <p class="small-note">Ratings Model from real stats: MoneyPuck.com public CSVs, NHL Edge and NHL.com club stats for NHL players; the AHL hockeytech feed for AHL players. The overall uses the proven formula over the groups; group ratings map to the card attributes. Players outside the NHL/AHL scope (ECHL, European, junior, legacy, free agents) are left unchanged and counted as other leagues unchanged; missing or thin stats keep the prior rating with a low-confidence reason. Fetched only when you press Check (user-triggered); nothing is fetched at startup or on tab show. Credit: MoneyPuck.com (non-commercial use, listed public CSVs only).</p>
+      <div class="gp-rlegend"><span class="gp-rcount">${rt.counts.changed} would change</span><span>${scopeText(rt.counts)}</span><span>${rt.counts.high} high confidence</span><span>${rt.counts.low} low confidence</span><span>${rt.counts.skipped} left unchanged for too little data</span></div>
       <div class="gp-rlist">${rt.rows.map((r) => html`<div key=${r.key} class=${cls('gp-rrow', 'c-' + r.confidence, r.attrs.length && 'has')}>
         <span class=${cls('gp-rtag', r.confidence)}>${r.confidence}</span>
         <span class="gp-rname">${r.name}</span>
-        <span class="gp-rpos">${r.team}${r.position ? ` · ${r.position}` : ''}${r.type ? ` · ${r.type}` : ''}</span>
-        <span class="gp-rover">${r.attrs.length ? `${r.overall} → ${r.new_overall}` : r.confidence === 'high' ? `${r.overall}, no change` : `${r.overall} → —`}</span>
-        <span class="gp-rnote">${r.attrs.length ? r.attrs.map((a) => `${a.label} ${a.old} → ${a.new}`).join(', ') : r.reason}</span>
+        <span class="gp-rpos">${r.league ? `${r.league} · ` : ''}${r.team}${r.position ? ` · ${r.position}` : ''}${r.type ? ` · ${r.type}` : ''}</span>
+        <span class="gp-rover">${r.attrs.length ? `${r.overall} → ${r.new_overall}` : `${r.overall}${r.status === 'skipped' ? ' (kept)' : ', no change'}`}</span>
+        <span class="gp-rgroups">${groupsText(r.groups)}</span>
+        <span class="gp-rnote">${r.attrs.length ? r.attrs.map((a) => `${a.label} ${a.old} → ${a.new}`).join(', ') : (r.reason || r.groups && Object.keys(r.groups).length ? 'no attribute changes' : '')}</span>
       </div>`)}</div>
     <//>`}
   </div>`;

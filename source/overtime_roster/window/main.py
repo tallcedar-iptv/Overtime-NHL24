@@ -15,12 +15,13 @@ from .server import QUEUE, WEB
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(PACKAGE, 'assets')
 ICON = os.path.join(ASSETS, 'app.ico')
-TABS = ('setup', 'patch', 'roster', 'lines', 'strategy')   # web/js/main.js
+TABS = ('setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite')   # web/js/main.js
 NEEDED = [os.path.join(WEB, *p) for p in (
     ('index.html',), ('css', 'app.css'), ('css', 'tokens.css'), ('css', 'look.css'),
     *(('js', f'{name}.js') for name in ('boot', 'main', 'bridge', 'store', 'lib', 'ui', 'shell', 'rail', 'savebar', 'logs')),
     *(('js', 'tabs', f'{name}.js') for name in TABS + ('emusettings', 'roster-dialogs', 'roster-card', 'roster-table',
-                                                        'roster-sheets')),
+                                                        'roster-sheets', 'suite-textures', 'suite-scorebug', 'suite-teams',
+                                                        'suite-mods', 'suite-package')),
     *(('css', 'tabs', f'{name}.css') for name in TABS),
     ('vendor', 'react.production.min.js'), ('vendor', 'react-dom.production.min.js'), ('vendor', 'htm.module.js'))]
 BACKGROUND = '#111116'

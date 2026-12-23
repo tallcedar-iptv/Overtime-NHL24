@@ -1,5 +1,76 @@
 # Changelog
 
+## 0.1.9
+
+- Patch has exactly two modes again: **Roster update** and **Roster + ratings**. Roster + ratings applies today's NHL
+  roster/line update and computes ratings for every NHL and AHL player in the open roster on a
+  user-triggered Check (Ratings Model). NHL players use MoneyPuck.com public `seasonSummary` CSVs (current + prior seasons, cached per
+  user), NHL Edge current-season skater numbers and NHL.com club stats; AHL players use the public AHL hockeytech feed
+  (bootstrap seasons/teams, skaters and goalies for current + prior regular seasons, cached). Calibrated constants are
+  embedded (no baseline/raw data committed); groups map to all 25 skater / 19 goalie card attributes and the proven
+  overall (`floor((sum(weight * group) + 30) / 100)`) is written directly. ECHL, European, junior, legacy and
+  free-agent players are left unchanged and counted separately as outside the model scope; the preview and modal show the
+  total roster players evaluated, NHL/AHL modelled (NHL/AHL split) and other leagues unchanged; missing/thin raw data
+  keeps the prior rating with a low-confidence reason. Old `ci` mode settings migrate to Roster + ratings and feed prefs
+  are dropped. Offline calibration: skater 5-fold OOF MAE ~0.84 / 99% within +/-3;
+  goalie LOO MAE ~0.81 / 99% within +/-3. Nothing is fetched at startup or on tab show, and nothing is applied without
+  Apply; one undo step combining roster and rating changes. `ratings.json` is calibration-only: the app never reads,
+  imports, ships or exposes it; the ratings-file picker/feed and third Patch mode are removed. Credit: **MoneyPuck.com** for the public CSVs (free for non-commercial
+  use, listed public CSVs only, per-user local cache, no raw redistribution) and the **AHL hockeytech feed**. Known
+  limits: hidden prior vectors/prior Edge are approximated; not an exact reproduction.
+- AHL roster update defaults: **AHL clubs** and **New AHL players** are now on by default (saved settings migrate to
+  on), and AHL players on no AHL list are released to free agents when the AHL feed was read, so stale AHL clubs are
+  cleaned without relying on the Mods tab; the roster patch pipeline is independent of any mod package.
+- Mods flow and Suite sync: Mods is ordered **1 Mod package → 2 Game / Check game → 3 Changes**; a confirmed fresh
+  check shows **Game checked** and is not repeated until the package or target file stat changes; Install/Revert
+  automatically notifies Suite (clears cached game facts/index/slots and shows *Suite synced*). Suite writes are allowed
+  on top of an installed mod package with a layering note instead of a revert-first block. Suite Game shows **US 1.60
+  already installed** and hides the install/choose UI when `game-UPDATE` 01.60 is present (rollback only with a backup).
+  The Suite bundle index supports the real game (1.41M entries; caps 4M entries / 1.6 GB JSON / 192 MB gzip; non-bundle
+  `layout.toc` skipped; linear cap accounting and scoped CAS handles): full index ~20-35 s, ~171k texture slots scanned in
+  ~8-12 s with Oodle and cached. The selected Suite sub-tab now has a strong accent pill (and `index.html` links
+  `mods.css`/`suite.css`); Scorebug wording makes clear the style movie is taken automatically from your own
+  `CenterIceModdingSuite.exe` or the game's own movie (optional style folder override), never bundled or downloaded.
+- New **Mods** tab after Strategy (non-team, Ctrl+6; Setup · Patch | Roster · Lines · Strategy | Mods): validates your own
+  local Centre Ice `.cimspkg` (CIMSPKG1) strictly, shows its game and `game-UPDATE` files, and gates on game root, region,
+  version (US `CUSA37933` 01.00 + US 1.60 update), stock hashes, game/launcher closed and free space on both drives.
+- Mods installs and reverts through Overtime's own engine and backup in `%LOCALAPPDATA%\OvertimeNHL24\backups\mods`:
+  per-entry progress and cancel, atomic temp + flush + replace writes, read-back SHA-256 verification, rollback on failure,
+  interrupted-install recovery, clean revert to exact stock bytes, and its own stricter disk-headroom check (exact bytes
+  plus formatted sizes; 2026.12.15 needs 18,453,971,227 bytes = 17.2 GB on the game drive and 3,552,709,687 bytes on the
+  backup drive). Overtime never runs Centre Ice's installer, never reads/modifies/deletes `user\cims_mod_backup` (its
+  presence is reported and blocks Apply), and never changes `game\eboot.bin`, `package.mft` or `sce_sys\` metadata.
+- One whole package item only (2026.12.15 has no per-feature selection; no score-bug/visuals/Be A Pro goalie toggles).
+  Synthetic test fixtures only: no game data, payloads, `.cimspkg`, PKGs or third-party binaries are shipped; no network
+  is used by Mods.
+- Credit: **Centre Ice Mods** for the `.cimspkg` format and engine ideas (independent reimplementation).
+- Known limit: a real install needs the US 01.00 base plus US 1.60 `game-UPDATE` stock tree; without it the Mods tab
+  refuses with a plain explanation and checks nothing.
+
+- New **Suite** tab after Mods (non-team, Ctrl+7; Setup · Patch | Roster · Lines · Strategy | Mods | Suite), an
+  independent stdlib reimplementation of the Centre Ice Modding Suite formats with credit to **Centre Ice Mods**:
+  texture browser (search, PNG preview/export, replacement pictures and a Suite mod list), scorebug (ESPN+ 56 /
+  NHL on Prime Video 52 settings, `.nhl24bug` packs, movie settings block read/write, in-game readout, schematic
+  preview, apply via both scoreclock legacy movies with backup/read-back/rollback), generic T3DB roster database
+  editor (loose `.db` always; five game databases from the game with CSV export/import and copy from `nhl_game` to
+  the other four), mod list apply/undo/restore stock under `backups/suite`, and the `.cimspkg` builder + read-only
+  inspect (installing a `.cimspkg` is on the Mods tab). Includes the **US 1.60 update helper**: install your own
+  fake-signed US 1.60 PKG (CUSA37933, patch 01.60) or extracted `game-UPDATE` folder using the bundled emulator
+  extractor, checking the 24 stock targets and swapping `game-UPDATE` atomically with rollback; `game\` is never
+  changed; a retail Sony package gets the plain fake-signed-only message; no `NHL24PC Install.bat` dependency and
+  no S: drive access; requires the game closed and about 6 GB free.
+- Suite limits: US 01.00 base is read-only for game files (reads/previews/exports/loose DBs/packs/package build
+  work); US 01.00 + US 1.60 allows gated writes; EU is read-only. No hollow inputs: the Oodle library
+  (`oo2core_9_win64.dll`) is optional and discovered read-only next to Overtime or in your Centre Ice folder (never
+  bundled/copied); the scorebug style movie is sourced from your own Centre Ice suite files (`CenterIceModdingSuite.exe`
+  bundle `data/scorebug/score_clock_*.gfx`) or the game legacy scoreclock movie; `nhl_game-meta.xml`, pictures and
+  packs are picked from your own files; team names/colours come from the open roster; missing inputs show plain
+  messages. The Suite never uses the network. Not in this version: Convert 27 new-uniform install, roster sync (NHL
+  API), contracts editing, center ice, ice hotspots, sounds, UI scripts. Credit for the formats and engine ideas:
+  **Centre Ice Mods** (no Centre Ice binaries, game files or mod payloads are shipped). **MoneyPuck.com** is credited
+  for the public `seasonSummary` CSVs used by the Centre Ice ratings mode (free for non-commercial use, listed public
+  CSVs only, per-user local cache, raw data not redistributed).
+
 ## 0.1.8
 
 - Launcher display: rosters opened from the **Tallcedar-native** build now show team 23 as **Utah Mammoth** (name `Utah`, full name `Utah Mammoth`, short `UTA`, Utah colours `#4D88C0` / `#18181A`) in the Roster, Lines, Strategy and Patch tabs and the team rail, matching the game's Utah rename on APP_VER 01.00/01.60. Display only: the roster save bytes and the packed Arizona team names are unchanged, and rosters opened from the hilals or HajDEO builds keep showing the roster's own names (Arizona). Tests added.

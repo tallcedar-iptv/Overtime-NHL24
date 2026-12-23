@@ -3,9 +3,12 @@ hurt (Daily Faceoff), AHL rosters (theahl.com's feed). Every page read is checke
 kept in the cache folder; a page that cannot be had comes from there, however old, and says so.
 """
 import concurrent.futures
+import csv
 import hashlib
 import html
+import io
 import json
+import math
 import os
 import re
 import ssl
@@ -29,7 +32,8 @@ REPORT = 'https://www.nhl.com/scores/htmlreports/{season}/RO{game}.HTM'
 FACEOFF = 'https://www.dailyfaceoff.com/teams/{slug}/line-combinations'
 AHL = ('https://lscluster.hockeytech.com/feed/index.php?feed=statviewfeed&key=ccb91f29d6744675&client_code=ahl'
        '&site_id=0&league_id=4&lang=en')      # the key theahl.com's own pages send
-HOSTS = {u.split('/')[2] for u in (NHL, REPORT, FACEOFF, AHL)}
+MONEYPUCK = 'https://moneypuck.com/moneypuck/playerData/seasonSummary/{year}/regular/{kind}.csv'
+HOSTS = {u.split('/')[2] for u in (NHL, REPORT, FACEOFF, AHL, MONEYPUCK)}
 SLUGS = {'ANA': 'anaheim-ducks', 'BOS': 'boston-bruins', 'BUF': 'buffalo-sabres', 'CGY': 'calgary-flames',
          'CAR': 'carolina-hurricanes', 'CHI': 'chicago-blackhawks', 'COL': 'colorado-avalanche',
          'CBJ': 'columbus-blue-jackets', 'DAL': 'dallas-stars', 'DET': 'detroit-red-wings', 'EDM': 'edmonton-oilers',
@@ -122,32 +126,37 @@ class Web:
     def _reset(self):
         self.oldest, self.saved, self.error = None, False, None
 
-    def _path(self, url):
-        return os.path.join(cache_dir(), 'web', hashlib.sha1(url.encode()).hexdigest()[:20] + '.json')
+    def _path(self, url, tag=''):
+        # A page parsed two ways (the AHL bootstrap for clubs vs stats) needs two cache entries; otherwise one
+        # parser's saved shape is handed to the other parser and a key such as 'seasons' is missing.
+        key = url if not tag else url + '\0' + str(tag)
+        return os.path.join(cache_dir(), 'web', hashlib.sha1(key.encode()).hexdigest()[:20] + '.json')
 
-    def _kept(self, url):
+    def _kept(self, url, tag=''):
         try:
-            with open(self._path(url), encoding='utf-8') as f:
+            with open(self._path(url, tag), encoding='utf-8') as f:
                 d = json.load(f)
-            good = d['version'] == CACHE_VERSION and d['url'] == url and d['check'] == _check(d['body'])
+            good = (d['version'] == CACHE_VERSION and d['url'] == url and d.get('tag', '') == tag
+                    and d['check'] == _check(d['body']))
             return (float(d['at']), d['body']) if good else None
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
-    def _keep(self, url, at, body):
-        path = self._path(url)
+    def _keep(self, url, at, body, tag=''):
+        path = self._path(url, tag)
         tmp = f'{path}.{threading.get_ident()}.tmp'
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump({'version': CACHE_VERSION, 'url': url, 'at': at, 'check': _check(body), 'body': body}, f)
+                json.dump({'version': CACHE_VERSION, 'url': url, 'tag': tag, 'at': at,
+                           'check': _check(body), 'body': body}, f)
             os.replace(tmp, path)
         except OSError:
             pass                    # a full disk must not stop the update
 
-    def read(self, url, parse):
+    def read(self, url, parse, tag=''):
         """parse(bytes) of a page, from the cache while it is fresh. Raises FormatError or OSError."""
-        kept, now = self._kept(url), self.clock()
+        kept, now = self._kept(url, tag), self.clock()
         if kept and (not self.refresh or now - kept[0] < FRESH):
             return self._used(*kept)
         if not self.refresh:
@@ -164,7 +173,7 @@ class Web:
                 self.saved, self.error = True, e
             return self._used(*kept)
         body = json.loads(json.dumps(body))         # the same shape now as when it comes from the cache
-        self._keep(url, now, body)
+        self._keep(url, now, body, tag)
         return self._used(now, body)
 
     def _used(self, at, body):
@@ -379,13 +388,347 @@ def parse_ahl_roster(raw):
     return out
 
 
+# --- AHL season stats (theahl.com hockeytech statviewfeed) ------------------------------------------
+# The AHL feed returns JSONP `(...)`.  The players view needs `season=<id>` to select a past season (season_id is
+# accepted only for the current one); goalie stats live behind `position=goalies`.  Rows are compacted to the fields
+# the Centre Ice AHL ratings model reads.
+MIN_AHL_SKATERS, MIN_AHL_GOALIES, MIN_AHL_TEAMS = 50, 10, 2
+_AHL_SKATER_FIELDS = ('player_id', 'name', 'position', 'team_code', 'games_played', 'goals', 'assists', 'points',
+                      'shots', 'plus_minus', 'penalty_minutes', 'power_play_goals', 'short_handed_goals')
+_AHL_GOALIE_FIELDS = ('player_id', 'name', 'team_code', 'games_played', 'minutes_played', 'saves', 'shots',
+                      'save_percentage', 'goals_against', 'goals_against_average', 'wins', 'losses', 'ot_losses',
+                      'shutouts')
+_AHL_SKATER_NUM = ('games_played', 'goals', 'assists', 'points', 'shots', 'plus_minus', 'penalty_minutes',
+                   'power_play_goals', 'short_handed_goals')
+_AHL_GOALIE_NUM = ('games_played', 'saves', 'shots', 'save_percentage', 'goals_against', 'goals_against_average',
+                   'wins', 'losses', 'ot_losses', 'shutouts')
+
+
+def _ahl_json(raw, what):
+    try:
+        body = _feed(raw)
+    except (ValueError, TypeError):
+        raise FormatError(f"theahl.com's feed changed the {what} (not JSON)") from None
+    if not isinstance(body, (dict, list)) or (isinstance(body, dict) and 'error' in body):
+        raise FormatError(f"theahl.com's feed changed the {what}")
+    return body
+
+
+def _ahl_rows(body, what):
+    """Rows of the statviewfeed `sections[0].data` shape."""
+    if isinstance(body, list) and body and isinstance(body[0], dict) and 'sections' in body[0]:
+        sections = body[0]['sections']
+    elif isinstance(body, dict) and 'sections' in body:
+        sections = body['sections']
+    else:
+        raise FormatError(f"theahl.com's feed changed the {what}")
+    if not isinstance(sections, list) or not sections:
+        raise FormatError(f"theahl.com's feed has no {what} sections")
+    out = []
+    for section in sections:
+        data = section.get('data') if isinstance(section, dict) else None
+        if not isinstance(data, list):
+            raise FormatError(f"theahl.com's feed changed the {what} rows")
+        for item in data:
+            row = item.get('row') if isinstance(item, dict) else None
+            if isinstance(row, dict):
+                out.append(row)
+    return out
+
+
+def _ahl_int(row, key, what):
+    if key not in row:
+        raise FormatError(f"theahl.com's feed changed the {what} (missing {key})")
+    text = str(row.get(key) if row.get(key) is not None else '').strip()
+    if text in ('', '-', 'NA', 'null'):
+        return 0
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        raise FormatError(f"theahl.com's feed changed the {what} ({key} is not a number)") from None
+    if not math.isfinite(value):
+        raise FormatError(f"theahl.com's feed changed the {what} ({key} is not a number)")
+    return int(round(value))
+
+
+def _ahl_float(row, key, what):
+    if key not in row:
+        raise FormatError(f"theahl.com's feed changed the {what} (missing {key})")
+    text = str(row.get(key) if row.get(key) is not None else '').strip()
+    if text in ('', '-', 'NA', 'null'):
+        return 0.0
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        raise FormatError(f"theahl.com's feed changed the {what} ({key} is not a number)") from None
+    if not math.isfinite(value):
+        raise FormatError(f"theahl.com's feed changed the {what} ({key} is not a number)")
+    return value
+
+
+def _ahl_minutes(row, what):
+    """The goalie feed writes ice time as MM:SS (or HH:MM:SS); return minutes as a float."""
+    if 'minutes_played' not in row:
+        raise FormatError(f"theahl.com's feed changed the {what} (missing minutes_played)")
+    text = str(row.get('minutes_played') if row.get('minutes_played') is not None else '').strip()
+    if not text or text in ('-', 'NA', 'null'):
+        return 0.0
+    if ':' not in text:
+        try:
+            value = float(text)
+        except (TypeError, ValueError):
+            raise FormatError(f"theahl.com's feed changed the {what} (minutes_played is not a time)") from None
+        if not math.isfinite(value):
+            raise FormatError(f"theahl.com's feed changed the {what} (minutes_played is not a time)")
+        return value
+    try:
+        parts = [int(p) for p in text.split(':')]
+    except (TypeError, ValueError):
+        raise FormatError(f"theahl.com's feed changed the {what} (minutes_played is not a time)") from None
+    if len(parts) == 2:
+        return parts[0] + parts[1] / 60.0
+    if len(parts) == 3:
+        return parts[0] * 60.0 + parts[1] + parts[2] / 60.0
+    raise FormatError(f"theahl.com's feed changed the {what} (minutes_played is not a time)")
+
+
+def parse_ahl_bootstrap(raw):
+    """The AHL feed's bootstrap: current regular season id, the regular seasons (newest first) and the clubs."""
+    body = _ahl_json(raw, 'bootstrap page')
+    if not isinstance(body, dict):
+        raise FormatError("theahl.com's feed changed the bootstrap page")
+    try:
+        current = int(str(body.get('current_season_id')).strip())
+    except (TypeError, ValueError):
+        raise FormatError("theahl.com's feed changed the bootstrap page (no current season)") from None
+    raw_seasons = body.get('regularSeasons')
+    if not isinstance(raw_seasons, list) or not raw_seasons:
+        raise FormatError("theahl.com's feed changed the bootstrap page (no regular seasons)")
+    seasons = []
+    for item in raw_seasons:
+        if not isinstance(item, dict):
+            continue
+        try:
+            sid = int(str(item.get('id')).strip())
+        except (TypeError, ValueError):
+            continue
+        if sid > 0 and sid not in seasons:
+            seasons.append(sid)
+    if not seasons or current <= 0:
+        raise FormatError("theahl.com's feed changed the bootstrap page (no regular seasons)")
+    seasons = [current] + [s for s in seasons if s != current]
+    raw_teams = body.get('teamsNoAll') if isinstance(body.get('teamsNoAll'), list) else body.get('teams')
+    if not isinstance(raw_teams, list):
+        raise FormatError("theahl.com's feed changed the bootstrap page (no teams)")
+    teams = []
+    for t in raw_teams:
+        if not isinstance(t, dict):
+            continue
+        tid = str(t.get('id') or '').strip()
+        name = t.get('name') if isinstance(t.get('name'), str) else ''
+        if tid in ('', '-1') or not name.strip():
+            continue
+        code = t.get('team_code') if isinstance(t.get('team_code'), str) else ''
+        teams.append({'id': tid, 'name': name.strip(), 'code': code.strip().upper()})
+    if len(teams) < MIN_AHL_TEAMS:
+        raise FormatError("theahl.com's feed lists no full set of clubs")
+    return {'current_season': str(current), 'seasons': seasons, 'teams': teams}
+
+
+def parse_ahl_stats_skaters(raw, season=None):
+    """The AHL players view (position=skaters) -> {'season': int, 'players': {str(id): compact skater row}}."""
+    what = 'skater stats'
+    rows = _ahl_rows(_ahl_json(raw, what), what)
+    out = {}
+    for row in rows:
+        for key in _AHL_SKATER_FIELDS:
+            if key not in row:
+                raise FormatError(f"theahl.com's feed changed the {what} (missing {key})")
+        try:
+            pid = int(str(row.get('player_id')).strip())
+        except (TypeError, ValueError):
+            raise FormatError(f"theahl.com's feed changed the {what} (player_id is not a number)") from None
+        if pid <= 0 or str(pid) in out:
+            raise FormatError(f"theahl.com's feed answered with a duplicate or invalid player id in the {what}")
+        pos = str(row.get('position') or '').strip().upper()
+        if pos == 'G':
+            continue                       # the skaters view also carries goalie rows; goalie stats come from the goalie view
+        if pos not in ('C', 'LW', 'RW', 'F', 'D'):
+            raise FormatError(f"theahl.com's feed changed the {what} (position is not a hockey position)")
+        name = str(row.get('name') or '').strip()
+        if not name:
+            raise FormatError(f"theahl.com's feed changed the {what} (a player has no name)")
+        league_team = str(row.get('team_code') or '').strip().upper()
+        if not league_team:
+            raise FormatError(f"theahl.com's feed changed the {what} (a player has no team)")
+        compact = {'player_id': pid, 'name': name, 'position': pos, 'team_code': league_team}
+        for key in _AHL_SKATER_NUM:
+            compact[key] = _ahl_int(row, key, what)
+        out[str(pid)] = compact
+    if len(out) < MIN_AHL_SKATERS:
+        raise FormatError(f"theahl.com's feed answered with incomplete {what} ({len(out)} skaters)")
+    try:
+        season_id = int(season) if season is not None else 0
+    except (TypeError, ValueError):
+        season_id = 0
+    return {'season': season_id, 'players': out}
+
+
+def parse_ahl_stats_goalies(raw, season=None):
+    """The AHL players view (position=goalies) -> {'season': int, 'players': {str(id): compact goalie row}}."""
+    what = 'goalie stats'
+    rows = _ahl_rows(_ahl_json(raw, what), what)
+    out = {}
+    for row in rows:
+        for key in _AHL_GOALIE_FIELDS:
+            if key not in row:
+                raise FormatError(f"theahl.com's feed changed the {what} (missing {key})")
+        try:
+            pid = int(str(row.get('player_id')).strip())
+        except (TypeError, ValueError):
+            raise FormatError(f"theahl.com's feed changed the {what} (player_id is not a number)") from None
+        if pid <= 0 or str(pid) in out:
+            raise FormatError(f"theahl.com's feed answered with a duplicate or invalid player id in the {what}")
+        name = str(row.get('name') or '').strip()
+        if not name:
+            raise FormatError(f"theahl.com's feed changed the {what} (a player has no name)")
+        league_team = str(row.get('team_code') or '').strip().upper()
+        if not league_team:
+            raise FormatError(f"theahl.com's feed changed the {what} (a player has no team)")
+        compact = {'player_id': pid, 'name': name, 'position': 'G', 'team_code': league_team,
+                   'minutes_played': _ahl_minutes(row, what)}
+        for key in _AHL_GOALIE_NUM:
+            compact[key] = _ahl_int(row, key, what) if key in ('games_played', 'saves', 'shots', 'goals_against',
+                                                               'wins', 'losses', 'ot_losses', 'shutouts') \
+                else _ahl_float(row, key, what)
+        compact['shots_against'] = compact.pop('shots')
+        out[str(pid)] = compact
+    if len(out) < MIN_AHL_GOALIES:
+        raise FormatError(f"theahl.com's feed answered with incomplete {what} ({len(out)} goalies)")
+    try:
+        season_id = int(season) if season is not None else 0
+    except (TypeError, ValueError):
+        season_id = 0
+    return {'season': season_id, 'players': out}
+
+
+# --- MoneyPuck.com public seasonSummary CSVs ---------------------------------------------------------
+# Compact rows keep only what the Centre Ice raw-stat ratings engine reads.  Listed public CSVs only;
+# per-user local cache, no redistribution, MoneyPuck.com credit.
+MIN_SKATERS, MIN_GOALIES = 50, 10
+_MP_SKATERS = ('playerId', 'season', 'name', 'team', 'position', 'games_played', 'icetime', 'shifts',
+               'I_F_goals', 'I_F_xGoals', 'I_F_shotsOnGoal', 'I_F_primaryAssists', 'I_F_secondaryAssists',
+               'I_F_points', 'I_F_hits', 'I_F_takeaways', 'I_F_giveaways', 'I_F_penalityMinutes',
+               'shotsBlockedByPlayer', 'OnIce_F_xGoals', 'OnIce_A_xGoals', 'OnIce_F_goals', 'OnIce_A_goals',
+               'onIce_xGoalsPercentage', 'I_F_oZoneShiftStarts', 'I_F_dZoneShiftStarts', 'I_F_highDangerGoals',
+               'I_F_highDangerxGoals', 'I_F_rebounds', 'faceoffsWon', 'faceoffsLost')
+_MP_SKATERS_OPTIONAL = ('gameScore', 'onIce_corsiPercentage', 'onIce_fenwickPercentage',
+                        'I_F_neutralZoneShiftStarts', 'I_F_highDangerShots')
+_MP_GOALIES = ('playerId', 'season', 'name', 'team', 'games_played', 'icetime', 'xGoals', 'goals',
+               'ongoal', 'unblocked_shot_attempts', 'highDangerShots', 'highDangerxGoals', 'highDangerGoals',
+               'lowDangerxGoals', 'lowDangerGoals', 'mediumDangerxGoals', 'mediumDangerGoals', 'xRebounds',
+               'rebounds', 'xFreeze', 'freeze', 'blocked_shot_attempts')
+_MP_TEXT = ('name', 'team', 'position')
+_MP_INT = ('season',)
+
+
+def _mp_value(text, key, label):
+    """A compact CSV cell: text stays text, numbers become int/float, blank/NA becomes None."""
+    if key in _MP_TEXT:
+        return (text or '').strip()
+    raw = (text or '').strip()
+    if raw == '' or raw.lower() in ('na', 'nan', 'null', 'none', '-'):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise FormatError(f'MoneyPuck.com changed the {label} table ({key} is not a number)') from None
+    if not math.isfinite(value):
+        return None
+    if key in _MP_INT or (value.is_integer() and '.' not in raw and 'e' not in raw.lower()):
+        return int(value)
+    return value
+
+
+def _parse_moneypuck(raw, kind):
+    """Shared CSV reader for the two public seasonSummary tables.  Raises FormatError, never leaves it to Web.read."""
+    label = 'skater' if kind == 'skaters' else 'goalie'
+    required = _MP_SKATERS if kind == 'skaters' else _MP_GOALIES
+    optional = _MP_SKATERS_OPTIONAL if kind == 'skaters' else ()
+    least = MIN_SKATERS if kind == 'skaters' else MIN_GOALIES
+    if isinstance(raw, (bytes, bytearray)):
+        try:
+            text = bytes(raw).decode('utf-8-sig')
+        except UnicodeDecodeError:
+            raise FormatError(f'MoneyPuck.com answered with the {label} table in text this app cannot read') from None
+    elif isinstance(raw, str):
+        text = raw.lstrip('\ufeff')
+    else:
+        raise FormatError(f'MoneyPuck.com answered with the {label} table in a shape this app does not read')
+    if not text.strip() or text.lstrip().startswith('<'):
+        raise FormatError(f'MoneyPuck.com answered with the {label} table as a web page, not CSV')
+    try:
+        reader = csv.DictReader(io.StringIO(text, newline=''))
+        fields = reader.fieldnames or []
+        rows = list(reader)
+    except (csv.Error, UnicodeDecodeError, ValueError):
+        raise FormatError(f'MoneyPuck.com answered with the {label} table in a shape this app does not read') from None
+    missing = [c for c in (*required, 'situation') if c not in fields]
+    if missing:
+        raise FormatError(f'MoneyPuck.com changed the {label} table (missing {", ".join(missing)})')
+    if len(rows) > 20000:
+        raise FormatError(f'MoneyPuck.com answered with an implausibly large {label} table')
+    out, seasons = {}, set()
+    extra = [c for c in optional if c in fields]
+    for row in rows:
+        if (row.get('situation') or '').strip().lower() != 'all':
+            continue
+        pid_raw = (row.get('playerId') or '').strip()
+        try:
+            pid = int(pid_raw)
+        except (TypeError, ValueError):
+            raise FormatError(f'MoneyPuck.com changed the {label} table (playerId is not a number)') from None
+        if pid <= 0 or str(pid) in out:
+            raise FormatError(f'MoneyPuck.com answered with a duplicate or invalid player id in the {label} table')
+        season = _mp_value(row.get('season'), 'season', label)
+        if not isinstance(season, int) or season < 1900:
+            raise FormatError(f'MoneyPuck.com changed the {label} table (season is not a year)')
+        seasons.add(season)
+        if len(seasons) > 1:
+            raise FormatError(f'MoneyPuck.com answered with the {label} table for more than one season')
+        compact = {'playerId': pid, 'season': season}
+        for c in required:
+            if c in ('playerId', 'season'):
+                continue
+            compact[c] = _mp_value(row.get(c), c, label)
+        for c in extra:
+            compact[c] = _mp_value(row.get(c), c, label)
+        if not compact.get('name'):
+            raise FormatError(f'MoneyPuck.com changed the {label} table (a player has no name)')
+        out[str(pid)] = compact
+    if len(out) < least:
+        raise FormatError(f'MoneyPuck.com answered with an incomplete {label} table ({len(out)} rows)')
+    return {'season': next(iter(seasons)), 'players': out}
+
+
+def parse_moneypuck_skaters(raw):
+    """MoneyPuck.com skaters.csv (situation=all) -> {'season': int, 'players': {str(id): compact row}}."""
+    return _parse_moneypuck(raw, 'skaters')
+
+
+def parse_moneypuck_goalies(raw):
+    """MoneyPuck.com goalies.csv (situation=all) -> {'season': int, 'players': {str(id): compact row}}."""
+    return _parse_moneypuck(raw, 'goalies')
+
+
 # --- everything an update needs --------------------------------------------------------------------
 NAMES = {'nhl': 'NHL.com rosters', 'stats': 'NHL.com season numbers', 'letters': 'NHL.com game reports',
-         'lines': 'Daily Faceoff', 'ahl': 'AHL rosters', 'seasons': 'NHL.com past seasons', 'edge': 'NHL Edge'}
+         'lines': 'Daily Faceoff', 'ahl': 'AHL rosters', 'seasons': 'NHL.com past seasons', 'edge': 'NHL Edge',
+         'moneypuck': 'MoneyPuck.com', 'ahl_stats': 'AHL stats'}
 
 
-def _ask(web, url, parse):
-    return lambda: web.read(url, parse)
+def _ask(web, url, parse, tag=''):
+    return lambda: web.read(url, parse, tag=tag)
 
 
 def gather(parts, clubs, refresh=True, progress=None):
@@ -393,8 +736,10 @@ def gather(parts, clubs, refresh=True, progress=None):
     'ahl': {club name in the game: [player]}, 'sources': [...]} for the wanted `parts` ('nhl' always) and `clubs` (all 32
     rosters are read whatever the clubs: a player may come from any). Raises SyncError without the NHL rosters."""
     progress = progress or (lambda text, done, total: None)
-    total = [32 + 32 * ('stats' in parts) + len(clubs) * (2 * ('letters' in parts) + ('lines' in parts))
-             + 33 * ('ahl' in parts) + 64 * ('ratings' in parts)]
+    need_stats = any(p in parts for p in ('stats', 'ratings', 'moneypuck'))
+    total = [32 + 32 * need_stats + len(clubs) * (2 * ('letters' in parts) + ('lines' in parts))
+             + 33 * ('ahl' in parts) + 64 * ('ratings' in parts) + 6 * ('moneypuck' in parts)
+             + 7 * ('ahl_stats' in parts)]
     count = [0]
     data = {'nhl': {}, 'stats': {}, 'letters': {}, 'lines': {}, 'ahl': {}, 'sources': []}
 
@@ -428,55 +773,78 @@ def gather(parts, clubs, refresh=True, progress=None):
     data['nhl'] = got
     note('nhl', {})
     detail = {}                           # 'skaters'/'goalies' -> NHL id -> {season: row of one club}
-    if 'stats' in parts:
+    if need_stats:
         got, bad = run('stats', {c: lambda w, c=c: _ask(w, f'{NHL}/club-stats/{c}/now', parse_stats) for c in CLUBS})
         for page in got.values():
             for kind in ('skaters', 'goalies'):
                 for nhl_id, row in page[kind].items():
                     by = detail.setdefault(kind, {}).setdefault(nhl_id, {})
                     by[page['season']] = row if page['season'] not in by else _combine(by[page['season']], row)
-        for kind, pid, by in ((k, pid, by) for k, rows in detail.items() for pid, by in rows.items()):
-            if not by:
-                continue
-            row, n = by[max(by)], by[max(by)].get('gamesPlayed') or 0
-            if not n:
-                continue
-            if kind == 'goalies':
-                data['stats'][pid] = [n, row.get('savePercentage') or 0.88, row.get('gamesStarted') or 0]
-            else:
-                data['stats'][pid] = [n, (row.get('points') or 0) / n, (row.get('avgTimeOnIcePerGame') or 0) / 60]
-        note('stats', bad)
-        if 'ratings' in parts:
-            seasons = sorted({p['season'] for p in got.values() if p.get('season')}, reverse=True)
-            if seasons:
-                cur = seasons[0]
-                y = cur // 10000
-                old = [(y - 1) * 10000 + y, (y - 2) * 10000 + y - 1]
-                past, bad = run('seasons', {f'{c}/{s}': (lambda w, c=c, s=s: _ask(w, f'{NHL}/club-stats/{c}/{s}/2', parse_stats))
-                                           for s in old for c in CLUBS})
-                for page in past.values():
-                    if page.get('season') not in old:
-                        continue
-                    for kind in ('skaters', 'goalies'):
-                        for nhl_id, row in page[kind].items():
-                            by = detail.setdefault(kind, {}).setdefault(nhl_id, {})
-                            by[page['season']] = row if page['season'] not in by else _combine(by[page['season']], row)
-                note('seasons', bad)
-                merged = {}
+        if 'stats' in parts:
+            for kind, pid, by in ((k, pid, by) for k, rows in detail.items() for pid, by in rows.items()):
+                if not by:
+                    continue
+                row, n = by[max(by)], by[max(by)].get('gamesPlayed') or 0
+                if not n:
+                    continue
+                if kind == 'goalies':
+                    data['stats'][pid] = [n, row.get('savePercentage') or 0.88, row.get('gamesStarted') or 0]
+                else:
+                    data['stats'][pid] = [n, (row.get('points') or 0) / n, (row.get('avgTimeOnIcePerGame') or 0) / 60]
+            note('stats', bad)
+    if 'moneypuck' in parts:
+        seasons_now = sorted({p['season'] for p in got.values() if p.get('season')}, reverse=True)
+        if seasons_now:
+            y = seasons_now[0] // 10000
+            years = [y, y - 1, y - 2]
+            jobs = {}
+            for yr in years:
+                for kind, parser in (('skaters', parse_moneypuck_skaters), ('goalies', parse_moneypuck_goalies)):
+                    jobs[f'{kind}/{yr}'] = (lambda w, yr=yr, kind=kind, parser=parser:
+                                            _ask(w, MONEYPUCK.format(year=yr, kind=kind), parser))
+            got_mp, bad_mp = run('moneypuck', jobs)
+            seasons_mp = {}
+            for yr in years:
+                seasons_mp[str(yr)] = {}
                 for kind in ('skaters', 'goalies'):
-                    for pid, by in detail.get(kind, {}).items():
-                        merged.setdefault(pid, {}).update(by)
-                data['ratings'] = {'seasons': [cur, *old], 'players': merged, 'edge': {}}
-                skaters = sorted({str(p['nhl']) for club in data['nhl'].values() for p in club if p['position'] != 'G'})
-                if skaters:
-                    total[0] += len(skaters)
-                    edge, bad = run('edge', {i: (lambda w, i=i: _ask(w, f'{NHL}/edge/skater-comparison/{i}/{cur}/2', parse_edge))
-                                            for i in skaters})
-                    data['ratings']['edge'] = edge
-                    if bad:
-                        note('edge', {}, f'NHL Edge has no numbers for {len(bad)} player' + ('' if len(bad) == 1 else 's') + '.')
-                    else:
-                        note('edge', {})
+                    seasons_mp[str(yr)][kind] = got_mp.get(f'{kind}/{yr}')
+            data['moneypuck'] = {'years': years, 'seasons': seasons_mp}
+            note('moneypuck', bad_mp)
+        else:
+            data['sources'].append({'key': 'moneypuck', 'name': NAMES['moneypuck'], 'as_of': '',
+                                    'saved': not refresh, 'detail': '',
+                                    'problem': 'No NHL season numbers were available, so MoneyPuck.com was not read.'})
+    if 'ratings' in parts:
+        seasons = sorted({p['season'] for p in got.values() if p.get('season')}, reverse=True)
+        if seasons:
+            cur = seasons[0]
+            y = cur // 10000
+            old = [(y - 1) * 10000 + y, (y - 2) * 10000 + y - 1]
+            past, bad = run('seasons', {f'{c}/{s}': (lambda w, c=c, s=s: _ask(w, f'{NHL}/club-stats/{c}/{s}/2', parse_stats))
+                                       for s in old for c in CLUBS})
+            for page in past.values():
+                if page.get('season') not in old:
+                    continue
+                for kind in ('skaters', 'goalies'):
+                    for nhl_id, row in page[kind].items():
+                        by = detail.setdefault(kind, {}).setdefault(nhl_id, {})
+                        by[page['season']] = row if page['season'] not in by else _combine(by[page['season']], row)
+            note('seasons', bad)
+            merged = {}
+            for kind in ('skaters', 'goalies'):
+                for pid, by in detail.get(kind, {}).items():
+                    merged.setdefault(pid, {}).update(by)
+            data['ratings'] = {'seasons': [cur, *old], 'players': merged, 'edge': {}}
+            skaters = sorted({str(p['nhl']) for club in data['nhl'].values() for p in club if p['position'] != 'G'})
+            if skaters:
+                total[0] += len(skaters)
+                edge, bad = run('edge', {i: (lambda w, i=i: _ask(w, f'{NHL}/edge/skater-comparison/{i}/{cur}/2', parse_edge))
+                                        for i in skaters})
+                data['ratings']['edge'] = edge
+                if bad:
+                    note('edge', {}, f'NHL Edge has no numbers for {len(bad)} player' + ('' if len(bad) == 1 else 's') + '.')
+                else:
+                    note('edge', {})
     if 'lines' in parts:
         data['lines'], bad = run('lines', {c: lambda w, c=c: _ask(w, FACEOFF.format(slug=SLUGS[c]), parse_lines)
                                            for c in clubs})
@@ -491,7 +859,8 @@ def gather(parts, clubs, refresh=True, progress=None):
         missing = {**bad, **{c: worse[g] for c, g in games.items() if g in worse}}
         note('letters', missing, '' if games or missing else 'No game of this season has been played yet.')
     if 'ahl' in parts:
-        first, bad = run('ahl', {'the list of clubs': lambda w: _ask(w, AHL + '&view=bootstrap', parse_ahl_clubs)})
+        first, bad = run('ahl', {'the list of clubs': lambda w: _ask(
+            w, AHL + '&view=bootstrap', parse_ahl_clubs, tag='ahl_clubs')})
         if first:
             top = first['the list of clubs']
             got, bad = run('ahl', {name: lambda w, i=i: _ask(
@@ -499,6 +868,32 @@ def gather(parts, clubs, refresh=True, progress=None):
                 for i, name in top['clubs']})
             data['ahl'] = got
         note('ahl', bad)
+    if 'ahl_stats' in parts:
+        first, bad = run('ahl_stats', {'bootstrap': lambda w: _ask(
+            w, AHL + '&view=bootstrap', parse_ahl_bootstrap, tag='ahl_stats')})
+        if first:
+            boot = first['bootstrap']
+            seasons = boot['seasons'][:3]
+            total[0] += 2 * len(seasons) - 6
+            jobs = {}
+            for sid in seasons:
+                jobs[f'skaters/{sid}'] = (
+                    lambda w, sid=sid: _ask(
+                        w, f'{AHL}&view=players&season={sid}&season_id={sid}&limit=5000&position=skaters',
+                        lambda raw, sid=sid: parse_ahl_stats_skaters(raw, sid)))
+                jobs[f'goalies/{sid}'] = (
+                    lambda w, sid=sid: _ask(
+                        w, f'{AHL}&view=players&season={sid}&season_id={sid}&limit=5000&position=goalies&qualified=all',
+                        lambda raw, sid=sid: parse_ahl_stats_goalies(raw, sid)))
+            got_stats, bad_stats = run('ahl_stats', jobs)
+            players = {str(sid): {'skaters': got_stats.get(f'skaters/{sid}'),
+                                  'goalies': got_stats.get(f'goalies/{sid}')} for sid in seasons}
+            data['ahl_stats'] = {'current_season': boot['current_season'], 'seasons': seasons,
+                                 'teams': boot['teams'], 'players': players}
+            all_bad = {**bad, **bad_stats}
+            note('ahl_stats', all_bad)
+        else:
+            note('ahl_stats', bad)
     progress('Working out the changes', total[0], total[0])
     return data
 

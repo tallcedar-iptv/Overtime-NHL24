@@ -1,5 +1,8 @@
 # Your NHL 24 game files: add them under game\; never commit them
 /game/
+/game-UPDATE/
+/game-UPDATE.ot24-*/
+/.ot24-update-*/
 
 # Emulator builds you add or download (the included one is emulator/dist)
 /NHL24-PC-*/
@@ -25,3 +28,11 @@ emulator/dist/user/texture_override/
 *.pkg
 *.roster
 RosterCustom*/
+
+# Local user materials and runtime data: never commit (game files, packages, Oodle DLL, saves, logs)
+/mods/
+/oo2core_9_win64.dll
+/emulator/dist/user/*
+!/emulator/dist/user/config.json
+!/emulator/dist/user/input_config/
+!/emulator/dist/user/patches/

@@ -12,6 +12,17 @@ CREDITS = (
      'text': "How NHL 24's roster saves are read and written.", 'url': 'https://github.com/hilals/nhl24-roster-tool'},
     {'id': 'shadps4', 'name': 'shadPS4', 'licence': 'GPL-2.0-or-later',
      'text': 'The emulator both builds are made from.', 'url': 'https://github.com/shadps4-emu/shadPS4'},
+    {'id': 'centre_ice_mods', 'name': 'Centre Ice Mods', 'licence': 'third-party',
+     'text': 'The Centre Ice Modding Suite formats Overtime reimplements: textures, scorebugs, roster databases and mod packaging. Also the Centre Ice rating model ideas.',
+     'url': ''},
+    {'id': 'moneypuck', 'name': 'MoneyPuck.com', 'licence': 'free for non-commercial use',
+     'text': 'Public seasonSummary skater/goalie CSVs used (user-triggered, local cache only, raw data not redistributed) '
+             'to estimate Centre Ice-style ratings for NHL players. Listed public CSVs only; no unlisted scraping.',
+     'url': ''},
+    {'id': 'ahl_hockeytech', 'name': 'AHL hockeytech feed', 'licence': 'public league stats feed',
+     'text': 'AHL skater/goalie season stats used (user-triggered, local cache only, raw data not redistributed) '
+             'to estimate Centre Ice-style ratings for AHL players.',
+     'url': ''},
 )
 NOTE = ('Not connected to or endorsed by EA SPORTS, the NHL or Sony. You need your own copy of NHL 24. '
         'It holds no game files.')
@@ -19,4 +30,4 @@ NOTE = ('Not connected to or endorsed by EA SPORTS, the NHL or Sony. You need yo
 
 def link(ident):
     """The address behind a credit, or None."""
-    return next((c['url'] for c in CREDITS if c['id'] == ident), None)
+    return next((c['url'] or None for c in CREDITS if c['id'] == ident), None)

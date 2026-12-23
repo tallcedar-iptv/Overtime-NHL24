@@ -98,7 +98,7 @@ a:hover { color: var(--accent-hi); text-decoration: underline; }
 .compact .headtools { top: 6px; height: 32px; }
 .compact .htool { font-size: 13px; padding: 0 12px; }
 
-/* --- tabs: [L1] Setup · Patch | Roster · Lines · Strategy [R1] --- */
+/* --- tabs: [L1] Setup · Patch | Roster · Lines · Strategy | Mods | Suite [R1] --- */
 .tabs { position: relative; z-index: 1; display: flex; justify-content: center; align-items: center; gap: 14px;
   margin: 10px 0 12px; flex: none; }
 .tabset { position: relative; display: flex; align-items: stretch; padding: 0 2px 5px; }
@@ -106,16 +106,21 @@ a:hover { color: var(--accent-hi); text-decoration: underline; }
   letter-spacing: .1em; color: var(--text-3); cursor: pointer; white-space: nowrap; transition: color .18s var(--ease); }
 .tabset button:hover { color: var(--text-soft); }
 .tabset button.on { color: var(--accent); }
-/* the line before ROSTER: Setup and Patch get the game ready, Roster onwards edit it (owner 2026-11-25) */
-.tabset button:nth-of-type(3) { margin-left: 15px; }
-.tabset button:nth-of-type(3)::before { content: ''; position: absolute; left: -8px; top: 6px; bottom: 6px; width: 1px;
-  background: var(--text-off); transform: skewX(var(--slant)); }
+/* the line before ROSTER (Setup+Patch | Roster+Lines+Strategy), before MODS (| Mods) and before SUITE (| Suite) */
+.tabset button.tab-roster, .tabset button.tab-mods { margin-left: 15px; }
+.tabset button.tab-roster::before, .tabset button.tab-mods::before { content: ''; position: absolute; left: -8px;
+  top: 6px; bottom: 6px; width: 1px; background: var(--text-off); transform: skewX(var(--slant)); }
+.tabset button.tab-suite { margin-left: 15px; }
+.tabset button.tab-suite::before { content: ''; position: absolute; left: -8px;
+  top: 6px; bottom: 6px; width: 1px; background: var(--text-off); transform: skewX(var(--slant)); }
 .tabset .thumb { position: absolute; z-index: 0; bottom: 0; left: 0; height: var(--focus-bar); background: var(--accent);
   box-shadow: 0 0 12px var(--glow); transition: transform .26s var(--ease), width .26s var(--ease); }
 @media (max-width: 1100px) {
   .tabset button { padding: 4px 8px 3px; font-size: 14px; letter-spacing: .06em; }
-  .tabset button:nth-of-type(3) { margin-left: 11px; }
-  .tabset button:nth-of-type(3)::before { left: -6px; }
+  .tabset button.tab-roster, .tabset button.tab-mods { margin-left: 11px; }
+  .tabset button.tab-roster::before, .tabset button.tab-mods::before { left: -6px; }
+  .tabset button.tab-suite { margin-left: 11px; }
+  .tabset button.tab-suite::before { left: -6px; }
 }
 @media (max-width: 1000px) {
   .tabs .keycap { display: none; }

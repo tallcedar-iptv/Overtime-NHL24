@@ -13,7 +13,8 @@ from . import about, launch, paths
 from .registry import Part
 
 TEAM_TABS = ('roster', 'lines', 'strategy')
-TAB_LABELS = {'setup': 'Setup', 'patch': 'Patch', 'roster': 'Roster', 'lines': 'Lines', 'strategy': 'Strategy'}
+TAB_LABELS = {'setup': 'Setup', 'patch': 'Patch', 'roster': 'Roster', 'lines': 'Lines', 'strategy': 'Strategy',
+              'mods': 'Mods', 'suite': 'Suite'}
 OPEN_KINDS = ('.txt', '.log', '.csv', '.json', '.md')       # files open_path may open (never a program)
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
@@ -132,7 +133,7 @@ class Shell(Part):
     def open_link(self, ident):
         """Open a credit's page in the browser (the About window; only the known ones)."""
         url = about.link(ident)
-        if url is None:
+        if not url:
             return {'error': 'There is no such link.'}
         webbrowser.open(url)
         return {'ok': True}

@@ -206,6 +206,98 @@ its UI-string hook for **APP_VER 01.00 and 01.60**, and hides the leftover Coyot
 (`ARRAYBLANK`); the textures alone do not need a Utah roster file. The button is also the restore when a build is missing
 the textures (e.g. a freshly downloaded hilals build).
 
+## Patch: Ratings Model
+
+Patch has exactly two modes: **Roster update** and **Roster + ratings**. Roster + ratings applies today's NHL rosters
+and lines and also computes ratings for every NHL and AHL player in the open roster: press Check and the
+app fetches current and prior season raw stats from MoneyPuck.com public `seasonSummary` CSVs (NHL; cached per user;
+listed public CSVs only, free for non-commercial use, no redistribution, credit **MoneyPuck.com**), NHL Edge current
+skater numbers, NHL.com club stats and the AHL hockeytech feed (AHL skaters and goalies), estimates group ratings with a
+model calibrated against the 799-row calibration snapshot, maps them to card attributes and writes the proven
+overall. Nothing is fetched at startup or tab show and nothing is applied until you press Apply; roster moves, line
+changes and rating changes share one preview/apply/undo/save step. ECHL, European, junior, legacy and free-agent players
+are left unchanged and counted separately as outside the model scope; missing or thin stats keep the prior rating with a
+low-confidence reason. This is not an exact reproduction (offline validation: skater ~0.84 MAE, 99% within
++/-3; goalie ~0.81 MAE, 99% within +/-3). There is no third ratings mode and no local ratings-file picker/import; the app
+never reads or exposes `ratings.json` (calibration-only, never read, imported or shipped by the app). Credit: **MoneyPuck.com** and
+the **AHL hockeytech feed**. External 799-row validation runs only when `OT24_CI_SNAPSHOT`/`OT24_CI_RAW_DIR` names an
+external snapshot (skipped when unset; no snapshot data is in the repo).
+
+## Mods
+
+The **Mods** tab installs and reverts a Centre Ice mod package (`.cimspkg`) through Overtime's own engine. You supply the
+package yourself: none is bundled, downloaded or committed. It never runs `CIMS-Mod-Installer.exe`.
+
+Requirements: NHL24PC V3.2 layout with the US game (`CUSA37933`) base `01.00` plus the US `01.60` update in `game-UPDATE`
+(a US `01.00` base alone or the EU build is refused with a plain message), the game closed, and enough free space on the
+game and backup drives (checked in bytes; the 2026.12.15 package needs about 17.2 GB on the game drive and 3.3 GB for its
+backup, more than Centre Ice's 18,239,479,953-byte formula when the drives are counted separately).
+
+One game folder is shared by the builds (`game\` and `game-UPDATE\` through `game_path.txt`): the tab warns when more than
+one build uses the same folder. Build kind never enables or blocks a mod; `game\eboot.bin`, `package.mft`, `sce_sys\`
+metadata and `.orig` files are never mod targets.
+
+Overtime backs up the original bytes in `%LOCALAPPDATA%\OvertimeNHL24\backups\mods\<timestamp>\` (`manifest.json`,
+`state.json`, `data.bin`), writes each target through a temporary file beside it, flushes and replaces atomically, verifies
+the written hash, rolls back on failure and reverts cleanly. It never reads, changes or deletes Centre Ice's own
+`user\cims_mod_backup`; if that backup exists, Apply is refused so Centre Ice's own Uninstall stays intact. A backup left
+by an interrupted install or a corrupt backup is reported and left alone, never silently rewritten.
+
+Every package carries one whole item in the current format (no per-feature selection). The Mods page is ordered
+**1 Mod package -> 2 Game / Check game -> 3 Changes**. Once a fresh check confirms the game matches stock, the button
+reads Game checked and is disabled until the package or a game file changes. Installing or reverting a package
+automatically syncs the Suite tab (its cached game facts/index/slots are cleared and the Suite Game page shows the
+synced state). The `.cimspkg` package only changes game data (rosters, lines, captains, goalie masks/gear); Scorebug and
+the other Suite tools are in the Suite tab and need no package. Style movies come automatically from your own
+`CenterIceModdingSuite.exe` (Centre Ice suite files) or the game's own files; nothing needs to be copied by hand.
+Credit for the `.cimspkg` format and engine ideas: **Centre Ice Mods** (independent reimplementation; no Centre Ice
+binaries or payloads included).
+
+## Suite
+
+The **Suite** tab (after Mods, Ctrl+7; non-team, no rail or Save bar) reimplements the Centre Ice Modding Suite formats
+for your own game folder: Gen4b textures (list, search, PNG preview/export, replacement pictures added to a mod list),
+scorebug settings (ESPN+ 56 / NHL on Prime Video 52, `.nhl24bug` pack import/export, movie settings block read/write,
+in-game readout, schematic preview, apply through both scoreclock game movies), the generic T3DB roster database
+editor (loose `.db` files always; the five game databases read from the game, CSV export/import, copy from
+`nhl_game` to the other four), the Suite mod list with apply/undo/restore stock, and a `.cimspkg` builder + read-only
+inspect. It also includes the **US 1.60 update helper**: choose your own fake-signed US 1.60 PKG (CUSA37933, patch
+01.60) or an extracted `game-UPDATE` folder (Overtime also looks in its `updates` folder and your Centre Ice folder).
+For a PKG Overtime runs the bundled `emulator\dist\nhl24.exe --extract-pkg ... --pkg-info`, extracts to a temporary
+staging folder on the game drive, checks every one of the 24 stock `game-UPDATE` targets (21 patch hashes/sizes plus 3
+absent add paths), requires the game closed and about 6 GB free, swaps `game-UPDATE` atomically and keeps a rollback;
+`game\` is never edited. Install and roll back both ask for confirmation first and use the same US write gates (EU,
+unknown and Centre Ice backup roots are refused; an installed Mods package is layered on top of and shown as a note on
+Suite Game). When the game already has the US 01.60 update in `game-UPDATE`, Suite Game shows **US 1.60 already
+installed** and hides the install/choose controls; the install flow only appears for a missing or other update, and
+rollback only when Overtime installed it or a backup exists. A retail Sony package gets the plain message that only the
+fake-signed (scene) update package can be installed on PC. No `NHL24PC Install.bat` dependency and no S: drive access.
+
+What works where:
+
+- **US 01.00 base alone** (`CUSA37933`, no `game-UPDATE`/Patch layer): reads, texture preview/export, scorebug
+  settings/packs/readout/preview, loose `.db` editing, package build/inspect and mod-list authoring. Game-file
+  writes are refused with a plain explanation; the US 1.60 update helper can install your own US 1.60 package.
+- **US 01.00 + US 1.60 update** (`game-UPDATE\Patch` present): writes are allowed when the game is closed and
+  every gate passes (blanket, same-size/append-only writes with backup, read-back and rollback; undo/restore stock
+  under `%LOCALAPPDATA%\OvertimeNHL24\backups\suite`).
+- **EU build** (`CUSA37934`): labelled unverified and read-only; no game-file writes.
+
+The Suite tab works on large real games: the bundle index handles the full game (about 1.41M entries; cached), and the
+texture browser scans about 171k real textures in roughly 8-12 seconds with the optional Oodle library loaded (slot rows
+are cached; the scan shows progress and can be cancelled). Suite writes are allowed on top of an installed Mods package
+(shown with a layering note); Mods Install/Revert automatically clears stale Suite caches and refreshes the tab. The
+selected Suite sub-tab is highlighted in accent red. Nothing external is bundled or downloaded: the Oodle library
+(`oo2core_9_win64.dll`) is optional and auto-discovered read-only next to Overtime or in your Centre Ice folder (or set
+explicitly; its SHA-256 is logged); the scorebug base style movie is taken automatically from your own
+`CenterIceModdingSuite.exe` Centre Ice suite bundle or the game's legacy scoreclock movie (an optional style folder
+override is available in Suite Settings); `nhl_game-meta.xml` is found automatically in the game legacy files (cached
+under `suite/meta-cache`) or picked from your own files, and pictures are picked from your own files; team names and
+colours come from the open roster (with the 32-club fallback) and can be edited. Missing inputs show a plain message
+and nothing is copied from Centre Ice or downloaded. The Suite never uses the network. Centre Ice's own backups are
+never read, changed or deleted. Credit: **Centre Ice Mods** for the formats Overtime reimplements (independent
+reimplementation; no Centre Ice binaries, game files or mod payloads are shipped).
+
 ## The Tallcedar-native build (`hajdeo-vram`)
 
 `emulator\dist`, when its `nhl24.exe` is there: HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + the VRAM

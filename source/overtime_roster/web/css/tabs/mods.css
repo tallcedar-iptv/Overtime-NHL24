@@ -1,0 +1,41 @@
+/* Mods tab: 1 Mod package, 2 Game, 3 Changes. Rules sit under .tab-mods and use the prefix .md-.
+   Tokens from tokens.css; parts from app.css (docs/CONTRACT.md "Look"). */
+
+.tab-mods .columns.md { grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); }
+.tab-mods .md-body { display: flex; flex-direction: column; gap: 9px; }
+.tab-mods .md-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.tab-mods .md-note { font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+.tab-mods .md-problem { padding: 6px 12px 6px 14px; background: var(--tile); box-shadow: inset 3px 0 0 var(--bad);
+  font-size: 13px; line-height: 1.4; color: var(--text-soft); overflow-wrap: anywhere; }
+.tab-mods .md-facts { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.tab-mods .md-facts > div { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.tab-mods .md-facts dt { font: 700 12.5px/1.6 var(--font-head); font-stretch: var(--head-stretch); font-style: var(--head-style);
+  letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+.tab-mods .md-facts dd { margin: 0; min-width: 0; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.tab-mods .md-item { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 9px 13px; background: var(--tile);
+  box-shadow: inset 3px 0 0 var(--metal-flat); }
+.tab-mods .md-item-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14.5px; color: var(--text); }
+.tab-mods .md-features { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--text-soft); }
+.tab-mods .md-features li + li { margin-top: 2px; }
+.tab-mods .md-status { padding: 8px 10px; background: var(--tile); font-size: 14px; font-weight: 600; line-height: 1.4;
+  color: var(--text); box-shadow: inset 3px 0 0 var(--text-off); }
+.tab-mods .md-status.good { color: var(--good); box-shadow: inset 3px 0 0 var(--good); }
+.tab-mods .md-status.caution { color: var(--caution); box-shadow: inset 3px 0 0 var(--caution); }
+.tab-mods .md-status.bad { color: var(--bad); box-shadow: inset 3px 0 0 var(--bad); }
+.tab-mods .md-disk { display: flex; flex-direction: column; gap: 3px; padding: 7px 10px 7px 13px; background: var(--tile);
+  box-shadow: inset 3px 0 0 var(--metal-flat); font-size: 13px; line-height: 1.45; color: var(--text-soft); }
+.tab-mods .md-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tab-mods .md-typed { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tab-mods .md-typed .field { flex: 1 1 240px; min-width: 160px; }
+
+@media (max-width: 1100px) {
+  .tab-mods .columns.md { grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr); }
+  .tab-mods .md-body { gap: 7px; }
+  .tab-mods .md-features { font-size: 12.5px; }
+}
+@media (max-width: 900px), (max-height: 600px) {
+  .tab-mods .columns.md { grid-template-columns: minmax(0, 1fr); }
+}
+.compact .tab-mods .md-body { gap: 6px; }
+.compact .tab-mods .md-status { padding: 5px 8px; font-size: 13px; }
+.compact .tab-mods .md-item { padding: 5px 8px 5px 10px; }

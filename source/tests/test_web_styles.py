@@ -36,6 +36,18 @@ def test_only_the_dialog_dim_blurs():
     assert not bad, 'backdrop-filter outside the dialog dim:\n' + '\n'.join(bad)
 
 
+def test_index_links_every_tab_stylesheet():
+    from overtime_roster.window import main as app_main
+    index = (WEB / 'index.html').read_text(encoding='utf-8')
+    linked = set(re.findall(r'<link rel="stylesheet" href="([^"]+)">', index))
+    for tab in app_main.TABS:
+        rel = f'css/tabs/{tab}.css'
+        assert rel in linked, rel
+        assert (WEB / rel).is_file(), rel
+    missing = sorted(rel for rel in linked if not (WEB / rel).is_file())
+    assert not missing, f'index.html links missing stylesheets: {missing}'
+
+
 def test_blur_finder_sees_a_blurred_card():
     assert blurred_rules('.a { color: red; }\n/* .x { backdrop-filter: blur(2px); } */\n'
                          '.card { -webkit-backdrop-filter: blur(1px); backdrop-filter: blur(18px) saturate(1.25); }\n'

@@ -74,7 +74,7 @@ export function AboutWindow({ meta, onClose }) {
     </div>`}
     <div class="about-list">${(meta.credits || []).map((c) => html`<div key=${c.id} class="about-row">
       <div class="main"><b>${c.name}</b> <span class="chip">${c.licence}</span><div class="sub">${c.text}</div></div>
-      <${Button} small onClick=${() => call('open_link', c.id)} title=${c.url}>Open page<//></div>`)}</div>
+      ${c.url && html`<${Button} small onClick=${() => call('open_link', c.id)} title=${c.url}>Open page<//>`}</div>`)}</div>
     <p class="sub">${meta.note}</p>
   <//>`;
 }

@@ -26,7 +26,7 @@ def test_every_call_and_slice_the_page_uses_exists():
 
 def test_the_page_and_python_have_the_same_tabs():
     ids = re.findall(r"\{ id: '(\w+)', label:", PAGE[WEB / 'js' / 'main.js'])
-    assert ids == ['setup', 'patch', 'roster', 'lines', 'strategy'] == list(app_main.TABS)
+    assert ids == ['setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite'] == list(app_main.TABS)
     assert {cls.TAB for _k, cls in registry.part_classes() if cls.TAB} == set(ids)
 
 

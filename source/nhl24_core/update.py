@@ -11,7 +11,7 @@ import re
 import unicodedata
 from statistics import median
 
-from . import lineups, players, rating_refresh
+from . import lineups, players
 from .errors import EditError
 from .sources import AHL_NAMES, CLUBS, OUT
 from .world import CODES, NUMBERS, ROW_LIMIT, group
@@ -26,14 +26,16 @@ SWITCHES = (
     ('letters', 'Captains', "The C and the A's of each club's last game.", True, 'NHL.com game reports'),
     ('lines', 'Real lines', 'Lines, pairs, goalies, power play and penalty kill as last announced. What is not known is '
      'dealt.', True, 'Daily Faceoff'),
-    ('ahl', 'AHL clubs', 'Puts players the game has on the AHL club that lists them.', False, 'AHL'),
+    ('ahl', 'AHL clubs', 'Puts players the game has on the AHL club that lists them; players on an AHL club that no '
+     'AHL list has go to the free agents.', True, 'AHL'),
     ('ahl_create', 'New AHL players', 'Makes the AHL players the game does not have: a few hundred, with estimated '
-     'ratings. Needs AHL clubs.', False, 'AHL'),
-    ('ratings', 'Attribute-based rating refresh (approximate — not EA-accurate)',
-     'Rewrites the attributes behind the overall of NHL players from what they do per 60 minutes over up to three '
-     'seasons (with small samples shrunk toward the league rate and a young player rising counted), by position and '
-     'playing type; the overall follows them. Skipped when a player has too few NHL games. A guess from numbers, not '
-     'EA\'s formula.', False, 'NHL.com, NHL Edge'))
+     'ratings. Needs AHL clubs.', True, 'AHL'),
+    ('ratings', 'Ratings Model',
+     'Rewrites every NHL and AHL player in the open roster from real stats using the calibrated ratings model: '
+     'MoneyPuck.com + NHL Edge + NHL.com club stats for NHL players, AHL hockeytech stats for AHL players. '
+     'Attributes map from the model groups and the overall uses the proven formula. Players outside the '
+     'NHL/AHL scope (ECHL, European, junior, legacy, free agents) are left unchanged and counted separately. '
+     'A guess from numbers, not EA\'s formula.', False, 'MoneyPuck.com, NHL Edge, NHL.com, AHL'))
 SPARE = (*range(40, 99), *range(10, 40), *range(1, 10))     # the order free numbers are handed out in
 CAP = 84                # the highest overall given to a player nobody has rated
 DEFAULTS = {key: default for key, _l, _n, default, _s in SWITCHES}
@@ -136,8 +138,9 @@ class Matcher:
 
 
 class Run:
-    def __init__(self, world, data, options, clubs, hand, skip=(), take=(), bases=None):
+    def __init__(self, world, data, options, clubs, hand, skip=(), take=(), bases=None, rating_model='centre_ice'):
         self.world, self.data, self.on, self.clubs = world, data, {**DEFAULTS, **options}, list(clubs)
+        self.rating_model = rating_model or 'centre_ice'
         self.hand, self.skip, self.take = hand, set(skip), set(take)
         self.bases = bases            # {str(player id): [rating before the first refresh, what it wrote]}
         self.changes, self.conflicts, self.notes, self.failed = [], [], [], []
@@ -145,7 +148,9 @@ class Run:
         self.unhand = {'club': set(), 'number': set(), 'letter': set(), 'lines': set()}
         self.new = set()                # ids of players made here
         self.hurt = {}                  # club number -> ids out hurt
-        self.ratings = []               # what the rating refresh made of each player (rating_refresh.plan)
+        self.ratings = []               # raw-stat rows the ratings model looked at
+        self.rating_counts = {}         # plan_estimated scope counts: change/same/skipped/unmatched/outside/total/nhl_ahl
+        self.ahl_team_numbers = set()   # game AHL clubs that a real AHL list was read for
 
     # --- bookkeeping
     def _go(self, switch, kind, w, team, text, key=None, reason='', by_hand=None, name=None, position=None):
@@ -200,6 +205,7 @@ class Run:
             self.touched.add(number)
         self.before = {c: set(world.members(NUMBERS[c])) for c in CLUBS}
         wanted = [(p, NUMBERS[c]) for c in CLUBS for p in real[c]]
+        self.ahl_team_numbers = set()
         ahl = self._ahl_players()
         self.matcher = matcher = Matcher(world)
         # the NHL's lists first: a player called up today can be on his AHL club's list too, and is the NHL club's
@@ -230,6 +236,7 @@ class Run:
         if self.on['create']:
             self._create(missing, numbers)
         if self.on['ahl']:
+            self._farm_releases()
             self._farm_moves()
             if self.on['ahl_create']:
                 self._farm_create(farm_missing)
@@ -254,6 +261,7 @@ class Run:
                 self.notes.append(f'The game has no AHL club for {club}.')
                 continue
             out += [(p, n) for p in rows]
+            self.ahl_team_numbers.add(n)
         return out
 
     def _page_ids(self, code):
@@ -399,6 +407,25 @@ class Run:
                     self._move(w, n)
                 except EditError as e:
                     self._fail(w, e)
+
+    def _farm_releases(self):
+        """AHL players on no AHL list (and on no NHL list here) leave the AHL club for free agents.
+
+        Only when most AHL clubs were listed: a failed or partial feed must never empty the AHL rosters."""
+        if len(self.ahl_team_numbers) < 16:
+            return
+        world = self.world
+        for number in sorted(self.ahl_team_numbers):
+            for w in list(world.members(number)):
+                if w in self.farm or w in self.place or w in self.new:
+                    continue
+                by_hand = 'You put him on this club.' if w in self.hand['club'] else ''
+                if self._go('ahl', 'release', w, number, f'{self._where(number)} -> Free agents',
+                            reason='On no AHL list today', by_hand=by_hand):
+                    try:
+                        self._move(w, 0)
+                    except EditError as e:
+                        self._fail(w, e)
 
     def _farm_create(self, missing):
         rows = {}
@@ -579,32 +606,37 @@ class Run:
             lineups.refill(world, number, self.hurt.get(number, ()))
 
     def _ratings(self):
-        """The attribute-based rating refresh (rating_refresh.py). Every player the model could read is touched
-        (high or low confidence; skipped players are left as they are): his attributes are written as a card edit
-        would write them, and the stored overall moves by what those same attributes are worth in the fitted formula
-        (never set on its own). Each player is one tickable change."""
+        """Raw-stat ratings model (centre_ice.plan_estimated). Every NHL and AHL player in the open roster is
+        planned; changed players have their card attributes written and the proven overall written straight to hFLF
+        as one tickable change. Players outside the model scope were counted separately and not touched; any player
+        whose raw data is missing or too thin keeps his prior/start rating with a low-confidence reason."""
         world = self.world
+        from . import centre_ice
         try:
-            planned = rating_refresh.plan(world, self.place, self.data.get('ratings'), self.bases)
+            plan = centre_ice.plan_estimated(world, self.place, self.data, bases=self.bases)
         except (KeyError, TypeError, ValueError, AttributeError) as e:  # a roster this does not read: fail closed
-            self.notes.append(f'Rating refresh skipped: {e}. Nothing in it was changed.')
+            self.notes.append(f'Ratings model skipped: {e}. Nothing in it was changed.')
             return
-        self.ratings = planned
-        for res in planned:
-            if res['confidence'] == 'skipped' or not res['attrs'] or res['new_overall'] is None:
+        self.ratings = plan['rows']
+        self.rating_counts = dict(plan.get('counts') or {})
+        for note in plan.get('notes') or ():
+            if note not in self.notes:
+                self.notes.append(note)
+        for res in plan['rows']:
+            if res.get('status') != 'change' or res.get('id') is None:
                 continue
             w = res['id']
             if w not in world.rated:
                 continue
-            attrs = {a['key']: a['new'] for a in res['attrs']}
-            said = ', '.join(f"{a['label']} {a['old']} -> {a['new']}" for a in res['attrs'])
-            text = f"Overall {res['overall']} -> {res['new_overall']} ({said})"
+            attrs = {a['key']: a['new'] for a in res.get('attrs') or []}
+            said = ', '.join(f"{a['label']} {a['old']} -> {a['new']}" for a in res.get('attrs') or [])
+            text = f"Overall {res['overall']} -> {res['new_overall']}" + (f" ({said})" if said else '')
             if not self._go('ratings', 'rating', w, world.club(w), text, key=f'rating:{w}'):
                 continue
             try:
-                new_overall = players.overall_after(world, w, attrs)
-                players.set_attributes(world, w, attrs)
-                world.set_rating(w, 'hFLF', new_overall)
+                if attrs:
+                    players.set_attributes(world, w, attrs)
+                world.set_rating(w, 'hFLF', res['new_overall'])
             except EditError as e:
                 self._fail(w, e)
 

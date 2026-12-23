@@ -149,14 +149,18 @@
 .modal.gp-notes-modal .gp-vlist b { color: var(--text); }
 .modal.gp-notes-modal .gp-vlist .sp { flex: 1; }
 
-/* the attribute-based rating refresh */
+/* Centre Ice ratings from raw stats */
 .tab-patch .gp-rsum { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 4px 2px; }
 .tab-patch .gp-rsum p { flex: 1; min-width: 240px; margin: 0; }
 .modal.gp-ratings-modal .gp-rlegend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 8px; font-size: 12.5px; color: var(--text-2); }
 .modal.gp-ratings-modal .gp-rcount { color: var(--text); font-weight: 600; }
 .modal.gp-ratings-modal .gp-rlist { max-height: 52vh; overflow: auto; border-top: 1px solid rgba(255, 255, 255, .06); }
-.modal.gp-ratings-modal .gp-rrow { display: grid; grid-template-columns: 62px minmax(120px, 190px) minmax(90px, 150px) 88px minmax(0, 1fr); gap: 6px 8px;
+.modal.gp-ratings-modal .gp-rrow { display: grid; grid-template-columns: 62px minmax(110px, 170px) minmax(90px, 140px) 84px minmax(160px, 1.1fr) minmax(0, 1.4fr); gap: 6px 8px;
   align-items: baseline; padding: 4px 2px; font-size: 12.5px; border-bottom: 1px solid rgba(255, 255, 255, .035); }
+@media (max-width: 1100px) {
+  .modal.gp-ratings-modal .gp-rrow { grid-template-columns: 54px minmax(100px, 150px) minmax(80px, 120px) 78px minmax(0, 1fr); }
+  .modal.gp-ratings-modal .gp-rgroups { grid-column: 2 / -1; }
+}
 .modal.gp-ratings-modal .gp-rrow.has { background: rgba(255, 255, 255, .02); }
 .modal.gp-ratings-modal .gp-rtag { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
 .modal.gp-ratings-modal .gp-rtag.high { color: var(--good); }
@@ -165,6 +169,7 @@
 .modal.gp-ratings-modal .gp-rname { min-width: 0; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal.gp-ratings-modal .gp-rpos { min-width: 0; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal.gp-ratings-modal .gp-rover { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.modal.gp-ratings-modal .gp-rgroups { min-width: 0; color: var(--text-2); overflow-wrap: anywhere; }
 .modal.gp-ratings-modal .gp-rnote { min-width: 0; color: var(--text-2); overflow-wrap: anywhere; }
 .modal.gp-ratings-modal .gp-rrow.c-low .gp-rnote, .modal.gp-ratings-modal .gp-rrow.c-skipped .gp-rnote { color: var(--text-3); }
 
@@ -185,6 +190,6 @@
   .tab-patch .gp-order { display: none; }
 }
 
-/* what to patch: roster update only, or with the attribute-based rating refresh */
+/* what to patch: roster update only, or with Centre Ice ratings */
 .gp-mode { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 0 10px; }
 .gp-mode .small-note { flex: 1 1 220px; min-width: 0; }

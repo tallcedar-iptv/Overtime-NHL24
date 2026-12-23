@@ -1,4 +1,4 @@
-// The window: header, [L1] the tabs [R1], the stage, the Help bar. Each tab is its own module (js/tabs/<id>.js, loaded
+// The window: header, [L1] the tabs [R1], the stage, the Help bar (Setup, Patch | Roster, Lines, Strategy | Mods | Suite). Each tab is its own module (js/tabs/<id>.js, loaded
 // at start, drawn the first time it shows), so one tab's error never stops the others. docs/CONTRACT.md "A tab's page".
 import { html, useState, useEffect, useRef, cls } from './lib.js';
 import { useSlice, useMeta, onEvent } from './store.js';
@@ -20,6 +20,8 @@ export const TABS = [
   { id: 'roster', label: 'Roster', team: true },
   { id: 'lines', label: 'Lines', team: true },
   { id: 'strategy', label: 'Strategy', team: true },
+  { id: 'mods', label: 'Mods' },
+  { id: 'suite', label: 'Suite' },
 ];
 const IDS = TABS.map((t) => t.id);
 const TEAM = new Set(TABS.filter((t) => t.team).map((t) => t.id));

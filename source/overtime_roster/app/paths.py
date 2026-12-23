@@ -8,11 +8,22 @@ BACKUPS = 'backups'     # roster saves as they were before each Save (save.py)
 LOGS = 'logs'
 
 
-def app_home():
+def home_path():
+    """The app's own folder path, without making it (read-only callers use this)."""
     home = os.environ.get('OT24_APP_DIR')
     if not home:
         base = os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), 'AppData', 'Local')
         home = os.path.join(base, FOLDER)
+    return home
+
+
+def app_path(*parts):
+    """A path in the app's folder; nothing is made (for read-only looks)."""
+    return os.path.join(home_path(), *parts)
+
+
+def app_home():
+    home = home_path()
     os.makedirs(home, exist_ok=True)
     return home
 

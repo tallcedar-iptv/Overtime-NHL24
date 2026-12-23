@@ -1,0 +1,1888 @@
+"""Scorebug settings, movie block edits, .nhl24bug packs, apply/read and schematic preview.
+
+Headless and stdlib only (no Controller/Part/shell/window imports). Reimplements the Centre Ice
+Modding Suite's scorebug formats: the ESPN+ (56) and NHL on Prime Video (52) setting tables, the
+``#NHL24KIT_CFG#`` settings block inside Scaleform movies, the zip pack format, legacy game-file
+apply through the Suite write transaction, and the user-supplied style movie sourcing helper
+(reads the user's own CentreIceModdingSuite.exe .NET bundle, never bundled or executed).
+Credit: Centre Ice Mods for the scorebug formats.
+"""
+import hashlib
+import io
+import json
+import math
+import os
+import struct
+import sys
+import time
+import zipfile
+import zlib
+
+from . import paths, suite_image
+from .suite_common import MSG_S_DRIVE, SuiteError, TMP_SUFFIX, is_s_path, write_atomic
+
+
+# --- Styles and descriptor tables (stage 01 formats spec section 7.2; verified 56/52 entries) ---------------------------
+# Tuple layout: (group, key, label, kind, default, min, max, step, tip)
+STYLES = [
+    {'id': 'espn', 'name': 'ESPN+', 'movie': 'score_clock_espn.gfx'},
+    {'id': 'prime', 'name': 'NHL on Prime Video', 'movie': 'score_clock_prime.gfx'},
+]
+STYLE_IDS = ('espn', 'prime')
+STYLE_LIST = [('espn', 'ESPN+'), ('prime', 'NHL on Prime Video')]
+STYLE_ERROR = 'That scorebug style is not one of the two Overtime can edit.'
+
+ESPN_SPECS = [
+    ('Position and size', 'x', 'Left edge (px)', 'Number', '56', '0', '1600', '1', 'Distance from the left of a 1920x1080 screen.'),
+    ('Position and size', 'y', 'Top edge (px)', 'Number', '40', '0', '900', '1', 'Distance from the top of a 1920x1080 screen.'),
+    ('Position and size', 'scale', 'Scale', 'Number', '1', '0.5', '2', '0.05', 'Size of the whole scorebug.'),
+    ('Layout', 'rowH', 'Row height', 'Number', '50', '30', '90', '1', ''),
+    ('Layout', 'leagueW', 'League block width', 'Number', '76', '40', '160', '1', 'The NHL shield and ESPN+ block.'),
+    ('Layout', 'clockW', 'Clock block width', 'Number', '100', '60', '200', '1', ''),
+    ('Layout', 'teamW', 'Team row width', 'Number', '232', '150', '400', '1', ''),
+    ('Layout', 'shotsW', 'Shots column width', 'Number', '78', '50', '150', '1', ''),
+    ('Layout', 'barH', 'Bottom bar height', 'Number', '40', '24', '70', '1', 'The power play / message bar.'),
+    ('Layout', 'logoSize', 'Row logo size', 'Number', '96', '40', '180', '1', ''),
+    ('Layout', 'scoreInset', 'Score column inset', 'Number', '36', '15', '80', '1', "Distance from the row's right edge to the centre of the score."),
+    ('Layout', 'showShield', 'Show NHL shield', 'Flag', '1', '0', '0', '1', ''),
+    ('Layout', 'showEspn', 'Show ESPN+ wordmark', 'Flag', '1', '0', '0', '1', ''),
+    ('Layout', 'showRowLine', 'Line between the rows', 'Flag', '1', '0', '0', '1', ''),
+    ('Colours', 'cLeague', 'League block', 'Colour', '131313', '0', '0', '1', ''),
+    ('Colours', 'cClock', 'Clock block', 'Colour', '3A3A3A', '0', '0', '1', ''),
+    ('Colours', 'cClockText', 'Period and clock text', 'Colour', 'EDEDED', '0', '0', '1', ''),
+    ('Colours', 'cDivider', 'Clock divider', 'Colour', '8E8E8E', '0', '0', '1', ''),
+    ('Colours', 'cText', 'Team text', 'Colour', 'FFFFFF', '0', '0', '1', ''),
+    ('Colours', 'cHighlight', 'Power play highlight', 'Colour', 'F5CF2D', '0', '0', '1', "The power play team's name and other highlighted text."),
+    ('Colours', 'cRowLine', 'Row line', 'Colour', 'DCDCDC', '0', '0', '1', ''),
+    ('Colours', 'cBar', 'Bottom bar', 'Colour', '111111', '0', '0', '1', 'Messages, and power plays when the team colour is off.'),
+    ('Colours', 'cSide', 'Neutral side panel', 'Colour', '1F3E96', '0', '0', '1', 'Side panel messages that belong to neither team.'),
+    ('Text sizes', 'sPeriod', 'Period', 'Number', '29', '12', '60', '1', ''),
+    ('Text sizes', 'sPeriodSuffix', 'Period suffix (ST, ND...)', 'Number', '21', '8', '50', '1', ''),
+    ('Text sizes', 'sClock', 'Clock', 'Number', '32', '12', '60', '1', ''),
+    ('Text sizes', 'sAbbr', 'Team abbreviation', 'Number', '33', '12', '60', '1', ''),
+    ('Text sizes', 'sScore', 'Score', 'Number', '50', '16', '80', '1', ''),
+    ('Text sizes', 'sBar', 'Bottom bar', 'Number', '27', '12', '50', '1', ''),
+    ('Text sizes', 'sSide', 'Side panel', 'Number', '19', '10', '40', '1', ''),
+    ('Text sizes', 'sShots', 'Shots numbers', 'Number', '32', '12', '60', '1', ''),
+    ('Text sizes', 'sShotsLabel', 'Shots label', 'Number', '14', '8', '30', '1', ''),
+    ('Team rows', 'rowGradient', 'Gradient (secondary to primary)', 'Flag', '1', '0', '0', '1', ''),
+    ('Team rows', 'gradA', 'Gradient start (0-255)', 'Number', '70', '0', '255', '1', ''),
+    ('Team rows', 'gradB', 'Gradient end (0-255)', 'Number', '175', '0', '255', '1', ''),
+    ('Team rows', 'darkenLight', 'Darken very light team colours', 'Flag', '1', '0', '0', '1', 'Keeps white text readable on light team colours.'),
+    ('Power play', 'ppTeamColour', "Bar in the team's colour", 'Flag', '1', '0', '0', '1', ''),
+    ('Power play', 'ppLogo', 'Faded team logo in the bar', 'Flag', '1', '0', '0', '1', ''),
+    ('Power play', 'ppLogoSize', 'Logo size', 'Number', '72', '30', '160', '1', ''),
+    ('Power play', 'ppLogoAlpha', 'Logo opacity', 'Number', '0.28', '0', '1', '0.01', ''),
+    ('Power play', 'ppHighlightName', "Highlight the team's name", 'Flag', '1', '0', '0', '1', ''),
+    ('Goal animation', 'goalBanner', 'Goal banner', 'Flag', '1', '0', '0', '1', 'Off: the scoring row flashes instead.'),
+    ('Goal animation', 'cGoalText', 'Banner text', 'Colour', 'DDE1E5', '0', '0', '1', ''),
+    ('Goal animation', 'sGoal', 'Banner text size', 'Number', '112', '40', '160', '1', ''),
+    ('Goal animation', 'goalW', 'Banner width', 'Number', '1010', '500', '1800', '1', ''),
+    ('Goal animation', 'goalPanelW', 'Team panel width', 'Number', '330', '150', '600', '1', ''),
+    ('Goal animation', 'goalLogo', 'Banner logo size', 'Number', '250', '100', '400', '1', ''),
+    ('Goal animation', 'goalLetterX', 'First letter position', 'Number', '432', '200', '1200', '1', ''),
+    ('Goal animation', 'goalLetterStep', 'Letter spacing', 'Number', '132', '60', '250', '1', ''),
+    ('Goal animation', 'goalMinHold', 'Shortest time on screen (s)', 'Number', '4.5', '1', '15', '0.5', ''),
+    ('Goal animation', 'goalMaxHold', 'Longest time on screen (s)', 'Number', '6', '2', '20', '0.5', ''),
+    ('Labels', 'lPowerPlay', 'Power play', 'Text', 'POWERPLAY', '0', '0', '1', ''),
+    ('Labels', 'lGoal', 'Goal banner', 'Text', 'GOAL', '0', '0', '1', ''),
+    ('Labels', 'lShootout', 'Shootout', 'Text', 'SHOOTOUT', '0', '0', '1', ''),
+    ('Timers', 'sideHold', 'Side panel (s)', 'Number', '5', '1', '20', '0.5', 'How long goal and player info stays up.'),
+    ('Timers', 'shotsHold', 'Shots comparison (s)', 'Number', '4', '1', '20', '0.5', ''),
+]
+
+PRIME_SPECS = [
+    ('Position and size', 'x', 'Left edge (px)', 'Number', '44', '0', '1600', '1', 'Distance from the left of a 1920x1080 screen.'),
+    ('Position and size', 'y', 'Top edge (px)', 'Number', '24', '0', '900', '1', 'Distance from the top of a 1920x1080 screen.'),
+    ('Position and size', 'scale', 'Scale', 'Number', '1', '0.5', '2', '0.05', 'Size of the whole scorebug.'),
+    ('Position and size', 'showWatermark', 'NHL | prime corner logo', 'Flag', '1', '0', '0', '1', 'The watermark in the top-right corner.'),
+    ('Layout', 'rowH', 'Row height', 'Number', '50', '30', '90', '1', ''),
+    ('Layout', 'clockW', 'Clock block width', 'Number', '162', '110', '260', '1', 'To the centre of the puck.'),
+    ('Layout', 'puckR', 'Puck size', 'Number', '57', '35', '90', '1', ''),
+    ('Layout', 'teamW', 'Team row width', 'Number', '215', '150', '360', '1', 'From the centre of the puck to the score.'),
+    ('Layout', 'scoreW', 'Score cell width', 'Number', '65', '40', '120', '1', ''),
+    ('Layout', 'showShots', 'Shots column', 'Flag', '0', '0', '0', '1', 'The game only sends shots now and then (at stoppages), so the count lags.'),
+    ('Layout', 'shotsW', 'Shots column width', 'Number', '63', '40', '120', '1', ''),
+    ('Layout', 'logoSize', 'Row logo size', 'Number', '54', '30', '100', '1', ''),
+    ('Layout', 'endCurve', 'Curve of the ends', 'Number', '14', '0', '30', '1', ''),
+    ('Layout', 'rowGloss', 'Sheen on the team rows', 'Flag', '1', '0', '0', '1', ''),
+    ('Layout', 'darkenLight', 'Darken very light team colours', 'Flag', '1', '0', '0', '1', 'Keeps white text readable on light team colours.'),
+    ('Colours', 'cClock', 'Clock block', 'Colour', '0D0E11', '0', '0', '1', ''),
+    ('Colours', 'cClockText', 'Period and clock text', 'Colour', 'FFFFFF', '0', '0', '1', ''),
+    ('Colours', 'cDivider', 'Clock divider', 'Colour', '3A6BEB', '0', '0', '1', ''),
+    ('Colours', 'cPuck', 'Puck', 'Colour', '0B0C0F', '0', '0', '1', ''),
+    ('Colours', 'cRing', 'Puck ring', 'Colour', '2D67F5', '0', '0', '1', ''),
+    ('Colours', 'cRim', 'Puck rim', 'Colour', 'B9C0CB', '0', '0', '1', ''),
+    ('Colours', 'cShots', 'Shots column', 'Colour', '2A2B2E', '0', '0', '1', ''),
+    ('Colours', 'cText', 'Team text', 'Colour', 'FFFFFF', '0', '0', '1', ''),
+    ('Colours', 'cNeutral', 'Neutral side panel', 'Colour', '1C47C9', '0', '0', '1', 'Messages that belong to neither team (empty net...).'),
+    ('Text sizes', 'sPeriod', 'Period', 'Number', '23', '12', '50', '1', ''),
+    ('Text sizes', 'sClock', 'Clock', 'Number', '31', '12', '60', '1', ''),
+    ('Text sizes', 'sAbbr', 'Team abbreviation', 'Number', '30', '12', '60', '1', ''),
+    ('Text sizes', 'sScore', 'Score', 'Number', '48', '16', '80', '1', ''),
+    ('Text sizes', 'sShots', 'Shots numbers', 'Number', '25', '12', '50', '1', ''),
+    ('Text sizes', 'sShotsLabel', 'Shots label', 'Number', '12', '8', '30', '1', ''),
+    ('Text sizes', 'sSide', 'Side panel', 'Number', '27', '10', '40', '1', ''),
+    ('Power play', 'ppRing', 'Countdown ring on the puck', 'Flag', '1', '0', '0', '1', ''),
+    ('Power play', 'greyShorthanded', 'Grey out the shorthanded team', 'Flag', '1', '0', '0', '1', ''),
+    ('Power play', 'cShorthanded', 'Shorthanded row', 'Colour', '8E8F92', '0', '0', '1', ''),
+    ('Power play', 'sPPLabel', 'Label size', 'Number', '13', '8', '30', '1', ''),
+    ('Power play', 'sPPTime', 'Time size', 'Number', '27', '12', '50', '1', ''),
+    ('Goal animation', 'goalBanner', 'Goal banner', 'Flag', '1', '0', '0', '1', 'Off: only the puck flips.'),
+    ('Goal animation', 'cPrimeBlue', 'Puck colour on a goal', 'Colour', '1A8CFF', '0', '0', '1', ''),
+    ('Goal animation', 'sGoal', 'Banner text size', 'Number', '96', '40', '150', '1', ''),
+    ('Goal animation', 'goalW', 'Banner width', 'Number', '600', '350', '1200', '1', ''),
+    ('Goal animation', 'goalMinHold', 'Shortest time on screen (s)', 'Number', '2.5', '1', '15', '0.5', ''),
+    ('Goal animation', 'goalMaxHold', 'Longest time on screen (s)', 'Number', '4', '2', '20', '0.5', ''),
+    ('Intro badge', 'introBadge', 'Show the badge when the game starts', 'Flag', '1', '0', '0', '1', ''),
+    ('Intro badge', 'lShow1', 'Line 1', 'Text', 'MONDAY', '0', '0', '1', ''),
+    ('Intro badge', 'lShow2', 'Line 2', 'Text', 'NIGHT', '0', '0', '1', ''),
+    ('Intro badge', 'lShow3', 'Line 3', 'Text', 'HOCKEY', '0', '0', '1', ''),
+    ('Intro badge', 'introHold', 'Time on screen (s)', 'Number', '1.4', '0.5', '6', '0.1', ''),
+    ('Labels', 'lPowerPlay', 'Power play', 'Text', 'POWER PLAY', '0', '0', '1', ''),
+    ('Labels', 'lGoal', 'Goal banner', 'Text', 'GOAL', '0', '0', '1', ''),
+    ('Labels', 'lShots', 'Shots', 'Text', 'SHOTS', '0', '0', '1', ''),
+    ('Timers', 'sideHold', 'Side panel (s)', 'Number', '5', '1', '20', '0.5', 'How long goal and player info stays up.'),
+    ('Timers', 'shotsHold', 'Other stats (s)', 'Number', '4', '1', '20', '0.5', 'How long another stat replaces shots.'),
+]
+
+_SPECS = {'espn': ESPN_SPECS, 'prime': PRIME_SPECS}
+
+
+def style_info(style):
+    """{'id', 'name', 'movie'} for a style id; SuiteError for an unknown style."""
+    key = str(style or '').strip().lower()
+    for item in STYLES:
+        if item['id'] == key:
+            return dict(item)
+    raise SuiteError(STYLE_ERROR, 'style')
+
+
+def style_name(style):
+    return style_info(style)['name']
+
+
+def style_movie_name(style):
+    return style_info(style)['movie']
+
+
+def styles():
+    """Copy of the style list for the UI."""
+    return [dict(s) for s in STYLES]
+
+
+def specs(style):
+    """Descriptor tuples (group, key, label, kind, default, min, max, step, tip) for a style."""
+    return list(_SPECS[style_info(style)['id']])
+
+
+def descriptors(style):
+    """Descriptor dicts for a style (no current values)."""
+    out = []
+    for group, key, label, kind, default, minv, maxv, step, tip in specs(style):
+        out.append({'group': group, 'key': key, 'label': label, 'kind': kind, 'default': default,
+                    'min': minv, 'max': maxv, 'step': step, 'tip': tip})
+    return out
+
+
+# --- Normalisation ----------------------------------------------------------------------------------------------------
+_HEX_DIGITS = '0123456789ABCDEFabcdef'
+
+
+def _format_number(value):
+    text = f'{float(value):.3f}'.rstrip('0').rstrip('.')
+    if text in ('', '-0'):
+        return '0'
+    return text
+
+
+def _spec_defaults(spec):
+    if isinstance(spec, dict):
+        return (str(spec.get('default', '')), spec.get('min', '0'), spec.get('max', '0'),
+                spec.get('step', '1'))
+    if isinstance(spec, (list, tuple)) and len(spec) >= 8:
+        return (str(spec[4]), spec[5], spec[6], spec[7])
+    raise SuiteError('That scorebug setting is not valid.', 'setting')
+
+
+def normalise_colour(value):
+    """Uppercase 6-hex colour from '#abc', '0x12ab', 'AABBCC', or None when invalid."""
+    if not isinstance(value, str):
+        return None
+    s = value.strip()
+    if s.startswith('#'):
+        s = s[1:]
+    if s[:2].lower() == '0x':
+        s = s[2:]
+    if not (1 <= len(s) <= 6):
+        return None
+    if any(ch not in _HEX_DIGITS for ch in s):
+        return None
+    return s.upper().zfill(6)
+
+
+def normalise(kind, value, spec, current=None):
+    """Normalise one scorebug setting value; invalid input keeps ``current`` (or the default)."""
+    default, minv, maxv, step = _spec_defaults(spec)
+    keep = default if current is None else str(current)
+    kind = str(kind or '')
+    if kind == 'Colour':
+        got = normalise_colour(value)
+        return got if got is not None else keep
+    if kind == 'Number':
+        try:
+            number = float(str(value).strip())
+        except (TypeError, ValueError):
+            return keep
+        if not math.isfinite(number):
+            return keep
+        try:
+            lo = float(minv)
+            hi = float(maxv)
+            st = float(step)
+        except (TypeError, ValueError):
+            return keep
+        if st <= 0:
+            st = 1.0
+        snapped = round(max(lo, min(hi, number)) / st) * st
+        snapped = max(lo, min(hi, snapped))
+        try:
+            return _format_number(snapped)
+        except (TypeError, ValueError, OverflowError):
+            return keep
+    if kind == 'Flag':
+        if value is True:
+            return '1'
+        if value is False:
+            return '0'
+        return '1' if str(value) in ('1', 'true', 'True') else '0'
+    if kind == 'Text':
+        text = '' if value is None else str(value)
+        text = text.upper()
+        filtered = ''.join(ch for ch in text if ' ' <= ch <= '~' and ch not in ';=|')
+        return filtered if filtered else default
+    return keep
+
+
+normalize = normalise
+
+
+def _clean_abbr(abbr):
+    text = str(abbr or '').upper()
+    cleaned = ''.join(ch for ch in text if ch.isascii() and ch.isalnum())
+    return cleaned[:4]
+
+
+class Settings:
+    """One scorebug style's edited values and team colour overrides (only non-default stored)."""
+
+    def __init__(self, style='espn'):
+        self.style = style_info(style)['id']
+        self._tuple = _SPECS[self.style]
+        self._map = {}
+        for group, key, label, kind, default, minv, maxv, step, tip in self._tuple:
+            self._map[key] = {'group': group, 'key': key, 'label': label, 'kind': kind,
+                              'default': default, 'min': minv, 'max': maxv, 'step': step,
+                              'tip': tip}
+        self.values = {}
+        self.team_colours = []
+
+    @property
+    def changed_count(self):
+        return len(self.values)
+
+    def descriptor(self, key):
+        return self._map.get(key)
+
+    def keys(self):
+        return [row[1] for row in self._tuple]
+
+    def get(self, key):
+        desc = self._map.get(key)
+        if desc is None:
+            return ''
+        return self.values.get(key, desc['default'])
+
+    def set(self, key, value):
+        desc = self._map.get(str(key)) if isinstance(key, str) else None
+        if desc is None:
+            return None
+        current = self.values.get(desc['key'], desc['default'])
+        new = normalise(desc['kind'], value, desc, current)
+        if new == desc['default']:
+            self.values.pop(desc['key'], None)
+        else:
+            self.values[desc['key']] = new
+        return new
+
+    def reset(self):
+        self.values.clear()
+        self.team_colours.clear()
+        return self
+
+    reset_all = reset
+
+    def team_colour(self, abbr, primary, secondary):
+        """Set/clear one team's colours; returns True when stored, False when cleared/invalid."""
+        clean = _clean_abbr(abbr)
+        if not clean:
+            return False
+        self.team_colours = [c for c in self.team_colours if c[0] != clean]
+        if primary is None or str(primary).strip() == '':
+            return False
+        p = normalise_colour(str(primary))
+        if p is None:
+            return False
+        s = normalise_colour(str(secondary)) if secondary is not None else None
+        if s is None:
+            return False
+        self.team_colours.append([clean, p, s])
+        return True
+
+    set_team_colour = team_colour
+
+    def colour_for(self, abbr):
+        clean = _clean_abbr(abbr)
+        for row in self.team_colours:
+            if row[0] == clean:
+                return row[1], row[2]
+        return None
+
+    def ordered_values(self):
+        out = {}
+        for row in self._tuple:
+            key = row[1]
+            if key in self.values:
+                out[key] = self.values[key]
+        return out
+
+    def to_dict(self):
+        return {'Style': self.style, 'Values': self.ordered_values(),
+                'TeamColours': [list(c) for c in self.team_colours]}
+
+
+def setting_groups(style, settings=None):
+    """UI-shaped groups: [{group, items:[{key,label,kind,value,default,min,max,step,tip,changed}]}]."""
+    s = settings if isinstance(settings, Settings) else Settings(style)
+    out = []
+    index = {}
+    for group, key, label, kind, default, minv, maxv, step, tip in specs(style):
+        value = s.get(key)
+        item = {'key': key, 'label': label, 'kind': kind, 'value': value, 'default': default,
+                'min': minv, 'max': maxv, 'step': step, 'tip': tip, 'changed': value != default}
+        if group not in index:
+            index[group] = {'group': group, 'items': []}
+            out.append(index[group])
+        index[group]['items'].append(item)
+    return out
+
+
+def settings_string(settings):
+    """The movie block text: non-default values in descriptor order, then teamColors."""
+    if not isinstance(settings, Settings):
+        raise SuiteError('That scorebug setting is not valid.', 'setting')
+    parts = []
+    for row in _SPECS[settings.style]:
+        key = row[1]
+        kind = row[3]
+        if key in settings.values:
+            value = settings.values[key]
+            if kind == 'Colour':
+                parts.append(f'{key}=0x{value}')
+            else:
+                parts.append(f'{key}={value}')
+    if settings.team_colours:
+        items = [f'{abbr}:{p}:{s}' for abbr, p, s in settings.team_colours]
+        parts.append('teamColors=' + '|'.join(items))
+    return ';'.join(parts)
+
+
+def from_settings_string(style, text):
+    """Parse a settings string into a Settings object (unknown keys and malformed parts ignored)."""
+    s = Settings(style)
+    if text is None:
+        return s
+    for part in str(text).split(';'):
+        if '=' not in part:
+            continue
+        key, value = part.split('=', 1)
+        key = key.strip()
+        if not key:
+            continue
+        if key == 'teamColors':
+            if not value.strip():
+                s.team_colours.clear()
+                continue
+            for item in value.split('|'):
+                if not item:
+                    continue
+                bits = item.split(':')
+                if len(bits) >= 3:
+                    s.team_colour(bits[0], bits[1], bits[2])
+            continue
+        if s.descriptor(key) is not None:
+            s.set(key, value)
+    return s
+
+
+def settings_to_json(settings, *, indent=2):
+    """Stored JSON text for a style's settings file."""
+    if not isinstance(settings, Settings):
+        raise SuiteError('That scorebug setting is not valid.', 'setting')
+    return json.dumps(settings.to_dict(), ensure_ascii=False, indent=indent)
+
+
+def settings_from_json(style, data):
+    """Load Settings from stored JSON text/bytes or an already parsed dict."""
+    obj = data
+    if isinstance(data, (bytes, bytearray)):
+        try:
+            obj = json.loads(bytes(data).decode('utf-8-sig'))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise SuiteError('The scorebug settings file could not be read.', 'settings_json') from exc
+    elif isinstance(data, str):
+        try:
+            obj = json.loads(data)
+        except ValueError as exc:
+            raise SuiteError('The scorebug settings file could not be read.', 'settings_json') from exc
+    if not isinstance(obj, dict):
+        raise SuiteError('The scorebug settings file could not be read.', 'settings_json')
+    if style is None:
+        raw_style = obj.get('Style')
+        sid = str(raw_style).lower() if isinstance(raw_style, str) else ''
+        style = sid if sid in STYLE_IDS else 'espn'
+    s = Settings(style)
+    values = obj.get('Values')
+    if isinstance(values, dict):
+        for key, value in values.items():
+            if isinstance(value, str):
+                s.set(str(key), value)
+            elif value is None:
+                continue
+            elif isinstance(value, bool):
+                s.set(str(key), '1' if value else '0')
+            else:
+                s.set(str(key), str(value))
+    colours = obj.get('TeamColours')
+    if isinstance(colours, (list, tuple)):
+        for item in colours:
+            if isinstance(item, (list, tuple)) and len(item) >= 3:
+                s.team_colour(item[0], item[1], item[2])
+    return s
+
+
+def default_settings_path(style):
+    return paths.app_path('suite', 'scorebug', style_info(style)['id'] + '.json')
+
+
+def save_settings(settings, path=None):
+    """Write the style's settings JSON atomically (only on an explicit user action)."""
+    if not isinstance(settings, Settings):
+        raise SuiteError('That scorebug setting is not valid.', 'setting')
+    target = os.fspath(path) if path is not None else default_settings_path(settings.style)
+    folder = os.path.dirname(os.path.abspath(target))
+    os.makedirs(folder, exist_ok=True)
+    write_atomic(target, settings_to_json(settings).encode('utf-8'))
+    return target
+
+
+def load_settings(style, path=None):
+    """Read a style's saved settings JSON; a missing file gives fresh defaults."""
+    sid = style_info(style)['id']
+    target = os.fspath(path) if path is not None else default_settings_path(sid)
+    try:
+        with open(target, 'rb') as f:
+            data = f.read()
+    except OSError:
+        return Settings(sid)
+    return settings_from_json(sid, data)
+
+
+# --- Movie settings block (#NHL24KIT_CFG#) ---------------------------------------------------------------------------
+MOVIE_MAGIC = ('CFX', 'CWS', 'GFX', 'FWS')
+MAX_MOVIE_EXTRACT = 64 * 1024 * 1024
+BLOCK_MARK = b'#NHL24KIT_CFG#'
+BLOCK_PREFIX = b'\x80\x20'
+BLOCK_LEN = 4096
+
+MSG_NOT_MOVIE = 'Not a Scaleform/Flash movie.'
+MSG_MOVIE_DAMAGED = 'This movie could not be unpacked; it may be damaged.'
+MSG_NO_BLOCK = 'This movie has no scorebug settings block (it is not one of the custom scorebugs).'
+MSG_SETTINGS_ASCII = 'Scorebug settings must be plain ASCII text.'
+MSG_SETTINGS_LONG = 'Scorebug settings are too long ({n} of 4096 characters).'
+
+
+def unpack_movie(movie):
+    """Return (8-byte header, body); CFX/CWS bodies are zlib-compressed, GFX/FWS are raw."""
+    data = bytes(movie or b'')
+    if len(data) < 3:
+        raise SuiteError(MSG_NOT_MOVIE, 'movie')
+    try:
+        magic = data[:3].decode('ascii')
+    except UnicodeDecodeError as exc:
+        raise SuiteError(MSG_NOT_MOVIE, 'movie') from exc
+    if magic not in MOVIE_MAGIC:
+        raise SuiteError(MSG_NOT_MOVIE, 'movie')
+    if len(data) < 8:
+        raise SuiteError(MSG_MOVIE_DAMAGED, 'movie')
+    header = data[:8]
+    if magic in ('CFX', 'CWS'):
+        if len(data) - 8 > MAX_MOVIE_EXTRACT:
+            raise SuiteError(MSG_MOVIE_DAMAGED, 'movie')
+        try:
+            dec = zlib.decompressobj()
+            body = dec.decompress(data[8:], MAX_MOVIE_EXTRACT + 1)
+            if len(body) > MAX_MOVIE_EXTRACT or dec.unconsumed_tail:
+                raise SuiteError(MSG_MOVIE_DAMAGED, 'movie')
+            tail = dec.flush()
+            if len(body) + len(tail) > MAX_MOVIE_EXTRACT:
+                raise SuiteError(MSG_MOVIE_DAMAGED, 'movie')
+            body += tail
+            if not dec.eof:
+                raise SuiteError(MSG_MOVIE_DAMAGED, 'movie')
+        except zlib.error as exc:
+            raise SuiteError(MSG_MOVIE_DAMAGED, 'movie') from exc
+        return header, body
+    if len(data) - 8 > MAX_MOVIE_EXTRACT:
+        raise SuiteError(MSG_MOVIE_DAMAGED, 'movie')
+    return header, data[8:]
+
+
+def find_block(body):
+    """First valid marker position (prefix + room for 4096 bytes); decoy markers are skipped."""
+    data = bytes(body or b'')
+    start = 0
+    while True:
+        pos = data.find(BLOCK_MARK, start)
+        if pos < 0:
+            return -1
+        if pos >= 2 and data[pos - 2:pos] == BLOCK_PREFIX and pos + BLOCK_LEN <= len(data):
+            return pos
+        start = pos + 1
+
+
+def read_settings(movie):
+    """Read the settings text from a movie's marker block."""
+    _header, body = unpack_movie(movie)
+    pos = find_block(body)
+    if pos < 0:
+        raise SuiteError(MSG_NO_BLOCK, 'no_block')
+    return body[pos + len(BLOCK_MARK):pos + BLOCK_LEN].decode('ascii', errors='replace').rstrip()
+
+
+def write_settings(movie, settings):
+    """Write a settings string into a movie's block and return the rebuilt movie bytes."""
+    text = settings if isinstance(settings, str) else str(settings)
+    if any(ord(ch) < 0x20 or ord(ch) > 0x7E for ch in text):
+        raise SuiteError(MSG_SETTINGS_ASCII, 'settings_ascii')
+    full = '#NHL24KIT_CFG#' + text
+    if len(full) > BLOCK_LEN:
+        raise SuiteError(MSG_SETTINGS_LONG.format(n=len(full)), 'settings_long')
+    header, body = unpack_movie(movie)
+    pos = find_block(body)
+    if pos < 0:
+        raise SuiteError(MSG_NO_BLOCK, 'no_block')
+    payload = full.encode('ascii')
+    payload += b' ' * (BLOCK_LEN - len(payload))
+    out = bytearray(body)
+    out[pos:pos + BLOCK_LEN] = payload
+    if header[0] == 0x43:                     # 'C' = CFX / CWS: recompress the edited body
+        return header + zlib.compress(bytes(out), 9)
+    return header + bytes(out)
+
+
+def fingerprint(movie):
+    """SHA-256 hex of the movie body with the 4096-byte settings block zeroed."""
+    _header, body = unpack_movie(movie)
+    data = bytearray(body)
+    pos = find_block(data)
+    if pos >= 0:
+        data[pos:pos + BLOCK_LEN] = b'\x00' * BLOCK_LEN
+    return hashlib.sha256(bytes(data)).hexdigest()
+
+
+# --- .nhl24bug packs --------------------------------------------------------------------------------------------------
+PACK_READ_CAP = 32 * 1024 * 1024          # total uncompressed zip reads at most 32 MiB
+PREVIEW_READ_CAP = 8_388_608              # preview.png only read when 0 < size < 8 MiB
+
+MSG_PACK_NOT = 'This is not a scorebug pack (no pack.json).'
+MSG_PACK_EMPTY = 'pack.json is empty.'
+MSG_PACK_JSON = "This scorebug pack's pack.json could not be read."
+MSG_PACK_FORMAT = 'This pack has format {n}; Overtime reads format 1.'
+
+
+def _zip_open(data_or_path):
+    if isinstance(data_or_path, (str, os.PathLike)):
+        path = os.fspath(data_or_path)
+        return zipfile.ZipFile(path, 'r'), os.path.splitext(os.path.basename(path))[0]
+    return zipfile.ZipFile(io.BytesIO(bytes(data_or_path)), 'r'), ''
+
+
+def _zip_read_bounded(zf, info, limit):
+    """Read a zip entry, never more than ``limit`` bytes (0 when over limit)."""
+    if info.file_size <= 0:
+        return b''
+    if info.file_size > limit:
+        return None
+    with zf.open(info, 'r') as fp:
+        chunks = []
+        total = 0
+        while True:
+            piece = fp.read(min(65536, limit + 1 - total))
+            if not piece:
+                break
+            total += len(piece)
+            if total > limit:
+                return None
+            chunks.append(piece)
+    return b''.join(chunks)
+
+
+def pack_read(data_or_path, *, filename=None):
+    """Read a .nhl24bug pack (path or bytes) into {name, author, style, settings, preview_png, mods, format}."""
+    try:
+        zf, fallback_name = _zip_open(data_or_path)
+    except (zipfile.BadZipFile, OSError, ValueError) as exc:
+        raise SuiteError(MSG_PACK_NOT, 'pack') from exc
+    if filename:
+        fallback_name = str(filename)
+    try:
+        with zf:
+            try:
+                info = zf.getinfo('pack.json')
+            except KeyError as exc:
+                raise SuiteError(MSG_PACK_NOT, 'pack') from exc
+            if info.file_size == 0:
+                raise SuiteError(MSG_PACK_EMPTY, 'pack_empty')
+            raw = _zip_read_bounded(zf, info, PACK_READ_CAP)
+            if raw is None:
+                raise SuiteError(MSG_PACK_JSON, 'pack_json')
+            if len(raw) == 0:
+                raise SuiteError(MSG_PACK_EMPTY, 'pack_empty')
+            try:
+                obj = json.loads(raw.decode('utf-8-sig'))
+            except (ValueError, UnicodeDecodeError) as exc:
+                raise SuiteError(MSG_PACK_JSON, 'pack_json') from exc
+            if not isinstance(obj, dict):
+                raise SuiteError(MSG_PACK_JSON, 'pack_json')
+            fmt = obj.get('Format')
+            if isinstance(fmt, bool) or not isinstance(fmt, int):
+                raise SuiteError(MSG_PACK_JSON, 'pack_json')
+            if fmt > 1:
+                raise SuiteError(MSG_PACK_FORMAT.format(n=fmt), 'pack_format')
+            name = obj.get('Name')
+            if not isinstance(name, str) or not name:
+                name = fallback_name
+            author = obj.get('Author')
+            author = author if isinstance(author, str) else ''
+            scorebug = obj.get('Scorebug')
+            scorebug = scorebug if isinstance(scorebug, dict) else {}
+            raw_style = scorebug.get('Style')
+            sid = raw_style.strip().lower() if isinstance(raw_style, str) else ''
+            if sid not in STYLE_IDS:
+                sid = STYLE_IDS[0]
+            settings = Settings(sid)
+            values = scorebug.get('Values')
+            if isinstance(values, dict):
+                for key, value in values.items():
+                    if isinstance(value, str):
+                        settings.set(str(key), value)
+                    elif value is None:
+                        continue
+                    elif isinstance(value, bool):
+                        settings.set(str(key), '1' if value else '0')
+                    else:
+                        settings.set(str(key), str(value))
+            colours = scorebug.get('TeamColours')
+            if isinstance(colours, (list, tuple)):
+                for item in colours:
+                    if isinstance(item, (list, tuple)) and len(item) >= 3:
+                        settings.team_colour(item[0], item[1], item[2])
+            mods = obj.get('Mods')
+            mods = mods if isinstance(mods, list) else []
+            preview = None
+            remaining = PACK_READ_CAP - len(raw)
+            try:
+                pinfo = zf.getinfo('preview.png')
+            except KeyError:
+                pinfo = None
+            if (pinfo is not None and 0 < pinfo.file_size < PREVIEW_READ_CAP
+                    and pinfo.file_size <= remaining):
+                preview = _zip_read_bounded(zf, pinfo, min(PREVIEW_READ_CAP - 1, remaining))
+                if preview is not None and len(preview) == 0:
+                    preview = None
+            return {'name': name, 'author': author, 'style': sid, 'settings': settings,
+                    'preview_png': preview, 'mods': mods, 'format': fmt}
+    except SuiteError:
+        raise
+    except (zipfile.BadZipFile, OSError, RuntimeError, zlib.error, EOFError) as exc:
+        raise SuiteError(MSG_PACK_JSON, 'pack_json') from exc
+
+
+def pack_write(path, name, author, style, settings, preview_png=None, mods=None):
+    """Write a .nhl24bug pack (format 1) atomically; returns the manifest dict written."""
+    info = style_info(style)
+    if not isinstance(settings, Settings):
+        raise SuiteError('That scorebug setting is not valid.', 'setting')
+    manifest = {
+        'Format': 1,
+        'Name': str(name or ''),
+        'Author': str(author or ''),
+        'Created': time.strftime('%Y-%m-%d %H:%M'),
+        'Scorebug': {
+            'Style': info['id'],
+            'Values': settings.ordered_values(),
+            'TeamColours': [list(c) for c in settings.team_colours],
+        },
+        'Mods': list(mods) if isinstance(mods, list) else [],
+    }
+    payload = json.dumps(manifest, ensure_ascii=False, indent=2).encode('utf-8')
+    target = os.fspath(path)
+    tmp = target + TMP_SUFFIX
+    try:
+        with zipfile.ZipFile(tmp, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr('pack.json', payload)
+            if preview_png is not None:
+                zf.writestr('preview.png', bytes(preview_png), compress_type=zipfile.ZIP_STORED)
+        os.replace(tmp, target)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    return manifest
+
+
+def default_export_name(style):
+    """Suggested pack filename: '<Name with + -> Plus> scorebug.nhl24bug'."""
+    info = style_info(style)
+    return info['name'].replace('+', ' Plus') + ' scorebug.nhl24bug'
+
+
+# --- Style template, user style-movie sourcing, apply and read ------------------------------------------------------
+GAME_FILES = (
+    'nhl/ui/swf_assets/kettle/overlays/scoreclock/scoreclock.gfx',
+    'nhl/ui/swf_assets/kettle/overlays/scoreclock/score_clock.gfx',
+)
+MSG_TEMPLATE_MISSING = ('The custom scorebug movie for {name} is not included with Overtime. Put '
+                        'score_clock_{id}.gfx in the Suite style folder to write it to the game.')
+MSG_TEMPLATE_NO_BLOCK = ('The custom scorebug movie for {name} has no settings block. Choose '
+                         'score_clock_{id}.gfx from a custom scorebug.')
+TEMPLATE_NOTE_OK = 'Your own score_clock_{id}.gfx is used to write the scorebug to the game.'
+MSG_STOCK = "The game's own scorebug is in the game files."
+MSG_ALREADY = 'The game already has this scorebug movie. Nothing was changed.'
+MSG_IN_GAME_KNOWN = 'In the game now: {name}, {n} changed setting(s).'
+MSG_IN_GAME_UNKNOWN = 'In the game now: a custom scorebug Overtime has no style movie for.'
+
+
+TEMPLATE_NOTE_SOURCED = ('Your own score_clock_{id}.gfx will be read from your Centre Ice suite files (or the '
+                         'game legacy movie) when you write the scorebug to the game.')
+TEMPLATE_NOTE_GAME = ('No custom style movie file was found yet; Overtime will try your Centre Ice suite files and '
+                      'the game legacy scoreclock movie when you write the scorebug to the game.')
+
+
+def template(style, style_dir=None, *, dirs=None, env=None):
+    """{'path', 'exists', 'ok', 'problem', 'note'} for the user's own style movie source.
+
+    Checks the chosen style folder first, then the cache and the same fixed Centre Ice/app source folders that
+    `source_style_movie` reads (read-only, nothing is written or hashed here)."""
+    info = style_info(style)
+    sid = info['id']
+    result = {'path': '', 'exists': False, 'ok': False, 'problem': '', 'note': ''}
+    if style_dir and is_s_path(style_dir):
+        folder = os.fspath(style_dir)
+        result['path'] = os.path.join(folder, info['movie'])
+        result['problem'] = MSG_S_DRIVE
+        return result
+    folder = os.fspath(style_dir) if style_dir else paths.app_path('suite', 'scorebug')
+    path = os.path.join(folder, info['movie'])
+    result['path'] = path
+    if os.path.isfile(path):
+        result['exists'] = True
+        try:
+            data = _read_movie_file(path)
+            _header, body = unpack_movie(data) if data is not None else (b'', b'')
+            ok = data is not None and find_block(body) >= 0
+        except SuiteError:
+            ok = False
+        if ok:
+            result['ok'] = True
+            result['note'] = TEMPLATE_NOTE_OK.format(id=sid)
+        else:
+            result['problem'] = MSG_TEMPLATE_NO_BLOCK.format(name=info['name'], id=sid)
+        return result
+    # Not in the chosen folder: report whether the automatic sources will find it (without caching/writing).
+    cache_path = _cache_movie_path(sid)
+    cache_data = _read_movie_file(cache_path)
+    if cache_data is not None and _valid_style_movie(cache_data):
+        result.update(path=cache_path, exists=True, ok=True, problem='', note=TEMPLATE_NOTE_OK.format(id=sid))
+        return result
+    explicit_values = []
+    environment = os.environ if env is None else env
+    for name in ENV_NAMES:
+        value = environment.get(name, '')
+        if value:
+            explicit_values.append(value)
+    folders = _default_suite_dirs() if dirs is None else list(dirs)
+    for value in explicit_values + folders:
+        if not value or is_s_path(value):
+            continue
+        data, source, exe = _movie_from_path_value(value, sid)
+        if data is not None:
+            shown = exe if source == 'suite' else _display_source_path(value, sid)
+            result.update(path=shown, exists=True, ok=True, problem='',
+                          note=TEMPLATE_NOTE_SOURCED.format(id=sid))
+            return result
+    result['problem'] = TEMPLATE_NOTE_GAME
+    return result
+
+
+def _display_source_path(value, style):
+    path = os.path.abspath(os.path.expanduser(str(value)))
+    if os.path.isdir(path):
+        return os.path.join(path, style_movie_name(style))
+    return path
+
+
+# Style-movie sourcing helper (owner overrides section 3): read the user's own
+# CenterIceModdingSuite.exe .NET single-file bundle data/scorebug/score_clock_<id>.gfx, or fall back
+# to the game's legacy scoreclock movie. Never bundled, never executed, cached in app data.
+BUNDLE_SIG = bytes.fromhex(
+    '8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae')
+EXE_NAME = 'CenterIceModdingSuite.exe'
+ENV_NAMES = ('OT24_CENTRE_ICE_SUITE', 'OT24_CENTRE_ICE_EXE', 'OT24_CENTRE_ICE_DIR',
+             'OT24_SUITE_EXE')
+BUNDLE_ENTRIES = {
+    'espn': 'data/scorebug/score_clock_espn.gfx',
+    'prime': 'data/scorebug/score_clock_prime.gfx',
+}
+STYLE_MOVIE_MISSING = (
+    'The scorebug style movie could not be found in your Centre Ice suite or game files. Put your '
+    'CenterIceModdingSuite.exe in the app folder or Centre Ice Mods folder, then try again.')
+MAX_BUNDLE_ENTRIES = 100000
+MAX_ENTRY_PATH = 4096
+_BUNDLE_SCAN_CHUNK = 1 << 20
+
+
+def _read_7bit_len(f, limit=MAX_ENTRY_PATH):
+    value = 0
+    shift = 0
+    while True:
+        raw = f.read(1)
+        if not raw:
+            raise ValueError('truncated 7-bit length')
+        byte = raw[0]
+        value |= (byte & 0x7F) << shift
+        if byte < 0x80:
+            break
+        shift += 7
+        if shift > 35:
+            raise ValueError('7-bit length too long')
+    if value > limit:
+        raise ValueError('7-bit length too large')
+    return value
+
+
+def _parse_bundle_at(f, header_offset, file_size):
+    """Parse one .NET single-file bundle header at header_offset; raises ValueError on bad data."""
+    f.seek(header_offset)
+    fixed = f.read(12)
+    if len(fixed) < 12:
+        raise ValueError('header truncated')
+    major, minor, count = struct.unpack('<III', fixed)
+    if not (1 <= major <= 32 and 0 <= minor <= 32 and 1 <= count <= MAX_BUNDLE_ENTRIES):
+        raise ValueError('implausible bundle header')
+    id_len = _read_7bit_len(f, 4096)
+    bundle_id_raw = f.read(id_len)
+    if len(bundle_id_raw) < id_len:
+        raise ValueError('bundle id truncated')
+    try:
+        bundle_id = bundle_id_raw.decode('utf-8')
+    except UnicodeDecodeError as exc:
+        raise ValueError('bundle id not utf-8') from exc
+    tail = f.read(40)
+    if len(tail) < 40:
+        raise ValueError('header tail truncated')
+    deps_off, deps_size, rc_off, rc_size, flags = struct.unpack('<QQQQQ', tail)
+    for off, size in ((deps_off, deps_size), (rc_off, rc_size)):
+        if size and (off < 0 or off + size > file_size):
+            raise ValueError('bundle metadata out of bounds')
+    entries = []
+    for _ in range(count):
+        head = f.read(25)
+        if len(head) < 25:
+            raise ValueError('entry truncated')
+        off, size, compressed_size, etype = struct.unpack('<QQQB', head)
+        path_len = _read_7bit_len(f, MAX_ENTRY_PATH)
+        path_raw = f.read(path_len)
+        if len(path_raw) < path_len:
+            raise ValueError('entry path truncated')
+        try:
+            path = path_raw.decode('utf-8')
+        except UnicodeDecodeError as exc:
+            raise ValueError('entry path not utf-8') from exc
+        if not path:
+            raise ValueError('empty entry path')
+        stored = compressed_size or size
+        if off < 0 or size < 0 or compressed_size < 0 or off + stored > file_size:
+            raise ValueError('entry out of bounds')
+        if size > 1024 * 1024 * 1024:
+            raise ValueError('entry too large')
+        entries.append({'path': path, 'path_norm': path.replace('\\', '/').lower(),
+                        'offset': off, 'size': size, 'compressed_size': compressed_size,
+                        'type': etype})
+    return {'header_offset': header_offset, 'major': major, 'minor': minor,
+            'bundle_id': bundle_id, 'flags': flags, 'entries': entries}
+
+
+def _bundle_signature_offsets(f, file_size):
+    hits = []
+    overlap = len(BUNDLE_SIG) - 1
+    prev = b''
+    pos = 0
+    f.seek(0)
+    while pos < file_size:
+        chunk = f.read(min(_BUNDLE_SCAN_CHUNK, file_size - pos))
+        if not chunk:
+            break
+        data = prev + chunk
+        base = pos - len(prev)
+        start = 0
+        while True:
+            idx = data.find(BUNDLE_SIG, start)
+            if idx < 0:
+                break
+            hits.append(base + idx)
+            start = idx + 1
+        prev = data[-overlap:] if len(data) >= overlap else data
+        pos += len(chunk)
+    return hits
+
+
+def _read_bundle_entry_data(f, entry, file_size):
+    size = int(entry['size'])
+    compressed_size = int(entry['compressed_size'])
+    offset = int(entry['offset'])
+    if size < 0 or size > MAX_MOVIE_EXTRACT:
+        raise ValueError('entry too large')
+    if offset < 0 or offset + (compressed_size or size) > file_size:
+        raise ValueError('entry out of bounds')
+    f.seek(offset)
+    if compressed_size == 0:
+        data = f.read(size)
+        if len(data) != size:
+            raise ValueError('short bundle read')
+        return data
+    dec = zlib.decompressobj(-15)
+    out = bytearray()
+    remaining = compressed_size
+    while remaining > 0:
+        chunk = f.read(min(1 << 20, remaining))
+        if not chunk:
+            raise ValueError('short compressed read')
+        remaining -= len(chunk)
+        piece = dec.decompress(chunk)
+        if piece:
+            out.extend(piece)
+            if len(out) > size:
+                raise ValueError('decompressed entry too large')
+    piece = dec.flush()
+    if piece:
+        out.extend(piece)
+    if len(out) != size or not dec.eof or dec.unused_data:
+        raise ValueError('bad entry deflate stream')
+    return bytes(out)
+
+
+def parse_bundle_exe(exe_path):
+    """Entries of the first valid .NET single-file bundle in an exe, or None."""
+    path = os.path.abspath(os.path.expanduser(str(exe_path)))
+    try:
+        with open(path, 'rb') as f:
+            f.seek(0, os.SEEK_END)
+            file_size = f.tell()
+            if file_size < 8:
+                return None
+            # Quick reject: the signature must exist somewhere in the file.
+            if file_size <= 32 * 1024 * 1024:
+                f.seek(0)
+                if BUNDLE_SIG not in f.read():
+                    return None
+            for sig_off in _bundle_signature_offsets(f, file_size):
+                if sig_off < 8:
+                    continue
+                f.seek(sig_off - 8)
+                raw = f.read(8)
+                if len(raw) < 8:
+                    continue
+                header_offset = struct.unpack('<Q', raw)[0]
+                if header_offset <= 0 or header_offset >= file_size:
+                    continue
+                try:
+                    info = _parse_bundle_at(f, header_offset, file_size)
+                except (ValueError, OSError, struct.error):
+                    continue
+                return info
+    except OSError:
+        return None
+    return None
+
+
+def bundle_entries(exe_path):
+    """Entry list from the user's CenterIceModdingSuite.exe bundle ([] when not a bundle)."""
+    info = parse_bundle_exe(exe_path)
+    return list(info['entries']) if info else []
+
+
+def extract_bundle_entry(exe_path, entry_name):
+    """Read one bundle entry from the user's CenterIceModdingSuite.exe, or None when absent."""
+    wanted = str(entry_name or '').replace('\\', '/').lower()
+    path = os.path.abspath(os.path.expanduser(str(exe_path)))
+    try:
+        with open(path, 'rb') as f:
+            f.seek(0, os.SEEK_END)
+            file_size = f.tell()
+            if file_size < 8:
+                return None
+            for sig_off in _bundle_signature_offsets(f, file_size):
+                if sig_off < 8:
+                    continue
+                f.seek(sig_off - 8)
+                raw = f.read(8)
+                if len(raw) < 8:
+                    continue
+                header_offset = struct.unpack('<Q', raw)[0]
+                if header_offset <= 0 or header_offset >= file_size:
+                    continue
+                try:
+                    info = _parse_bundle_at(f, header_offset, file_size)
+                except (ValueError, OSError, struct.error):
+                    continue
+                for entry in info['entries']:
+                    if entry['path_norm'] == wanted:
+                        try:
+                            return _read_bundle_entry_data(f, entry, file_size)
+                        except (ValueError, zlib.error, OSError):
+                            return None
+    except OSError:
+        return None
+    return None
+
+
+def _default_suite_dirs():
+    """Fixed candidate folders only (no drive scanning)."""
+    dirs = []
+    if getattr(sys, 'frozen', False):
+        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+        dirs.append(exe_dir)
+        dirs.append(os.path.join(os.path.dirname(exe_dir), 'Centre Ice Mods'))
+    here = os.path.abspath(__file__)
+    app_pkg = os.path.dirname(here)              # overtime_roster/app
+    pkg = os.path.dirname(app_pkg)               # overtime_roster
+    source = os.path.dirname(pkg)                # source
+    repo = os.path.dirname(source)               # repo root (or folder beside exe)
+    dirs.append(source)
+    dirs.append(repo)
+    dirs.append(os.path.join(os.path.dirname(repo), 'Centre Ice Mods'))
+    try:
+        home = paths.home_path()
+    except Exception:
+        home = ''
+    if home:
+        dirs.append(home)
+        dirs.append(os.path.join(os.path.dirname(home), 'Centre Ice Mods'))
+    return dirs
+
+
+def _find_exe_in_dir(folder):
+    if not folder or not os.path.isdir(folder):
+        return ''
+    exact = os.path.join(folder, EXE_NAME)
+    if os.path.isfile(exact):
+        return exact
+    try:
+        for name in os.listdir(folder):
+            if name.lower() == EXE_NAME.lower():
+                candidate = os.path.join(folder, name)
+                if os.path.isfile(candidate):
+                    return candidate
+    except OSError:
+        pass
+    return ''
+
+
+def candidate_suite_exes(explicit=None, *, dirs=None, env=None):
+    """Candidate CenterIceModdingSuite.exe paths: explicit/env, app dirs, app home, sibling folder."""
+    out = []
+    seen = set()
+
+    def add(path):
+        if not path:
+            return
+        key = os.path.normcase(os.path.abspath(path))
+        if key not in seen:
+            seen.add(key)
+            out.append(os.path.abspath(path))
+
+    def from_value(value):
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                from_value(item)
+            return
+        if not value:
+            return
+        p = os.path.abspath(os.path.expanduser(str(value)))
+        if os.path.isdir(p):
+            add(_find_exe_in_dir(p))
+        elif os.path.isfile(p) and p.lower().endswith('.exe'):
+            add(p)
+
+    from_value(explicit)
+    environment = os.environ if env is None else env
+    for name in ENV_NAMES:
+        from_value(environment.get(name, ''))
+    folders = _default_suite_dirs() if dirs is None else list(dirs)
+    for folder in folders:
+        if not folder:
+            continue
+        p = os.path.abspath(os.path.expanduser(str(folder)))
+        if os.path.isfile(p) and p.lower().endswith('.exe'):
+            add(p)
+        else:
+            add(_find_exe_in_dir(p))
+    return out
+
+
+def _valid_style_movie(data):
+    try:
+        _header, body = unpack_movie(data)
+        return find_block(body) >= 0
+    except SuiteError:
+        return False
+
+
+def _cache_movie_path(style, cache_dir=None):
+    folder = os.fspath(cache_dir) if cache_dir else paths.app_path('suite', 'scorebug')
+    return os.path.join(folder, style_movie_name(style))
+
+
+def _cache_movie(style, data, cache_dir=None):
+    path = _cache_movie_path(style, cache_dir)
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    write_atomic(path, bytes(data))
+    return path
+
+
+def _read_movie_file(path):
+    try:
+        if not os.path.isfile(path):
+            return None
+        if os.path.getsize(path) > MAX_MOVIE_EXTRACT:
+            return None
+        with open(path, 'rb') as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _movie_from_suite_exe(exe_path, style):
+    data = extract_bundle_entry(exe_path, BUNDLE_ENTRIES[style])
+    if data and _valid_style_movie(data):
+        return data
+    return None
+
+
+def _movie_from_path_value(value, style):
+    """Try an explicit/env/default folder or file: direct .gfx movie, then CenterIceModdingSuite.exe.
+
+    Returns (bytes, source, exe_path) or (None, '', '') when nothing valid was found.
+    """
+    if not value or is_s_path(value):
+        return None, '', ''
+    path = os.path.abspath(os.path.expanduser(str(value)))
+    if os.path.isdir(path):
+        direct = _read_movie_file(os.path.join(path, style_movie_name(style)))
+        if direct is not None and _valid_style_movie(direct):
+            return direct, 'folder', path
+        exe = _find_exe_in_dir(path)
+        if exe:
+            data = _movie_from_suite_exe(exe, style)
+            if data is not None:
+                return data, 'suite', exe
+        return None, '', ''
+    if os.path.isfile(path):
+        if path.lower().endswith('.gfx'):
+            data = _read_movie_file(path)
+            if data is not None and _valid_style_movie(data):
+                return data, 'folder', path
+            return None, '', ''
+        data = _movie_from_suite_exe(path, style)
+        if data is not None:
+            return data, 'suite', path
+    return None, '', ''
+
+
+def _style_ids(value):
+    if value is None:
+        return list(STYLE_IDS)
+    if isinstance(value, str):
+        try:
+            return [style_info(value)['id']]
+        except SuiteError:
+            return []
+    out = []
+    for item in value:
+        if isinstance(item, dict):
+            raw = item.get('id') or item.get('style') or ''
+        elif isinstance(item, (list, tuple)):
+            raw = item[0] if item else ''
+        else:
+            raw = item
+        try:
+            sid = style_info(raw)['id']
+        except SuiteError:
+            continue
+        if sid not in out:
+            out.append(sid)
+    return out
+
+
+def source_style_movie(style, *, explicit=None, dirs=None, env=None, cache_dir=None,
+                       style_dir=None, game_root=None, index=None, oodle=None):
+    """Source the user's own style movie and cache it in app data ``suite/scorebug``.
+
+    Search order: style folder, cache, explicit path(s), env path(s), fixed app dirs/app home/
+    sibling Centre Ice Mods folder, then the game's legacy scoreclock files when game_root is
+    given. Returns {ok, style, path, source, problem, exe, entry}; never downloads or bundles.
+    """
+    sid = style_info(style)['id']
+    movie_name = style_movie_name(sid)
+    entry_name = BUNDLE_ENTRIES[sid]
+
+    def ok(path, source, exe=''):
+        return {'ok': True, 'style': sid, 'path': path, 'source': source, 'problem': '',
+                'exe': exe, 'entry': entry_name if source == 'suite' else ''}
+
+    if style_dir and not is_s_path(style_dir):
+        direct = os.path.join(os.fspath(style_dir), movie_name)
+        data = _read_movie_file(direct)
+        if data is not None and _valid_style_movie(data):
+            return ok(direct, 'folder')
+
+    cached = _cache_movie_path(sid, cache_dir)
+    data = _read_movie_file(cached)
+    if data is not None and _valid_style_movie(data):
+        return ok(cached, 'cache')
+
+    # Explicit paths first, then env paths; each may be an exe, a folder, or a .gfx file.
+    explicit_values = explicit if isinstance(explicit, (list, tuple)) else ([explicit] if explicit else [])
+    for value in explicit_values:
+        if is_s_path(value):
+            continue
+        data, source, exe = _movie_from_path_value(value, sid)
+        if data is not None:
+            return ok(_cache_movie(sid, data, cache_dir), source, exe)
+    environment = os.environ if env is None else env
+    for name in ENV_NAMES:
+        value = environment.get(name, '')
+        if not value or is_s_path(value):
+            continue
+        data, source, exe = _movie_from_path_value(value, sid)
+        if data is not None:
+            return ok(_cache_movie(sid, data, cache_dir), source, exe)
+
+    # Fixed folders: app dir, app home, sibling Centre Ice Mods folder (no drive scanning).
+    folders = _default_suite_dirs() if dirs is None else list(dirs)
+    for folder in folders:
+        if not folder or is_s_path(folder):
+            continue
+        data, source, exe = _movie_from_path_value(folder, sid)
+        if data is not None:
+            return ok(_cache_movie(sid, data, cache_dir), source, exe)
+
+    # Fallback: the game's own legacy scoreclock movies (only when they carry a settings block).
+    if game_root and not is_s_path(game_root):
+        try:
+            from . import suite_gen4b, suite_legacy
+            idx = index
+            if idx is None:
+                idx = suite_gen4b.build_index(str(game_root), oodle=oodle)
+            for name in GAME_FILES:
+                try:
+                    movie = suite_legacy.read_legacy(str(game_root), idx, name, oodle=oodle)
+                except SuiteError:
+                    continue
+                if movie and _valid_style_movie(movie):
+                    return ok(_cache_movie(sid, movie, cache_dir), 'game', str(game_root))
+        except SuiteError:
+            pass
+
+    return {'ok': False, 'style': sid, 'path': '', 'source': '', 'problem': STYLE_MOVIE_MISSING,
+            'exe': '', 'entry': entry_name}
+
+
+ensure_style_movie = source_style_movie
+
+
+def load_style_movie(style, **kwargs):
+    """Bytes of the user's style movie (sourcing/caching it when needed); plain error when missing."""
+    res = source_style_movie(style, **kwargs)
+    if not res.get('ok'):
+        raise SuiteError(res.get('problem') or STYLE_MOVIE_MISSING, 'scorebug_movie')
+    with open(res['path'], 'rb') as f:
+        return f.read()
+
+
+def apply(root, index, style, settings, style_movie_bytes, *, backups_dir=None, oodle=None,
+          progress=None, cancelled=None, **tx):
+    """Write the scorebug settings into the user's style movie and apply both legacy game files."""
+    info = style_info(style)
+    if not isinstance(settings, Settings):
+        raise SuiteError('That scorebug setting is not valid.', 'setting')
+    text = settings_string(settings)
+    built = write_settings(bytes(style_movie_bytes or b''), text)
+    if read_settings(built) != text:
+        raise SuiteError('The scorebug settings did not read back from the movie.', 'scorebug_write')
+    files = {GAME_FILES[0]: built, GAME_FILES[1]: built}
+    from . import suite_legacy
+    res = suite_legacy.replace_legacy(
+        root, index, files, backups_dir=backups_dir, oodle=oodle, progress=progress,
+        cancelled=cancelled, kind='scorebug', note=f'Write the {info["name"]} scorebug', **tx)
+    if res.get('noop') or not res.get('changed'):
+        raise SuiteError(MSG_ALREADY, 'noop')
+    out = dict(res)
+    out['bytes'] = len(built)
+    out['settings_length'] = len(text)
+    out['style'] = info['id']
+    return out
+
+
+def read_game(root, index, styles=None, style_dir=None, oodle=None):
+    """Read the scoreclock movie in the game: {state: none|stock|custom, ...} (read-only)."""
+    from . import suite_legacy
+    try:
+        movie = suite_legacy.read_legacy(root, index, GAME_FILES[0], oodle=oodle)
+    except SuiteError as exc:
+        if getattr(exc, 'code', '') == 'legacy_missing':
+            return {'state': 'none'}
+        raise
+    try:
+        _header, body = unpack_movie(movie)
+    except SuiteError:
+        return {'state': 'stock', 'text': MSG_STOCK}
+    if find_block(body) < 0:
+        return {'state': 'stock', 'text': MSG_STOCK}
+    text = read_settings(movie)
+    ids = _style_ids(styles)
+    folder = os.fspath(style_dir) if style_dir else paths.app_path('suite', 'scorebug')
+    try:
+        got_fp = fingerprint(movie)
+    except SuiteError:
+        return {'state': 'stock', 'text': MSG_STOCK}
+    matched = ''
+    for sid in ids:
+        path = os.path.join(folder, style_movie_name(sid))
+        data = _read_movie_file(path)
+        if data is None:
+            continue
+        try:
+            if fingerprint(data) == got_fp:
+                matched = sid
+                break
+        except SuiteError:
+            continue
+    base_style = matched or (ids[0] if ids else STYLE_IDS[0])
+    try:
+        parsed = from_settings_string(base_style, text)
+        changed = len(parsed.values)
+    except SuiteError:
+        changed = 0
+    if matched:
+        msg = MSG_IN_GAME_KNOWN.format(name=style_name(matched), n=changed)
+    else:
+        msg = MSG_IN_GAME_UNKNOWN
+    return {'state': 'custom', 'style': matched, 'changed': changed, 'settings': text,
+            'text': msg}
+
+
+# --- Schematic preview (1920x260 RGBA PNG, transparent outside the drawn bug) ------------------------------------------
+PREVIEW_W = 1920
+PREVIEW_H = 260
+PREVIEW_NOTE = "Rough layout preview drawn by Overtime; the game's own scorebug movie draws the real one."
+
+FALLBACK_TEAMS = [
+    {'abbr': 'ANA', 'name': 'Anaheim Ducks', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'BOS', 'name': 'Boston Bruins', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'BUF', 'name': 'Buffalo Sabres', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'CGY', 'name': 'Calgary Flames', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'CAR', 'name': 'Carolina Hurricanes', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'CHI', 'name': 'Chicago Blackhawks', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'COL', 'name': 'Colorado Avalanche', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'CBJ', 'name': 'Columbus Blue Jackets', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'DAL', 'name': 'Dallas Stars', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'DET', 'name': 'Detroit Red Wings', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'EDM', 'name': 'Edmonton Oilers', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'FLA', 'name': 'Florida Panthers', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'LAK', 'name': 'Los Angeles Kings', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'MIN', 'name': 'Minnesota Wild', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'MTL', 'name': 'Montreal Canadiens', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'NSH', 'name': 'Nashville Predators', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'NJD', 'name': 'New Jersey Devils', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'NYI', 'name': 'New York Islanders', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'NYR', 'name': 'New York Rangers', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'OTT', 'name': 'Ottawa Senators', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'PHI', 'name': 'Philadelphia Flyers', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'PIT', 'name': 'Pittsburgh Penguins', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'SJS', 'name': 'San Jose Sharks', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'SEA', 'name': 'Seattle Kraken', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'STL', 'name': 'St. Louis Blues', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'TBL', 'name': 'Tampa Bay Lightning', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'TOR', 'name': 'Toronto Maple Leafs', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'UTA', 'name': 'Utah Hockey Club', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'VAN', 'name': 'Vancouver Canucks', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'VGK', 'name': 'Vegas Golden Knights', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'WSH', 'name': 'Washington Capitals', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'WPG', 'name': 'Winnipeg Jets', 'primary': '333333', 'secondary': '111111'},
+]
+
+
+def fallback_teams():
+    """The 32-abbreviation public fallback team list (fallback colours, no bundled TSV)."""
+    return [dict(t) for t in FALLBACK_TEAMS]
+
+
+def _rgb(hex_text, default=(51, 51, 51)):
+    got = normalise_colour(hex_text)
+    if got is None:
+        return default
+    return int(got[0:2], 16), int(got[2:4], 16), int(got[4:6], 16)
+
+
+def _rgba(settings, key, default='FFFFFF', alpha=255):
+    r, g, b = _rgb(settings.get(key), _rgb(default))
+    return (r, g, b, alpha)
+
+
+def _num(settings, key, default=0.0):
+    try:
+        return float(settings.get(key))
+    except (TypeError, ValueError):
+        try:
+            return float(default)
+        except (TypeError, ValueError):
+            return 0.0
+
+
+def _team_record(raw, by_abbr, fallback=None):
+    if isinstance(raw, dict):
+        abbr = str(raw.get('abbr') or raw.get('code') or '').upper()[:4]
+        base = by_abbr.get(abbr, fallback or {})
+        primary = raw.get('primary') if raw.get('primary') is not None else base.get('primary', '333333')
+        secondary = raw.get('secondary') if raw.get('secondary') is not None else base.get('secondary', '111111')
+        return {'abbr': abbr or base.get('abbr', 'AWY'), 'name': str(raw.get('name') or base.get('name') or ''),
+                'primary': normalise_colour(str(primary)) or '333333',
+                'secondary': normalise_colour(str(secondary)) or '111111'}
+    key = str(raw or '').upper()[:4]
+    base = by_abbr.get(key, fallback or FALLBACK_TEAMS[0])
+    return {'abbr': base.get('abbr', 'AWY'), 'name': base.get('name', ''),
+            'primary': base.get('primary', '333333'), 'secondary': base.get('secondary', '111111')}
+
+
+def _preview_teams(teams, settings):
+    by_abbr = {t['abbr']: dict(t) for t in FALLBACK_TEAMS}
+    listed = []
+    away_raw = home_raw = None
+    if isinstance(teams, dict):
+        raw_list = teams.get('list') or teams.get('teams') or []
+        if isinstance(raw_list, (list, tuple)):
+            listed = list(raw_list)
+        away_raw = teams.get('away')
+        home_raw = teams.get('home')
+    elif isinstance(teams, (list, tuple)):
+        listed = list(teams)
+    for item in listed:
+        if isinstance(item, dict) and (item.get('abbr') or item.get('code')):
+            abbr = str(item.get('abbr') or item.get('code')).upper()[:4]
+            by_abbr[abbr] = _team_record(item, by_abbr, by_abbr.get(abbr))
+    defaults = list(listed[:2]) if len(listed) >= 2 else [FALLBACK_TEAMS[0], FALLBACK_TEAMS[1]]
+    away = _team_record(away_raw if away_raw is not None else defaults[0], by_abbr, FALLBACK_TEAMS[0])
+    home = _team_record(home_raw if home_raw is not None else defaults[1], by_abbr, FALLBACK_TEAMS[1])
+    if away['abbr'] == home['abbr']:
+        away = _team_record(None, by_abbr, FALLBACK_TEAMS[0])
+        home = _team_record(None, by_abbr, FALLBACK_TEAMS[1])
+    for team in (away, home):
+        over = settings.colour_for(team['abbr'])
+        if over:
+            team['primary'], team['secondary'] = over
+    return away, home
+
+
+PREVIEW_PAD = 10
+
+
+def _preview_scale(size):
+    try:
+        return max(1, int(round(float(size) / 8.0)))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _fit_scale(text, max_w, max_h, desired=1):
+    scale = max(1, int(desired))
+    max_w = max(1, int(max_w))
+    max_h = max(1, int(max_h))
+    while scale > 1 and (_text_width(text, scale) > max_w or 7 * scale > max_h):
+        scale -= 1
+    return scale
+
+
+def _text_in_box(canvas, bx, by, bw, bh, text, size, rgba, align='left', valign='middle', pad=2):
+    """Draw one line of bitmap text inside a box, shrinking the integer scale until it fits."""
+    if not text:
+        return 1
+    bx, by, bw, bh = float(bx), float(by), float(bw), float(bh)
+    if bw <= 0 or bh <= 0:
+        return 1
+    scale = _fit_scale(text, max(1, int(bw - 2 * pad)), max(1, int(bh - 2 * pad)), _preview_scale(size))
+    width = _text_width(text, scale)
+    height = 7 * scale
+    if align == 'center':
+        tx = bx + (bw - width) / 2.0
+    elif align == 'right':
+        tx = bx + bw - pad - width
+    else:
+        tx = bx + pad
+    if valign == 'top':
+        ty = by + pad
+    elif valign == 'bottom':
+        ty = by + bh - pad - height
+    else:
+        ty = by + (bh - height) / 2.0
+    canvas.text(int(round(tx)), int(round(ty)), text, scale, rgba)
+    return scale
+
+
+def _draw_shield(canvas, x, y, size, fill, inner):
+    """Small schematic shield/badge for the league block."""
+    x, y, size = float(x), float(y), float(size)
+    if size <= 0:
+        return
+    w = max(2, int(round(size)))
+    h = max(2, int(round(size * 0.62)))
+    canvas.rect(int(round(x)), int(round(y + size * 0.12)), w, h, fill)
+    _circle(canvas, x + size / 2.0, y + size * 0.68, size * 0.48, fill)
+    iw = max(1, int(round(size * 0.64)))
+    ih = max(1, int(round(size * 0.36)))
+    canvas.rect(int(round(x + size * 0.18)), int(round(y + size * 0.24)), iw, ih, inner)
+    _circle(canvas, x + size / 2.0, y + size * 0.64, size * 0.30, inner)
+
+
+def _mix(c1, c2, t):
+    t = max(0.0, min(1.0, float(t)))
+    return (int(round(c1[0] + (c2[0] - c1[0]) * t)),
+            int(round(c1[1] + (c2[1] - c1[1]) * t)),
+            int(round(c1[2] + (c2[2] - c1[2]) * t)))
+
+
+def _brighten(colour, factor):
+    f = max(0.0, factor)
+    return (max(0, min(255, int(round(colour[0] * f)))),
+            max(0, min(255, int(round(colour[1] * f)))),
+            max(0, min(255, int(round(colour[2] * f)))))
+
+
+def _draw_gradient(canvas, x, y, w, h, primary, secondary, *, grad_a=None, grad_b=None,
+                   segments=24):
+    x, y, w, h = int(round(x)), int(round(y)), int(round(w)), int(round(h))
+    if w <= 0 or h <= 0:
+        return
+    steps = max(1, min(w, int(segments)))
+    for i in range(steps):
+        t = (i + 0.5) / steps
+        colour = _mix(primary, secondary, t)
+        if grad_a is not None and grad_b is not None:
+            value = grad_a + (grad_b - grad_a) * t
+            factor = 0.55 + 0.45 * max(0.0, min(1.0, value / 255.0))
+            colour = _brighten(colour, factor)
+        x0 = x + (i * w) // steps
+        x1 = x + ((i + 1) * w) // steps
+        if x1 > x0:
+            canvas.rect(x0, y, x1 - x0, h, (colour[0], colour[1], colour[2], 255))
+
+
+def _circle(canvas, cx, cy, radius, rgba):
+    cx, cy, radius = int(round(cx)), int(round(cy)), int(round(radius))
+    if radius <= 0:
+        return
+    for dy in range(-radius, radius + 1):
+        span = int(math.isqrt(max(0, radius * radius - dy * dy)))
+        if span > 0:
+            canvas.rect(cx - span, cy + dy, 2 * span + 1, 1, rgba)
+
+
+def _text_width(text, scale):
+    if not text:
+        return 0
+    return (len(str(text)) * 6 - 1) * max(1, int(scale))
+
+
+def _text_right(canvas, right, y, text, scale, rgba):
+    canvas.text(int(round(right)) - _text_width(text, scale), int(round(y)), text, scale, rgba)
+
+
+def _text_centre(canvas, cx, y, text, scale, rgba):
+    canvas.text(int(round(cx)) - _text_width(text, scale) // 2, int(round(y)), text, scale, rgba)
+
+
+def _text_mid(canvas, x, top, height, text, scale, rgba):
+    y = int(round(top + (height - 7 * max(1, int(scale))) / 2.0))
+    canvas.text(int(round(x)), y, text, scale, rgba)
+
+
+def _text_mid_right(canvas, right, top, height, text, scale, rgba):
+    y = int(round(top + (height - 7 * max(1, int(scale))) / 2.0))
+    _text_right(canvas, right, y, text, scale, rgba)
+
+
+def _draw_logo_badge(canvas, cx, cy, size, primary, secondary):
+    _circle(canvas, cx, cy, size / 2.0, (secondary[0], secondary[1], secondary[2], 255))
+    _circle(canvas, cx, cy, max(1.0, size * 0.30), (primary[0], primary[1], primary[2], 255))
+
+
+def _draw_espn(settings, away, home):
+    x = max(0.0, _num(settings, 'x', 56))
+    y = max(0.0, _num(settings, 'y', 40))
+    scale = max(0.25, min(4.0, _num(settings, 'scale', 1)))
+    row_h = max(8.0, _num(settings, 'rowH', 50) * scale)
+    league_w = max(4.0, _num(settings, 'leagueW', 76) * scale)
+    clock_w = max(4.0, _num(settings, 'clockW', 100) * scale)
+    team_w = max(4.0, _num(settings, 'teamW', 232) * scale)
+    shots_w = max(0.0, _num(settings, 'shotsW', 78) * scale)
+    bar_h = max(4.0, _num(settings, 'barH', 40) * scale)
+    logo_size = max(4.0, _num(settings, 'logoSize', 96) * scale)
+    score_inset = max(0.0, _num(settings, 'scoreInset', 36) * scale)
+    show_shield = settings.get('showShield') == '1'
+    show_espn = settings.get('showEspn') == '1'
+    show_row_line = settings.get('showRowLine') == '1'
+    c_league = _rgba(settings, 'cLeague', '131313')
+    c_clock = _rgba(settings, 'cClock', '3A3A3A')
+    c_clock_text = _rgba(settings, 'cClockText', 'EDEDED')
+    c_divider = _rgba(settings, 'cDivider', '8E8E8E')
+    c_text = _rgba(settings, 'cText', 'FFFFFF')
+    c_highlight = _rgba(settings, 'cHighlight', 'F5CF2D')
+    c_row_line = _rgba(settings, 'cRowLine', 'DCDCDC')
+    c_bar = _rgba(settings, 'cBar', '111111')
+    total_h = row_h * 2.0
+    total_w = league_w + clock_w + team_w + shots_w
+    canvas = suite_image.Canvas(max(2, int(round(x + total_w + PREVIEW_PAD))),
+                                max(2, int(round(y + total_h + bar_h + PREVIEW_PAD))),
+                                (0, 0, 0, 0))
+
+    # League block (left, spans both rows).
+    canvas.rect(round(x), round(y), round(league_w), round(total_h), c_league)
+    if show_shield:
+        size = min(league_w * 0.62, total_h * 0.34)
+        sx = x + (league_w - size) / 2.0
+        sy = y + total_h * 0.10 if show_espn else y + (total_h - size) / 2.0
+        _draw_shield(canvas, sx, sy, size, c_text, c_league)
+    if show_espn:
+        word_top = y + total_h * 0.55 if show_shield else y
+        word_h = total_h * 0.36 if show_shield else total_h
+        _text_in_box(canvas, x, word_top, league_w, word_h, 'ESPN+', max(12.0, row_h * 0.36),
+                     c_text, 'center', 'middle', pad=3)
+
+    # Clock block (spans both rows): period over clock, both centred and fitted.
+    clock_x = x + league_w
+    canvas.rect(round(clock_x), round(y), round(clock_w), round(total_h), c_clock)
+    div_w = max(1, round(scale))
+    canvas.rect(round(clock_x + clock_w - div_w), round(y), div_w, round(total_h), c_divider)
+    top_h = total_h * 0.40
+    _text_in_box(canvas, clock_x, y, max(1.0, clock_w - div_w), top_h, '1ST',
+                 settings.get('sPeriod'), c_clock_text, 'center', 'middle', pad=3)
+    _text_in_box(canvas, clock_x, y + top_h, max(1.0, clock_w - div_w), total_h - top_h, '12:34',
+                 settings.get('sClock'), c_clock_text, 'center', 'middle', pad=3)
+
+    row_x = clock_x + clock_w
+    row_gradient = settings.get('rowGradient') == '1'
+    grad_a = _num(settings, 'gradA', 70)
+    grad_b = _num(settings, 'gradB', 175)
+    logo_sz = max(4.0, min(logo_size, row_h * 0.82))
+    score_box_w = max(26.0, row_h * 0.78)
+    for team, row_y, score in ((away, y, '2'), (home, y + row_h, '3')):
+        primary = _rgb(team['primary'])
+        secondary = _rgb(team['secondary'])
+        if row_gradient:
+            _draw_gradient(canvas, row_x, row_y, team_w, row_h, primary, secondary,
+                           grad_a=grad_a, grad_b=grad_b)
+        else:
+            canvas.rect(round(row_x), round(row_y), round(team_w), round(row_h),
+                        (primary[0], primary[1], primary[2], 255))
+        lx = row_x + max(3.0, row_h * 0.12)
+        ly = row_y + (row_h - logo_sz) / 2.0
+        _draw_logo_badge(canvas, lx + logo_sz / 2.0, ly + logo_sz / 2.0, logo_sz, primary, secondary)
+        score_c = row_x + team_w - score_inset
+        score_box_x = score_c - score_box_w / 2.0
+        _text_in_box(canvas, score_box_x, row_y, score_box_w, row_h, score,
+                     settings.get('sScore'), c_text, 'center', 'middle', pad=2)
+        abbr_x = lx + logo_sz + max(4.0, row_h * 0.10)
+        abbr_right = score_box_x - max(2.0, row_h * 0.08)
+        _text_in_box(canvas, abbr_x, row_y, max(1.0, abbr_right - abbr_x), row_h, team['abbr'],
+                     settings.get('sAbbr'), c_text, 'left', 'middle', pad=1)
+        shots_x = row_x + team_w
+        if shots_w >= 1:
+            canvas.rect(round(shots_x), round(row_y), round(shots_w), round(row_h), c_bar)
+            _text_in_box(canvas, shots_x, row_y, shots_w, row_h * 0.40, 'SHOTS',
+                         settings.get('sShotsLabel'), c_text, 'center', 'middle', pad=2)
+            _text_in_box(canvas, shots_x, row_y + row_h * 0.38, shots_w, row_h * 0.58, '12',
+                         settings.get('sShots'), c_text, 'center', 'middle', pad=2)
+    if show_row_line:
+        lw = max(1, round(scale))
+        canvas.rect(round(x), round(y + row_h - lw / 2.0), round(total_w), lw, c_row_line)
+
+    # Bottom power-play / message bar.
+    bar_y = y + total_h
+    canvas.rect(round(x), round(bar_y), round(total_w), round(bar_h), c_bar)
+    label_x = x
+    if settings.get('ppTeamColour') == '1':
+        accent = _rgb(away['primary'])
+        aw = max(3.0, bar_h * 0.12)
+        canvas.rect(round(x), round(bar_y), round(aw), round(bar_h),
+                    (accent[0], accent[1], accent[2], 255))
+        label_x = x + aw
+    logo_reserve = 0.0
+    if settings.get('ppLogo') == '1':
+        pls = max(4.0, min(_num(settings, 'ppLogoSize', 72) * scale, bar_h * 0.8))
+        alpha = max(0.0, min(1.0, _num(settings, 'ppLogoAlpha', 0.28)))
+        _circle(canvas, x + total_w - pls * 0.7, bar_y + bar_h / 2.0, pls / 2.0,
+                (255, 255, 255, int(round(alpha * 255))))
+        logo_reserve = pls + 6.0
+    label = settings.get('lPowerPlay') or 'POWERPLAY'
+    label_col = c_highlight if settings.get('ppHighlightName') != '0' else c_text
+    _text_in_box(canvas, label_x, bar_y, max(1.0, total_w - (label_x - x) - logo_reserve), bar_h,
+                 label, settings.get('sBar'), label_col, 'left', 'middle', pad=max(3.0, bar_h * 0.15))
+    return canvas
+
+
+def _draw_prime(settings, away, home):
+    x = max(0.0, _num(settings, 'x', 44))
+    y = max(0.0, _num(settings, 'y', 24))
+    scale = max(0.25, min(4.0, _num(settings, 'scale', 1)))
+    row_h = max(8.0, _num(settings, 'rowH', 50) * scale)
+    clock_w = max(4.0, _num(settings, 'clockW', 162) * scale)
+    puck_r = max(4.0, _num(settings, 'puckR', 57) * scale)
+    team_w = max(4.0, _num(settings, 'teamW', 215) * scale)
+    score_w = max(4.0, _num(settings, 'scoreW', 65) * scale)
+    shots_w = max(0.0, _num(settings, 'shotsW', 63) * scale)
+    logo_size = max(4.0, _num(settings, 'logoSize', 54) * scale)
+    show_shots = settings.get('showShots') == '1'
+    show_watermark = settings.get('showWatermark') == '1'
+    row_gloss = settings.get('rowGloss') == '1'
+    c_clock = _rgba(settings, 'cClock', '0D0E11')
+    c_clock_text = _rgba(settings, 'cClockText', 'FFFFFF')
+    c_divider = _rgba(settings, 'cDivider', '3A6BEB')
+    c_puck = _rgba(settings, 'cPuck', '0B0C0F')
+    c_ring = _rgba(settings, 'cRing', '2D67F5')
+    c_rim = _rgba(settings, 'cRim', 'B9C0CB')
+    c_shots = _rgba(settings, 'cShots', '2A2B2E')
+    c_text = _rgba(settings, 'cText', 'FFFFFF')
+    c_neutral = _rgba(settings, 'cNeutral', '1C47C9')
+    total_h = row_h * 2.0
+    total_w = clock_w + puck_r + team_w + (shots_w if show_shots else 0.0)
+    bar_h = max(8.0, row_h * 0.66)
+    canvas = suite_image.Canvas(max(2, int(round(x + total_w + PREVIEW_PAD))),
+                                max(2, int(round(y + total_h + bar_h + PREVIEW_PAD))),
+                                (0, 0, 0, 0))
+
+    # Clock block on the left, from the left edge to the centre of the puck.
+    cx = x + clock_w
+    cy = y + row_h
+    clock_vis = max(4.0, clock_w - puck_r)
+    canvas.rect(round(x), round(y), round(clock_vis), round(total_h), c_clock)
+    div_w = max(1, round(scale))
+    canvas.rect(round(x + clock_vis - div_w), round(y), div_w, round(total_h), c_divider)
+    top_h = total_h * 0.40
+    _text_in_box(canvas, x, y, max(1.0, clock_vis - div_w), top_h, '1ST',
+                 settings.get('sPeriod'), c_clock_text, 'center', 'middle', pad=3)
+    _text_in_box(canvas, x, y + top_h, max(1.0, clock_vis - div_w), total_h - top_h, '12:34',
+                 settings.get('sClock'), c_clock_text, 'center', 'middle', pad=3)
+
+    # Puck in the middle; radius from puckR (57 default), ring/rim/centre as in the style.
+    _circle(canvas, cx, cy, puck_r + max(2.0, scale * 2), c_rim)
+    _circle(canvas, cx, cy, puck_r + max(1.0, scale), c_ring)
+    _circle(canvas, cx, cy, max(2.0, puck_r - max(1.0, scale)), c_puck)
+    if settings.get('ppRing') == '1':
+        _circle(canvas, cx, cy, max(2.0, puck_r * 0.72), c_divider)
+        _circle(canvas, cx, cy, max(1.0, puck_r * 0.62), c_puck)
+    _text_in_box(canvas, cx - puck_r * 0.72, cy - puck_r * 0.32, puck_r * 1.44, puck_r * 0.64,
+                 'PRIME', max(12.0, row_h * 0.42), c_clock_text, 'center', 'middle', pad=1)
+
+    # Both team rows sit to the right of the puck (away top, home bottom).
+    team_x = cx + puck_r
+    score_cell_w = min(score_w, team_w * 0.55)
+    team_block_w = max(4.0, team_w - score_cell_w)
+    logo_sz = max(4.0, min(logo_size, row_h * 0.72))
+    for team, row_y, score in ((away, y, '2'), (home, y + row_h, '3')):
+        primary = _rgb(team['primary'])
+        secondary = _rgb(team['secondary'])
+        _draw_gradient(canvas, team_x, row_y, team_w, row_h, primary, secondary,
+                       grad_a=80, grad_b=210)
+        if row_gloss:
+            canvas.rect(round(team_x), round(row_y), round(team_w),
+                        max(1, int(round(row_h * 0.22))), (255, 255, 255, 36))
+        lx = team_x + max(3.0, row_h * 0.12)
+        ly = row_y + (row_h - logo_sz) / 2.0
+        _draw_logo_badge(canvas, lx + logo_sz / 2.0, ly + logo_sz / 2.0, logo_sz, primary, secondary)
+        score_x = team_x + team_block_w
+        abbr_x = lx + logo_sz + max(4.0, row_h * 0.10)
+        _text_in_box(canvas, abbr_x, row_y, max(1.0, score_x - abbr_x - 2.0), row_h, team['abbr'],
+                     settings.get('sAbbr'), c_text, 'left', 'middle', pad=1)
+        _text_in_box(canvas, score_x, row_y, score_cell_w, row_h, score,
+                     settings.get('sScore'), c_text, 'center', 'middle', pad=2)
+        if show_shots:
+            sx = team_x + team_w
+            canvas.rect(round(sx), round(row_y), round(shots_w), round(row_h), c_shots)
+            _text_in_box(canvas, sx, row_y, shots_w, row_h * 0.40, settings.get('lShots') or 'SHOTS',
+                         settings.get('sShotsLabel'), c_text, 'center', 'middle', pad=2)
+            _text_in_box(canvas, sx, row_y + row_h * 0.38, shots_w, row_h * 0.58,
+                         '12' if team is away else '15', settings.get('sShots'), c_text,
+                         'center', 'middle', pad=2)
+
+    if show_watermark:
+        wm_scale = max(1, int(round(scale)))
+        wm = 'NHL | PRIME'
+        wx = x + total_w - _text_width(wm, wm_scale)
+        wy = max(2.0, y - 7 * wm_scale - 4)
+        canvas.text(int(round(wx)), int(round(wy)), wm, wm_scale, c_text)
+
+    # Bottom bar with the power-play label and time.
+    bar_y = y + total_h
+    right_edge = x + total_w
+    canvas.rect(round(x), round(bar_y), round(total_w), round(bar_h), c_clock)
+    label = settings.get('lPowerPlay') or 'POWER PLAY'
+    split = x + total_w * 0.62
+    _text_in_box(canvas, x, bar_y, max(1.0, split - x), bar_h, label,
+                 settings.get('sPPLabel'), c_ring, 'left', 'middle', pad=max(3.0, bar_h * 0.18))
+    _text_in_box(canvas, split, bar_y, max(1.0, right_edge - split), bar_h, '5:00',
+                 settings.get('sPPTime'), c_neutral, 'right', 'middle', pad=max(3.0, bar_h * 0.18))
+    return canvas
+
+
+def render_preview(style, settings, teams=None):
+    """Render a deterministic schematic preview PNG, trimmed around the drawn bug (transparent outside)."""
+    sid = style_info(style)['id']
+    if not isinstance(settings, Settings):
+        if isinstance(settings, dict):
+            raw = dict(settings)
+            if 'Values' not in raw and 'Scorebug' not in raw:
+                raw = {'Style': sid, 'Values': raw}
+            settings = settings_from_json(sid, raw)
+        else:
+            settings = Settings(sid)
+    away, home = _preview_teams(teams, settings)
+    if sid == 'prime':
+        canvas = _draw_prime(settings, away, home)
+    else:
+        canvas = _draw_espn(settings, away, home)
+    return canvas.to_png()

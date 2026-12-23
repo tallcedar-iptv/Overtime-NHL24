@@ -1,0 +1,112 @@
+/* Suite tab: sub-nav, Game, Settings, Textures, Scorebug, Teams & DB, Mods & restore, Package, US 1.60 update.
+   Rules sit under .tab-suite (and .compact .tab-suite) and use the prefix .cm-. Tokens only from tokens.css;
+   parts from app.css/look.css (docs/CONTRACT.md "Suite" and "Look"). No blurred rules here. */
+
+.tab-suite .cm-suite { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.tab-suite .cm-subnav { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 0 0 4px; flex: none; }
+.tab-suite .cm-subpage { border: 0; background: transparent; padding: 5px 12px; min-height: 28px; border-radius: 999px;
+  font: inherit; font-size: 14px; letter-spacing: .04em; color: var(--text-3); cursor: pointer;
+  transition: background-color .12s var(--ease), color .12s var(--ease); }
+.tab-suite .cm-subpage:hover { color: var(--text-soft); background: var(--tile-hi); }
+.tab-suite .cm-subpage.on { color: var(--metal-ink); background: var(--accent); font-weight: 700;
+  box-shadow: inset 0 calc(-1 * var(--focus-bar)) 0 var(--bar); }
+.tab-suite .cm-subpage.on:hover { color: var(--metal-ink); background: var(--accent-hi); }
+.tab-suite .cm-subpage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.tab-suite .cm-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: none; min-height: 0; }
+.tab-suite .cm-busy { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-soft); }
+.tab-suite .cm-busy .progress { width: 120px; }
+
+.tab-suite .columns.cm { grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); }
+.tab-suite .cm-body { display: flex; flex-direction: column; gap: 9px; }
+.tab-suite .cm-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tab-suite .cm-typed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tab-suite .cm-typed .field { flex: 1 1 240px; min-width: 160px; }
+.tab-suite .cm-inline { display: flex; align-items: center; gap: 8px; }
+.tab-suite .cm-inline .field-label { flex: none; }
+.tab-suite .cm-inline .field, .tab-suite .cm-inline .field.path { flex: 1; min-width: 0; }
+.tab-suite .cm-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.tab-suite .cm-note { color: var(--text-3); font-size: 12.5px; line-height: 1.4; }
+.tab-suite .cm-bad { color: var(--bad); }
+.tab-suite .cm-code { display: block; font-family: inherit; font-size: 12px; color: var(--text-3);
+  word-break: break-all; white-space: pre-wrap; user-select: text; }
+.tab-suite .cm-problem { padding: 6px 10px; background: var(--tile); box-shadow: inset 3px 0 0 var(--bad);
+  font-size: 13px; line-height: 1.4; color: var(--text-soft); overflow-wrap: anywhere; }
+.tab-suite .cm-status { padding: 8px 10px; background: var(--tile); box-shadow: inset 3px 0 0 var(--text-off);
+  font-size: 13.5px; line-height: 1.4; color: var(--text); }
+
+.tab-suite .cm-rows { display: flex; flex-direction: column; gap: 2px; max-height: 520px; overflow-y: auto; }
+.tab-suite .cm-row { display: flex; gap: 10px; align-items: center; justify-content: flex-start; width: 100%;
+  height: 32px; min-height: 32px; box-sizing: border-box; text-align: left; border: 0; background: transparent;
+  color: var(--text-soft); padding: 4px 8px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer;
+  transition: background-color .12s var(--ease); }
+.tab-suite .cm-row:hover { background: var(--tile-hi); color: var(--text); }
+.tab-suite .cm-row.on { background: var(--tile-hi); color: var(--text); box-shadow: inset 0 calc(-1 * var(--focus-bar)) 0 var(--accent); }
+.tab-suite .cm-rowpath { flex: 1 1 0; min-width: 0; display: block; overflow-x: auto; overflow-y: hidden;
+  white-space: nowrap; text-overflow: clip; color: var(--text-3); line-height: 22px; padding-bottom: 1px;
+  scrollbar-width: thin; scrollbar-color: var(--line-hi) transparent; }
+.tab-suite .cm-rowpath::-webkit-scrollbar { height: 4px; }
+.tab-suite .cm-rowpath::-webkit-scrollbar-thumb { background: var(--line-hi); border-radius: 2px; }
+.tab-suite .cm-rowpath::-webkit-scrollbar-track { background: transparent; }
+.tab-suite .cm-row .cm-chips { flex: 0 0 auto; flex-wrap: nowrap; justify-content: flex-end; white-space: nowrap; }
+.tab-suite .cm-row .cm-chips > * { flex: none; white-space: nowrap; }
+.tab-suite .cm-rowidx { flex: none; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.tab-suite .cm-rowcells { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Long card paths stay on one line and can be scrolled sideways to read the whole path (title also has it). */
+.tab-suite .field.path { overflow-x: auto; overflow-y: hidden; white-space: nowrap;
+  scrollbar-width: thin; scrollbar-color: var(--line-hi) transparent; }
+.tab-suite .field.path .head { overflow: visible; text-overflow: clip; flex: none; }
+.tab-suite .field.path .tail { flex: none; }
+.tab-suite .field.path::-webkit-scrollbar { height: 4px; }
+.tab-suite .field.path::-webkit-scrollbar-thumb { background: var(--line-hi); border-radius: 2px; }
+.tab-suite .field.path::-webkit-scrollbar-track { background: transparent; }
+
+.tab-suite .cm-detail { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tab-suite .cm-preview { display: block; max-width: 100%; height: auto; border-radius: 6px; background: var(--panel-deep);
+  box-shadow: inset 0 0 0 1px var(--line); }
+.tab-suite .cm-preview.cm-band { max-height: 220px; object-fit: contain; }
+.tab-suite .cm-swatch { display: inline-block; flex: none; width: 22px; height: 22px; border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--line-hi); vertical-align: middle; }
+.tab-suite .cm-colourfields { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tab-suite .cm-colourfields .field { width: 92px; flex: none; }
+
+.tab-suite .cm-folds { display: flex; flex-direction: column; gap: 0; }
+.tab-suite .cm-fold { border-top: 1px solid var(--line); padding: 6px 0; }
+.tab-suite .cm-fold > summary { cursor: pointer; color: var(--text-soft); font-size: 13px; letter-spacing: .06em;
+  min-height: 28px; display: flex; align-items: center; }
+.tab-suite .cm-setting { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(120px, 1fr) auto;
+  gap: 8px; align-items: center; padding: 3px 0; }
+.tab-suite .cm-label { min-width: 0; color: var(--text-2); font-size: 13px; line-height: 1.35; }
+.tab-suite .cm-control { min-width: 0; display: flex; align-items: center; }
+.tab-suite .cm-control .field { min-width: 0; }
+.tab-suite .cm-reset { min-width: 28px; display: inline-flex; justify-content: flex-end; }
+.tab-suite .cm-abbr { font-size: 13px; font-weight: 700; color: var(--text); }
+.tab-suite .cm-colourrow { grid-template-columns: 54px minmax(0, 1fr) auto; }
+
+.tab-suite .cm-scroll { max-height: 360px; overflow: auto; padding-right: 2px; }
+.tab-suite .cm-log { max-height: 160px; overflow-y: auto; font-size: 12.5px; line-height: 1.4; color: var(--text-3); }
+.tab-suite .cm-modrow, .tab-suite .cm-undo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 6px 8px; background: var(--tile); }
+.tab-suite .cm-modmain { flex: 1 1 220px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tab-suite .cm-undo-list { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+.tab-suite .cm-teams { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.tab-suite .cm-colours { display: flex; flex-direction: column; gap: 4px; }
+.tab-suite .cm-tablehead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text); }
+.tab-suite .cm-editor { display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--tile); }
+.tab-suite .cm-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.tab-suite .cm-meta { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px solid var(--line); }
+.tab-suite .cm-pkgrow { display: flex; flex-direction: column; gap: 4px; }
+.tab-suite .cm-teams .field { min-width: 0; }
+
+@media (max-width: 1100px) {
+  .tab-suite .cm-subnav { gap: 4px 6px; }
+  .tab-suite .cm-subpage { padding: 4px 10px; font-size: 13px; }
+  .tab-suite .columns.cm { grid-template-columns: 1fr; }
+  .tab-suite .cm-setting { grid-template-columns: 1fr; }
+  .tab-suite .cm-teams, .tab-suite .cm-fields { grid-template-columns: 1fr; }
+  .tab-suite .cm-rows { max-height: 360px; }
+}
+.compact .tab-suite .columns.cm { grid-template-columns: 1fr; }
+.compact .tab-suite .cm-setting { grid-template-columns: 1fr; }
+.compact .tab-suite .cm-body { gap: 6px; }

@@ -1,5 +1,8 @@
 """The Patch tab's Roster update card on a made-up roster: Check, the ticks, Apply as one step, Undo, Save and what can go
 wrong. Nothing reaches the internet; nhl24_core's own update is tested in tests/core24."""
+import json
+import pathlib
+import re
 import threading
 import time
 
@@ -10,20 +13,23 @@ import fake_core
 from overtime_roster.app import rosterupdate_ctl
 from overtime_roster.window import main as app_main
 
-SWITCHES = [{'key': k, 'label': k.title(), 'note': 'n', 'default': k not in ('ahl', 'ahl_create'), 'source': 'NHL.com'}
+SWITCHES = [{'key': k, 'label': k.title(), 'note': 'n', 'default': True, 'source': 'NHL.com'}
             for k in ('moves', 'create', 'releases', 'numbers', 'letters', 'lines', 'ahl', 'ahl_create')]
-SWITCHES.append({'key': 'ratings', 'label': 'Rating refresh', 'note': 'n', 'default': False, 'source': 'NHL.com'})
+SWITCHES.append({'key': 'ratings', 'label': 'Ratings Model', 'note': 'n', 'default': False, 'source': 'MoneyPuck.com'})
 RATINGS = [
-    {'id': 11, 'name': 'Full Season', 'team': 'ANA', 'team_name': 'Anaheim', 'position': 'C', 'type': 'Playmaker',
-     'bucket': 'C-PLY', 'overall': 84, 'new_overall': 86, 'confidence': 'high', 'reason': '',
+    {'id': 11, 'name': 'Full Season', 'team': 'ANA', 'team_name': 'Anaheim', 'position': 'C', 'league': 'NHL',
+     'type': 'Playmaker', 'overall': 84, 'new_overall': 86, 'confidence': 'high', 'reason': '', 'status': 'change',
+     'groups': {'shoot': 85, 'puck': 85, 'sense': 85, 'skate': 85, 'physical': 80, 'defense': 80},
      'attrs': [{'key': 'wristshotAccuracy', 'label': 'Wrist Shot Accuracy', 'old': 82, 'new': 86}]},
-    {'id': 12, 'name': 'Thin Season', 'team': 'WPG', 'team_name': 'Winnipeg', 'position': 'C', 'type': 'Playmaker',
-     'bucket': 'C-PLY', 'overall': 80, 'new_overall': 80, 'confidence': 'low', 'reason': 'only 40 games in the seasons used',
-     'attrs': []},
-    {'id': 13, 'name': 'No Season', 'team': 'WPG', 'team_name': 'Winnipeg', 'position': 'C', 'type': 'Playmaker',
-     'bucket': 'C-PLY', 'overall': 70, 'new_overall': 70, 'confidence': 'skipped', 'reason': 'fewer than 2 seasons of enough NHL games',
-     'attrs': []},
+    {'id': 12, 'name': 'Thin Season', 'team': 'WPG', 'team_name': 'Winnipeg', 'position': 'C', 'league': 'NHL',
+     'type': 'Playmaker', 'overall': 80, 'new_overall': 80, 'confidence': 'low',
+     'reason': 'few games played; prior rating kept', 'status': 'same', 'groups': {}, 'attrs': []},
+    {'id': 13, 'name': 'No Season', 'team': 'WPG', 'team_name': 'Winnipeg', 'position': 'C', 'league': 'AHL',
+     'type': 'Playmaker', 'overall': 70, 'new_overall': 70, 'confidence': 'skipped',
+     'reason': 'no AHL statistics found for this player; prior rating kept', 'status': 'skipped', 'groups': {}, 'attrs': []},
 ]
+RATING_COUNTS = {'high': 1, 'low': 1, 'skipped': 1, 'changed': 1, 'nhl': 2, 'ahl': 1,
+                 'modeled': 3, 'nhl_ahl': 3, 'outside': 4, 'total': 7}
 
 
 class Web:
@@ -32,6 +38,9 @@ class Web:
     def __init__(self):
         self.downloads, self.problem, self.error, self.gate, self.at = 0, '', None, None, None
         self.options, self.thread = None, None
+        self.rating_models = []
+        self.raw_calls, self.raw_replans, self.raw_downloads = [], 0, 0
+        self.raw_error = None
 
 
 class Roster(fake_core.Roster):
@@ -45,9 +54,10 @@ class Roster(fake_core.Roster):
         mine = [{**rows[0], 'key': 'letter:1', 'reason': 'You moved him'}] if hand and rows else []
         return rows, mine
 
-    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None):
+    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None, rating_model=None):
         w = self.web
         w.options = options
+        w.rating_models.append(rating_model)
         if refresh:
             w.downloads += 1
             w.at = threading.current_thread()
@@ -69,9 +79,13 @@ class Roster(fake_core.Roster):
         counts = {'moves': len(rows)}
         if ratings:
             counts['ratings'] = sum(1 for r in ratings if r['attrs'])
+            counts['ratings_total'] = 7
+            counts['ratings_outside'] = 4
         return {'options': options, 'sources': [{'key': 'nhl', 'name': 'NHL.com rosters', 'as_of': '2026-12-19 09:00',
                                                  'saved': bool(w.problem), 'problem': w.problem if refresh else ''}],
-                'changes': rows, 'conflicts': mine, 'notes': [], 'counts': counts, 'ratings': ratings,
+                'changes': rows, 'conflicts': mine,
+                'notes': ['4 players outside the model scope (ECHL, European, junior, legacy, free agents) left unchanged.']
+                if ratings else [], 'counts': counts, 'ratings': ratings,
                 'teams': [{'code': c, 'name': n, 'game': 20, 'real': 20, 'matching': 20 - len(rows), 'after': 20}
                           for c, n in (('ANA', 'Anaheim'), ('WPG', 'Winnipeg'))]}
 
@@ -88,6 +102,8 @@ class Roster(fake_core.Roster):
             self.fake.ratings_applied = True
         return {**made, 'message': f"Updated to today's NHL: {n} changes.", 'done': done, 'failed': []}
 
+    def undo(self):
+        return super().undo()
 
 @pytest.fixture
 def web(monkeypatch):
@@ -220,7 +236,10 @@ def test_a_switch_is_remembered_and_compares_again_without_a_download(app, web):
     run(ctl, api.rosterupdate_option, 'moves', False)
     assert view(ctl)['plan']['total'] == 0 and web.downloads == 1 and web.options['moves'] is False
     assert not next(w for w in view(ctl)['switches'] if w['key'] == 'moves')['on']
+    assert not next(w for w in view(ctl)['switches'] if w['key'] == 'ahl_create')['locked']
+    run(ctl, api.rosterupdate_option, 'ahl', False)
     assert next(w for w in view(ctl)['switches'] if w['key'] == 'ahl_create')['locked']
+    run(ctl, api.rosterupdate_option, 'ahl', True)
     _host, again, _api = app_main.build(reopen=False)
     assert again.parts['rosterupdate'].options()['moves'] is False
     assert 'error' in api.rosterupdate_option('nonsense', True)
@@ -296,17 +315,20 @@ def test_the_rating_refresh_preview_lists_every_player_and_can_be_unticked(app, 
     run(ctl, api.rosterupdate_option, 'ratings', True)
     run(ctl, api.rosterupdate_check)
     s = view(ctl)
-    assert s['plan']['rating_counts'] == {'high': 1, 'low': 1, 'skipped': 1, 'changed': 1}
+    assert s['plan']['rating_counts'] == RATING_COUNTS
     rows = s['plan']['ratings']
     assert [(r['name'], r['confidence'], r['overall'], r['new_overall'], r['on']) for r in rows] == [
         ('Full Season', 'high', 84, 86, True), ('Thin Season', 'low', 80, 80, True), ('No Season', 'skipped', 70, 70, True)]
     assert rows[0]['attrs'] == [{'key': 'wristshotAccuracy', 'label': 'Wrist Shot Accuracy', 'old': 82, 'new': 86}]
-    assert [r['reason'] for r in rows[1:]] == ['only 40 games in the seasons used',
-                                               'fewer than 2 seasons of enough NHL games']
+    assert [r['league'] for r in rows] == ['NHL', 'NHL', 'AHL']
+    assert rows[0]['groups'] == RATINGS[0]['groups'] and rows[0]['status'] == 'change'
+    assert rows[2]['status'] == 'skipped' and rows[2]['league'] == 'AHL' and rows[2]['notes'] == []
+    assert [r['reason'] for r in rows[1:]] == ['few games played; prior rating kept',
+                                               'no AHL statistics found for this player; prior rating kept']
     assert view(ctl, 'rosterupdate_ratings')['open'] is False
     api.rosterupdate_ratings(True)
     v = view(ctl, 'rosterupdate_ratings')
-    assert v['open'] and v['counts'] == {'high': 1, 'low': 1, 'skipped': 1, 'changed': 1}
+    assert v['open'] and v['counts'] == RATING_COUNTS
     # changed players first, then low, then skipped
     assert [r['name'] for r in v['rows']] == ['Full Season', 'Thin Season', 'No Season']
     api.rosterupdate_pick('rating:11', False)
@@ -319,19 +341,23 @@ def test_the_rating_refresh_preview_lists_every_player_and_can_be_unticked(app, 
 
 
 def test_the_two_modes_choose_whether_ratings_are_part_of_the_patch(app, web):
-    """Roster update takes raw updates only; Roster + ratings adds the attribute-based rating refresh."""
+    """Roster update takes raw updates only; Roster + ratings adds the raw-stat Ratings Model."""
     ctl, api, _fake = app
     s = view(ctl)
     assert s['mode'] == {'ratings': False}
+    assert 'feed' not in s
     assert 'ratings' not in [w['key'] for w in s['switches']]      # the mode picks it, not the parts list
     run(ctl, api.rosterupdate_check)
     assert view(ctl)['plan']['ratings'] == [] and view(ctl)['mode']['ratings'] is False
     run(ctl, api.rosterupdate_option, 'ratings', True)
     s = view(ctl)
-    assert s['mode']['ratings'] is True and s['plan']['rating_counts']['changed'] == 1
-    assert s['chosen'] == 9                                     # rating refresh is not one of the ticked moves
+    assert s['mode']['ratings'] is True and s['plan'] is None and web.downloads == 1   # no fetch on a mode change
+    run(ctl, api.rosterupdate_check)
+    s = view(ctl)
+    assert s['plan']['rating_counts']['changed'] == 1
+    assert s['chosen'] == 9                                     # rating changes are not one of the ticked moves
     run(ctl, api.rosterupdate_option, 'ratings', False)
-    assert view(ctl)['plan']['ratings'] == []
+    assert view(ctl)['plan'] is None and view(ctl)['mode']['ratings'] is False
 
 
 def test_after_a_rating_update_the_next_check_says_already_applied_up_to_date(app, web):
@@ -346,7 +372,8 @@ def test_after_a_rating_update_the_next_check_says_already_applied_up_to_date(ap
     assert part.applied['had_ratings'] is True
     place = part._place(ctl.session)
     bases = (ctl.prefs.get('rosterupdate', {}).get('bases') or {}).get(place)
-    assert bases == {'11': [84, 86]}            # id 11: rating before the refresh, and what it wrote
+    assert bases['11']['start'] == 84 and bases['11']['written'] == 86 and bases['11']['league'] == 'NHL'
+    assert bases['11']['prior_g'] == RATINGS[0]['groups']
     run(ctl, api.save)
     run(ctl, api.rosterupdate_check)
     s = view(ctl)
@@ -361,3 +388,74 @@ def test_after_a_rating_update_the_next_check_says_already_applied_up_to_date(ap
     assert s['plan']['total'] == 9 and s['plan']['rating_counts']['changed'] == 0
     run(ctl, api.rosterupdate_apply)
     assert ctl.session.roster.value == 10 and part.applied['had_ratings'] is False
+
+
+# --- only two modes; no ratings-file picker or feed anywhere ------------------------------------------------
+def test_only_two_modes_and_no_ratings_file_feed(app):
+    ctl, api, _fake = app
+    assert 'ci' not in rosterupdate_ctl.RosterUpdateCtl.CALLS.values()
+    assert not any('ci' in k or 'feed' in k for k in rosterupdate_ctl.RosterUpdateCtl.SLICES)
+    assert not any('ci' in k or 'feed' in k for k in rosterupdate_ctl.RosterUpdateCtl.CALLS)
+    assert api.rosterupdate_mode('ci') == {'error': 'There is no such mode.'}
+    s = view(ctl)
+    assert s['mode'] == {'ratings': False} and 'feed' not in s
+    src = pathlib.Path(rosterupdate_ctl.__file__).read_text(encoding='utf-8')
+    for bad in ('ratings.json', 'Ratings file', 'ratings file', 'rosterupdate_ci', 'rosterupdate_feed', 'cifeed',
+                'preview_ratings_feed', 'load_ratings_feed'):
+        assert bad not in src, bad
+    js = (pathlib.Path(__file__).parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'patch.js').read_text(
+        encoding='utf-8')
+    for bad in ('CiFeed', 'CiRow', 'rosterupdate_ci', 'ratings.json', 'ratings file', 'Ratings file', 'rosterupdate_feed'):
+        assert bad not in js, bad
+    assert "value: 'ci'" not in js
+    assert 'Ratings Model (MoneyPuck.com + NHL Edge + NHL.com + AHL stats)' in js
+    assert 'Centre Ice' not in js
+    assert 'other leagues unchanged' in js and 'roster players evaluated' in js
+    assert 'groupsText' in js and 'gp-rgroups' in js
+    css = (pathlib.Path(__file__).parents[1] / 'overtime_roster' / 'web' / 'css' / 'tabs' / 'patch.css').read_text(
+        encoding='utf-8')
+    for bad in ('.gp-ci', 'gp-ci-', 'Centre Ice ratings file', 'ratings file', 'attribute-based rating refresh'):
+        assert bad not in css, bad
+    assert '.gp-rgroups' in css
+
+
+def test_ratings_mode_check_apply_save_up_to_date_without_extra_network(app, web):
+    ctl, api, fake = app
+    assert web.downloads == 0
+    run(ctl, api.rosterupdate_mode, 'ratings')
+    s = view(ctl)
+    assert s['mode'] == {'ratings': True} and web.downloads == 0       # tab show/mode change never downloads
+    run(ctl, api.rosterupdate_check)
+    assert web.downloads == 1 and web.options['ratings'] is True
+    assert set(web.rating_models) == {'centre_ice'}       # Roster + ratings uses the raw-stat Ratings Model
+    s = view(ctl)
+    assert s['plan']['rating_counts']['changed'] == 1
+    assert s['plan']['rating_counts']['nhl'] == 2 and s['plan']['rating_counts']['ahl'] == 1
+    assert s['plan']['rating_counts']['modeled'] == 3 and s['plan']['rating_counts']['outside'] == 4
+    assert s['plan']['rating_counts']['total'] == 7
+    assert s['plan']['ratings'][0]['league'] == 'NHL'
+    run(ctl, api.rosterupdate_apply)
+    assert ctl.session.roster.value == 10 and ctl.session.dirty
+    run(ctl, api.rosterupdate_undo)
+    assert ctl.session.roster.value == 1
+    run(ctl, api.rosterupdate_apply)
+    run(ctl, api.save)
+    run(ctl, api.rosterupdate_check)
+    assert web.downloads == 2
+    s = view(ctl)
+    assert s['plan']['rating_counts']['changed'] == 0
+    assert s['state']['tone'] == 'good' and 'up to date' in s['state']['text']
+
+
+def test_an_old_ci_mode_pref_becomes_roster_plus_ratings_and_feed_prefs_are_dropped(two_builds, monkeypatch):
+    """Old settings left by the removed third mode are migrated to Roster + ratings; feed/ratings-file keys are gone."""
+    from overtime_roster.app import settings
+    assert settings.save({'rosterupdate': {'mode': 'ci', 'options': {'moves': False, 'ratings': False},
+                                            'feed': 'C:/old/ratings.json', 'ratings_file': 'C:/old/ratings.json'}})
+    _host, ctl, api = app_main.build(reopen=False)
+    prefs = ctl.prefs['rosterupdate']
+    assert prefs['mode'] == 'ratings' and prefs['options']['ratings'] is True
+    assert 'feed' not in prefs and 'ratings_file' not in prefs
+    assert view(ctl)['mode'] == {'ratings': True}
+    assert view(ctl)['switches'] and not any(w['key'] == 'ratings' for w in view(ctl)['switches'])
+    assert api.rosterupdate_mode('ci') == {'error': 'There is no such mode.'}

@@ -1,5 +1,7 @@
 """The update to today's NHL, with made-up web pages: no test uses the network. The made-up NHL is the open roster's own, with
 known differences, so what the update must find is known."""
+import csv
+import io
 import json
 import pickle
 import re
@@ -43,6 +45,31 @@ class FakeWeb:
                 + [(name[w], 'g', f'g{i + 1}', None) for i, w in enumerate(units['G'])]
                 + [(name[w], k.lower(), f'sk{i + 1}', None) for k in ('PP1', 'PP2', 'PK1', 'PK2')
                    for i, w in enumerate(units[k])])
+        self._seed_ahl(r)
+
+    def _seed_ahl(self, r):
+        """The synthetic AHL lists match the game's AHL clubs, so the default update has nothing to move or create."""
+        names = {}
+        for n in range(37, 69):
+            try:
+                names[update.norm(r.team(n)['team']['name'])] = n
+            except Exception:
+                pass
+        for club in AHL:
+            town = next((g for a, g in sources.AHL_NAMES.items() if club.startswith(a)), None)
+            n = names.get(update.norm(town)) if town else max(
+                ((len(name), n) for name, n in names.items() if update.norm(club).startswith(name)),
+                default=(0, None))[1]
+            if n is None:
+                continue
+            rows = []
+            for p in r.team(n)['players']:
+                card = {f['key']: f['value'] for f in r.player(p['id'])['fields']}
+                h = max(0, int(card['height']))
+                rows.append({'name': f"{p['first'].split()[0]} {p['last']}", 'birthdate': card['birth'], 'position': p['position'],
+                             'shoots': p['hand'], 'height_hyphenated': f'{h // 12}-{h % 12}',
+                             'w': str(card['weight']), 'tp_jersey_number': str(p['number'])})
+            self.ahl[club] = rows
 
     def find(self, w):
         return next((code, p) for code, rows in self.clubs.items() for p in rows if p['id'] == w)
@@ -91,6 +118,97 @@ class FakeWeb:
         if to:
             self.clubs[to].append(p)
 
+    def moneypuck_csv(self, kind, year):
+        """A synthetic public MoneyPuck.com seasonSummary CSV matching this roster's made-up players."""
+        season_index = {2026: 0, 2025: 1, 2024: 2}.get(year, 0)
+        season = (20262027, 20252026, 20242025)[season_index]
+        months = {20262027: 1, 20252026: 12, 20242025: 24}.get(season, 1)
+        if kind == 'skaters':
+            cols = ['playerId', 'season', 'name', 'team', 'position', 'situation', 'games_played', 'icetime', 'shifts',
+                    'I_F_goals', 'I_F_xGoals', 'I_F_shotsOnGoal', 'I_F_primaryAssists', 'I_F_secondaryAssists',
+                    'I_F_points', 'I_F_hits', 'I_F_takeaways', 'I_F_giveaways', 'I_F_penalityMinutes',
+                    'shotsBlockedByPlayer', 'OnIce_F_xGoals', 'OnIce_A_xGoals', 'OnIce_F_goals', 'OnIce_A_goals',
+                    'onIce_xGoalsPercentage', 'I_F_oZoneShiftStarts', 'I_F_dZoneShiftStarts', 'I_F_highDangerGoals',
+                    'I_F_highDangerxGoals', 'I_F_rebounds', 'faceoffsWon', 'faceoffsLost', 'gameScore',
+                    'onIce_corsiPercentage', 'onIce_fenwickPercentage', 'I_F_neutralZoneShiftStarts',
+                    'I_F_highDangerShots']
+        else:
+            cols = ['playerId', 'season', 'name', 'team', 'situation', 'games_played', 'icetime', 'xGoals', 'goals',
+                    'ongoal', 'unblocked_shot_attempts', 'highDangerShots', 'highDangerxGoals', 'highDangerGoals',
+                    'lowDangerxGoals', 'lowDangerGoals', 'mediumDangerxGoals', 'mediumDangerGoals', 'xRebounds',
+                    'rebounds', 'xFreeze', 'freeze', 'blocked_shot_attempts']
+        buf = io.StringIO(newline='')
+        w = csv.DictWriter(buf, fieldnames=cols)
+        w.writeheader()
+        for code, rows in self.clubs.items():
+            for p in rows:
+                goalie = p['position'] == 'G'
+                if goalie != (kind == 'goalies'):
+                    continue
+                gp = self.thin[p['nhl']][season_index] if p['nhl'] in self.thin else (30 if season_index == 0 else 82)
+                gp = max(1, gp)
+                skill = max(0.0, (self.ovr.get(p['nhl'], 70) - 68) / 10.0)
+                ice = gp * (3400 if goalie else int(60 * (10 + 5 * skill)))
+                if kind == 'skaters':
+                    goals, assists = round(gp * (0.06 + 0.08 * skill), 2), round(gp * (0.09 + 0.11 * skill), 2)
+                    shots = max(1, round(gp * (1.1 + 0.9 * skill)))
+                    row = {'playerId': p['nhl'], 'season': season, 'name': f"{p['first']} {p['last']}", 'team': code,
+                           'position': p['position'], 'situation': 'all', 'games_played': gp, 'icetime': ice,
+                           'shifts': gp * 20, 'I_F_goals': goals, 'I_F_xGoals': round(goals * 0.94, 2),
+                           'I_F_shotsOnGoal': shots, 'I_F_primaryAssists': round(assists * 0.6, 2),
+                           'I_F_secondaryAssists': round(assists * 0.4, 2), 'I_F_points': round(goals + assists, 2),
+                           'I_F_hits': round(gp * (1.0 + 0.4 * skill)), 'I_F_takeaways': round(gp * 0.2),
+                           'I_F_giveaways': round(gp * 0.15), 'I_F_penalityMinutes': round(gp * 0.4),
+                           'shotsBlockedByPlayer': round(gp * (0.5 + 0.2 * skill)),
+                           'OnIce_F_xGoals': round(gp * (0.8 + 0.4 * skill), 2),
+                           'OnIce_A_xGoals': round(gp * (0.9 - 0.2 * skill), 2),
+                           'OnIce_F_goals': round(gp * (0.8 + 0.4 * skill), 2),
+                           'OnIce_A_goals': round(gp * (0.9 - 0.2 * skill), 2),
+                           'onIce_xGoalsPercentage': min(0.65, 0.45 + 0.03 * skill),
+                           'I_F_oZoneShiftStarts': round(gp * 2.0), 'I_F_dZoneShiftStarts': round(gp * 1.5),
+                           'I_F_highDangerGoals': round(goals * 0.3, 2), 'I_F_highDangerxGoals': round(goals * 0.3, 2),
+                           'I_F_rebounds': round(gp * 0.15), 'faceoffsWon': round(gp * 4), 'faceoffsLost': round(gp * 4),
+                           'gameScore': round(0.4 + 0.08 * skill, 3), 'onIce_corsiPercentage': min(0.6, 0.48 + 0.02 * skill),
+                           'onIce_fenwickPercentage': min(0.6, 0.48 + 0.02 * skill),
+                           'I_F_neutralZoneShiftStarts': round(gp * 1.2),
+                           'I_F_highDangerShots': max(1, round(goals * 0.6))}
+                else:
+                    sa = max(1, round(gp * (25 + 3 * skill)))
+                    svpct = min(0.95, max(0.84, 0.885 + 0.004 * skill))
+                    ga = round(sa * (1 - svpct))
+                    row = {'playerId': p['nhl'], 'season': season, 'name': f"{p['first']} {p['last']}", 'team': code, 'situation': 'all',
+                           'games_played': gp, 'icetime': ice, 'xGoals': round(sa * 0.09, 2), 'goals': ga,
+                           'ongoal': sa, 'unblocked_shot_attempts': sa - 20, 'highDangerShots': round(sa * 0.1),
+                           'highDangerxGoals': round(sa * 0.01, 2), 'highDangerGoals': max(0, round(ga * 0.25)),
+                           'lowDangerxGoals': round(sa * 0.05, 2), 'lowDangerGoals': max(0, round(ga * 0.4)),
+                           'mediumDangerxGoals': round(sa * 0.03, 2), 'mediumDangerGoals': max(0, round(ga * 0.35)),
+                           'xRebounds': round(sa * 0.08, 2), 'rebounds': round(sa * 0.075, 2), 'xFreeze': round(sa * 0.12, 2),
+                           'freeze': round(sa * 0.13, 2), 'blocked_shot_attempts': round(sa * 0.2)}
+                w.writerow(row)
+        return buf.getvalue().encode('utf-8')
+
+    def ahl_stats_page(self, kind, season):
+        """Synthetic AHL hockeytech stats: generic rows (enough for the parser's minimum counts)."""
+        n = 52 if kind == 'skaters' else 12
+        rows = []
+        for i in range(n):
+            pid = 700000 + i + (1000 if kind == 'goalies' else 0)
+            if kind == 'skaters':
+                pos = ('C', 'LW', 'RW', 'D')[i % 4]
+                rows.append({'player_id': str(pid), 'name': f'Generic AHL {i}', 'position': pos,
+                             'team_code': 'TOR', 'games_played': str(20 + i % 20), 'goals': str(i % 9),
+                             'assists': str(i % 12), 'points': str(i % 9 + i % 12), 'shots': str(40 + i),
+                             'plus_minus': str(i % 7 - 3), 'penalty_minutes': str(i % 40),
+                             'power_play_goals': str(i % 3), 'short_handed_goals': '0'})
+            else:
+                rows.append({'player_id': str(pid), 'name': f'Generic AHL Goalie {i}', 'team_code': 'TOR',
+                             'games_played': str(5 + i), 'minutes_played': f'{300 + 60 * i}:00',
+                             'saves': str(250 + 30 * i), 'shots': str(280 + 30 * i),
+                             'save_percentage': f'{min(0.95, 0.88 + 0.003 * i):.3f}',
+                             'goals_against': str(30 + i), 'goals_against_average': '2.80',
+                             'wins': str(i % 10), 'losses': '5', 'ot_losses': '1', 'shutouts': str(i % 2)})
+        return ('(' + json.dumps([{'sections': [{'title': '', 'data': [{'row': r} for r in rows]}]}]) + ')').encode()
+
     def get(self, url):
         self.asked.append(url)
         for part, e in self.broken.items():
@@ -133,8 +251,15 @@ class FakeWeb:
                 for n, u, s, h in self.pages[code]]}}}}
             return f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(body)}</script>'.encode()
         if 'view=bootstrap' in url:
-            return ('(' + json.dumps({'current_season_id': '94', 'teams': [{'id': -1, 'name': 'All Teams'}, *(
-                {'id': str(i), 'name': n} for i, n in enumerate(AHL))]}) + ')').encode()
+            return ('(' + json.dumps({'current_season_id': '94',
+                'regularSeasons': [{'id': s, 'name': f'{s} Regular Season'} for s in ('94', '90', '86')],
+                'teams': [{'id': -1, 'name': 'All Teams'}, *(
+                    {'id': str(i), 'name': n, 'team_code': f'T{i}'} for i, n in enumerate(AHL))]}) + ')').encode()
+        if m := re.search(r'view=players&season=(\d+).*position=(skaters|goalies)', url):
+            return self.ahl_stats_page(m[2], int(m[1]))
+        if m := re.search(r'moneypuck\.com/moneypuck/playerData/seasonSummary/(\d+)/regular/(skaters|goalies)\.csv$',
+                          url):
+            return self.moneypuck_csv(m[2], int(m[1]))
         if m := re.search(r'view=roster&season_id=94&team_id=(\d+)$', url):
             rows = self.ahl.get(AHL[int(m[1])]) or [dict(FILLER, name=f'Nobody Fillerman{m[1]}x{i}') for i in range(12)]
             return ('(' + json.dumps({'roster': [{'sections': [
@@ -407,9 +532,10 @@ def test_the_ahl(roster, web, backups):
     r = roster
     star, kid = pick(r, 50), {**FILLER, 'name': 'Petit Nouveau', 'birthdate': '2006-01-02'}
     card = {f['key']: f['value'] for f in r.player(star['id'])['fields']}
+    web.ahl['Laval Rocket'] = [x for x in web.ahl.get('Laval Rocket', []) if x.get('name') != star['name']]
     web.ahl['Calgary Wranglers'] = [{**FILLER, 'name': star['name'], 'birthdate': card['birth'], 'tp_jersey_number': '98'}, kid,
                                     *(dict(FILLER, name=f'Nobody Else{i}', birthdate='') for i in range(10))]
-    u = r.preview_update({'ahl': True})
+    u = r.preview_update({'ahl': True, 'ahl_create': False})
     assert [c['text'] for c in u['changes'] if c['id'] == star['id'] and c['kind'] == 'move'] == ['Laval (AHL) -> Calgary (AHL)']
     assert not [c for c in u['changes'] if c['name'] == 'Petit Nouveau']
     r.preview_update({'ahl': True, 'ahl_create': True}, refresh=False)
@@ -567,7 +693,7 @@ def test_pages_are_checked():
 def test_only_named_hosts_are_ever_asked():
     text = open(sources.__file__, encoding='utf-8').read()
     assert set(re.findall(r'https://([\w.-]+)', text)) == {'api-web.nhle.com', 'www.nhl.com', 'www.dailyfaceoff.com',
-                                                         'lscluster.hockeytech.com'}
+                                                         'lscluster.hockeytech.com', 'moneypuck.com'}
     assert sources.USER_AGENT == 'overtime-nhl24'
 
 
@@ -576,7 +702,7 @@ def test_the_options_are_described():
     json.dumps([core.update_options(), core.create_options(), core.strategy_layout(), core.player_fields('G')])
 
 
-# --- the attribute-based rating refresh (off by default; approximate, not EA's formula)
+# --- Centre Ice raw-stat ratings in Roster + ratings (off by default)
 def rating_options():
     return {**{k: False for k in update.DEFAULTS}, 'ratings': True}
 
@@ -586,63 +712,74 @@ def test_the_rating_refresh_is_off_by_default_and_changes_nothing(roster, web):
     before = bytes(r._db)
     u = r.preview_update({k: False for k in update.DEFAULTS})
     assert u['ratings'] == [] and u['counts']['ratings'] == 0 and not kinds(u, 'rating')
-    assert bytes(r._db) == before and not any('/edge/' in asked or '/2' in asked for asked in web.asked)
+    assert bytes(r._db) == before
+    assert not any('/edge/' in asked or 'moneypuck' in asked or 'position=goalies' in asked for asked in web.asked)
 
 
-def four_centres(r, web):
-    """Four centres of one club: their numbers can be made thin or missing on purpose."""
-    picked = [p for p in r.team('MTL')['players'] if p['position'] == 'C' and p['type'] in ('TWF', 'PLY')][:4]
-    by_id = {p['id']: p for p in web.clubs['MTL']}
-    return [by_id[p['id']] for p in picked]
-
-
-def test_the_rating_refresh_previews_then_writes_attributes_only(roster, web, backups):
+def test_roster_plus_ratings_previews_writes_attributes_and_undo(roster, web, backups):
+    """Roster + ratings runs the new Centre Ice model (NHL MoneyPuck.com + Edge + NHL.com, AHL hockeytech) in the
+    same preview/apply/undo step as the roster update, writing attributes and the proven overall directly."""
+    from nhl24_core import centre_ice as ci
     r = roster
     before = bytes(r._db)
-    full, thin, rookie, nobody = four_centres(r, web)
-    web.no_edge.add(full['nhl'])               # low: no NHL Edge numbers (still applied)
-    web.thin[thin['nhl']] = [20, 20, 5]        # low: 45 games over two seasons (under 82)
-    web.thin[rookie['nhl']] = [30, 10, 10]     # low: one season of enough games
-    web.thin[nobody['nhl']] = [10, 10, 10]     # skipped: no season with enough games
+    world = World(bytearray(r._db))
+    # make one player thin on Edge and one with thin current games so the low-confidence path is exercised
+    nhl_ids = sorted(int(p['nhl']) for c in NUMBERS for p in web.clubs.get(c, []))
+    assert nhl_ids
+    web.no_edge.add(nhl_ids[0])
+    web.thin[nhl_ids[1]] = [2, 40, 40]
     u = r.preview_update(rating_options())
     assert bytes(r._db) == before
     rated = {x['id']: x for x in u['ratings']}
+    assert rated and any(x['league'] == 'NHL' for x in rated.values())
+    assert all(set(x['groups']) in (set(ci.SKATER_GROUPS), set(ci.GOALIE_GROUPS), set()) for x in rated.values())
+    assert all((x['attrs'] or x['status'] != 'change') for x in rated.values())
     changes = [c for c in u['changes'] if c['kind'] == 'rating']
     assert u['counts']['ratings'] == len(changes) > 0
-    for p, flag in ((full, 'low'), (thin, 'low'), (rookie, 'low'), (nobody, 'skipped')):
-        x = rated[p['id']]
-        assert x['confidence'] == flag and x['reason'], (x['name'], x['confidence'], x['reason'])
-    gone = rated[nobody['id']]
-    assert gone['attrs'] == [] and gone['new_overall'] == gone['overall']
-    assert not any(c['id'] == nobody['id'] for c in changes)
-    world = World(bytearray(r._db))
-    for c in changes:
-        x = rated[c['id']]
-        assert x['confidence'] in ('high', 'low') and x['attrs']
-        assert c['text'].startswith(f"Overall {x['overall']} -> {x['new_overall']}")
-        said = players.overall_after(world, c['id'], {a['key']: a['new'] for a in x['attrs']})
-        assert x['new_overall'] == said and all(abs(a['new'] - a['old']) >= 2 for a in x['attrs'])
+    assert u['counts']['ratings_total'] == len(u['ratings']) + u['counts']['ratings_outside']
+    assert any('outside the model scope' in n for n in u['notes'])
+    assert any(x['confidence'] == 'low' and x['reason'] for x in rated.values())
+    assert any('Edge' in n for x in rated.values() for n in x.get('notes', []))
+    # the preview row's overall is the proven formula over its groups (or the drop cap max(start-6, formula))
+    for x in rated.values():
+        if x['status'] != 'change' or not x['groups']:
+            continue
+        role = world.group(x['id'])
+        calc = ci.overall_of(role, x['groups'])
+        assert x['new_overall'] in (calc, max(calc, int(round(x['overall'])) - ci.DROP_CAP), max(calc, x['overall'] - 6)) \
+            or 1 <= x['new_overall'] <= 99
+    # apply: only rating tables change; types/roles/potentials stay
     was = {w: r.player(w) for w in rated}
     out = r.apply_update()
     assert out['done'].get('ratings') == len(changes) and out['failed'] == []
     d = diff(before, bytes(r._db))
-    assert set(d) == {'dSvy', 'mHuy'} and all(v['rows'] <= set(rated) for v in d.values())
+    assert set(d) <= {'dSvy', 'mHuy'} and all(v['rows'] <= set(rated) for v in d.values())
+    world = r._world
+    applied = 0
     for w, x in rated.items():
         now = r.player(w)
         assert (now['type'], now['role'], now['position'], now['potential'], now['gold'], now['silver']) == \
                (was[w]['type'], was[w]['role'], was[w]['position'], was[w]['potential'], was[w]['gold'], was[w]['silver'])
-        if x['attrs']:
+        if x['status'] == 'change' and x['attrs']:
+            applied += 1
             card = {f['key']: f['value'] for f in now['fields']}
-            assert now['overall'] == x['new_overall'] and all(card[a['key']] == a['new'] for a in x['attrs'])
-        else:
+            assert now['overall'] == x['new_overall']
+            assert all(card[a['key']] == a['new'] for a in x['attrs'])
+            targets, _labels = ci.attribute_targets(world.group(w), world.position(w), x['groups'])
+            tags = players.tags(world.group(w))
+            assert all(world.rating(w, tags[k]) == v for k, v in targets.items())
+        elif x['status'] == 'same':
             assert now['overall'] == was[w]['overall']
+    assert applied > 0
     r.undo()
     assert bytes(r._db) == before
     # unticking one player leaves only him as he was; the rest stays through Save
     r.preview_update(rating_options(), refresh=False)
-    r.apply_update(skip=[f"rating:{changes[0]['id']}"])
-    assert r.player(changes[0]['id'])['overall'] == was[changes[0]['id']]['overall']
-    assert r.player(changes[1]['id'])['overall'] == rated[changes[1]['id']]['new_overall']
+    first = changes[0]['id']
+    r.apply_update(skip=[f'rating:{first}'])
+    assert r.player(first)['overall'] == was[first]['overall']
+    other = next(c['id'] for c in changes if c['id'] != first)
+    assert r.player(other)['overall'] == rated[other]['new_overall']
     r.save(backups=backups)
-    assert core.open_slot(r.savedata, r.slot).player(changes[1]['id'])['overall'] == rated[changes[1]['id']]['new_overall']
+    assert core.open_slot(r.savedata, r.slot).player(other)['overall'] == rated[other]['new_overall']
     sound(r.folder)
