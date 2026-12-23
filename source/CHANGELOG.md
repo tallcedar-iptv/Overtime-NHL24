@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.13
+
+- Utah colour/save fixes after real 0.1.12 testing:
+  - Team colours are now applied reliably after the game folder is pointed to in Setup: if the automatic Utah textures
+    job ran before a game folder existed, Setup retries the colour part (`_retry_utah_colours`) once the game is pointed.
+  - Existing `RosterCustom*` saves are patched too (`utah_colours.apply_to_saves`): the 568 team-colour cells for team
+    22 are updated in saves with backup/readback through `nhl24_core.slots`; `Restore stock Utah files` reverses them.
+    (BeAGM franchise saves are separate and keep their stored colours; start a new Franchise to see the blue DB colours.)
+  - Fixed malformed DDS headers in the 12 Utah logo additions (previous DX10 fourcc was 4 bytes early, so the emulator
+    loaded them with dxgi 0 and drew corrupted red/green/black pixels in Division Realignment). All bundled DDS now have
+    standard 148-byte DX10/128-byte legacy headers and decode cleanly.
+  - Added 31 more valid Utah-blue textures from the P1 candidate set (arena banners/tarps/scoreboard/wall/entrance/
+    locker-room/conference logos, arena thumbnail, remaining team-logo/HUT slots and 5 team-select jersey thumbnails),
+    bringing the bundle to 64 DDS files; manifest updated and pinned. `utah_bundle` tests check every file decodes.
+  - Scorebug stat label now wraps onto two lines inside the pop-out/stat column (`multiline`, `wordWrap`, fixed font
+    metrics; long labels such as FACEOFFS WON no longer clip or spill out); digits stay in the 0.1.12 positions.
+    Ruffle previews verified; in-game retest still recommended.
+  - Boston black-helmet observation investigated: not caused by 0.1.12 (same roster/equipment bytes and texture
+    overrides as 0.1.11; all Boston skaters share the same helmet fields); treated as a base-game/new-player visual quirk.
+
 ## 0.1.12
 
 - Scorebug already-in-game gate: after Write to game or Read from game, if the selected style and settings (or EA

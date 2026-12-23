@@ -14,7 +14,7 @@ PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = os.path.join(PACKAGE_DIR, 'assets', 'utah')
 BUNDLE_ID = 'utah-1'
 MANIFEST_NAME = 'manifest.json'
-MANIFEST_SHA256 = '420ccee644b9d1d60e181ce872c440b518492387228c61481f7e3f0ae10fe795'
+MANIFEST_SHA256 = '5141ea0ff372af8f5d2832cb10e8308ba2ea0a7d1de22b8da36798b45a323208'
 STAGED_SUFFIX = '.ot24-new'
 
 

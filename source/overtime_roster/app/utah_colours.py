@@ -8,6 +8,7 @@ puts the stock bytes back.
 import hashlib
 import json
 import os
+import struct
 
 from . import paths, suite_common
 from .suite_common import SuiteError
@@ -42,10 +43,40 @@ def load_patch(path=None):
     return out
 
 
-def plan_db(raw, edits):
-    """Apply edits to one DB's bytes in memory; returns (new_bytes, changed_count, touched_tags)."""
+def load_savedata_patch(path=None):
+    p = os.fspath(path) if path else PATCH_PATH
+    try:
+        with open(p, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+    except (OSError, ValueError, UnicodeDecodeError) as exc:
+        raise SuiteError(MSG_MISSING, 'utah_colours_asset') from exc
+    for target in data.get('targets') or []:
+        if isinstance(target, dict) and target.get('kind') == 'savedata_optional':
+            edits = target.get('edits')
+            if isinstance(edits, list) and edits:
+                return edits
+    raise SuiteError(MSG_MISSING, 'utah_colours_asset')
+
+
+def _split_db(raw):
+    """(database bytes, trailing bytes). Save slots carry an 18-byte trailer after the DB header length."""
+    raw = bytes(raw)
+    if raw[:4] == b'DB\x00\x08' and len(raw) >= 12:
+        length = struct.unpack_from('<I', raw, 8)[0]
+        if len(raw) == length:
+            return raw, b''
+        if len(raw) == length + 18:
+            return raw[:length], raw[length:]
+    return raw, b''
+
+
+def plan_db(raw, edits, *, reverse=False):
+    """Apply edits to one DB's bytes in memory; returns (new_bytes, changed_count, touched_tags).
+
+    `reverse=True` puts the stock (`was`) values back where the current value equals the patched one. Save slots
+    carrying their 18-byte trailer are handled transparently."""
     from . import suite_t3db
-    original = bytes(raw)
+    original, trailer = _split_db(raw)
     suite_t3db.open_db(original)
     buf = bytearray(original)
     changed = 0
@@ -55,6 +86,8 @@ def plan_db(raw, edits):
         field = item.get('field')
         was = item.get('was')
         want = item.get('value')
+        cur_expected = want if reverse else was
+        target_value = was if reverse else want
         if not isinstance(tag, str) or not isinstance(row, int) or not isinstance(field, str):
             raise SuiteError(MSG_MISSING, 'utah_colours_asset')
         try:
@@ -62,23 +95,23 @@ def plan_db(raw, edits):
         except (SuiteError, ValueError) as exc:
             raise SuiteError(f"Utah team colours: {item.get('table', tag)} row {row} field {field} "
                              f'could not be read. Nothing was changed.', 'utah_colours_conflict') from exc
-        if current == want:
+        if current == target_value:
             continue
-        if current != was:
+        if current != cur_expected:
             raise SuiteError(
                 f"Utah team colours: {item.get('table', tag)} row {row} field {item.get('name', field)} "
                 f'has a value Overtime does not expect ({current}). Restore stock game files or undo the '
                 'other change first; nothing was changed.', 'utah_colours_conflict')
-        suite_t3db.set_cell(buf, tag, row, field, want)
+        suite_t3db.set_cell(buf, tag, row, field, target_value)
         changed += 1
     if not changed:
-        return original, 0, []
+        return original + trailer, 0, []
     try:
         saved, touched = suite_t3db.save_db(buf, original)
     except SuiteError as exc:
         raise SuiteError(f'Utah team colours could not be saved: {exc}. Nothing was changed.',
                          'utah_colours_save') from exc
-    return bytes(saved), changed, list(touched)
+    return bytes(saved) + trailer, changed, list(touched)
 
 
 def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, cancelled=None, **tx):
@@ -121,3 +154,47 @@ def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, c
                 'changed_cells': changed_total,
                 'sha256': {name: hashlib.sha256(patched[name]).hexdigest() for name in GAME_DBS}})
     return out
+
+
+def apply_to_saves(savedata_dirs, *, reverse=False, backups_root=None):
+    """Patch/revert the Utah colours inside existing RosterCustom* saves (backup kept by slots.write).
+
+    Returns a list of per-save dicts. A save whose values are not the expected stock/patched values is skipped with a
+    plain problem instead of failing the whole update."""
+    from nhl24_core import slots
+    edits = load_savedata_patch()
+    backups_root = backups_root or paths.app_path(paths.BACKUPS)
+    results = []
+    seen = set()
+    for savedata_dir in savedata_dirs:
+        if not savedata_dir or not os.path.isdir(savedata_dir):
+            continue
+        key = os.path.normcase(os.path.abspath(savedata_dir))
+        if key in seen:
+            continue
+        seen.add(key)
+        for item in slots.list_slots(savedata_dir):
+            slot = item.get('slot', '')
+            if not item.get('readable'):
+                results.append({'slot': slot, 'changed': 0, 'problem': item.get('problem') or 'not readable'})
+                continue
+            try:
+                save = slots.read(item['folder'])
+                saved, changed, tags = plan_db(save.db, edits, reverse=reverse)
+            except (SuiteError, Exception) as exc:  # noqa: BLE001
+                results.append({'slot': slot, 'changed': 0, 'problem': str(exc)})
+                continue
+            if not changed:
+                results.append({'slot': slot, 'changed': 0, 'tags': tags})
+                continue
+            try:
+                slots.write_and_read(save, saved, savedata_dir, slot, backups_root,
+                                     reason='utah-colours', expect=save.seal, overwrite=False)
+                check = slots.read(slots.slot_path(savedata_dir, slot))
+                ok = bytes(check.db) == bytes(saved)
+            except Exception as exc:  # noqa: BLE001
+                results.append({'slot': slot, 'changed': 0, 'problem': str(exc)})
+                continue
+            results.append({'slot': slot, 'changed': changed, 'tags': tags, 'ok': ok,
+                            'problem': '' if ok else 'the save did not read back the same'})
+    return results

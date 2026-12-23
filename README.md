@@ -5,9 +5,22 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.12** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.13** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.13
+
+- **Utah fixes after 0.1.12 testing:** the colour update now retries after Setup points at the game folder, patches
+  existing `RosterCustom*` saves too (backup/readback/reversible), fixes the corrupted Division Realignment logo DDS
+  headers, and bundles **64 valid Utah textures** (adding 31 blue banners/tarps/scoreboard/entrance/locker-room/arena/
+  jersey-thumbnail/logo textures and a blue team-select background).
+- **Scorebug stat labels** now wrap onto two lines inside the pop-out stat column (FACEOFFS WON no longer clips/spills);
+  numbers stay in the corrected 0.1.12 positions. Ruffle verified; in-game retest still recommended.
+- Boston helmet colour observation was investigated and is not a 0.1.12 change (identical roster/equipment bytes and
+  override usage to 0.1.11); treated as a base-game/new-player visual quirk.
+- Everything from 0.1.12 (already-in-game scorebug gate, EA default/ESPN+/Prime, bundled textures, reversible restore)
+  is unchanged.
 
 ## What's new in 0.1.12
 
@@ -15,13 +28,14 @@ Current version: **0.1.12** — every version is tagged `vX.Y.Z` and listed on t
   the game (most recent write to the game)" when the selected style+settings match; **EA default** reports "EA default
   is already in the game." Long in-game stat labels (FACEOFFS WON) now fit inside the shots column and numbers no
   longer shift upward (patched bundled ESPN+/Prime GFX movies).
-- **Utah is bundled and blue:** Setup applies **45 bundled Utah DDS textures** (no hilals download) with a pinned
-  manifest and atomic copy/repair: hilals' Utah pack plus missing Coyotes logo tiers (fixes the division-realignment
-  logo), and a Utah-blue team-select background. Setup also applies the `#4D88C0` / `#18181A` team colours to
-  `nhl_game.db` and `initial_experience.db` through one backed-up Suite transaction, fixing the Arizona-red menu
-  backgrounds/crowd light/gear swatches. **Restore stock Utah files** in Setup removes/restores the textures and undoes
-  the colour change (or use Suite → Mods & restore). Existing custom roster/franchise saves keep their stored colours
-  until re-saved.
+- **Utah is bundled and blue:** Setup applies **64 bundled Utah DDS textures** (no hilals download) with a pinned
+  manifest and atomic copy/repair: hilals' Utah pack plus missing Coyotes logo tiers (fixes division-realignment),
+  blue team-select background, arena banners/tarps/scoreboard/wall/entrance/locker-room logos and jersey thumbnails.
+  Setup also applies the `#4D88C0` / `#18181A` team colours to `nhl_game.db`, `initial_experience.db` and existing
+  `RosterCustom*` saves through one backed-up Suite transaction, fixing the Arizona-red menu backgrounds/pause/scorebug
+  tint/crowd light/gear swatches. **Restore stock Utah files** in Setup removes/restores the textures and undoes the
+  colour change (or use Suite → Mods & restore). Existing franchise (BeAGM) saves keep their stored colours until a new
+  Franchise is created.
 - Everything from 0.1.11 (EA default/ESPN+/Prime scorebug options, saved EA stock movies, bundled scorebug GFX) is
   unchanged.
 
@@ -65,7 +79,7 @@ Current version: **0.1.12** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.12` GitHub Release carry the rebuilt 0.1.12 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.13` GitHub Release carry the rebuilt 0.1.13 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

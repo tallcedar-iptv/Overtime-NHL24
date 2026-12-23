@@ -720,10 +720,10 @@ def test_bundle_parser_extracts_style_movies_and_sourcing_caches(tmp_path, monke
 
 def test_bundled_style_movies_are_shipped_and_default(tmp_path):
     expected = {
-        'espn': ('score_clock_espn.gfx', 162944,
-                 '3c67b850d615cc768cedb216792587c507c07dc80477c464c6eb803ff6f5691f'),
-        'prime': ('score_clock_prime.gfx', 184585,
-                  'a1367c4dba4c032a1042401f14c86f1a26814d0164960e571d672dfea120d1d2'),
+        'espn': ('score_clock_espn.gfx', 163258,
+                 '3ee81974290f930b4c655adbddff73704ea3d615c36a1ac6344352f9459fb3e9'),
+        'prime': ('score_clock_prime.gfx', 184884,
+                  'f785e9adc5044081a2c2f7bd84980fda694dcbb7d912a087efd68149d6ae4ff8'),
     }
     for sid, (name, size, sha) in expected.items():
         path = pathlib.Path(sb._bundled_movie_path(sid))

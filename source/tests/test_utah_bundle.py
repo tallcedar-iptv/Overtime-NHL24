@@ -84,10 +84,20 @@ def test_colour_patch_data_is_present_and_has_no_raw_game_files():
         utah_colours.load_patch(path='missing-colours.json')
 
 
+def test_savedata_patch_data_and_db_trailer_split():
+    edits = utah_colours.load_savedata_patch()
+    assert len(edits) == 568
+    assert {e['tag'] for e in edits} == {'kOtt', 'StEO', 'hHbv'}
+    head = b'DB\x00\x08' + b'\x00' * 4 + (20).to_bytes(4, 'little') + b'x' * 8
+    trailer = b'T' * 18
+    assert utah_colours._split_db(head) == (head, b'')
+    assert utah_colours._split_db(head + trailer) == (head, trailer)
+
+
 def test_real_bundle_matches_manifest():
     # Use the default install folder, not the test fixture monkeypatch.
     entries = utah_bundle._load_manifest(folder=setup_ctl.UTAH_ASSET_DIR_DEFAULT)
     names = {e['name'] for e in entries}
-    assert len(entries) >= 45
-    assert {'f4e69971545beac0.dds', '5aa42af81034ef3d.dds',
-            '3690be5285881bd6.dds', 'dc0c3002269e44ef.dds'} <= names
+    assert len(entries) >= 64
+    assert {'f4e69971545beac0.dds', '5aa42af81034ef3d.dds', '7c863947a3fdd074.dds',
+            '3690be5285881bd6.dds', 'dc0c3002269e44ef.dds', '5749f6bfac3acdf1.dds'} <= names

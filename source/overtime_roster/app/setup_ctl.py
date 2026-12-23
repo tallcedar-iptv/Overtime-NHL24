@@ -17,6 +17,7 @@ import nhl24_core as core
 
 from . import builds, configfile, durable, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, patch_ctl, paths, pcinfo, rostercopy, utah_bundle
 from .registry import Part
+from .suite_common import SuiteError
 
 PERF = {'on': bool, 'fps': bool, 'view': ('off', 'compact', 'detailed')}
 BACKUP_SUFFIX = '.hilals-1.0.2.stock'     # nhl24.exe.hilals-1.0.2.stock beside hilals' exe
@@ -285,7 +286,22 @@ class SetupCtl(Part):
         c.builds.refresh()
         c.builds_changed()
         c.say(f'All builds play the game in {folder}.', 'good')
+        self._retry_utah_colours()
         return None
+
+    def _retry_utah_colours(self):
+        """After the game is pointed at, apply Utah colours if textures are already in place."""
+        c = self.ctl
+        if c.busy or configfile.blocked() or self.game.running(fresh=True):
+            return
+        try:
+            need = self._utah_need()
+        except Exception:  # noqa: BLE001
+            return
+        if need and need.get('colours') and not need.get('textures') and not need.get('exe'):
+            reply = self.install_utah(auto=True)
+            if not (isinstance(reply, dict) and reply.get('error')):
+                self._utah_auto_tried = True
 
     @staticmethod
     def _write_game(build, data):
@@ -888,7 +904,19 @@ class SetupCtl(Part):
             elif cstate == 'problem':
                 cpref['last_problem'] = colours.get('problem', '')
                 cnote = f" Utah team colours were not changed: {colours.get('problem', '')}"
-            tone = 'caution' if (state == 'failed' or cstate == 'problem') else 'good'
+            if cstate in ('applied', 'already'):
+                saves = colours.get('saves') or []
+                changed_saves = [s for s in saves if s.get('changed')]
+                problems = [s for s in saves if s.get('problem')]
+                if changed_saves:
+                    cnote += (f" Existing roster save colours updated: {len(changed_saves)} ("
+                              + ', '.join(s.get('slot', '') for s in changed_saves) + ').')
+                if problems:
+                    cnote += ' Save colour problem: ' + '; '.join(
+                        f"{s.get('slot', '')}: {s.get('problem', '')}" for s in problems[:4])
+                cpref['saves'] = saves
+            tone = 'caution' if (state == 'failed' or cstate == 'problem'
+                                or (cstate in ('applied', 'already') and any(s.get('problem') for s in colours.get('saves') or []))) else 'good'
             text = (f"Utah Mammoth textures applied to {', '.join(result['builds'])}: {result['textures']} textures each"
                     + ' (bundled with Overtime).'
                     + (f' {note}' if note else '') + cnote)
@@ -964,11 +992,15 @@ class SetupCtl(Part):
             build_roots = [b.root for b in c.builds.all()]
             res = utah_colours.apply_to_game(root, idx, oodle=None, backups_dir=backups_dir,
                                              cache_dir=cache_dir, build_roots=build_roots)
+            savedata_dirs = [getattr(b, 'save_dir', '') for b in c.builds.all()]
+            saves = utah_colours.apply_to_saves(savedata_dirs, reverse=False,
+                                                backups_root=paths.app_path(paths.BACKUPS))
         except SuiteError as err:
             return {'state': 'problem', 'root': root, 'problem': str(err)}
-        if res.get('noop') or res.get('already'):
-            return {'state': 'already', 'root': root, 'result': res}
-        return {'state': 'applied', 'root': root, 'result': res}
+        saves_changed = any(s.get('changed') for s in saves)
+        if (res.get('noop') or res.get('already')) and not saves_changed:
+            return {'state': 'already', 'root': root, 'result': res, 'saves': saves}
+        return {'state': 'applied', 'root': root, 'result': res, 'saves': saves}
 
     def restore_utah(self):
         """Remove the bundled Utah textures and undo the Utah team-colour DB change (reversible)."""
@@ -1025,8 +1057,18 @@ class SetupCtl(Part):
                                           'Suite -> Mods & restore first.')
                 except SuiteError as err:
                     colour_problem = str(err)
+            saves = []
+            try:
+                from . import utah_colours
+                savedata_dirs = [getattr(b, 'save_dir', '') for b in c.builds.all()]
+                saves = utah_colours.apply_to_saves(savedata_dirs, reverse=True,
+                                                    backups_root=paths.app_path(paths.BACKUPS))
+            except SuiteError as err:
+                if not colour_problem:
+                    colour_problem = str(err)
             return {'textures': {k: sorted(set(v)) for k, v in tex.items()},
-                    'colours': {'done': colour_done, 'problem': colour_problem}}
+                    'colours': {'done': colour_done, 'problem': colour_problem},
+                    'saves': saves}
 
         def done(result):
             setup_old = dict(c.prefs.get('setup') or {})
@@ -1042,6 +1084,13 @@ class SetupCtl(Part):
                 parts.append('Stock game colours restored.')
             elif col['problem']:
                 parts.append('Team colours not restored: ' + col['problem'])
+            save_reverted = [s for s in (result.get('saves') or []) if s.get('changed')]
+            save_problems = [s for s in (result.get('saves') or []) if s.get('problem')]
+            if save_reverted:
+                parts.append('Roster save colours restored: ' + ', '.join(s.get('slot', '') for s in save_reverted) + '.')
+            if save_problems:
+                parts.append('Save colours not restored: ' + '; '.join(
+                    f"{s.get('slot', '')}: {s.get('problem', '')}" for s in save_problems[:4]))
             if tex['skipped']:
                 parts.append(f"Left alone (changed by you): {', '.join(tex['skipped'][:6])}")
             tone = 'caution' if (col['problem'] or tex['skipped']) else 'good'
