@@ -163,7 +163,11 @@ def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, c
         stadium_new, stadium_changed = plan_stadium(stadium_raw)
     except SuiteError as exc:
         # The arena lighting is a side part: a missing or non-stock file must not stop the database colours.
-        notes.append(f'The arena lighting was left as it is: {exc}')
+        if getattr(exc, 'code', '') == 'utah_stadium':
+            notes.append('The arena lighting was left as it is: it is not the stock file Overtime expects '
+                         '(another mod may have changed it).')
+        else:
+            notes.append('The arena lighting was left as it is: its file could not be read from the game.')
     counts['stadiumlighting'] = stadium_changed
     changed_total += stadium_changed
     if not changed_total:

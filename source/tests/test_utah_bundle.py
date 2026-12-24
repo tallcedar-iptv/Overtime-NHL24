@@ -316,3 +316,25 @@ def test_a_non_stock_lighting_file_does_not_block_the_db_colours(tmp_path, monke
     res = utah_colours.apply_to_game(str(tmp_path), {}, backups_dir=str(tmp_path))
     assert seen['replaced'] == 1 and utah_colours.STADIUM_LEGACY not in seen['files']
     assert res['notes'] and res['counts']['nhl_game'] == 5
+
+
+def test_the_lighting_notes_never_say_nothing_was_changed(tmp_path, monkeypatch):
+    for lighting in (_lighting(2), None):
+        kw = {'lighting': lighting} if lighting is not None else \
+            {'lighting_error': SuiteError('stadiumlighting.json is missing', 'legacy_missing')}
+        seen = _patched_game(monkeypatch, tmp_path, **kw)
+        res = utah_colours.apply_to_game(str(tmp_path), {}, backups_dir=str(tmp_path))
+        note = ' '.join(res['notes'])
+        assert note.startswith('The arena lighting was left as it is') and 'Nothing was changed' not in note
+        assert 'legacy' not in note and 'Utah arena lighting:' not in note
+
+
+def test_the_colour_sentence_is_true_for_every_combination():
+    f = setup_ctl.colour_sentence
+    assert 'game databases and the arena lighting' in f('applied', {'nhl_game': 3, 'stadiumlighting': 3})
+    both_db = f('applied', {'nhl_game': 3, 'initial_experience': 1, 'stadiumlighting': 0})
+    assert both_db.endswith('in the game databases.')
+    light_only = f('applied', {'nhl_game': 0, 'initial_experience': 0, 'stadiumlighting': 3})
+    assert light_only.startswith('Utah arena lighting applied') and 'already Utah' in light_only
+    assert 'nothing was changed' in f('already', {'nhl_game': 0, 'stadiumlighting': 0})
+    assert 'nothing was changed' in f('applied', {})

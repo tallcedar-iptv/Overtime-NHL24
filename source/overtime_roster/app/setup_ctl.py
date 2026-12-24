@@ -26,6 +26,19 @@ FIX_THEN_APPLY = ' When you have fixed this, press Apply Utah update.'
 UTAH_ASSET_DIR_DEFAULT = utah_bundle.DIR
 
 
+def colour_sentence(state, counts):
+    """What the colour step changed, in plain words, true for every combination of database and lighting."""
+    dbs = sum(int(counts.get(name) or 0) for name in ('nhl_game', 'initial_experience'))
+    light = int(counts.get('stadiumlighting') or 0)
+    if state != 'applied' or not (dbs or light):
+        return 'Utah team colours were already applied; nothing was changed.'
+    if dbs and light:
+        return 'Utah team colours applied (blue #4D88C0) in the game databases and the arena lighting.'
+    if dbs:
+        return 'Utah team colours applied (blue #4D88C0) in the game databases.'
+    return 'Utah arena lighting applied (blue #4D88C0); the database colours were already Utah.'
+
+
 def bundled_utah_files():
     """The verified Utah texture files shipped inside Overtime (no network download)."""
     try:
@@ -966,8 +979,7 @@ class SetupCtl(Part):
                          'when': time.strftime('%Y-%m-%d %H:%M'),
                          'backup_dir': res_c.get('dir', '') or cpref.get('backup_dir', ''),
                          'counts': res_c.get('counts') or cpref.get('counts') or {}}
-                cnote = (' Utah team colours applied (blue #4D88C0).' if cstate == 'applied'
-                         else ' Utah team colours already applied.')
+                cnote = ' ' + colour_sentence(cstate, res_c.get('counts') or {})
                 if res_c.get('notes'):
                     cnote += ' ' + ' '.join(res_c['notes'])
             elif cstate == 'noupdate':
