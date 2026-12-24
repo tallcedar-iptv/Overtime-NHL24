@@ -118,6 +118,15 @@ for ($i = 0; $i -lt 480; $i++) {
 }
 if ($done) {
     Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
+    # The app is a PyInstaller onefile program. Its process environment points at the old unpacked _MEI folder
+    # (_PYI_APPLICATION_HOME_DIR / _PYI_ARCHIVE_FILE); inheriting those into the new app makes it load python312.dll
+    # from the deleted old folder. Clear them before starting the new exe. Also drop stale _MEI entries from PATH.
+    foreach ($name in @('_PYI_APPLICATION_HOME_DIR', '_PYI_ARCHIVE_FILE', '_PYI_PARENT_PROCESS_LEVEL', '_PYI_SPLASH_IPC', '_MEIPASS', '_MEIPASS2')) {
+        Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue
+    }
+    if ($env:PATH) {
+        $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -notmatch '\\_MEI[0-9A-Fa-f]{8}(\\|$)' }) -join ';'
+    }
     Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target)
     Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 } else {

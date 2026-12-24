@@ -5,9 +5,17 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.22** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.23** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.23
+
+- **Prospects update now populates the game's 2024 draft class:** because the Franchise calendar starts in 2023-24 and the start date cannot be changed, the real 2027 class (undrafted 2027 prospects plus unsigned drafted amateurs such as Michael Hage and Dean Letourneau folded into it) is written to the game's **2024** draft year, alongside Cayden Lindstrom; the 2028 class maps to **2025**. Re-running the prospects update on a save written by 0.1.19–0.1.22 migrates old 2027/2028 entries to 2024/2025 in place.
+- **Prospects are visible in Franchise and the draft rankings:** every prospect now gets a visible team row (matching CHL/European club when known, otherwise a national junior/worlds/senior team or Top Prospects) instead of a team-0 key that Franchise/BeAGM drops. Michael Hage, Dean Letourneau and other team-0 entries from earlier versions are moved onto teams when the update runs again.
+- **Draft ranking calibration:** current overall for prospects is calibrated +6 to the stock draft-class scale (`prospects-0.2`), so the recommended 2027 class heads the game's 2024 draft board (about 45 of the top 50, with Hage/Letourneau top 10); peak/potential and the 85/94 caps are unchanged.
+- **In-app updater restart fixed:** the update helper now clears inherited PyInstaller environment variables (`_PYI_APPLICATION_HOME_DIR`, `_PYI_ARCHIVE_FILE`, etc.) before starting the new exe. That fixes the “Failed to load Python DLL …\_MEI…\python312.dll” error after replacing the exe. Updating from 0.1.22 (whose helper still has the old bug) writes 0.1.23 in place but may not reopen it; dismiss the error and start `OvertimeNHL24.exe` once, and later updates restart automatically.
+- **After installing:** in NHL 24 load the saved custom roster under **Customize Rosters**, then start a **new Franchise/Season** or a new Draft so the 2024 class is picked up (existing Franchise saves keep their stored draft state).
 
 ## What's new in 0.1.22
 
@@ -198,7 +206,7 @@ Current version: **0.1.22** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.22` GitHub Release carry the rebuilt 0.1.22 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.23` GitHub Release carry the rebuilt 0.1.23 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

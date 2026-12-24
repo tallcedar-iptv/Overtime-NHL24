@@ -20,8 +20,13 @@ from __future__ import annotations
 import datetime as _dt
 import math
 
-MODEL_VERSION = "prospects-0.1"
+MODEL_VERSION = "prospects-0.2"
 AS_OF = "2026-12-23"
+# Current-overall calibration: stock draft-class players top out around 70-75 OVR (2024 class mean ~57), and the
+# game's draft ranking follows current overall. The original prototype formula topped out in the mid-60s, so the
+# 2027 class could not head the shifted 2024 draft board. +6 puts the recommended top 50 on the stock draft scale;
+# peak/potential is unchanged and the pre-NHL current cap stays 85.
+CURRENT_OVR_CALIBRATION = 6
 
 # ---------------------------------------------------------------------------------------------------------------------
 # NHLe factors
@@ -476,9 +481,9 @@ def _skater(player, group, seasons, confidence):
     # Current/readiness overall: lower than peak, driven by current NHLe and age; game stock U21 OVR is mostly 50-70.
     readiness = _table(READINESS, age_cur)
     if group == "F":
-        current_raw = 54.0 + 18.0 * adj * readiness + 0.5 * ped_bonus + 0.4 * size_adj
+        current_raw = 54.0 + CURRENT_OVR_CALIBRATION + 18.0 * adj * readiness + 0.5 * ped_bonus + 0.4 * size_adj
     else:
-        current_raw = 54.0 + 26.0 * adj * readiness + 0.45 * ped_bonus + 0.3 * size_adj
+        current_raw = 54.0 + CURRENT_OVR_CALIBRATION + 26.0 * adj * readiness + 0.45 * ped_bonus + 0.3 * size_adj
     current_ovr = _clip(_round_half_up(current_raw), 40, 94)
     # Keep a sensible gap for very young players and never let current exceed peak.
     min_gap = 2 if age_cur >= 21 else 4
@@ -553,7 +558,7 @@ def _goalie(player, seasons, confidence):
     peak_raw = 81.0 + 5.0 * sv_z + ped_bonus + size_adj + age_adj + wjc_adj
     peak_ovr = _clip(_round_half_up(_soft_cap(peak_raw, knee=90.0, top=96.0)), 45, 96)
     readiness = _table(READINESS, age_cur)
-    current_raw = 56.0 + 5.0 * sv_z * readiness + 0.4 * ped_bonus + 0.3 * size_adj + (2.0 if age_cur <= 19 else 0.0) + 0.4 * wjc_adj
+    current_raw = 56.0 + CURRENT_OVR_CALIBRATION + 5.0 * sv_z * readiness + 0.4 * ped_bonus + 0.3 * size_adj + (2.0 if age_cur <= 19 else 0.0) + 0.4 * wjc_adj
     current_ovr = _clip(_round_half_up(current_raw), 40, 92)
     min_gap = 2 if age_cur >= 21 else 4
     current_ovr = min(current_ovr, peak_ovr - min_gap)

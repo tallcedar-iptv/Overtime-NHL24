@@ -34,11 +34,22 @@ def test_pool_draft_class_years_fold_drafted_and_keep_2028():
     assert pu._draft_class_year(drafted, meta) == 2027
     assert pu._draft_class_year({'status': {'roster_status': 'undrafted_amateur'}, 'draft_class_year': 2027}, meta) == 2027
     assert pu._draft_class_year({'status': {'roster_status': 'undrafted_amateur'}, 'draft_class_year': 2028}, meta) == 2028
-    bio = pu._desired_bio({'identity': {'name': 'Test Prospect', 'birth_date': '2010-01-02'},
+    # Fixed game calendar: real 2027 class is the game's 2024 draft, real 2028 class is 2025.
+    assert pu._game_draft_year(2027, meta) == 2024
+    assert pu._game_draft_year(2028, meta) == 2025
+    bio7 = pu._desired_bio({'identity': {'name': 'Test Prospect', 'birth_date': '2009-04-03'},
+                            'status': {'roster_status': 'undrafted_amateur'}, 'draft_class_year': 2027},
+                           {'group': 'F'}, meta)
+    assert bio7['YKzW'] == 124
+    bio8 = pu._desired_bio({'identity': {'name': 'Test Prospect', 'birth_date': '2010-01-02'},
                            'status': {'roster_status': 'undrafted_amateur'}, 'draft_class_year': 2028},
                           {'group': 'F'}, meta)
-    assert bio['YKzW'] == 128
-    assert bio['vgWu'] == bio['ccjU'] == bio['tTfW'] == bio['VrPQ'] == 0
+    assert bio8['YKzW'] == 125
+    bio_drafted = pu._desired_bio({'identity': {'name': 'Test Prospect', 'birth_date': '2006-01-02'},
+                                   'status': {'roster_status': 'drafted_amateur'}, 'draft_class_year': 2024},
+                                  {'group': 'F'}, meta)
+    assert bio_drafted['YKzW'] == 124
+    assert bio7['vgWu'] == bio7['ccjU'] == bio7['tTfW'] == bio7['VrPQ'] == 0
 
 
 def test_helpers():
@@ -73,6 +84,8 @@ def test_preview_and_apply_roundtrip_real_slot(real_slot, savedata):
     # every new key is not on the free-agent list
     for w in res['added']:
         assert not any(k in r._world.free for k in r._world.keys_of.get(w, ()))
-        assert r._world.bio(w, 'YKzW') in (127, 128)
+        assert r._world.bio(w, 'YKzW') in (124, 125)
         assert r._world.bio(w, 'VrPQ') == 0
         assert r._world.bio(w, 'dbBW') == 0
+        # Every created prospect must have a visible team row (team-0 key-only rows are dropped from BeAGM/roster).
+        assert r._world.club(w) > 0 and r._world.club_row(w) is not None

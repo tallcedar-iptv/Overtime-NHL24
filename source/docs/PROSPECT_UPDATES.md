@@ -4,12 +4,12 @@ This is the repeatable runbook for a future agent/owner update of the bundled pr
 (`nhl24_core/prospects_2027.seed.json`). The feature is offline at runtime; all gathering is done now, by a person/agent,
 with facts + per-fact provenance committed to the seed. Do not add automatic fetching to the app.
 
-## Current snapshot (v0.1.22, 2026-12-24)
+## Current snapshot (v0.1.23, 2026-12-24)
 
 - Seed: **235 prospects** / **17 credited sources**.
   - 141 undrafted 2027-eligible amateurs
   - 35 undrafted 2028-eligible amateurs (CHL 2010/late-2009 class)
-  - 59 unsigned drafted amateurs (2023–2026 classes), folded into the **2027** game draft class by default
+  - 59 unsigned drafted amateurs (2023–2026 classes), folded into the **2027** canonical class by default; in game that maps to the **2024** draft year
 - Apply check on a temp copy of a real `RosterCustom0`: **227 applied** (204 new + 23 existing stock updates), 8 skipped:
   - 7 missing exact birth date: Gunnar Conboy, Oliver Botka, Tomas Selic, Jon Kavcic, Matas Janulis, Daniil Butin, Maxim Simko
   - 1 with fewer than 10 games in both seasons: Douglas Johnsson
@@ -61,9 +61,9 @@ How the model uses them:
   - `undrafted_amateur` (2027 or 2028): `include_in_draft_pool_default = true`, `draft.status = "not_drafted"`.
   - `drafted_amateur` (not on an NHL/AHL roster): `include_in_draft_pool_default = true`, keep real
     `draft {status:"drafted", year, round, pick/overall, team}` and `draft_class_year = actual draft year` for model
-    pedigree; the game updater maps him to the 2027 draft class (`YKzW=127`).
+    pedigree; the game updater maps the 2027 class to the game 2024 draft (`YKzW=124`).
   - `nhl_roster` / `ahl_roster`: leave out or mark `include_in_draft_pool_default = false`.
-  - 2028 players keep `draft_class_year = 2028`, `include_in_draft_pool_default = true`; the updater writes `YKzW=128`.
+  - 2028 players keep `draft_class_year = 2028`, `include_in_draft_pool_default = true`; the updater writes game 2025 (`YKzW=125`).
 
 ## Step 2 — rankings and names
 
@@ -229,9 +229,11 @@ assert again['counts']['add'] == 0 and again['counts']['update'] == 0
 
 Expected checks:
 - **≥100 applied** (current pack: 227); skipped entries have clear reasons; no duplicate names/IDs; no invented DOB.
-- 2027 entries use `YKzW=127`, 2028 entries `YKzW=128` (including unsigned drafted amateurs folded into 2027);
-  `VrPQ=0` matches stock; 0 failed; `problems()['blocking'] == []`; idempotent second preview.
-- Model sanity: current OVR skaters mostly 55–69 (pre-NHL current cap 85), goalies ~58–59; peaks capped at **94**
+- The fixed game calendar maps canonical 2027 -> game **2024** (`YKzW=124`) and canonical 2028 -> game **2025**
+  (`YKzW=125`), including unsigned drafted amateurs folded into the 2027 class. Every entry has a visible team row
+  (`club > 0`, `club_row != None`); `VrPQ=0` matches stock; 0 failed; `problems()['blocking'] == []`; idempotent second preview.
+- Model sanity (v0.1.23, `prospects-0.2`): current OVR skaters roughly 60–75 after the +6 draft-scale calibration
+  (pre-NHL current cap 85), goalies roughly 64–65; peaks capped at **94**
   (Makar; mid-80s preserved, plenty 90+ defencemen); no player over 94; WJC goalie rows show `wjc_sv_pct`/`wjc_adj`.
 
 Update tests/docs when counts change:
@@ -256,5 +258,7 @@ Update tests/docs when counts change:
 - WJC is Canada named-only until the post-tournament refresh; no non-Canada WJC stats yet.
 - 2028 class is CHL skaters only (no NTDP/European 2028 yet).
 - Goalies currently have no SV% in domestic season rows (schema supports it now; capture on future refreshes).
-- Franchise draft-list ordering/selection behavior is unverified in-game (`VrPQ=0` matches stock; base `nhl_game.db` is
-  not patched by the prospects update; only the open `RosterCustom` save is changed).
+- Franchise draft-list ordering/selection behavior: game 2024 draft ranking follows current overall; the +6 calibration
+  and team-row assignment put ~45 of the top 50 in our class, with Michael Hage/Dean Letourneau top 10. Base `nhl_game.db`
+  is still not patched by the prospects update; only the open `RosterCustom` save is changed (load it before starting a
+  new Franchise).

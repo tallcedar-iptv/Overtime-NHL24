@@ -29,10 +29,12 @@ Apply and Undo.
   - `dataset_summary(dataset)` and `dataset_hash(data)`.
 - `nhl24_core/prospect_update.py` — headless game apply on an open roster `World`:
   `load_plan()`, `preview(world, dataset=...)`, `apply(world, plan_or_dataset, skip=...)`. It creates
-  `YKzW=draft-class-1900` (127 for 2027, 128 for 2028), `vgWu=ccjU=tTfW=dbBW=0`, `VrPQ=0` (matches stock; in-game
-  draft-pool test still recommended), generic heads, rookie/junior flags, exact model attributes/growth fields;
-  matching CHL/Europe club row plus refilled lines, or team-0 `ZBac` key only (not in `VoEQ`). Unsigned drafted
-  amateurs are folded into the 2027 draft class by default; undrafted prospects keep their own class (2027 or 2028).
+  `YKzW` from the fixed game calendar: real 2027 class -> game **2024** (`YKzW=124`), real 2028 class -> game **2025**
+  (`YKzW=125`), because Franchise starts in 2023-24 and the draft year cannot be changed; `vgWu=ccjU=tTfW=dbBW=0`,
+  `VrPQ=0` (matches stock), generic heads, rookie/junior flags, exact model attributes/growth fields. Every prospect
+  gets a visible team row (matching CHL/European club when known, otherwise national junior/worlds/senior team or Top
+  Prospects) plus refilled lines; no team-0 key-only rows (Franchise/BeAGM drops them). Unsigned drafted amateurs are
+  folded into the 2027 class and therefore also map to game 2024; undrafted 2028 prospects map to game 2025.
   Existing matching players outside NHL/AHL are updated in place, so re-running the same dataset plans no changes;
   NHL/AHL players are left alone. Prospects without an exact birth date are skipped with a reason rather than guessing.
 - `tests/core24/test_prospect_data.py` and `tests/core24/test_prospect_update.py` — validation, derived features,
@@ -41,14 +43,16 @@ Apply and Undo.
 
 ## Model summary
 
-Model version: `prospects-0.1`; features version: `1.0.0`. Inputs are up to two regular seasons of box-score data
+Model version: `prospects-0.2`; features version: `1.0.0`. Inputs are up to two regular seasons of box-score data
 (GP/G/A/points), league NHLe factor, age, height/weight, draft slot and consensus ranking, and optional WJC
 roster/played flags. The model is deliberately conservative and flags low confidence; it does not pretend to replace
 the calibrated NHL/AHL Centre Ice ratings model, and NHL/AHL roster players are out of scope (`centre_ice` owns them).
 Prospects with zero NHL regular-season games have their projected current overall capped at 85 while pre-NHL. Projected
 peak/potential is capped at **94** (Makar's rating; nobody in the prospect pool touches McDavid's rating), with the
 mid-80s preserved so there are plenty of 90+ defencemen. Once a player is an NHL regular, the central Ratings Model
-owns his rating and his potential/tier is the limit.
+owns his rating and his potential/tier is the limit. `prospects-0.2` adds a +6 current-overall calibration to match the
+stock draft-class scale (the game's draft ranking follows current overall), so the recommended 2027 class heads the
+game's 2024 draft board; peak/potential and the 85/94 caps are unchanged.
 
 Limitations of this first model:
 
@@ -81,9 +85,10 @@ The credited seed at `nhl24_core/prospects_2027.seed.json` contains **235 prospe
   HokejPortal.cz, Frozen Tools/MoneyPuck-related methodology references).
 
 On a copy of a real `RosterCustom0`, the update evaluates 227 default-pool prospects (204 new + 23 existing stock
-updates), creates 192 in the 2027 class (`YKzW=127`) and 35 in the 2028 class (`YKzW=128`), skips 8 (7 missing exact
-birth date: USHL/Slovak/Czech players; 1 with fewer than 10 games in both seasons), and re-runs to 227 already-up-to-date
-with no blocking roster problems.
+updates), creates 192 in the game 2024 class (`YKzW=124`) and 35 in the game 2025 class (`YKzW=125`), assigns every one
+a visible team row, skips 8 (7 missing exact birth date: USHL/Slovak/Czech players; 1 with fewer than 10 games in both
+seasons), and re-runs to 227 already-up-to-date with no blocking roster problems. Re-running on an older 0.1.19–0.1.22
+save migrates the 127/128 rows to 124/125 and moves team-0-only entries onto teams.
 
 ## Next steps
 
@@ -91,5 +96,5 @@ with no blocking roster problems.
    after a profile refresh, and the 2028 class can grow beyond CHL skaters.
 2. Add non-Canada WJC 2027 rosters and tournament stats after the WJC finishes, plus user-triggered refresh/CSV import
    for rankings/Europe/WJC entries (no network at startup or tab open).
-3. Test the created 2027/2028 draft classes in a new Franchise/Season draft, continue to base `nhl_game.db`/mode DB
-   coverage if needed, and add backup/journal metadata.
+3. Test the game 2024/2025 draft classes in a new Franchise/Season draft (load the saved custom roster first), continue
+to base `nhl_game.db`/mode DB coverage if needed, and add backup/journal metadata.

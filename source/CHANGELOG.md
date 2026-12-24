@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.23
+
+- **Prospects draft-calendar shift:** the game's Franchise calendar is fixed at 2024 (2023-24 start), so the real 2027
+  class (including unsigned drafted amateurs folded into it, e.g. Michael Hage and Dean Letourneau) is written as the
+  game's **2024** draft class (`YKzW=124`) and the 2028 class as **2025** (`YKzW=125`). Re-running on a 0.1.19–0.1.22
+  save migrates old 127/128 rows to 124/125 in place.
+- **Visible team rows for every prospect:** NCAA/USHL/NTDP and unmatched club players are placed on a country national
+  junior/worlds/senior team, then Top Prospects, with capacity planning in preview/apply; team-0 key-only rows (dropped
+  by Franchise/BeAGM) are no longer created. Existing team-0 entries are joined to teams on update and lines refilled;
+  the update stays idempotent.
+- **Draft-scale current-overall calibration:** `prospect_model` `prospects-0.2` adds `+6` to current overall for skaters
+  and goalies to match the stock draft-class scale that the game's draft ranking follows; peaks, potential tiers/letters
+  and the pre-NHL 85 / peak 94 caps are unchanged. Seed `model_outputs` regenerated.
+- **Updater restart fix:** the PowerShell helper clears inherited PyInstaller variables (`_PYI_APPLICATION_HOME_DIR`,
+  `_PYI_ARCHIVE_FILE`, `_PYI_PARENT_PROCESS_LEVEL`, `_PYI_SPLASH_IPC`, `_MEIPASS`, `_MEIPASS2`) and stale `_MEI` PATH
+  entries before `Start-Process`, fixing the post-update “Failed to load Python DLL …python312.dll” error. Tested with a
+  real helper launch that checks the child sees none of those variables.
+- Patch prospect card note and docs updated (2024/2025 game classes, visible teams, migration instructions).
+
 ## 0.1.22
 
 - **Emulator metadata:** Tallcedar-native build is now documented as **NHL24 PC v1.1.0** (FileVersion 1.1.0.0), with its

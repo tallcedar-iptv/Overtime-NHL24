@@ -195,6 +195,30 @@ def test_helper_script_swaps_the_existing_exe_and_cleans_up(tmp_path):
     assert not (tmp_path / 'OvertimeNHL24.exe.ot24-replace').exists()
 
 
+def test_helper_clears_pyinstaller_environment_before_starting_new_app(tmp_path, monkeypatch):
+    """The helper runs inside the old PyInstaller app's environment. Its _PYI_APPLICATION_HOME_DIR points at the
+    old _MEI folder; the new app must not inherit it or it fails to load python312.dll and never opens."""
+    if os.name != 'nt':
+        pytest.skip('Windows PowerShell helper')
+    target = tmp_path / 'OvertimeNHL24.cmd'
+    new = tmp_path / 'OvertimeNHL24.cmd.ot24-new'
+    log = tmp_path / 'update.log'
+    out = tmp_path / 'child-env.txt'
+    target.write_text('@echo off\r\n', encoding='ascii')
+    new.write_text('@echo off\r\necho [%_PYI_APPLICATION_HOME_DIR%] [%_PYI_ARCHIVE_FILE%] > "' + str(out) + '"\r\n',
+                   encoding='ascii')
+    monkeypatch.setenv('_PYI_APPLICATION_HOME_DIR', r'C:\Users\x\AppData\Local\Temp\_MEI000055302')
+    monkeypatch.setenv('_PYI_ARCHIVE_FILE', r'C:\old\archive.pyz')
+    script = U.write_helper(str(tmp_path), str(target), str(new), str(log))
+    U._launch_helper(script)
+    deadline = time.time() + 15
+    while time.time() < deadline and not out.exists():
+        time.sleep(.05)
+    assert out.exists(), 'the restarted program did not run'
+    text = out.read_text(encoding='ascii', errors='replace').strip()
+    assert text == '[] []'
+
+
 def test_a_tampered_or_incomplete_download_is_refused_and_leaves_nothing(app, monkeypatch, tmp_path):
     ctl, api, exe, folder, events = frozen_app(app, monkeypatch, tmp_path)
     # the release describes NEW_EXE (size and sha256), but the download delivers other bytes

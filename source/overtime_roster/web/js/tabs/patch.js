@@ -221,7 +221,7 @@ function ProspectsCard({ u }) {
   const classes = (meta.draft_classes && meta.draft_classes.length ? meta.draft_classes : [meta.target_year || 2027]);
   return html`<${Card} title="Prospects update (experimental)" className="gp-prospects">
     <div class="card-body gp-layers">
-      <div class="gp-note">Off by default. Adds the bundled, credited draft-class seed (2027 undrafted prospects, unsigned drafted amateurs folded into the 2027 class, and 2028-class prospects where included) to the open roster as normal draft-year prospects. No network; Check only compares, Apply makes one edit you can Undo/Save, and nothing is written to disk until Save. Prospects with no exact birth date in the seed are skipped rather than guessed.</div>
+      <div class="gp-note">Off by default. Adds the bundled, credited draft-class seed to the open roster in the game's fixed calendar: the real 2027 class (undrafted 2027 prospects plus unsigned drafted amateurs folded into it) is written as the game's <b>2024</b> draft class, and the 2028 class as <b>2025</b>. Every prospect gets a visible team row (matching club when known, otherwise national junior/worlds/senior team or Top Prospects) so Franchise and the draft rankings include him. No network; Check only compares, Apply makes one edit you can Undo/Save, and nothing is written to disk until Save. Prospects with no exact birth date in the seed are skipped rather than guessed.</div>
       <div class="gp-prospects-head">
         <${Switch} on=${!!u.enabled} disabled=${busy}
           onChange=${(on) => call('prospectupdate_toggle', on)}>Enable prospects update<//>
@@ -258,7 +258,7 @@ function ProspectsCard({ u }) {
             <span class="gp-rname">${x.name || '(unknown)'}</span><span class="gp-rnote">${x.reason || x.text || ''}</span>
           </div>`)}</div>
         </details>`}
-        <div class="gp-note">After Apply press <b>Save</b> (the Save bar under the team tabs), then in NHL 24 load this custom roster under <b>Customize Rosters</b> and start a new Franchise/Season for the draft pool. Existing Franchise saves keep their old draft class.</div>
+        <div class="gp-note">After Apply press <b>Save</b> (the Save bar under the team tabs), then in NHL 24 load this custom roster under <b>Customize Rosters</b> and start a new Franchise/Season for the draft pool. Existing Franchise saves keep their old draft class. Run the update again on an older prospects save: it moves previous 2027/2028 entries into the 2024/2025 classes and adds team rows to players that were team-0 only.</div>
       `}
     </div>
   <//>`;
