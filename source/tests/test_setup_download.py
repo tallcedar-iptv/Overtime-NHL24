@@ -1003,3 +1003,22 @@ def test_setup_shows_the_colour_problem(fresh, web, monkeypatch, tmp_path):
     assert 'layout was not recognised' in colours['problem']
     assert ctl.status['tone'] == 'caution' and 'Utah team colours were not changed' in ctl.status['text']
     assert ctl.prefs['setup']['utah_colours']['problem_root'] == str(other)
+
+
+@pytest.mark.colours
+def test_a_game_without_the_update_gets_a_plain_note_not_a_warning(fresh, web, monkeypatch, tmp_path):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, app_ver='01.60', textures=True)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    game = tmp_path / 'baseonly'
+    (game / 'game' / 'Data').mkdir(parents=True)
+    (game / 'game' / 'eboot.bin').write_bytes(b'')          # a real layout with no game-UPDATE folder
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self: str(game))
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
+    assert 'need the 01.60 update' in ctl.status['text']
+    assert ctl.parts['setup'].view()['utah']['colours']['problem'] == ''
+    assert 'state' not in (ctl.prefs['setup'].get('utah_colours') or {})
