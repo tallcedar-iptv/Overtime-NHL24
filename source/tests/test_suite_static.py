@@ -356,7 +356,8 @@ def test_docs_describe_two_modes_raw_stat_model_and_calibration_only_ratings_jso
     for text in (core24, contract, setup, readme, changelog, root_readme):
         assert 'Roster + ratings' in text and 'Roster update' in text
         assert 'MoneyPuck.com' in text and 'AHL' in text
-    for text in (core24, contract, setup, readme, changelog, root_readme):
+    # the public root README no longer carries the developer note about ratings.json
+    for text in (core24, contract, setup, readme, changelog):
         assert 'ratings.json' in text
         assert 'calibration-only' in text or 'calibration only' in text or 'calibration/validation' in text
         assert 'never reads' in text or 'never read' in text

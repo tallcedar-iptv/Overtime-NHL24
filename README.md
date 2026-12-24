@@ -15,20 +15,22 @@ Current version: **0.1.25**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first. The screenshots use made-up
 players and a made-up game folder.
 
-## Get started in 5 minutes
+## Getting started
 
-You need Windows 10 or 11 (64-bit) and your own dumped NHL 24 game files (`game\eboot.bin` and `game\Data\`).
+You need Windows 11 or 10 (64-bit) and your own dumped NHL 24 game files (`game\eboot.bin` and `game\Data\`). The
+emulator reserves 8.2 GB of memory when the game starts, and Setup warns you when less than 5 GB of RAM is free. The
+DLSS upscaler needs an NVIDIA graphics card and `nvngx_dlss.dll`.
 
 1. Open the [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases). Download
    `Overtime-NHL24-X.Y.Z.zip` and extract it to a folder you can write to, for example
    `C:\Apps\PC Gaming\Overtime-NHL24`. The ZIP holds `OvertimeNHL24.exe`, the included emulator build in
    `emulator\dist\` and the source. If you download only `OvertimeNHL24.exe`, put it in its own folder; Setup can
    download an emulator build for you.
-2. Create a `game\` folder next to the exe and copy your NHL 24 game files into it.
+2. Copy your NHL 24 game files into a `game\` folder.
 3. Start `OvertimeNHL24.exe`. If Windows SmartScreen warns about an unsigned app, choose **More info**, then
    **Run anyway**.
-4. On **Setup**, press **Find game...** and pick your `game\` folder. Pick a build in the list: **Tallcedar-native** is
-   included in the ZIP. With only the exe, press **Download hilals** or **Download HajDEO**.
+4. On **Setup**, press **Find game...** and pick that `game\` folder. Pick a build in the list: **Tallcedar-native** is
+   included in the ZIP. With only the exe, press **Download hilals** or **Download Hajdeo**.
 5. Press **Play NHL 24** (top right). In the game, open **Customize Rosters** and save a custom roster once, so the app has
    one to work on.
 6. Back in Overtime, pick that roster under **Which roster do you work on?**. Open **Patch** and press **Check**, **Apply**,
@@ -38,18 +40,26 @@ Suite writes and the Mods tab also need your own US 1.60 update. See [What you b
 
 ## A tour of the app
 
-The app has seven tabs. Click one in the rail at the top, press **Ctrl+1** to **Ctrl+7**, or press **Q** and **E** (or
-**Ctrl+Page Up** and **Ctrl+Page Down**) to go left and right. The Help bar at the bottom says what the tab in front of
-you does and what Enter will do. **D** opens the Details drawer. On Roster, Lines and Strategy the Save bar sits above
-the Help bar. **My edits** lists every change and can undo it. **Ctrl+S** saves. Press **F9** in the game for the
-performance overlay.
+The app has seven tabs: Setup, Patch, Roster, Lines, Strategy, Mods and Suite. Click one in the rail at the top. The
+Help bar at the bottom says what the tab in front of you does and what Enter will do. On Roster, Lines and Strategy the
+Save bar sits above the Help bar. **My edits** lists every change and can undo it.
+
+| Key | What it does |
+|---|---|
+| **Ctrl+1** to **Ctrl+7** | Go to a tab |
+| **Q** and **E**, or **Ctrl+Page Up** and **Ctrl+Page Down** | Go one tab left or right |
+| **Alt+Up** and **Alt+Down** | Previous or next team on Roster, Lines and Strategy |
+| **D** | Open the Details drawer |
+| **Ctrl+S** | Save |
+| **F9** (in the game) | Cycle the performance overlay |
 
 ### Setup
 ![Setup tab](docs/screenshots/setup.png)
 
 - Pick the game folder, the build and the roster you work on.
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
-- **Apply Utah update to all builds** adds the Utah Mammoth textures. **Restore stock Utah files** takes them out.
+- **Apply Utah update to all builds** adds the Utah Mammoth textures. **Restore stock Utah files** takes them out and
+  undoes every Utah change, and the update stays off until you press Apply again.
 - Press **Check again** if a warning (a missing DLL, low memory) is shown, then **Play NHL 24**.
 
 ### Patch
@@ -67,8 +77,9 @@ performance overlay.
 
 - Pick a team on the left, a player in the middle, and edit his card on the right: attributes, overall, number,
   position, type, role, potential, X-Factors.
-- **New player...**, **Move / Trade...** and **Release...** change who is on which club.
+- **New player...**, **Move / trade...** and **Release...** change who is on which club.
 - **Export to spreadsheet** and **Import spreadsheet** edit many players at once. **Check roster...** lists problems.
+- **Make Franchise-ready** (in **Check roster...**) fixes players whose overall would change in Franchise, as one Undo step.
 - Press **Apply** on the card, then save with the Save bar.
 
 ### Lines
@@ -82,7 +93,7 @@ performance overlay.
 ### Strategy
 ![Strategy tab](docs/screenshots/strategy.png)
 
-- Team, forward line and defence pair strategies for each club. Only fields with known meaning are shown.
+- Team, forward line and defence pair strategies for each club. Fields whose effect is not known are hidden. Tick **Show the 4 hidden values** to see them.
 - Penalty kill and power play strategies are not editable and keep their values.
 
 ### Mods
@@ -93,19 +104,20 @@ performance overlay.
 - It checks file sizes and SHA-256 hashes, needs the game closed, and never runs `CIMS-Mod-Installer.exe`.
 
 ### Suite
-The Suite has eight pages along the top.
+The Suite has eight pages along the top: Game, Settings, Textures, Center Ice, Scorebug, Teams & DB, Mods & restore and Package.
 
 ![Game page](docs/screenshots/suite-game.png)
 
 - **Game** checks the game folder and installs your own US 1.60 update (**Choose PKG...** or **Choose game-UPDATE
   folder...**, then **Check update** and **Install update**).
+- **Settings** sets the Oodle library and an optional style movie folder.
 - **Textures** scans the game's textures, previews them, and exports them as PNG. You can add a replacement picture to
   the mod list.
 
 ![Textures page](docs/screenshots/suite-textures.png)
 
-- **Scorebug** writes the ESPN+ or NHL on Prime Video scorebug to the game, with a live preview. **EA default** restores
-  the original. Packs import and export as `.nhl24bug` files.
+- **Scorebug** writes the ESPN+ or NHL on Prime Video scorebug to the game, with a live preview. Pick **EA default** as the style and press
+  **Restore EA default** to put the original back. Packs import and export as `.nhl24bug` files.
 
 ![Scorebug page](docs/screenshots/suite-scorebug.png)
 
@@ -141,16 +153,21 @@ overall. Other leagues are left unchanged. It is an estimate, not an exact copy 
 **Prospects update.** Adds about 235 credited prospects for the 2027 and 2028 classes to the game's 2024 and 2025
 draft years, on visible teams, so they appear in Franchise and the draft ranking.
 
-**Utah Mammoth.** The included build renames Arizona to Utah in game. Setup adds 64 bundled Utah logos and textures and
-edits the game's roster databases and arena lighting for the Utah colours, with backups. It does not edit roster saves.
+**Utah Mammoth.** The included build renames Arizona to Utah in game. **Apply Utah update to all builds** adds 64 bundled
+Utah logos and textures to your builds. With the US 1.60 update and the Oodle DLL it also sets Utah blue in the game's
+databases and the Utah arena lights, with a backup. Roster saves are not edited. Some menu backgrounds can still show
+Arizona red. On a hilals build at version 01.00, Apply can replace `nhl24.exe` with a rebuilt hilals 1.0.2 file and keeps
+the original as `nhl24.exe.hilals-1.0.2.stock`. Installing a Centre Ice package replaces the roster databases, so press
+Apply again afterwards.
 
 **Suite.** Texture browser and replacements, scorebug styles with a live preview, Center Ice logos, a roster database
-editor and a `.cimspkg` builder. These are the Centre Ice Modding Suite formats, reimplemented.
+editor and a `.cimspkg` builder. Overtime reads and writes the Centre Ice Modding Suite formats with its own code.
 
 **Mods package installer.** Installs your own Centre Ice package with backup and revert.
 
-**Performance overlay.** **F9** in the game shows FPS, frame time, 1% lows, GPU use, temperature, video memory, CPU and
-RAM. A session log is written to the app folder.
+**Performance overlay.** **F9** in the game cycles the overlay through off, compact and detailed. It shows FPS, frame time,
+1% lows, GPU use, temperature, video memory, CPU and RAM. F9 is also the emulator's pause key, and the overlay takes it
+while the game is in front. Session logs are written to `%LOCALAPPDATA%\OvertimeNHL24\logs\perf`.
 
 **In-app updater.** Downloads and installs the newest published release.
 
@@ -184,9 +201,10 @@ so revert them in the app first if you want stock files.
 - The Ratings Model is an estimate. In validation against a 799-player snapshot the mean error is about 0.8 points, with
   99% within 3. Players with thin data keep their old rating and are marked low confidence.
 - NHL 24 Franchise works out each player's overall from his attributes. Overtime writes attributes that match the
-  overall, but a Franchise already in progress keeps its own ratings. Start a new Franchise from the saved roster.
-- Existing Franchise saves keep the team colours they were created with. Start a new Franchise to see the Utah colours.
-  Roster saves are never edited for Utah.
+  overall, but a Franchise already in progress keeps its own ratings. Start a new Franchise from the saved roster. For a
+  roster saved with an older version, press **Check roster...**, then **Make Franchise-ready**.
+- Existing Franchise saves keep the colours they were created with. Roster saves are never edited for Utah.
+- The Utah colours need the US 1.60 update and the Oodle DLL. Some menu backgrounds still show Arizona red.
 - Roster updates change the custom roster save only. Load it under **Customize Rosters**.
 - Contracts, salaries, injuries and player photos are not in a roster save, so they are not edited.
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
@@ -195,27 +213,35 @@ so revert them in the app first if you want stock files.
 
 ## What's new in 0.1.25
 
-- The in-app updater restarts the app correctly after replacing the exe. 0.1.24 cleans the PyInstaller environment so
-  an app on 0.1.23 can update to it and reopen by itself.
-- The prospects update writes the 2027 class as the game's 2024 draft class and the 2028 class as 2025. Every prospect
-  gets a visible team, so Franchise and the draft ranking list them.
-- Prospect overalls match the game's draft scale, so the 2027 class heads the draft board.
-- Scorebug "Read from game" is faster and can be cancelled. So can update downloads, Center Ice fetch and Patch.
-- Goalie and World Juniors statistics can be added to prospect data.
+- Overalls are Franchise-ready. NHL 24 Franchise works out each overall from the attributes, so Overtime now writes
+  attributes that give the overall you set, for card edits, new players, prospects and the Ratings Model.
+- **Check roster...** has a **Make Franchise-ready** button that fixes players whose overall would change in Franchise.
+  Rosters saved with older versions need it once.
+- The Ratings Model and the prospects update leave fighting, discipline, aggression and faceoffs as they were.
+- Utah colours are written to the game's databases and the Utah arena lights. They need the US 1.60 update and the Oodle
+  DLL. **Restore stock Utah files** undoes everything and stays off until you press **Apply Utah update to all
+  builds** again.
+- The scorebug live preview updates at once without reloading, and pauses while you are on another tab.
+- Applying a texture, Center Ice logo, scorebug or team database change is several seconds faster.
+- The window uses less CPU when the graphics card is not doing the drawing.
 
 Older versions are in [source/CHANGELOG.md](source/CHANGELOG.md) and on the Releases page. If you are on 0.1.22 or older,
 replace the exe by hand once. Older update helpers cannot reopen the new app.
 
+## Problems
+
+Report bugs on the [Issues page](https://github.com/tallcedar-iptv/Overtime-NHL24/issues). Open **Logs** in the app,
+copy the log and paste it into the issue.
+
 ## Notes
 
 - **Ratings data.** The Ratings Model credits MoneyPuck.com for its public `seasonSummary` CSVs, free for non-commercial
-  use. Only listed public files are read, cached on your PC, and not redistributed. `ratings.json` is
-  calibration-only data for the developers. The app never reads, imports or ships it, and there is no ratings file
-  picker.
+  use. Only listed public files are read, cached on your PC, and not redistributed.
 - **Network use.** Nothing is fetched at startup. Only buttons such as Check, Fetch and Check for updates use the
   internet.
 - **What it writes.** `%LOCALAPPDATA%\OvertimeNHL24` (settings, logs, cache, roster backups), a roster slot when you press
-  Save, and each build's own `user\` folder. Nothing is written into `game\`.
+  Save, and each build's own `user\` folder. Suite, Mods and the Utah colours write to `game-UPDATE` and keep backups in
+  `game-UPDATE.ot24-backup-*`. Nothing is written into `game\`.
 - **Folder layout.** `OvertimeNHL24.exe`, `source\` (the app), `emulator\` (the included build and its source patches),
   `game\` (yours), `docs\screenshots\` (the pictures above).
 
