@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.17
+
+- **2027 Prospects update UI in Patch:** new `prospectupdate_ctl.py` part (off by default) with slice
+  `prospectupdate` and calls `prospectupdate_toggle`, `prospectupdate_check`, `prospectupdate_apply`,
+  `prospectupdate_undo`; new Patch card showing enable, Check, counts (new/updated/same/skipped), change rows, skipped
+  reasons, Apply and Undo. Uses the bundled 37-player seed and `nhl24_core` prospect model/data/apply engine on the
+  open RosterCustom save; no network, no auto-check, Save/Undo through the normal roster flow. Tests cover the
+  off-by-default switch, check/preview, apply and undo.
+- `docs/PROSPECTS.md` updated: UI toggle now exposed; next steps are broader seed coverage (exact DOBs) and optional
+  user-triggered refresh imports.
+
 ## 0.1.16
 
 - **Utah blue colours actually apply now:** when the automatic Utah run happened before the game folder was pointed

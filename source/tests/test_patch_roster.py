@@ -46,6 +46,16 @@ class Web:
 class Roster(fake_core.Roster):
     """fake_core's roster: its number is 100 in today's NHL; every step up is one change of the update."""
     web = None
+    _world = object()
+
+    def _edit(self, kind, work, hand=None):
+        msg, lines, ids = work(self._world)
+        self.n += 1
+        edit = {'id': self.n, 'kind': kind, 'message': msg, 'changes': lines, 'players': ids, 'when': '', 'by': 1}
+        self.value += 1
+        self.done.append(edit)
+        self.undone = []
+        return {**edit, 'changed': True, 'edit_id': self.n}
 
     def _changes(self):
         hand = [e for e in self.done if e['kind'] == 'player']
@@ -459,3 +469,37 @@ def test_an_old_ci_mode_pref_becomes_roster_plus_ratings_and_feed_prefs_are_drop
     assert view(ctl)['mode'] == {'ratings': True}
     assert view(ctl)['switches'] and not any(w['key'] == 'ratings' for w in view(ctl)['switches'])
     assert api.rosterupdate_mode('ci') == {'error': 'There is no such mode.'}
+
+
+def test_prospect_update_card_off_by_default_check_apply_and_undo(app, monkeypatch):
+    from overtime_roster.app import prospectupdate_ctl
+    ctl, api, fake = app
+    view = ctl.host.sources['prospectupdate']()
+    assert view['enabled'] is False and view['changes'] == [] and view['can']['check'] is False
+    assert api.prospectupdate_check() == {'error': 'Switch on the 2027 prospects update first.'}
+    api.prospectupdate_toggle(True)
+    view = ctl.host.sources['prospectupdate']()
+    assert view['enabled'] is True and view['can']['check'] is True
+    plan = {'dataset_id': 'overtime-nhl24-prospects-2027', 'as_of': '2026-12-23', 'source': 'seed',
+            'target_year': 2027, 'counts': {'add': 1, 'update': 0, 'same': 0, 'skip': 1},
+            'changes': [{'key': 'prospect:test-2009', 'action': 'add', 'name': 'Test Prospect', 'position': 'C',
+                         'team': 'Saginaw', 'text': 'New: F overall 62'}],
+            'skipped': [{'prospect_id': 'skip-2009', 'name': 'No DOB', 'reason': 'missing exact birth date'}]}
+    monkeypatch.setattr(prospectupdate_ctl.prospect_update, 'preview', lambda world: plan)
+    reply = api.prospectupdate_check()
+    assert reply == {'ok': True}
+    settle(ctl)
+    view = ctl.host.sources['prospectupdate']()
+    assert view['checked'] is True and view['counts']['add'] == 1 and len(view['changes']) == 1
+    assert view['skipped'][0]['name'] == 'No DOB' and view['can']['apply'] is True
+    monkeypatch.setattr(prospectupdate_ctl.prospect_update, 'apply',
+                        lambda world, p: {'added': [123], 'updated': [], 'failed': [], 'ids': [123]})
+    assert api.prospectupdate_apply() == {'ok': True}
+    settle(ctl)
+    view = ctl.host.sources['prospectupdate']()
+    assert view['can']['undo'] is True and view['checked'] is False
+    assert ctl.session.dirty is True
+    api.prospectupdate_undo()
+    settle(ctl)
+    assert ctl.session.dirty is False
+    assert ctl.host.sources['prospectupdate']()['can']['undo'] is False

@@ -63,10 +63,9 @@ fetching is added. Public sources credited in `NOTICE.md`.
 ## Next steps
 
 1. Bundled curated, credited 2027 seed dataset (`nhl24_core/prospects_2027.seed.json`): 37 players (27 undrafted 2027, 9 drafted amateurs, 1 2028 context; 54 season rows, 11 WJC named). Keep refreshes credited and facts-only.
-2. Headless game apply is implemented and verified on a copy of a real save (`prospect_update.py`). Next: add the
-   off-by-default **Prospects update** toggle/preview/apply/undo UI in Patch (separate from Roster update / Roster +
-   ratings), wire it to the open RosterCustom save, then add backup/journal storage and optionally base `nhl_game.db`
-   and mode DBs after in-game testing.
+2. Headless game apply and the Patch UI are implemented (`prospectupdate_ctl.py` + Patch card): off-by-default enable
+   switch, Check/preview, Apply as one edit for Save/Undo. Next: test the draft pool in a new Franchise, continue to
+   base `nhl_game.db`/mode DB coverage if needed, and add backup/journal metadata.
 3. Fill exact birth dates for the 14 seed players missing them (Tankathon-only) via CHL/CHN profile fetches so they
    can be created in game; add optional user-triggered fetch with local cache and CSV/manual fallback for rankings,
    Europe and non-Canada WJC entries; no network at startup or tab open.

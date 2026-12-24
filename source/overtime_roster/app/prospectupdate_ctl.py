@@ -1,0 +1,238 @@
+"""Patch tab's optional 2027 Prospects update card.
+
+Off by default. Check previews the bundled credited 2027 seed against the open roster (no network, no writes);
+Apply creates/updates the default-pool prospects in the open roster as one edit for Save/Undo; nothing is saved here.
+The dataset/model and headless game-apply engine live in nhl24_core (prospect_data.py, prospect_model.py,
+prospect_update.py); this part only exposes them in Patch.
+"""
+import nhl24_core as core
+from nhl24_core import prospect_update
+
+from .registry import Part
+from .shell import friendly_date
+
+
+class ProspectUpdateCtl(Part):
+    SLICES = {'prospectupdate': 'view'}
+    CALLS = {'prospectupdate_toggle': 'set_enabled', 'prospectupdate_check': 'check',
+             'prospectupdate_apply': 'apply', 'prospectupdate_undo': 'undo'}
+
+    def __init__(self, ctl):
+        super().__init__(ctl)
+        self.plan = None
+        self.plan_state = None
+        self.problem = ''
+        self.running = ''
+        self.applied = None
+        self._stop_never = object()
+
+    def _prefs(self):
+        return self.ctl.prefs.get('prospectupdate') or {}
+
+    def enabled(self):
+        return bool(self._prefs().get('enabled', False))
+
+    def _remember(self, **kv):
+        self.ctl.remember(prospectupdate={**self._prefs(), **kv})
+
+    def _push(self):
+        self.ctl.changed('prospectupdate', 'patch')
+
+    def roster_changed(self):
+        self.plan = None
+        self.plan_state = None
+        self.problem = ''
+        self.applied = None
+        self._push()
+
+    def build_changed(self):
+        self._push()
+
+    def _state(self):
+        s = self.ctl.session
+        return id(s), tuple(e['id'] for e in s.roster.edits()) if s else None
+
+    def set_enabled(self, on):
+        if self.ctl.busy:
+            return self._refuse(f'Wait for this to finish first: {self.ctl.busy}')
+        self._remember(enabled=bool(on))
+        if not on:
+            self.plan = None
+            self.problem = ''
+        self._push()
+        return None
+
+    def _refuse(self, why):
+        self.ctl.say(why, 'caution')
+        return {'error': why}
+
+    def _session(self):
+        session = self.ctl.session
+        if session is None:
+            return None
+        return session
+
+    def check(self):
+        c = self.ctl
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        session = self._session()
+        if session is None:
+            return self._refuse('Pick a roster in Setup first.')
+        if not self.enabled():
+            return self._refuse('Switch on the 2027 prospects update first.')
+        self.running = 'check'
+        self.problem = ''
+
+        def work():
+            with c.lock:
+                return prospect_update.preview(session.roster._world)
+
+        def done(plan):
+            self.running = ''
+            self.plan = plan
+            self.plan_state = self._state()
+            self.applied = None
+            counts = plan.get('counts') or {}
+            self._push()
+            if counts.get('add') or counts.get('update'):
+                c.say(f"Prospects: {counts.get('add', 0)} new, {counts.get('update', 0)} to update, "
+                      f"{counts.get('skip', 0)} skipped.", 'good')
+            else:
+                c.say(f"Prospects: nothing to change ({counts.get('same', 0)} already up to date).", 'info')
+
+        def failed(message):
+            self.running = ''
+            self.problem = str(message)
+            self.plan = None
+            self._push()
+            c.say(message, 'bad')
+
+        try:
+            c.job('Checking the 2027 prospects...', work, done, failed, expected=(core.CoreError, ValueError))
+        except BaseException:
+            self.running = ''
+            raise
+        return None
+
+    def _ready(self):
+        return bool(self.plan and self.plan_state == self._state())
+
+    def _chosen_count(self):
+        if not self.plan:
+            return 0
+        return sum(c.get('action') in ('add', 'update') for c in self.plan.get('changes') or [])
+
+    def apply(self):
+        c = self.ctl
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        session = self._session()
+        if session is None:
+            return self._refuse('Pick a roster in Setup first.')
+        if not self._ready() or not self._chosen_count():
+            return self._refuse('Press Check first; there is nothing ready to apply.')
+
+        def work():
+            with c.lock:
+                def make(roster):
+                    def inner(world):
+                        res = prospect_update.apply(world, self.plan)
+                        lines = [f"{c['name']}: {c['text']}" for c in self.plan.get('changes') or []
+                                 if c.get('action') in ('add', 'update')]
+                        lines += [f'Could not make: {x}' for x in res.get('failed') or []]
+                        msg = (f"Prospects update: {len(res['added'])} new, {len(res['updated'])} updated"
+                               + (f", {len(res['failed'])} failed." if res.get('failed') else '.'))
+                        return msg, lines, res.get('ids') or []
+                    return roster._edit('prospects', inner)
+                made = c.edit(make, tab='patch', in_job=True)
+                if 'error' in made:
+                    raise core.EditError(made['error'])
+                if made.get('changed'):
+                    self.applied = {'id': made.get('edit_id'), 'count': self._chosen_count()}
+                else:
+                    self.applied = None
+                return made
+
+        def done(made):
+            self.running = ''
+            if not made.get('changed'):
+                c.say('Nothing had to be changed.')
+                self.plan = None
+                self._push()
+                return
+            with c.lock:
+                self.plan = None
+                self.plan_state = None
+            c.say(f"{session.name}: {made['message']} Press Save to keep it, or Undo to take it back.", 'good')
+            self._push()
+
+        def failed(message):
+            self.running = ''
+            self.problem = str(message)
+            self._push()
+            c.say(message, 'bad')
+
+        self.running = 'apply'
+        try:
+            c.job('Applying the 2027 prospects...', work, done, failed, expected=(core.CoreError, ValueError))
+        except BaseException:
+            self.running = ''
+            raise
+        return None
+
+    def _can_undo(self):
+        s, mine = self.ctl.session, self.applied
+        if not (s and mine and s.can_undo):
+            return False
+        live = [e['id'] for e in s.pending() if not e['undone']]
+        return bool(live) and live[-1] == mine['id']
+
+    def undo(self):
+        c = self.ctl
+        with c.lock:
+            if c.busy or not self._can_undo():
+                return self._refuse('The prospects update is not the newest edit, or it is already saved.')
+            reply = c.parts['save'].undo()
+        if reply.get('error'):
+            return reply
+        self.applied = None
+        self.plan = None
+        self.plan_state = None
+        self._push()
+        return reply
+
+    def view(self):
+        c = self.ctl
+        with c.lock:
+            session = c.session
+            enabled = self.enabled()
+            plan = self.plan if self._ready() else None
+            problem = self.problem
+            applied = self.applied if self._can_undo() else None
+            busy = bool(getattr(c, 'busy', None))
+            running = self.running
+            roster_name = session.name if session else ''
+            roster_open = session is not None
+        changes = []
+        skipped = []
+        counts = {'add': 0, 'update': 0, 'same': 0, 'skip': 0}
+        meta = {}
+        if plan:
+            counts = plan.get('counts') or counts
+            for item in plan.get('changes') or []:
+                row = {k: item.get(k) for k in ('key', 'action', 'name', 'position', 'team', 'text', 'reason')}
+                (changes if item.get('action') in ('add', 'update') else skipped).append(row)
+            for item in plan.get('skipped') or []:
+                skipped.append({'key': f"skip:{item.get('prospect_id', '')}", 'action': 'skip',
+                                'name': item.get('name', ''), 'position': '', 'team': '',
+                                'text': item.get('reason', ''), 'reason': item.get('reason', '')})
+            meta = {'dataset_id': plan.get('dataset_id', ''), 'as_of': plan.get('as_of', ''),
+                    'source': plan.get('source', ''), 'target_year': plan.get('target_year', 2027)}
+        return {'enabled': enabled, 'roster': roster_name if roster_open else '', 'roster_open': roster_open,
+                'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,
+                'counts': counts, 'changes': changes, 'skipped': skipped,
+                'can': {'check': bool(enabled and roster_open and not busy),
+                        'apply': bool(enabled and plan and self._chosen_count() and not busy),
+                        'undo': bool(applied and not busy)},
+                'meta': meta}

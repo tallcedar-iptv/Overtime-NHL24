@@ -5,7 +5,7 @@
 import { html, cls, useState } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
-import { Card, Button, Switch, Checkbox, Segmented, TextField, Info, Tag, Modal, Empty } from '../ui.js';
+import { Card, Button, Switch, Checkbox, Segmented, TextField, Info, Tag, Modal, Empty, Why } from '../ui.js';
 import { saveRoster } from '../savebar.js';
 
 export const tip = "Press Update & save: it checks today's NHL, applies the ticked changes and saves the roster in one step.";
@@ -214,6 +214,55 @@ function RosterCard({ u, save, go }) {
   <//>`;
 }
 
+function ProspectsCard({ u }) {
+  const busy = !!u.busy;
+  const meta = u.meta || {};
+  const counts = u.counts || {};
+  return html`<${Card} title="2027 Prospects update (experimental)" className="gp-prospects">
+    <div class="card-body gp-layers">
+      <div class="gp-note">Off by default. Adds the bundled, credited 2027 draft-class seed (27 undrafted 2027, 9 drafted amateurs folded into the draft pool, 1 2028 context player) to the open roster as normal draft-year prospects. No network; Check only compares, Apply makes one edit you can Undo/Save, and nothing is written to disk until Save. Prospects with no exact birth date in the seed are skipped rather than guessed.</div>
+      <div class="gp-prospects-head">
+        <${Switch} on=${!!u.enabled} disabled=${busy}
+          onChange=${(on) => call('prospectupdate_toggle', on)}>Enable 2027 prospects update<//>
+        ${u.roster && html`<span class="small-note">Roster: <b>${u.roster}</b></span>`}
+      </div>
+      ${u.enabled && html`
+        <div class="gp-buttons">
+          <${Button} kind="featured" disabled=${!u.can.check} onClick=${() => call('prospectupdate_check')}>${u.checked ? 'Check again' : 'Check prospects'}<//>
+          <${Button} kind="primary" disabled=${!u.can.apply} onClick=${() => call('prospectupdate_apply')}>
+            Apply ${(counts.add || 0) + (counts.update || 0)} ${((counts.add || 0) + (counts.update || 0)) === 1 ? 'change' : 'changes'}<//>
+          <${Button} kind="gold-line" disabled=${!u.can.undo} onClick=${() => call('prospectupdate_undo')}>Undo prospects edit<//>
+        </div>
+        ${!u.roster_open && html`<div class="gp-note">Open a roster in Setup, then enable and Check the prospects update.</div>`}
+        ${u.problem && html`<${Why} text=${u.problem}/>`}
+        ${busy && html`<div class="gp-note" role="status">${u.running === 'apply' ? 'Applying prospects…' : 'Checking prospects…'}</div>`}
+        ${u.checked && html`<div class="gp-prospects-summary">
+          <${Tag} tone=${(counts.add || 0) + (counts.update || 0) ? 'good' : ''}>${counts.add || 0} new<//>
+          <${Tag}>${counts.update || 0} updated<//>
+          <${Tag}>${counts.same || 0} already up to date<//>
+          <${Tag} tone=${counts.skip ? 'caution' : ''}>${counts.skip || 0} skipped<//>
+          ${meta.dataset_id && html`<span class="small-note">${meta.dataset_id}${meta.as_of ? ` · as of ${meta.as_of}` : ''} · target ${meta.target_year || 2027}</span>`}
+        </div>`}
+        ${(u.changes || []).length > 0 && html`<details class="gp-prospect-fold" open>
+          <summary>Prospects to ${counts.add ? 'add' : 'update'} (${u.changes.length})</summary>
+          <div class="gp-prospect-list">${u.changes.map((x) => html`<div key=${x.key} class="gp-prospect-row">
+            <span class=${cls('gp-rtag', x.action === 'add' ? 'high' : 'low')}>${x.action}</span>
+            <span class="gp-rname">${x.name}</span><span class="gp-rpos">${x.position || ''}${x.team ? ` · ${x.team}` : ''}</span>
+            <span class="gp-rnote">${x.text || x.reason || ''}</span>
+          </div>`)}</div>
+        </details>`}
+        ${(u.skipped || []).length > 0 && html`<details class="gp-prospect-fold">
+          <summary>Skipped (${u.skipped.length})</summary>
+          <div class="gp-prospect-list">${u.skipped.map((x) => html`<div key=${x.key} class="gp-prospect-row skipped">
+            <span class="gp-rname">${x.name || '(unknown)'}</span><span class="gp-rnote">${x.reason || x.text || ''}</span>
+          </div>`)}</div>
+        </details>`}
+        <div class="gp-note">After Apply press <b>Save</b> (the Save bar under the team tabs), then in NHL 24 load this custom roster under <b>Customize Rosters</b> and start a new Franchise/Season for the 2027 draft pool. Existing Franchise saves keep their old draft class.</div>
+      `}
+    </div>
+  <//>`;
+}
+
 // counted from the open roster itself
 function NowCard({ u }) {
   const w = u.now;
@@ -279,6 +328,7 @@ function BuildsCard({ s, n }) {
 export default function Patch({ go }) {
   const s = useSlice('patch');
   const u = useSlice('rosterupdate');
+  const pr = useSlice('prospectupdate');
   const save = useSlice('save');
   const r = useSlice('rosters');
   if (!s || !u) return null;
@@ -294,7 +344,8 @@ export default function Patch({ go }) {
             </div>`)}</div>`}
             ${(!r || !r.rows || !r.rows.length) && html`<p>${(r && r.empty) || 'No saved rosters in this build yet.'}</p>`}
             <${Button} kind="primary" onClick=${() => go('setup')}>Go to Setup<//>
-          </div><//>`}</div>
+          </div><//>`}
+      ${pr && html`<${ProspectsCard} u=${pr}/>`}</div>
     <div class="col gp-side">
       ${u.roster && html`<${NowCard} u=${u}/>`}
       <${BuildsCard} s=${s} n=${u.roster ? '3' : '2'}/>

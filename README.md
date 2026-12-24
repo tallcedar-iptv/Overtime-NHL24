@@ -5,9 +5,19 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.16** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.17** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.17
+
+- **2027 Prospects update is now in Patch** (off by default): a separate **2027 Prospects update (experimental)** card
+  with an enable switch, Check/Preview, Apply and Undo. It uses the bundled credited 37-player 2027 seed and the
+  deterministic NHLe/age/pedigree/WJC model to add/update the 22 default-pool prospects in the open roster as normal
+  draft-year entries (skipped players without an exact birth date are listed). Apply is one edit for Save/Undo; nothing
+  runs at startup, no network is used, and nothing is written until Save. Load the saved custom roster in NHL 24 and
+  start a new Franchise/Season for the 2027 draft class.
+- Everything from 0.1.16 (Utah colours retry/naming, previewer logo, Center Ice direct apply) is unchanged.
 
 ## What's new in 0.1.16
 
@@ -122,7 +132,7 @@ Current version: **0.1.16** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.16` GitHub Release carry the rebuilt 0.1.16 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.17` GitHub Release carry the rebuilt 0.1.17 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

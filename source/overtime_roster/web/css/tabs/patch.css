@@ -193,3 +193,14 @@
 /* what to patch: roster update only, or with Centre Ice ratings */
 .gp-mode { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 0 10px; }
 .gp-mode .small-note { flex: 1 1 220px; min-width: 0; }
+
+/* 2027 prospects update card (Patch) */
+.gp-prospects { margin-top: 14px; }
+.gp-prospects-head { display: flex; align-items: center; gap: 14px; margin: 8px 0; flex-wrap: wrap; }
+.gp-prospects-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.gp-prospect-fold { margin-top: 8px; border-top: 1px solid #ffffff12; padding-top: 6px; }
+.gp-prospect-fold summary { cursor: pointer; color: #c8c8cc; font-size: 12px; margin-bottom: 4px; }
+.gp-prospect-list { max-height: 220px; overflow: auto; }
+.gp-prospect-row { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 12px; border-bottom: 1px solid #ffffff0a; }
+.gp-prospect-row.skipped { opacity: .72; }
+.gp-prospect-row .gp-rnote { flex: 1; color: #a8a8ad; }
