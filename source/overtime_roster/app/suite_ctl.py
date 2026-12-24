@@ -289,7 +289,6 @@ class SuiteCtl(Part):
         self.scorebug = suite_scorebug.Settings('espn')
         self._scorebug_serial = threading.RLock()
         self._pref_timer = None
-        self._pref_dirty = False
         atexit.register(self.flush_prefs)
         self.scorebug_pack_mods = []
         self.scorebug_pack_name = ''
@@ -1026,8 +1025,8 @@ class SuiteCtl(Part):
         if key in ('update_kind',) and value not in ('', 'pkg', 'folder'):
             value = ''
         c = self.ctl
-        with c.lock:
-            current = c.prefs.get('suite')
+
+        def merge(current):
             data = {}
             if isinstance(current, dict):
                 for k in PREF_KEYS:
@@ -1038,31 +1037,29 @@ class SuiteCtl(Part):
                 data[key] = value
             else:
                 data.pop(key, None)
-            if soon:
-                # in memory now; settings.json is written once per PREF_SAVE_DELAY (and at exit)
+            self.prefs = dict(data)      # under ctl.lock, with the change
+            return data
+        if soon:
+            # in memory now; settings.json is written once per PREF_SAVE_DELAY (and at exit, or by ctl.flush_prefs)
+            with c.lock:
+                data = merge(c.prefs.get('suite'))
                 c.prefs['suite'] = dict(data)
-                self.prefs = dict(data)
-                self._pref_dirty = True
+                c.touch_prefs()
                 if self._pref_timer is None:
                     t = threading.Timer(PREF_SAVE_DELAY, self.flush_prefs)
                     t.daemon = True
                     self._pref_timer = t
                     t.start()
-                return
-        c.remember(suite=data)
-        with c.lock:
-            self.prefs = dict(data)
+            return
+        c.remember_update('suite', merge)   # merged under ctl.lock: no older copy can replace a newer change
 
     def flush_prefs(self):
-        """Write the delayed preview/team/style prefs now (the timer, the exit, and tests that restart)."""
+        """Write the delayed preview/team/style prefs now (the timer, the exit, and tests that restart). The write is
+        the controller's own: it takes the newest ctl.prefs, so a change made meanwhile is never lost."""
         c = self.ctl
         with c.lock:
             self._pref_timer = None
-            if not self._pref_dirty:
-                return
-            self._pref_dirty = False
-            data = dict(c.prefs.get('suite') or {})
-        c.remember(suite=data)
+        c.flush_prefs()
 
     def _pref(self, key, default=''):
         with self.ctl.lock:

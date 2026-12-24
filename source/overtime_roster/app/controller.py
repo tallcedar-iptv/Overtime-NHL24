@@ -128,6 +128,23 @@ class Controller:
             n, text = self._prefs_n, settings.dumps(self.prefs)
         self._write_prefs(n, text)
 
+    def remember_update(self, key, merge):
+        """Keep prefs[key] = merge(its current value) (settings.json). The merge runs under ctl.lock, so a change made
+        in another thread meanwhile is never replaced by an older copy. Returns the new value."""
+        with self.lock:
+            value = merge(self.prefs.get(key))
+            self.prefs[key] = value
+            self._prefs_n += 1
+            n, text = self._prefs_n, settings.dumps(self.prefs)
+        self._write_prefs(n, text)
+        return value
+
+    def touch_prefs(self):
+        """ctl.prefs was changed in memory by a part that writes later (delayed): the next flush_prefs writes it.
+        Call it under ctl.lock, together with the change."""
+        with self.lock:
+            self._prefs_n += 1
+
     def _write_prefs(self, n, text):
         """The disk write, outside ctl.lock. An older snapshot never replaces a newer one."""
         with self._prefs_write:
