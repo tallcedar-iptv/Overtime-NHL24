@@ -232,7 +232,7 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
      v0.9.5 + hilals v1.0.2 + Utah Mammoth + the video-memory fix) and the source. The build renames Arizona to Utah in
      game on APP_VER 01.00 and 01.60 by itself; the 64 bundled Mammoth logos/textures are applied by Setup automatically
      when missing (or with **Apply Utah update to all builds**; **Restore stock Utah files** reverts them). Setup also
-     attempts the team-colour DB/save edits, (fixed in code in 0.1.25, needs an in-game check). A hilals build whose game is APP_VER 01.00 gets the
+     attempts the team-colour edits to the game's databases and arena lighting (fixed in code in 0.1.25, needs an in-game check; your roster saves are not edited). A hilals build whose game is APP_VER 01.00 gets the
      rebuilt hilals v1.0.2 `nhl24.exe` from release `v0.1.7` (backup `nhl24.exe.hilals-1.0.2.stock` kept); on 01.60
      hilals' own exe stays. Then skip to step 3.
    - **Or just the app:** download `OvertimeNHL24.exe` from the
@@ -246,8 +246,8 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
    - pick a build in the list — *Tallcedar-native* is included and picked first — or press
      **Download hilals** / **Download HajDEO** to fetch one of those builds from GitHub into this folder (needs the
      internet). Setup applies the 64 bundled Utah logos/textures to the Tallcedar-native build (no internet needed), and
-     attempts the team-colour DB/save edits (fixed in code in 0.1.25, needs an in-game check); **Apply Utah update to all builds**
-     re-applies them to every hilals/Tallcedar-native build (no custom roster slot, your rosters untouched), and
+     attempts the team-colour edits to the game's databases and arena lighting (fixed in code in 0.1.25, needs an in-game check); **Apply Utah update to all builds**
+     re-applies them to every hilals/Tallcedar-native build (no custom roster slot, your roster saves untouched), and
      **Restore stock Utah files** reverses the textures and colour edits. On a hilals
      build with APP_VER 01.00 and hilals' shipped v1.0.2 `nhl24.exe`, the same update (or the automatic first Setup
      look) also replaces `nhl24.exe` with the rebuilt hilals 1.0.2 from release `v0.1.7` (about 60 MB, pinned SHA-256,
@@ -322,7 +322,7 @@ updates itself, and how to rebuild it.
 6. **Optional `nhl_game-meta.xml`** for the Teams & DB editor's field labels — auto-discovered from your game files/cache
    or chosen from your own files; without it fields fall back to short tags.
 7. **Utah Mammoth bundle** — the 64 DDS textures and team-colour edit values are bundled (`assets/utah/`, owner-authorized);
-   Setup copies the textures/logos and patches `nhl_game.db` / `initial_experience.db` / existing `RosterCustom*` saves
+   Setup copies the textures/logos and patches `nhl_game.db` / `initial_experience.db` and the arena lighting file (never your `RosterCustom*` saves)
    through a backed-up Suite transaction (hilals' Utah pack plus Overtime additions, credited in `NOTICE.md`). **The
    colour edits do not fix the red team-select/menu backgrounds; they remain red in game.** A hilals build on APP_VER
    01.00 also gets the pinned rebuilt hilals 1.0.2 exe (backup kept). The Tallcedar-native `nhl24.exe` already renames
@@ -347,7 +347,7 @@ updates itself, and how to rebuild it.
    **Check** → **Apply** → **Save**. Then in NHL 24 go to **Customize Rosters → Load Custom Roster**, pick the saved
    custom roster, and start a new Play Now, Season or Franchise. A Franchise already in progress keeps the roster it was
    created with; Overtime only edits the custom roster save, not the game's base database or existing Franchise saves.
-7. Optional: put your own `oo2core_9_win64.dll` beside the exe for Suite texture tools and the Utah colour DB/save edits;
+7. Optional: put your own `oo2core_9_win64.dll` beside the exe for Suite texture tools and the Utah colour database edits;
    install your own `.cimspkg` on the **Mods** tab; use **Suite** for textures/scorebug/DB/package/US 1.60 tools — the
    Scorebug page offers **EA default** (restores the game's original scorebug), **ESPN+** and **NHL on Prime Video**
    (bundled style movies), so it works without `CenterIceModdingSuite.exe` or the mod package. **What changes with the Centre Ice mod?**
@@ -507,7 +507,7 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 
 ### Utah Mammoth textures and rename (all builds)
 
-**Utah colours: fixed in code, needs an in-game check.** Earlier releases never wrote the team-colour edits, because Setup looked at the `game` folder instead of the folder above it (this is fixed in 0.1.25). The colours (and the Utah arena lighting) are written the next time Setup runs, and a skipped step is now reported as a problem. Franchises created before the fix keep their stored colours. After installing a Centre Ice package, apply Utah again.
+**Utah colours: fixed in code, needs an in-game check.** Earlier releases never wrote the team-colour edits, because Setup looked at the `game` folder instead of the folder above it (this is fixed in 0.1.25). The colours (and the Utah arena lighting) are written the next time Setup runs, and a skipped step is now reported as a problem. Franchises created before the fix keep their stored colours. Roster saves are not edited by the app; existing `RosterCustom*` saves keep their stored (Arizona) colours. After installing a Centre Ice package, apply Utah again.
 
 Overtime bundles the Utah Mammoth textures and team-colour edit values in `source/overtime_roster/assets/utah/` (64 DDS
 textures, manifest, colours; hilals' Utah pack plus Overtime additions, credited in `NOTICE.md`, bundled with repository

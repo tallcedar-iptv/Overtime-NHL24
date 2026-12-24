@@ -116,8 +116,7 @@ build and the Tallcedar-native build) with **no network for textures**:
 2. **Utah team-colour edits in the game database (reversible; red backgrounds remain).** When the pointed game is US 01.00 + 1.60 and writable,
    `utah_colours.apply_to_game` uses `suite_t3db` + `suite_legacy.replace_legacy`/`suite_engine.write_transaction` to
    change team 22's stock red colours to `#4D88C0` / `#18181A` in `nhl_game.db` and `initial_experience.db` (one
-   snapshot/undo entry, backup/readback; preflight refuses unexpected cell values from other mods), and patches existing
-   `RosterCustom*` saves through `nhl24_core.slots` (backup/readback, reversible). Requires the user's Oodle DLL;
+   snapshot/undo entry, backup/readback; preflight refuses unexpected cell values from other mods), and the arena lighting file. Roster saves are not written. Requires the user's Oodle DLL;
    base-only, running game, Oodle missing or conflicts leave textures applied and report the colour note. Existing
    BeAGM franchise saves are separate and need a new Franchise.
 3. **The hilals build's `nhl24.exe`** (hilals build only; the Tallcedar-native exe is never touched). hilals' shipped
@@ -128,10 +127,9 @@ Without a hilals or Tallcedar-native build the action is refused; nothing is wri
 busy; `game\` is never touched by the texture copy itself (only the explicit Utah team-colour transaction writes game
 DBs). The result is remembered in `setup.utah` (`tag, textures, builds, when, source, exe, colours`) and
 `setup.utah_colours` (`applied, root, when, backup_dir, counts`). **Restore stock Utah files** (`setup_utah_restore`)
-removes/restores the bundled textures (only files matching the bundle or with a saved backup), reverses the Utah
-cell edits in `RosterCustom*` saves and undoes the `utah-colours` Suite transaction; if a newer Suite change is on top it
+removes/restores the bundled textures (only files matching the bundle or with a saved backup), undoes the `utah-colours` Suite transaction; if a newer Suite change is on top it
 refuses and says to undo in Suite → Mods & restore first. Existing BeAGM franchise saves keep their own stored colours
-until a new Franchise is created.
+until a new Franchise is created. The app edits the game's databases and the arena lighting file only; it never writes `RosterCustom*` saves for the colours (existing saves keep the Arizona colours until the player updates them).
 
 ### The pinned rebuilt hilals exe
 

@@ -242,3 +242,28 @@ def test_a_lasting_colour_problem_for_the_same_root_starts_no_job(tmp_path, monk
     s.ctl.prefs = {'setup': {'utah_colours': {'state': 'skipped', 'root': ''}}}
     s._retry_utah_colours()
     assert started == [True, True]
+
+
+def test_the_automatic_colour_step_never_touches_a_roster_save(tmp_path, monkeypatch):
+    from overtime_roster.app import builds, paths, suite_engine, suite_gen4b, suite_oodle
+    root = _fake_game(tmp_path)
+    saves = tmp_path / 'savedata'
+    saves.mkdir()
+    fake = saves / 'RosterCustom0'
+    fake.write_bytes(b'ARIZONA-COLOURS' * 50)
+    before = fake.read_bytes()
+    monkeypatch.setattr(builds, 'game_info', lambda eboot: {'folder': str(root / 'game')})
+    monkeypatch.setattr(suite_engine, 'game_facts',
+                        lambda r: {'shape_ok': True, 'update_present': True, 'writable': True})
+    monkeypatch.setattr(suite_oodle, 'available', lambda: True)
+    monkeypatch.setattr(suite_gen4b, 'load_or_build_index', lambda *a, **k: {})
+    monkeypatch.setattr(paths, 'app_path', lambda *a, **k: str(tmp_path / 'app'))
+    monkeypatch.setattr(utah_colours, 'apply_to_game', lambda *a, **k: {'noop': False, 'dir': 'x', 'counts': {}})
+    monkeypatch.setattr(utah_colours, 'apply_to_saves',
+                        lambda *a, **k: pytest.fail('saves must not be written by the automatic step'))
+    stub = _Stub(str(root / 'game' / 'eboot.bin'))
+    stub.builds = type('B', (), {'current': stub.builds.current,
+                                 'all': lambda self: [type('X', (), {'root': str(tmp_path), 'save_dir': str(saves)})()]})()
+    res = _setup(stub)._apply_utah_colours()
+    assert res['state'] == 'applied' and 'saves' not in res
+    assert fake.read_bytes() == before
