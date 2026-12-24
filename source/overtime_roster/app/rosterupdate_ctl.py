@@ -61,16 +61,21 @@ class RosterUpdateCtl(Part):
         p = self._prefs()
         if not isinstance(p, dict) or not p:
             return
+        unsaved = False
         if 'bases' in p:                # the bases live in their own file (settings.json stayed 480 KB with them)
             old = p.get('bases')
             if isinstance(old, dict):
-                merged = {**old, **self._load_bases_file()}
-                if not self._save_bases_file(merged):
-                    return              # keep them in settings.json rather than lose them
-                self._bases_cache = merged
-            p = {k: v for k, v in p.items() if k != 'bases'}
-            self.ctl.remember(rosterupdate=p)
-        keep = {'mode', 'options', 'done', 'version'}
+                merged = self._merge_bases(old, self._load_bases_file())
+                self._bases_cache = merged      # what the next Check reads, whether or not the file could be written
+                if self._save_bases_file(merged):
+                    p = {k: v for k, v in p.items() if k != 'bases'}
+                    self.ctl.remember(rosterupdate=p)
+                else:
+                    unsaved = True     # the anchors stay in settings.json, and the next start tries again
+            else:
+                p = {k: v for k, v in p.items() if k != 'bases'}
+                self.ctl.remember(rosterupdate=p)
+        keep = {'mode', 'options', 'done', 'version'} | ({'bases'} if unsaved else set())
         stale = bool(set(p) - keep)
         old_version = p.get('version') or 1
         if old_version < 2:
@@ -169,6 +174,15 @@ class RosterUpdateCtl(Part):
         """{str(player id): {start, prior_g, written}} remembered for this roster. Under ctl.lock."""
         return dict(self._all_bases().get(self._place(session)) or {})
 
+    @staticmethod
+    def _merge_bases(old, new):
+        """Per player, the newer file's entry wins; a place never loses the anchors only the other side has."""
+        merged = {k: dict(v) for k, v in old.items() if isinstance(v, dict)}
+        for place, here in new.items():
+            if isinstance(here, dict):
+                merged[place] = {**merged.get(place, {}), **here}
+        return merged
+
     def _all_bases(self):
         if self._bases_cache is None:
             self._bases_cache = self._load_bases_file()
@@ -180,7 +194,7 @@ class RosterUpdateCtl(Part):
 
     def _load_bases_file(self):
         try:
-            with open(self._bases_path(), encoding='utf-8') as f:
+            with open(paths.app_path('rosterupdate', BASES_FILE), encoding='utf-8') as f:
                 v = json.load(f)
             return v if isinstance(v, dict) else {}
         except (OSError, ValueError):
@@ -208,7 +222,8 @@ class RosterUpdateCtl(Part):
         if here != (all_bases.get(place) or {}):
             all_bases[place] = here
             self._bases_cache = all_bases
-            self._save_bases_file(all_bases)
+            if not self._save_bases_file(all_bases):
+                self.ctl.host.log('Rating anchors could not be saved to rosterupdate/bases.json; they stay in memory.')
 
     # --- looking
     def check(self):

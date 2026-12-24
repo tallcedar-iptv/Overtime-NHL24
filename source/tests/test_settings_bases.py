@@ -73,3 +73,30 @@ def test_the_disk_write_happens_outside_the_controller_lock(two_builds, monkeypa
     monkeypatch.setattr(settings, 'save_text', lambda text, path=None: (held.append(ctl.lock._is_owned()), real(text, path))[1])
     ctl.remember(z=1)
     assert held == [False]
+
+
+def test_an_unwritable_bases_file_keeps_reading_the_anchors_from_settings(two_builds):
+    settings.save({'rosterupdate': {'mode': 'roster', 'bases': BIG, 'version': 2}})
+    target = paths.app_dir('rosterupdate', 'bases.json')
+    os.makedirs(target, exist_ok=True)               # a folder where the file belongs: nothing can be written there
+    ctl = app_main.build(reopen=False)[1]
+    part = ctl.parts['rosterupdate']
+    assert ctl.prefs['rosterupdate']['bases'] == BIG
+    s = type('S', (), {'build_id': 'b', 'slot': 'Slot1'})()
+    assert len(part._bases(s)) == 3000                # the Check still sees them
+    # a later apply (whose write fails too) adds an anchor without losing the old ones
+    part._keep_bases(s, [{'status': 'change', 'id': 5000, 'overall': 70, 'new_overall': 72, 'groups': {}, 'league': 'NHL'}])
+    assert len(part._bases(s)) == 3001
+    # the merge keeps what only one side has, and the file wins per player
+    merged = part._merge_bases({'p': {'1': {'start': 1}, '2': {'start': 2}}}, {'p': {'2': {'start': 9}, '3': {'start': 3}}})
+    assert merged == {'p': {'1': {'start': 1}, '2': {'start': 9}, '3': {'start': 3}}}
+
+
+def test_reading_the_bases_file_makes_no_folder(two_builds):
+    ctl = app_main.build(reopen=False)[1]
+    folder = paths.app_path('rosterupdate')
+    if os.path.isdir(folder):
+        os.rmdir(folder) if not os.listdir(folder) else None
+    if not os.path.isdir(folder):
+        ctl.parts['rosterupdate']._load_bases_file()
+        assert not os.path.isdir(folder)
