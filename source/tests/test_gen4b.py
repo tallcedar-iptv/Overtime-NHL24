@@ -594,6 +594,29 @@ def test_index_key_and_slot_cache_invalidate_on_cas_change(tmp_path):
     assert key3 != key1
 
 
+def test_index_key_reads_each_toc_once_and_follows_a_touched_toc(tmp_path, monkeypatch):
+    root, info, _lay = _write_bundle_root(tmp_path, 'root')
+    suite_gen4b._TOC_DIGEST.clear()
+    opened = []
+    real_open = open
+
+    def spy(path, *a, **k):
+        if str(path).lower().endswith('.toc'):
+            opened.append(str(path))
+        return real_open(path, *a, **k)
+    monkeypatch.setattr('builtins.open', spy)
+    key1 = suite_gen4b.index_key(root)
+    first = len(opened)
+    assert first >= 1
+    assert suite_gen4b.index_key(root) == key1
+    assert len(opened) == first
+    toc = pathlib.Path(info['toc_path'])
+    st = toc.stat()
+    os.utime(toc, ns=(st.st_atime_ns, st.st_mtime_ns + 5000))
+    key2 = suite_gen4b.index_key(root)
+    assert key2 != key1 and len(opened) > first
+
+
 # --- read_location / read_chunk_all -----------------------------------------------------------------------------------
 def test_read_location_bounds_and_missing(tmp_path):
     root = tmp_path / 'root'
