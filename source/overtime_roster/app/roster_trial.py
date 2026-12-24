@@ -21,7 +21,7 @@ def copy_of(roster):
 
 
 def _blocking(roster):
-    return {(p['rule'], p['message']) for p in roster.problems()['blocking']}
+    return {(p['rule'], p['message']) for p in roster.problems(odd=False)['blocking']}
 
 
 def _spots(roster, team):

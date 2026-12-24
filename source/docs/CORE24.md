@@ -354,7 +354,7 @@ be shown. They keep their values. See `docs/STRATEGY24.md` for the evidence behi
 | `undo()` / `redo()` | `{message, players}`; `EditError` when there is nothing. The bytes are exactly as before. |
 | `edits()` | `[{id, kind, message, changes, players, when}]`, newest first, undone ones left out. `kind`: `player create move trade release lines repair strategy csv update franchise` |
 | `discard()` | Takes back every edit since it was opened or last saved; redo is cleared |
-| `problems()` | `{blocking: [Problem], warnings: [Problem]}` |
+| `problems(odd=True)` | `{blocking: [Problem], warnings: [Problem]}`; `odd=False` skips the oddities (numbers, letters, Franchise overall), about 2.4 times faster, for callers that need only `blocking` |
 | `franchise_check()` | `{count, rows: [{id, name, team, stored, franchise}]}`: players whose stored overall is 2 or more from what Franchise works out (at most 500 rows) |
 | `save(slot=None, name=None, backups=None, overwrite=False)` | SaveResult |
 
