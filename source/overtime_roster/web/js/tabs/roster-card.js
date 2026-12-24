@@ -123,7 +123,7 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
 
       <div class="ro-sec caps">Ratings <span class="faint">${c.groups[0].fields[0].low}-${c.groups[0].fields[0].high}</span></div>
       <label class=${cls('ro-rt ro-overall', problems.overall ? 'bad' : (isTyped('overall') || moved) && 'typed')}>
-        <span title="Changing ratings moves the overall with them. Type one here to set it yourself.">Overall <i class="faint">${row.overall.low}-${row.overall.high}</i></span>
+        <span title="Changing ratings moves the overall with them. Type only an overall and the ratings move to give it. If you type both, the overall the ratings give is the one saved.">Overall <i class="faint">${row.overall.low}-${row.overall.high}</i></span>
         <input class="field" data-k="overall" inputmode="numeric" maxLength="2" disabled=${busy} value=${shownOverall ?? ''}
           aria-invalid=${!!problems.overall} onInput=${(e) => set('overall', digits(e.target.value))}/></label>
       ${warning && html`<div class=${problems.overall ? 'ro-problem' : 'small-note ro-hint'}>${warning}</div>`}

@@ -7,6 +7,7 @@ import time
 import pytest
 
 import nhl24_core as core
+from nhl24_core import players
 from overtime_roster.app import roster_check, sheets_ctl, sheets_xlsx as xlsx
 from overtime_roster.window import main as app_main
 
@@ -281,3 +282,35 @@ def test_a_csv_of_the_roster_tool_and_of_excel(app, tmp_path):
 def test_check_roster_is_in_plain_words(app):
     got = app.api.roster_check()
     assert got['blocking'] == [] and all(g['help'] and g['rows'] for g in got['warnings'])
+
+
+@real
+def test_the_card_previews_the_overall_that_apply_writes(app):
+    pid = skater(app)
+    app.api.roster_pick(pid)
+    p = app.roster.player(pid)
+    speed = 40
+    both = app.api.roster_typed(pid, {'speed': str(speed), 'overall': '99'})
+    assert both['overall'] < 99 and 'in Franchise' in both['warning'] and str(both['overall']) in both['warning']
+    only = app.api.roster_typed(pid, {'overall': str(p['overall'] + 3)})
+    assert only['overall'] == p['overall'] + 3 and 'ratings will move' in only['warning']
+    app.api.roster_apply(pid, {'speed': str(speed), 'overall': '99'})
+    assert app.roster.player(pid)['overall'] == both['overall']
+
+
+@real
+def test_make_franchise_ready_from_the_page(app):
+    pid = skater(app)
+    app.roster._edit('test', lambda wd: (wd.set_rating(pid, 'hFLF', min(99, wd.overall(pid) + 9)) or ('x', [], [pid])))
+    stored = app.roster._world.overall(pid)
+    flagged = {r['id'] for r in players.franchise_check(app.roster._world)}
+    others = {w: (app.roster._world.overall(w), players.attrs_of(app.roster._world, w))
+              for w in app.roster._world.rated if w not in flagged}
+    got = app.api.roster_franchise_fix()
+    assert got['changed'] and not got.get('error')
+    assert app.roster._world.overall(pid) == stored
+    assert not players.franchise_check(app.roster._world, [pid])
+    assert all(app.roster._world.overall(w) == o and players.attrs_of(app.roster._world, w) == a
+               for w, (o, a) in others.items())
+    assert app.api.roster_franchise_fix()['changed'] is False
+    assert all(g['rows'] for g in app.api.roster_check()['warnings'])
