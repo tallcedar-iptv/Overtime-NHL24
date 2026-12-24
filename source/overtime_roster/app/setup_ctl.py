@@ -67,6 +67,14 @@ class SetupCtl(Part):
         self._versions.clear()
         self._utah_need_cache = None
 
+    def started(self):
+        # Apply deferred Utah colours on startup if textures are already in place (the earlier
+        # auto run may have happened before game_path.txt pointed at the game).
+        try:
+            self._retry_utah_colours()
+        except Exception:  # noqa: BLE001 (startup must never fail on this)
+            pass
+
     def shown(self):
         self.look()
 
@@ -154,6 +162,7 @@ class SetupCtl(Part):
         elif was != seen:
             c.changed('setup', *(('app',) if was[1] != seen[1] else ()))
         self._auto_utah(running)
+        self._retry_utah_colours()
 
     def _auto_utah(self, running):
         """A freshly installed hilals-based build gets the Utah update on its own, once per session: when any hilals or
@@ -930,6 +939,13 @@ class SetupCtl(Part):
             c.changed('setup')
             c.say(text, tone)
             c.host.log(text)
+            # If colours were skipped because the game was not pointed at yet, try now that
+            # textures are in place and the build/game paths are known.
+            if colours.get('state') == 'skipped':
+                try:
+                    self._retry_utah_colours()
+                except Exception:  # noqa: BLE001
+                    pass
 
         def failed(message):
             c.changed('setup')

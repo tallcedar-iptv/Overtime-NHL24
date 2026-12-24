@@ -5,9 +5,24 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.15** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.16** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.16
+
+- **Utah is actually blue now:** fixed the skipped colour retry so Setup patches `nhl_game.db`, `initial_experience.db`
+  and existing `RosterCustom*` saves with `#4D88C0` / `#18181A` on startup/look/after auto Utah. This fixes the red
+  Arizona colours in team select, favourite team backgrounds, scorebug team colours and menus. Existing Franchise
+  (BeAGM) saves still need a new Franchise to pick up DB colours.
+- **Utah Mammoth naming:** removed the last "Utah Hockey Club" label from the scorebug preview team list.
+- **Scorebug previewer Utah logo:** Utah's preview logo now uses the bundled Utah Mammoth logo from
+  `assets/utah/dc0c3002269e44ef.dds` (medium/t22) instead of the stock Arizona Coyotes game logo, and preview logo
+  responses are served no-cache so an old cached Arizona badge does not stick. Other teams keep the real cached game
+  logo or fallback badge.
+- **Center Ice Apply:** writes directly (still backed up, read back and undoable; game must be closed) so pressing
+  Apply actually writes the fetched Nashville picture without a missed second confirmation.
+- Everything from 0.1.15 (previewer logo sizing/goal/Message fixes) and 0.1.14 is unchanged.
 
 ## What's new in 0.1.15
 
@@ -107,7 +122,7 @@ Current version: **0.1.15** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.15` GitHub Release carry the rebuilt 0.1.15 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.16` GitHub Release carry the rebuilt 0.1.16 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

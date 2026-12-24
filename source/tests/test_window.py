@@ -123,7 +123,7 @@ def test_preview_response_types_assets_logos_and_path_safety():
         assert code == 404 and cache == 'no-store', bad
     code, body, ctype, cache = server.preview_response('logos/t22.png')
     assert code == 200 and ctype == 'image/png' and body[:8] == b'\x89PNG\r\n\x1a\n'
-    assert cache.startswith('public')
+    assert cache == 'no-cache'
     code, body, ctype, cache = server.preview_response('logos/t33.png')
     assert code == 200 and ctype == 'image/png' and body[:8] == b'\x89PNG\r\n\x1a\n'
 

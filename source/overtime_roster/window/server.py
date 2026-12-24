@@ -70,7 +70,7 @@ def preview_response(rel):
         body = logo_bytes(leaf)
         if body is None:
             return 404, b'not found', 'text/plain', 'no-store'
-        return 200, body, 'image/png', 'public, max-age=3600'
+        return 200, body, 'image/png', 'no-cache'
     path = _safe_asset(PREVIEW_DIR, rel)
     if not path:
         return 404, b'not found', 'text/plain', 'no-store'

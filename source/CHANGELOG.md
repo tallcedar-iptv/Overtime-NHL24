@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.16
+
+- **Utah blue colours actually apply now:** when the automatic Utah run happened before the game folder was pointed
+  at, team-colour patching was saved as `skipped` and never retried, so menus, team-select/favourite-team backgrounds
+  and scorebug team colours stayed Arizona red. Setup now retries the colour patch on startup, on Setup looks and after
+  an auto update; it patches `nhl_game.db`, `initial_experience.db` and existing `RosterCustom*` saves (568 cells)
+  through the normal backed-up Suite transaction and logs the result.
+- **Utah naming:** the scorebug preview fallback team name is **Utah Mammoth** instead of Utah Hockey Club.
+- **Scorebug previewer Utah asset fix:** team 22's stock game logo texture is the Arizona Coyotes logo, so the live
+  preview (and exported logo cache) showed Arizona. `logo_png(22)` now uses the bundled Utah Mammoth logo decoded from
+  `assets/utah/dc0c3002269e44ef.dds` (teamlogos/medium/t22) before the cached stock logo/fallback badge; other teams
+  are unchanged. Preview logo responses use `Cache-Control: no-cache` so stale Arizona `t22.png` entries are not reused.
+- **Center Ice apply:** Apply to this game now writes directly (still gated on game closed, backed up, read back and
+  undoable) instead of requiring a second confirmation dialog; the 0.1.15 log showed the fetched Nashville slot was
+  never written because that confirmation was missed.
+- The live preview logo/message fixes and wrapped stat-label patch from 0.1.15 remain.
+
 ## 0.1.15
 
 - **Scorebug live preview fixes:** the preview movies now draw team logos inside their frames: fallback badges are

@@ -2237,15 +2237,10 @@ class SuiteCtl(Part):
             return self._refuse(suite_engine.MSG_BAD_SHAPE)
         image = {'w': int(result['image']['w']), 'h': int(result['image']['h']),
                  'rgba': bytes(result['image']['rgba'])}
-        ident = c.shell.ask(
-            f'Write center ice slot {slot} into the game?',
-            [root,
-             "Overtime backs up the game's TOC files first and reads the result back. Undo puts them back.",
-             'The game must be closed.'],
-            [('Apply', 'apply', 'primary'), ('Cancel', 'cancel', 'plain')],
-            {'apply': lambda: self._run_centerice_apply(slot, image),
-             'go': lambda: self._run_centerice_apply(slot, image)}, tone='caution')
-        return {'asked': ident}
+        # Apply directly: the write is already gated on the game being closed, backed up,
+        # read back and undoable, and the extra confirmation dialog made a click look like
+        # it had written when the second dialog was missed.
+        return self._run_centerice_apply(slot, image)
 
     def _run_centerice_apply(self, slot, image):
         c = self.ctl

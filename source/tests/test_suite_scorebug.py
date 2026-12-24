@@ -191,6 +191,7 @@ def test_descriptors_counts_and_exact_samples():
     assert sum(len(g['items']) for g in groups) == 56
     assert groups[0]['items'][0]['changed'] is False
     assert len(sb.fallback_teams()) == 32
+    assert [t['name'] for t in sb.fallback_teams() if t['abbr'] == 'UTA'] == ['Utah Mammoth']
 
 
 def test_normalise_each_kind_and_settings_behaviour(tmp_path):
@@ -893,7 +894,7 @@ def test_preview_query_encodes_flashvars_teams_logos_dark_full_and_zoom():
     opts = sb.default_preview_options()
     opts = sb.update_preview_option(opts, 'pp', True)
     opts = sb.update_preview_option(opts, 'clock', '12:34')
-    teams = [{'abbr': 'UTA', 'name': 'Utah Hockey Club', 'primary': '999999', 'secondary': '111111'},
+    teams = [{'abbr': 'UTA', 'name': 'Utah Mammoth', 'primary': '999999', 'secondary': '111111'},
              {'abbr': 'SEA', 'name': 'Seattle Kraken', 'primary': '001628', 'secondary': '99D9D9'}]
     q = sb.preview_query('espn', settings, teams, 'UTA', 'SEA', opts)
     assert q.startswith('movie=espn.swf&view=band&band=0.135&state=pp%2Cpk%2Cshots&instant=1&cfg=')
@@ -932,6 +933,18 @@ def test_preview_query_encodes_flashvars_teams_logos_dark_full_and_zoom():
     ea_payload = sb.preview_payload('ea', settings, teams, 'UTA', 'SEA', opts)
     assert ea_payload['available'] is False and ea_payload['note'] == sb.PREVIEW_NOTE_DEFAULT
     assert ea_payload['template']['movie'] == ''
+
+
+def test_bundled_utah_logo_overrides_stock_t22(monkeypatch):
+    from overtime_roster.app import utah_bundle
+    # isolated_utah_assets empties utah_bundle.DIR for normal tests; point it at the real bundle here.
+    monkeypatch.setattr(utah_bundle, 'DIR', str(pathlib.Path(__file__).parents[1] / 'overtime_roster' / 'assets' / 'utah'))
+    monkeypatch.setattr(sb, '_UTAH_LOGO_CACHE', None)
+    png = sb.bundled_utah_logo_png()
+    assert png and png[:8] == b'\x89PNG\r\n\x1a\n'
+    assert struct.unpack('>II', png[16:24]) == (256, 256)
+    assert sb.logo_png(22) == png
+    assert sb.logo_png(33) != png
 
 
 def test_team_logo_ids_badges_cache_and_game_texture_export(tmp_path, monkeypatch):

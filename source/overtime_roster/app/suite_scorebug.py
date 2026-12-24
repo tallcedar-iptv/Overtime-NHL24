@@ -1721,7 +1721,7 @@ FALLBACK_TEAMS = [
     {'abbr': 'STL', 'name': 'St. Louis Blues', 'primary': '333333', 'secondary': '111111'},
     {'abbr': 'TBL', 'name': 'Tampa Bay Lightning', 'primary': '333333', 'secondary': '111111'},
     {'abbr': 'TOR', 'name': 'Toronto Maple Leafs', 'primary': '333333', 'secondary': '111111'},
-    {'abbr': 'UTA', 'name': 'Utah Hockey Club', 'primary': '333333', 'secondary': '111111'},
+    {'abbr': 'UTA', 'name': 'Utah Mammoth', 'primary': '333333', 'secondary': '111111'},
     {'abbr': 'VAN', 'name': 'Vancouver Canucks', 'primary': '333333', 'secondary': '111111'},
     {'abbr': 'VGK', 'name': 'Vegas Golden Knights', 'primary': '333333', 'secondary': '111111'},
     {'abbr': 'WSH', 'name': 'Washington Capitals', 'primary': '333333', 'secondary': '111111'},
@@ -2256,11 +2256,37 @@ def fallback_logo_png(logo_id):
     return png
 
 
+_UTAH_LOGO_CACHE = None
+UTAH_MEDIUM_LOGO_FILE = 'dc0c3002269e44ef.dds'   # assets/utah: teamlogos/medium/t22 (Utah M logo)
+
+
+def bundled_utah_logo_png():
+    """256x256 PNG of the bundled Utah medium team logo (the stock t22 texture is Arizona)."""
+    global _UTAH_LOGO_CACHE
+    if _UTAH_LOGO_CACHE is not None:
+        return _UTAH_LOGO_CACHE or None
+    try:
+        from . import utah_bundle
+        path = os.path.join(utah_bundle.DIR, UTAH_MEDIUM_LOGO_FILE)
+        image = suite_image.read_image(path)
+        png = suite_image.write_png(int(image['w']), int(image['h']), bytes(image['rgba']))
+    except Exception:  # noqa: BLE001 (missing/invalid bundle falls back to the cached logo or badge)
+        png = b''
+    _UTAH_LOGO_CACHE = png
+    return png or None
+
+
 def logo_png(logo_id, folder=None):
-    """Cached game logo PNG when present, else the clean fallback badge; None for an unknown id."""
+    """Cached game logo PNG when present, else the bundled Utah logo or clean fallback badge."""
     path = logo_cache_path(logo_id, folder)
     if not path:
         return None
+    if int(logo_id) == logo_id_for('UTA'):
+        # Team 22's stock game logo texture is the Arizona Coyotes; the game gets the Utah
+        # replacement from texture_override, so the previewer must use the bundled Utah logo too.
+        utah = bundled_utah_logo_png()
+        if utah:
+            return utah
     try:
         if os.path.isfile(path) and os.path.getsize(path) <= 4 * 1024 * 1024:
             with open(path, 'rb') as f:

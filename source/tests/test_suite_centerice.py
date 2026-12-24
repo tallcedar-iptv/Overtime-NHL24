@@ -623,10 +623,9 @@ def test_centerice_page_slice_stock_fetch_file_apply_undo_verify(tmp_path, monke
     assert sv['verify']['state'] == 'ready' and 'Nothing was written to the game.' in sv['verify']['message']
     assert sv['verify']['lines']
     assert _tree_hashes(root) == before_verify
-    # Apply asks for confirmation, writes with backup/readback and updates the slice.
-    reply = _call(app, 'suite_centerice_apply')
-    assert 'asked' in reply
-    _answer(app, reply['asked'], 'apply')
+    # Apply writes directly with backup/readback and updates the slice.
+    assert _call(app, 'suite_centerice_apply') == {'ok': True}
+    _settle(ctl)
     sa = _view(app)
     assert sa['can']['undo'] is True and sa['undo_count'] == 1
     assert _tree_hashes(root) != before_verify
