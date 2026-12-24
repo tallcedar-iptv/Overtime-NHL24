@@ -8,6 +8,7 @@ Every API call needs the session token (header X-Overtime-Token, or ?token= for 
 the URL opened in the browser, and the Host header must be the loopback address: other web pages in the same
 browser cannot drive the app.
 """
+import hashlib
 import json
 import mimetypes
 import os
@@ -60,6 +61,41 @@ def logo_bytes(name):
     return suite_scorebug.logo_png(int(match.group(1)))
 
 
+_BYTES = {}          # (path, mtime_ns, size) -> bytes of one preview asset; at most _BYTES_MAX entries
+_BYTES_MAX = 8
+_BYTES_LOCK = threading.Lock()
+
+
+def _asset_bytes(path):
+    st = os.stat(path)
+    key = (path, st.st_mtime_ns, st.st_size)
+    with _BYTES_LOCK:
+        body = _BYTES.get(key)
+    if body is not None:
+        return body
+    with open(path, 'rb') as f:
+        body = f.read()
+    with _BYTES_LOCK:
+        if len(_BYTES) >= _BYTES_MAX:
+            _BYTES.pop(next(iter(_BYTES)), None)
+        _BYTES[key] = body
+    return body
+
+
+def preview_cache(rel, ext):
+    """Cache-Control for one preview file: hashed Ruffle files never change; the movies and ruffle.js are versioned
+    by the page (?v=); everything else (preview.html) is fetched fresh."""
+    if ext == '.wasm' or rel.startswith('ruffle/core.ruffle.'):
+        return 'public, max-age=31536000, immutable'
+    if ext in ('.js', '.swf', '.png'):
+        return 'public, max-age=3600'
+    return 'no-store'
+
+
+def preview_etag(body):
+    return '"' + hashlib.sha1(body).hexdigest()[:16] + '"'
+
+
 def preview_response(rel):
     """(code, body, content_type, cache_control) for one /scorebug-preview/<rel> request."""
     rel = str(rel or '')
@@ -75,14 +111,24 @@ def preview_response(rel):
     if not path:
         return 404, b'not found', 'text/plain', 'no-store'
     try:
-        with open(path, 'rb') as f:
-            body = f.read()
+        body = _asset_bytes(path)
     except OSError:
         return 404, b'not found', 'text/plain', 'no-store'
     ext = os.path.splitext(path)[1].lower()
     ctype = TYPES.get(ext) or mimetypes.guess_type(path)[0] or 'application/octet-stream'
-    cache = 'public, max-age=3600' if ext in ('.wasm', '.js', '.swf', '.png') else 'no-store'
-    return 200, body, ctype, cache
+    return 200, body, ctype, preview_cache(rel, ext)
+
+
+def preview_reply(rel, if_none_match=''):
+    """(code, body, content_type, cache_control, extra_headers) for the preview route: preview_response plus an ETag
+    on logos and a 304 when the browser already has them. Both servers (window and browser mode) use this."""
+    code, body, ctype, cache = preview_response(rel)
+    if code == 200 and str(rel or '').startswith('logos/'):
+        tag = preview_etag(body)
+        if (if_none_match or '').strip() == tag:
+            return 304, b'', ctype, cache, (('ETag', tag),)
+        return code, body, ctype, cache, (('ETag', tag),)
+    return code, body, ctype, cache, ()
 
 
 class AppServer(ThreadingHTTPServer):
@@ -132,8 +178,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b'{"error":"host"}')
         url = urlparse(self.path)
         if url.path.startswith(PREVIEW_PREFIX):
-            code, body, ctype, cache = preview_response(url.path[len(PREVIEW_PREFIX):])
-            return self._send(code, body, ctype, cache=cache)
+            code, body, ctype, cache, extra = preview_reply(url.path[len(PREVIEW_PREFIX):],
+                                                            self.headers.get('If-None-Match') or '')
+            return self._send(code, body, ctype, extra=extra, cache=cache)
         if url.path == '/api/events':
             token = parse_qs(url.query).get('token', [''])[0]
             if not secrets.compare_digest(token, self.server.token):
@@ -200,12 +247,14 @@ class PreviewHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # quiet
         pass
 
-    def _send(self, code, body=b'', ctype='text/plain', cache='no-store'):
+    def _send(self, code, body=b'', ctype='text/plain', cache='no-store', extra=()):
         self.send_response(code)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', cache)
         self.send_header('X-Content-Type-Options', 'nosniff')
+        for k, v in extra:
+            self.send_header(k, v)
         self.end_headers()
         if body:
             self.wfile.write(body)
@@ -216,8 +265,9 @@ class PreviewHandler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if not url.path.startswith(PREVIEW_PREFIX):
             return self._send(404, b'not found')
-        code, body, ctype, cache = preview_response(url.path[len(PREVIEW_PREFIX):])
-        self._send(code, body, ctype, cache)
+        code, body, ctype, cache, extra = preview_reply(url.path[len(PREVIEW_PREFIX):],
+                                                        self.headers.get('If-None-Match') or '')
+        self._send(code, body, ctype, cache, extra)
 
     def do_POST(self):
         self._send(405, b'not allowed')
