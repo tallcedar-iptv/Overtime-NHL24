@@ -5,7 +5,9 @@ headless Suite engines (`suite_engine`, `suite_gen4b`, `suite_texture`, `suite_s
 `suite_modlib`, `suite_pkg`, `suite_update`); the slices are quick snapshots of cached state (no hashing,
 scanning, big reads, folder creation or network). Local files only; docs/CONTRACT.md "Suite".
 """
+import atexit
 import copy
+import functools
 import os
 import re
 import threading
@@ -59,6 +61,17 @@ NOTES = (
 )
 
 _ABBR_RE = re.compile(r'^[A-Z0-9]{2,4}$')
+def _serial(fn):
+    """Run a scorebug mutator one at a time (lock order: _scorebug_serial, then ctl.lock; never the reverse)."""
+    @functools.wraps(fn)
+    def run(self, *args, **kwargs):
+        with self._scorebug_serial:
+            return fn(self, *args, **kwargs)
+    return run
+
+
+PREF_SAVE_DELAY = 0.6   # seconds: preview/team/style prefs reach settings.json at most this often
+
 _EMPTY_PREVIEW = {'url': '', 'w': 0, 'h': 0, 'note': ''}
 _EMPTY_PREVIEWER = {'available': False, 'style': '', 'movie': '', 'view': 'band', 'query': '', 'path': '',
                     'note': '', 'template': {'movie': '', 'available': False, 'ok': False, 'exists': False,
@@ -274,6 +287,10 @@ class SuiteCtl(Part):
         self.scorebug_away = ''
         self.scorebug_home = ''
         self.scorebug = suite_scorebug.Settings('espn')
+        self._scorebug_serial = threading.RLock()
+        self._pref_timer = None
+        self._pref_dirty = False
+        atexit.register(self.flush_prefs)
         self.scorebug_pack_mods = []
         self.scorebug_pack_name = ''
         self.scorebug_pack_author = ''
@@ -817,6 +834,8 @@ class SuiteCtl(Part):
     def _preview_for(self, style, settings, teams, away, home):
         if suite_scorebug.is_default_style(style):
             return {'url': '', 'w': 0, 'h': 0, 'note': suite_scorebug.PREVIEW_NOTE_DEFAULT}
+        if suite_scorebug.preview_available(style):
+            return dict(_EMPTY_PREVIEW)  # the Ruffle previewer shows it; no rough PNG needed
         try:
             teams_arg = {'away': away, 'home': home, 'list': teams}
             png = suite_scorebug.render_preview(style, settings, teams_arg)
@@ -1000,7 +1019,7 @@ class SuiteCtl(Part):
             c.changed(slice_name)
         return None
 
-    def _set_pref(self, key, value):
+    def _set_pref(self, key, value, soon=False):
         if key not in PREF_KEYS:
             return
         value = _clean_text(value) if isinstance(value, str) else ''
@@ -1019,9 +1038,31 @@ class SuiteCtl(Part):
                 data[key] = value
             else:
                 data.pop(key, None)
+            if soon:
+                # in memory now; settings.json is written once per PREF_SAVE_DELAY (and at exit)
+                c.prefs['suite'] = dict(data)
+                self.prefs = dict(data)
+                self._pref_dirty = True
+                if self._pref_timer is None:
+                    t = threading.Timer(PREF_SAVE_DELAY, self.flush_prefs)
+                    t.daemon = True
+                    self._pref_timer = t
+                    t.start()
+                return
         c.remember(suite=data)
         with c.lock:
             self.prefs = dict(data)
+
+    def flush_prefs(self):
+        """Write the delayed preview/team/style prefs now (the timer, the exit, and tests that restart)."""
+        c = self.ctl
+        with c.lock:
+            self._pref_timer = None
+            if not self._pref_dirty:
+                return
+            self._pref_dirty = False
+            data = dict(c.prefs.get('suite') or {})
+        c.remember(suite=data)
 
     def _pref(self, key, default=''):
         with self.ctl.lock:
@@ -1103,7 +1144,7 @@ class SuiteCtl(Part):
             self._set_pref('style_dir', path)
             with c.lock:
                 self.template_cache = template
-            self._scorebug_commit(settings, template=template)
+            self._scorebug_commit(settings, template=template, suite=True)
             return None
         if key == 'scorebug_style':
             return self.scorebug_style_id(value)
@@ -1118,7 +1159,7 @@ class SuiteCtl(Part):
                 else:
                     self.scorebug_home = code
                 settings = self.scorebug
-            self._scorebug_commit(settings)
+            self._scorebug_commit(settings, suite=True)
             return None
         if key == 'tex_mod':
             value = _clean_text(value)
@@ -2496,7 +2537,8 @@ class SuiteCtl(Part):
     # ------------------------------------------------------------------------------------------------------------------
     # scorebug
     # ------------------------------------------------------------------------------------------------------------------
-    def _scorebug_commit(self, settings, template=None, preview=None, pack_fields=None, style=None):
+    def _scorebug_commit(self, settings, template=None, preview=None, pack_fields=None, style=None,
+                         suite=False):
         c = self.ctl
         with c.lock:
             teams = self.teams_cache
@@ -2522,7 +2564,10 @@ class SuiteCtl(Part):
             if pack_fields:
                 self.scorebug_pack_problem = pack_fields.get('problem', self.scorebug_pack_problem)
                 self.scorebug_pack_note = pack_fields.get('note', self.scorebug_pack_note)
-        c.changed('suite_scorebug', 'suite')
+        if suite:
+            c.changed('suite_scorebug', 'suite')
+        else:
+            c.changed('suite_scorebug')   # SuiteCtl.view reads no scorebug state; skip the game-folder walk
 
     def _scorebug_edit_refusal(self):
         with self.ctl.lock:
@@ -2531,6 +2576,7 @@ class SuiteCtl(Part):
             return self._refuse('Choose ESPN+ or NHL on Prime Video first to edit scorebug settings.')
         return None
 
+    @_serial
     def scorebug_style(self, style):
         c = self.ctl
         try:
@@ -2552,12 +2598,13 @@ class SuiteCtl(Part):
                 settings = suite_scorebug.Settings(sid)
         else:
             settings = current
-        self._set_pref('scorebug_style', sid)
+        self._set_pref('scorebug_style', sid, soon=True)
         template = self._template_for(sid, self._pref('style_dir', ''))
-        self._scorebug_commit(settings, template=template, style=sid)
+        self._scorebug_commit(settings, template=template, style=sid, suite=True)
         c.host.log(f'Scorebug style switched to {suite_scorebug.style_name(sid)}.')
         return None
 
+    @_serial
     def scorebug_set(self, key, value):
         c = self.ctl
         refusal = self._scorebug_edit_refusal()
@@ -2575,6 +2622,7 @@ class SuiteCtl(Part):
         self._scorebug_commit(current)
         return None
 
+    @_serial
     def scorebug_reset(self):
         c = self.ctl
         refusal = self._scorebug_edit_refusal()
@@ -2591,6 +2639,7 @@ class SuiteCtl(Part):
         c.say('Reset the scorebug settings to their defaults.', 'info')
         return None
 
+    @_serial
     def scorebug_teams(self, away, home):
         c = self.ctl
         refusal = self._scorebug_edit_refusal()
@@ -2600,8 +2649,8 @@ class SuiteCtl(Part):
         h = str(home or '').strip().upper()
         if not _ABBR_RE.match(a) or not _ABBR_RE.match(h):
             return self._refuse('That team code is not valid.')
-        self._set_pref('scorebug_away', a)
-        self._set_pref('scorebug_home', h)
+        self._set_pref('scorebug_away', a, soon=True)
+        self._set_pref('scorebug_home', h, soon=True)
         with c.lock:
             self.scorebug_away = a
             self.scorebug_home = h
@@ -2609,6 +2658,7 @@ class SuiteCtl(Part):
         self._scorebug_commit(settings)
         return None
 
+    @_serial
     def scorebug_preview_set(self, key, value=None):
         c = self.ctl
         with c.lock:
@@ -2620,12 +2670,13 @@ class SuiteCtl(Part):
             new = suite_scorebug.update_preview_option(current, str(key or ''), value)
             if new is None:
                 return self._refuse('That preview option does not exist.')
-        self._set_pref('scorebug_preview', suite_scorebug.preview_options_to_string(new))
+        self._set_pref('scorebug_preview', suite_scorebug.preview_options_to_string(new), soon=True)
         with c.lock:
             self.scorebug_preview_options = new
         self._scorebug_commit(settings)
         return None
 
+    @_serial
     def scorebug_colour(self, abbr, primary, secondary):
         c = self.ctl
         refusal = self._scorebug_edit_refusal()
@@ -2710,7 +2761,7 @@ class SuiteCtl(Part):
             self.scorebug_pack_name = str(data.get('name') or '')
             self.scorebug_pack_author = str(data.get('author') or '')
         self._scorebug_commit(settings, template=template, pack_fields={'problem': '', 'note': note},
-                              style=sid)
+                              style=sid, suite=True)
         c.host.log(f"Imported scorebug pack '{data['name']}' ({suite_scorebug.style_name(sid)}).")
         c.say(note, 'good')
         return None

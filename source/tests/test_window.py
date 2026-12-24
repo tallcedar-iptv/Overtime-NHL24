@@ -113,7 +113,13 @@ def test_preview_response_types_assets_logos_and_path_safety():
     code, body, ctype, cache = server.preview_response('ruffle/ruffle.js')
     assert code == 200 and ctype == 'text/javascript' and b'Ruffle' in body
     code, body, ctype, cache = server.preview_response('ruffle/ruffle.js')
-    assert 'wasm' not in ctype
+    assert 'wasm' not in ctype and cache == 'public, max-age=3600'
+    code, body, ctype, cache = server.preview_response('ruffle/72a20ef1c0b8ceb37720.wasm')
+    assert code == 200 and ctype == 'application/wasm' and cache == 'public, max-age=31536000, immutable'
+    assert server.preview_response('ruffle/72a20ef1c0b8ceb37720.wasm')[1] is body   # served from memory
+    core = [n for n in os.listdir(os.path.join(server.PREVIEW_DIR, 'ruffle')) if n.startswith('core.ruffle.')][0]
+    assert server.preview_response('ruffle/' + core)[3] == 'public, max-age=31536000, immutable'
+    assert server.preview_response('preview.html')[3] == 'no-store'
     assert server.TYPES['.wasm'] == 'application/wasm'
     wasm = os.path.join(server.PREVIEW_DIR, 'ruffle', '72a20ef1c0b8ceb37720.wasm')
     assert os.path.isfile(wasm) and os.path.getsize(wasm) > 1000000
@@ -126,6 +132,42 @@ def test_preview_response_types_assets_logos_and_path_safety():
     assert cache == 'no-cache'
     code, body, ctype, cache = server.preview_response('logos/t33.png')
     assert code == 200 and ctype == 'image/png' and body[:8] == b'\x89PNG\r\n\x1a\n'
+
+
+def test_preview_logo_etag_304():
+    import http.client
+    from overtime_roster.window import server
+
+    class DummyApi:
+        EXPOSED = frozenset()
+
+    preview = server.PreviewServer()
+    preview.serve_background()
+    app = server.AppServer(DummyApi(), None)
+    app.serve_background()
+    try:
+        for srv in (preview, app):
+            port = srv.server_address[1]
+            conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+            try:
+                head = {'Host': f'127.0.0.1:{port}'}
+                conn.request('GET', '/scorebug-preview/logos/t22.png', headers=head)
+                reply = conn.getresponse()
+                body = reply.read()
+                tag = reply.getheader('ETag')
+                assert reply.status == 200 and tag and body[:8] == b'\x89PNG\r\n\x1a\n'
+                assert reply.getheader('Cache-Control') == 'no-cache'
+                conn.request('GET', '/scorebug-preview/logos/t22.png', headers=dict(head, **{'If-None-Match': tag}))
+                reply = conn.getresponse()
+                assert reply.status == 304 and reply.read() == b''
+                conn.request('GET', '/scorebug-preview/logos/t22.png', headers=dict(head, **{'If-None-Match': '"x"'}))
+                reply = conn.getresponse()
+                assert reply.status == 200 and reply.read() == body
+            finally:
+                conn.close()
+    finally:
+        preview.shutdown()
+        app.shutdown()
 
 
 def test_preview_server_and_app_server_serve_the_preview_route():

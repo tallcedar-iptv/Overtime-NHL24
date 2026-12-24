@@ -374,3 +374,17 @@ def test_stage04_packaged_notice_and_root_readme_credit_and_version():
     assert 'Current version: **0.1.24**' in readme
     assert "What's new in 0.1.24" in readme
     assert 'Ratings Model' in readme and 'Suite' in readme and 'MoneyPuck.com' in readme
+
+
+def test_scorebug_preview_uses_one_frame_and_messages():
+    page = (JS / 'suite-scorebug.js').read_text(encoding='utf-8')
+    assert 'postMessage' in page and 'ot24-preview' in page and 'setTimeout(() => setFrameSrc' not in page
+    assert 'ot24-preview-idle' in page and 'ot24-preview-shown' in page
+    frame = (ROOT / 'overtime_roster' / 'assets' / 'scorebug' / 'preview' / 'preview.html').read_text(encoding='utf-8')
+    assert 'addEventListener("message"' in frame and 'e.source !== window.parent' in frame
+    assert 'Date.now()' not in frame
+
+
+def test_scorebug_previewer_note_is_shown_once():
+    page = (JS / 'suite-scorebug.js').read_text(encoding='utf-8')
+    assert page.count('previewer.note') == 1      # only the Live preview card's Empty shows it

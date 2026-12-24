@@ -255,8 +255,11 @@ def make_app(tmp_path, monkeypatch):
     monkeypatch.setattr(suite_oodle, '_default_dirs', lambda: [str(tmp_path / 'no-oodle')])
     monkeypatch.setattr(suite_scorebug, '_default_suite_dirs', lambda: [str(tmp_path / 'no-suite')])
     suite_oodle.reset()
+    built = []
 
     def build(root, hajdeo=None):
+        for old in built:
+            old.flush_prefs()      # a delayed settings write must land before the next app starts
         monkeypatch.setenv('OT24_HILALS_ROOT', str(root))
         monkeypatch.setenv('OT24_HAJDEO_ROOT', str(hajdeo or (tmp_path / 'none-hajdeo')))
         monkeypatch.setenv('OT24_VRAM_ROOT', str(tmp_path / 'none-vram'))
@@ -268,9 +271,12 @@ def make_app(tmp_path, monkeypatch):
         for name, method in part.CALLS.items():
             ctl.calls[name] = getattr(part, method)
         part.started()
+        built.append(part)
         return {'root': str(root), 'host': host, 'ctl': ctl, 'api': api, 'part': part,
                 'tmp': tmp_path, 'monkeypatch': monkeypatch}
     yield build
+    for old in built:
+        old.flush_prefs()
     suite_oodle.reset()
 
 
@@ -638,7 +644,7 @@ def test_scorebug_flow_style_set_pack_apply_read(tmp_path, make_app, monkeypatch
     sbv = view(app, 'suite_scorebug')
     assert sbv['template']['ok'] is True and sbv['template']['exists'] is True
     assert len(sbv['groups']) and sbv['changed_count'] == 0
-    assert sbv['preview']['url'].startswith('data:image/png;base64,')
+    assert sbv['preview']['url'] == '' and sbv['previewer']['available'] is True
     assert call(app, 'suite_scorebug_style', 'bogus') == {
         'error': suite_scorebug.STYLE_ERROR}
     assert call(app, 'suite_scorebug_set', 'x', '120') == {'ok': True}
@@ -1444,7 +1450,8 @@ def test_scorebug_preview_options_and_previewer_query(tmp_path, make_app):
     assert isinstance(suite_prefs.get('scorebug_preview'), str)
     assert 'animate=1' in suite_prefs['scorebug_preview'] and 'whole_screen=1' in suite_prefs['scorebug_preview']
     assert 'clock=05:00' in suite_prefs['scorebug_preview']
-    # restart restores them
+    # restart restores them (the delayed write is flushed first)
+    part.flush_prefs()
     app2 = make_app(root)
     sbv2 = view(app2, 'suite_scorebug')
     assert sbv2['preview_options']['clock'] == '05:00' and sbv2['preview_options']['dark'] is True
@@ -1455,6 +1462,67 @@ def test_scorebug_preview_options_and_previewer_query(tmp_path, make_app):
     assert 'cfg=x%3D120' in view(app, 'suite_scorebug')['previewer']['query']
     assert call(app, 'suite_scorebug_colour', 'UTA', '6cace4', '010101') == {'ok': True}
     assert 'awayColor=0x6CACE4' in view(app, 'suite_scorebug')['previewer']['query']
+
+
+def test_scorebug_preview_png_only_without_ruffle(tmp_path, make_app, monkeypatch):
+    root = plain_root(tmp_path, 'preview-png')
+    app = make_app(root)
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    assert view(app, 'suite_scorebug')['preview']['url'] == ''
+    monkeypatch.setattr(suite_scorebug, 'preview_available', lambda *a, **k: False)
+    assert call(app, 'suite_scorebug_style', 'prime') == {'ok': True}
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    assert view(app, 'suite_scorebug')['preview']['url'].startswith('data:image/png;base64,')
+
+
+def test_scorebug_preview_prefs_are_debounced(tmp_path, make_app, monkeypatch):
+    root = plain_root(tmp_path, 'preview-debounce')
+    app = make_app(root)
+    part, ctl = app['part'], app['ctl']
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    part.flush_prefs()
+    from overtime_roster.app import settings as settings_mod
+    saves = []
+    real = settings_mod.save_text
+    monkeypatch.setattr(settings_mod, 'save_text', lambda text: saves.append(1) or real(text))
+    monkeypatch.setattr(suite_ctl, 'PREF_SAVE_DELAY', 0.05)
+    for i in range(10):
+        assert call(app, 'suite_scorebug_preview', 'clock', f'0{i}:00') == {'ok': True}
+        assert 'clock=0%d:00' % i in ctl.prefs['suite']['scorebug_preview']
+    time.sleep(0.4)
+    assert len(saves) <= 2
+    assert 'clock=09:00' in ctl.prefs['suite']['scorebug_preview']
+    assert part._pref_dirty is False
+
+
+def test_scorebug_preview_set_concurrent_calls_keep_every_change(tmp_path, make_app):
+    root = plain_root(tmp_path, 'preview-race')
+    app = make_app(root)
+    part = app['part']
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    keys = list(suite_scorebug.PREVIEW_SHOW_KEYS) + ['animate', 'dark']
+    keys.remove('pk')                      # starts on; toggling it would switch it off
+    errors = []
+
+    def go(key):
+        try:
+            assert call(app, 'suite_scorebug_preview', key, True) == {'ok': True}
+        except BaseException as err:  # noqa: BLE001
+            errors.append(err)
+    threads = [threading.Thread(target=go, args=(k,)) for k in keys]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors
+    sbv = view(app, 'suite_scorebug')
+    opts = sbv['preview_options']
+    assert all(opts['show'][k] for k in suite_scorebug.PREVIEW_SHOW_KEYS if k in keys + ['pk'])
+    assert opts['animate'] is True and opts['dark'] is True
+    away, home = part._resolved_teams(part.teams_cache, part.scorebug_away, part.scorebug_home)
+    expect = suite_scorebug.preview_query('espn', part.scorebug, part.teams_cache, away, home,
+                                          part.scorebug_preview_options)
+    assert sbv['previewer']['query'] == expect
 
 
 def test_scorebug_ea_default_restore_flow(tmp_path, make_app):
