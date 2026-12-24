@@ -913,7 +913,7 @@ class SetupCtl(Part):
             elif cstate == 'problem':
                 cpref['last_problem'] = colours.get('problem', '')
                 cpref['state'] = 'problem'
-                cpref['root'] = colours.get('root', '')
+                cpref['problem_root'] = colours.get('root', '')
                 cnote = f" Utah team colours were not changed: {colours.get('problem', '')}"
             if cstate in ('applied', 'already'):
                 saves = colours.get('saves') or []
@@ -980,6 +980,11 @@ class SetupCtl(Part):
         state = (self.ctl.prefs.get('setup') or {}).get('utah_colours') or {}
         if (state.get('applied') and state.get('root')
                 and os.path.normcase(os.path.abspath(str(state['root']))) == os.path.normcase(root)):
+            return False
+        # A lasting problem for this same game folder is not retried by itself (it would start a full job on every
+        # look); another folder, or the player's own Apply Utah update, tries again.
+        if (state.get('state') == 'problem' and state.get('problem_root')
+                and os.path.normcase(os.path.abspath(str(state['problem_root']))) == os.path.normcase(root)):
             return False
         from . import suite_engine
         try:

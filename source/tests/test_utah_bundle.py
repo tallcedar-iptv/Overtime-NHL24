@@ -207,3 +207,38 @@ def test_apply_to_game_writes_dbs_and_lighting_in_one_transaction(tmp_path, monk
                                   utah_colours.STADIUM_LEGACY}
     assert seen['files'][utah_colours.STADIUM_LEGACY].count(utah_colours.STADIUM_UTAH) == 3
     assert res['counts']['stadiumlighting'] == 3
+
+
+def _looking(tmp_path, monkeypatch, prefs):
+    """A SetupCtl whose Setup look reaches _retry_utah_colours; install_utah calls are counted."""
+    from overtime_roster.app import builds, configfile, suite_engine
+    root = _fake_game(tmp_path)
+    monkeypatch.setattr(builds, 'game_info', lambda eboot: {'folder': str(root / 'game')})
+    monkeypatch.setattr(suite_engine, 'game_facts',
+                        lambda r: {'shape_ok': True, 'update_present': True, 'writable': True})
+    monkeypatch.setattr(configfile, 'blocked', lambda: False)
+    stub = _Stub(str(root / 'game' / 'eboot.bin'), prefs)
+    stub.busy = ''
+    s = _setup(stub)
+    s.game = type('G', (), {'running': lambda self, fresh=False: False})()
+    s._utah_need_cache = None
+    s._utah_need = lambda: {'colours': s._utah_colours_need(), 'textures': False, 'exe': False}
+    started = []
+    s.install_utah = lambda auto=False: started.append(auto)
+    return s, root, started
+
+
+def test_a_lasting_colour_problem_for_the_same_root_starts_no_job(tmp_path, monkeypatch):
+    s, root, started = _looking(tmp_path, monkeypatch, {})
+    s.ctl.prefs = {'setup': {'utah_colours': {'state': 'problem', 'problem_root': str(root),
+                                              'last_problem': 'The Oodle library is needed'}}}
+    for _ in range(5):
+        s._retry_utah_colours()
+    assert started == []
+    # Another game folder retries once, and so does the old 'skipped' pref with an empty root.
+    s.ctl.prefs = {'setup': {'utah_colours': {'state': 'problem', 'problem_root': str(root) + '-other'}}}
+    s._retry_utah_colours()
+    assert started == [True]
+    s.ctl.prefs = {'setup': {'utah_colours': {'state': 'skipped', 'root': ''}}}
+    s._retry_utah_colours()
+    assert started == [True, True]
