@@ -81,7 +81,6 @@ function TemplateInfo({ u, isDefault }) {
     </div>`}
     ${u.template && u.template.note && html`<div class="cm-note" role="status">${u.template.note}</div>`}
     ${u.template && u.template.problem && html`<div class="cm-note" role="status">${u.template.problem}</div>`}
-    ${u.previewer && u.previewer.note && html`<div class="cm-note" role="status">${u.previewer.note}</div>`}
     <div class="cm-note">The ESPN+ and NHL on Prime Video style movies are included with Overtime and used automatically;
       no CenterIceModdingSuite.exe or Centre Ice mod package is needed. An optional style folder, your own
       CenterIceModdingSuite.exe or the game's own scoreclock movie can override them. Nothing is downloaded.</div>`;
@@ -230,7 +229,6 @@ export default function SuiteScorebug({ go, active }) {
           </div>` : (u.preview && u.preview.url
           ? html`<img class="cm-preview cm-band" alt="Rough scorebug preview" src=${u.preview.url}/>`
           : html`<${Empty} small>${isDefault ? 'No preview for EA default.' : (previewer.note || 'No preview yet.')}<//>`)}
-        ${previewer.available && previewer.note && html`<div class="cm-note" role="status">${previewer.note}</div>`}
         ${!isDefault && html`
         <div class="cm-showrow">
           <span class="field-label">Show</span>

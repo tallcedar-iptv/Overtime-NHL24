@@ -383,3 +383,8 @@ def test_scorebug_preview_uses_one_frame_and_messages():
     frame = (ROOT / 'overtime_roster' / 'assets' / 'scorebug' / 'preview' / 'preview.html').read_text(encoding='utf-8')
     assert 'addEventListener("message"' in frame and 'e.source !== window.parent' in frame
     assert 'Date.now()' not in frame
+
+
+def test_scorebug_previewer_note_is_shown_once():
+    page = (JS / 'suite-scorebug.js').read_text(encoding='utf-8')
+    assert page.count('previewer.note') == 1      # only the Live preview card's Empty shows it
