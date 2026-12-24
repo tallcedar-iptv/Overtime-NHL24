@@ -5,6 +5,7 @@ tool had matched by eye (stick high, five hole, rebounds, breakaway / vision / a
 """
 import datetime
 
+from . import overall as O
 from . import world as W
 from .errors import EditError
 from .vendor.rostertool import eaattr, ovr_calc, xfdata
@@ -186,23 +187,64 @@ def values(world, w):
     return out
 
 
+def attrs_of(world, w):
+    """His card attributes by key."""
+    return {k: world.rating(w, t) for k, t in tags(world.group(w)).items()}
+
+
+def franchise_overall(world, w, new=None):
+    """The overall Franchise shows for him: the game works it out from the attributes (`new` overrides some)."""
+    return O.value(O.kind_of(world.group(w)), {**attrs_of(world, w), **(new or {})})
+
+
+def write_overall(world, w, target, movable=None, base=None, profile=None):
+    """Write attributes that give `target` in Franchise, and the overall with them. Returns the overall achieved.
+    This is the only place that writes the overall without writing it from attributes already on the card."""
+    kind = O.kind_of(world.group(w))
+    now = attrs_of(world, w)
+    attrs, achieved = O.solve(kind, {**now, **(base or {})}, target, movable=movable, profile=profile)
+    set_attributes(world, w, {k: v for k, v in attrs.items() if v != now[k]})
+    world.set_rating(w, 'hFLF', achieved)
+    return achieved
+
+
 def _for_overall(world, w, new=None):
-    """Attributes as the overall formula names them (it was fitted on the roster tool's goalie labels)."""
+    """Attributes as the legacy overall formula names them (it was fitted on the roster tool's goalie labels)."""
     group, new = world.group(w), new or {}
     by_tag = {tags(group)[k]: v for k, v in new.items()}
     return {k: by_tag.get(t, world.rating(w, t)) for k, t in (eaattr.GOALIE if group == 'G' else eaattr.SKATER).items()}
 
 
-def overall_after(world, w, new):
-    """His overall after setting the attributes in `new`: it moves by what the formula says they are worth."""
+def legacy_overall_after(world, w, new):
+    """Only for rating_refresh.py (not used by the app): the old `ovr_calc` delta. Franchise does not use it."""
     return ovr_calc.apply_delta(world.overall(w), world.position(w), _for_overall(world, w), _for_overall(world, w, new))
 
 
+def overall_after(world, w, new):
+    """His overall after setting the attributes in `new`: what Franchise works out from them."""
+    return franchise_overall(world, w, new)
+
+
 def overall_check(world, w, overall=None, new=None):
-    """(what the formula makes of his attributes, a sentence when the overall is far from it or None)"""
-    kind, position, attrs = ('G' if world.group(w) == 'G' else 'S'), world.position(w), _for_overall(world, w, new)
-    off = ovr_calc.check_ovr(kind, position, world.overall(w) if overall is None else overall, attrs)
-    return ovr_calc.derive_ovr(kind, position, attrs), off['message'] if off else None
+    """(what Franchise makes of his attributes, a sentence when the overall is far from it or None)"""
+    derived = franchise_overall(world, w, new)
+    shown = world.overall(w) if overall is None else overall
+    off = f'Franchise will show {derived}: the game works the overall out from the attributes.' \
+        if abs(shown - derived) >= 2 else None
+    return derived, off
+
+
+def franchise_check(world, ids=None):
+    """Rated players whose stored overall is 2 or more from what Franchise works out from their attributes."""
+    out = []
+    for w in (sorted(world.rated) if ids is None else ids):
+        if w not in world.rated:
+            continue
+        stored, franchise = world.overall(w), franchise_overall(world, w)
+        if abs(stored - franchise) >= 2:
+            out.append({'id': w, 'name': world.name(w), 'team': world.team_name(world.club(w)), 'stored': stored,
+                        'franchise': franchise})
+    return out
 
 
 # --- editing ---------------------------------------------------------------------------------------
@@ -289,14 +331,16 @@ def edit(world, w, changes):
         world.set_number(w, new['number'])
     attributes = {k: v for k, v in new.items() if k in tags(group)}
     if attributes:
-        if 'overall' not in changes:
-            before, after = world.overall(w), overall_after(world, w, attributes)
-            if before != after:
-                new['overall'] = after
-                said.append(f'Overall {before} -> {after}')
         set_attributes(world, w, attributes)
-    if 'overall' in new:
-        world.set_rating(w, 'hFLF', new['overall'])
+        before, after = was['overall'], franchise_overall(world, w)
+        world.set_rating(w, 'hFLF', after)
+        if 'overall' in new and new['overall'] != after:
+            said.append(f"Overall {new['overall']} would not hold in Franchise; it is {after} from these attributes")
+        elif before != after:
+            said.append(f'Overall {before} -> {after}')
+    elif 'overall' in new:
+        write_overall(world, w, new['overall'])
+        said.append('Attributes moved to back the overall')
     if 'position' in new:
         world.set_bio(w, 'gkKW', W.POSITION_CODES[new['position']])
         world.set_bio(w, 'vjla', W.OLD_POSITIONS[new['position']])
@@ -411,9 +455,7 @@ def create(world, spec):
         world.set_bio(w, 'Lelh', COUNTRY[spec['country']])
     for tag in world.ability_tags():
         world.set_rating(w, tag, 0)
-    shift = overall - world.overall(w)
-    set_attributes(world, w, {k: max(1, min(99, world.rating(w, t) + shift)) for k, t in tags(group).items()})
-    world.set_rating(w, 'hFLF', overall)
+    write_overall(world, w, overall)
     world.set_rating(w, 'QoMA', usual_role(group, overall))
     world.set_rating(w, 'mBef', POTENTIAL_VALUE[usual_potential(age(born))])
     card = {k: spec[k] for k in ('hand', 'height', 'weight', 'type', 'role', 'potential', 'number')

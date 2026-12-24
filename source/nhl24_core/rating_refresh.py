@@ -1,5 +1,8 @@
 """Attribute-based rating refresh: an approximate model built from NHL numbers, not EA's formula.
 
+LEGACY: the app does not use this module (only its own test does) and it still uses `ovr_calc`, not `overall.py`, so
+its overalls are not what Franchise shows. Do not build on it.
+
 The model, in short
 -------------------
 A player's rating comes first from what he does per minute on the ice, not from how many points he has in a game:
@@ -449,7 +452,7 @@ def _attributes(world, rec, stats, target):
     if not changes:
         return {}, rec['overall']
     try:
-        new_overall = players.overall_after(world, w, changes)
+        new_overall = players.legacy_overall_after(world, w, changes)
     except (KeyError, ValueError, TypeError):
         return {}, rec['overall']
     return changes, new_overall
