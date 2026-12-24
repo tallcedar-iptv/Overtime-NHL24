@@ -849,3 +849,28 @@ def test_superbundles_layout_toc_is_skipped_by_chunk_reads_and_previews(tmp_path
     assert 'game\\Data\\layout.toc' not in tocs
     assert 'game\\Data\\layout.toc' in raws
     assert raws['game\\Data\\layout.toc'] == bytes(blob)
+
+
+def test_preview_decodes_the_smallest_mip_that_still_fills_the_preview(tmp_path, monkeypatch):
+    w = h = 16
+    sizes = [mip_bytes(w >> i, h >> i, 8) for i in range(3)]
+    chunk = bytearray()
+    for i in range(3):
+        chunk += suite_bc.encode_image('bc1', bytes((i * 70, 20, 30, 255)) * ((w >> i) * (h >> i)), w >> i, h >> i)
+    spec = _slot_spec('tex/mips', w=w, h=h, mips=3, fmt=0, block=8, guid=G1,
+                      chunk_raw=bytes(chunk), chunk_stored=fake_gen4b.stored_blocks(bytes(chunk)))
+    root, index = _texture_root(tmp_path, [spec])
+    assert sum(sizes) == len(chunk)
+    seen = []
+    real = suite_bc.decode_image
+    monkeypatch.setattr(suite_bc, 'decode_image', lambda f, d, ww, hh: (seen.append((ww, hh)), real(f, d, ww, hh))[1])
+    # Small preview target: mip 0 is not needed.
+    monkeypatch.setattr(suite_texture, 'PREVIEW_MAX_SIDE', 8)
+    out = preview_png(root, index, 'tex/mips')
+    assert seen == [(8, 8)] and (out['w'], out['h']) == (8, 8)
+    assert suite_image.read_image(out['png'])['rgba'] == real('bc1', bytes(chunk[sizes[0]:sizes[0] + sizes[1]]), 8, 8)
+    # Default target (640) is larger than the whole texture: stay on mip 0.
+    monkeypatch.setattr(suite_texture, 'PREVIEW_MAX_SIDE', 640)
+    seen.clear()
+    preview_png(root, index, 'tex/mips')
+    assert seen == [(16, 16)]

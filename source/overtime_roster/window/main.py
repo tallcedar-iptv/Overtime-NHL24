@@ -10,7 +10,7 @@ import webbrowser
 
 from .. import APP_NAME, BRAND, REPO, SUBTITLE, VERSION
 from . import startlog, startup, watchdog, webview2
-from .server import PREVIEW_PREFIX, QUEUE, WEB, start_preview_server
+from .server import PREVIEW_PREFIX, QUEUE, WEB, keep_image, start_preview_server
 
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(PACKAGE, 'assets')
@@ -77,6 +77,7 @@ def build(reopen=True):
     from .api import Api
     from .host import WebHost
     host = WebHost(meta())
+    host.keep_image = keep_image
     controller = Controller(host, reopen=reopen)
     return host, controller, Api(controller, host)
 

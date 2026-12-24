@@ -85,6 +85,24 @@ def _asset_bytes(path):
     return body
 
 
+_IMAGES = {}         # token -> png bytes of one Suite preview picture (same count and byte limits as _BYTES)
+IMAGE_NAME = re.compile(r'^([0-9a-f]{16})\.png$')
+
+
+def keep_image(png):
+    """Hold one PNG for the page's <img> and return its path under the preview base ('images/<token>.png').
+    The token is the PNG's own hash, so the same picture keeps the same URL and asking again only refreshes it."""
+    png = bytes(png)
+    token = hashlib.sha256(png).hexdigest()[:16]
+    with _BYTES_LOCK:
+        _IMAGES.pop(token, None)
+        if len(png) <= _BYTES_LIMIT:
+            while _IMAGES and (len(_IMAGES) >= _BYTES_MAX or sum(map(len, _IMAGES.values())) + len(png) > _BYTES_LIMIT):
+                _IMAGES.pop(next(iter(_IMAGES)), None)
+            _IMAGES[token] = png
+    return f'images/{token}.png'
+
+
 def preview_cache(rel, ext):
     """Cache-Control for one preview file: hashed Ruffle files never change; the movies and ruffle.js are versioned
     by the page (?v=); everything else (preview.html) is fetched fresh."""
@@ -110,6 +128,13 @@ def preview_response(rel):
         if body is None:
             return 404, b'not found', 'text/plain', 'no-store'
         return 200, body, 'image/png', 'no-cache'
+    if rel.startswith('images/'):
+        match = IMAGE_NAME.match(rel[len('images/'):])
+        with _BYTES_LOCK:
+            body = _IMAGES.get(match.group(1)) if match else None
+        if body is None:
+            return 404, b'not found', 'text/plain', 'no-store'
+        return 200, body, 'image/png', 'no-cache'
     path = _safe_asset(PREVIEW_DIR, rel)
     if not path:
         return 404, b'not found', 'text/plain', 'no-store'
@@ -126,7 +151,7 @@ def preview_reply(rel, if_none_match=''):
     """(code, body, content_type, cache_control, extra_headers) for the preview route: preview_response plus an ETag
     on logos and a 304 when the browser already has them. Both servers (window and browser mode) use this."""
     code, body, ctype, cache = preview_response(rel)
-    if code == 200 and str(rel or '').startswith('logos/'):
+    if code == 200 and str(rel or '').startswith(('logos/', 'images/')):
         tag = preview_etag(body)
         if (if_none_match or '').strip() == tag:
             return 304, b'', ctype, cache, (('ETag', tag),)

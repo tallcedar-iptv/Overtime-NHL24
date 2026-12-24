@@ -1176,3 +1176,31 @@ def test_replace_chunks_injected_failure_rolls_back(tmp_path, monkeypatch):
     assert pathlib.Path(info['cas_path']).read_bytes() == before_cas
     folder = next(backups.iterdir())
     assert (folder / 'restored.txt').is_file() and not (folder / 'pending.txt').exists()
+
+
+def test_cache_sidecar_skips_validate_only_when_it_matches(tmp_path):
+    path = str(tmp_path / 'c.json.gz')
+    suite_common.write_cache_json(path, {'schema': 1, 'key': 'k', 'root': 'r'})
+    assert os.path.isfile(path + '.sha256')
+    seen = []
+
+    def spy(data):
+        seen.append(1)
+        return True
+    assert suite_common.read_cache_json(path, key='k', schema=1, validate=spy)['root'] == 'r'
+    assert seen == []
+    # A flipped sidecar (or a missing one) validates as before; a failing validate still rejects the cache.
+    with open(path + '.sha256', 'w') as f:
+        f.write('0' * 64)
+    assert suite_common.read_cache_json(path, key='k', schema=1, validate=spy) is not None
+    assert seen == [1]
+    assert suite_common.read_cache_json(path, key='k', schema=1, validate=lambda d: False) is None
+    assert not os.path.exists(path) and not os.path.exists(path + '.sha256')
+    # Rewritten file bytes with a stale sidecar are validated too.
+    suite_common.write_cache_json(path, {'schema': 1, 'key': 'k'})
+    import gzip as _gz
+    with open(path, 'wb') as f:
+        f.write(_gz.compress(b'{"schema":1,"key":"k","x":1}', 1))
+    seen.clear()
+    assert suite_common.read_cache_json(path, key='k', schema=1, validate=spy) is not None
+    assert seen == [1]

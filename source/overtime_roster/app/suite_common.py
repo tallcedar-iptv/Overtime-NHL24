@@ -4,6 +4,8 @@ Stdlib only and headless: no Controller, Part, shell or window imports. docs/CON
 GUID byte order follows the four containers the Centre Ice Modding Suite reads (formats spec M1).
 """
 import gzip
+import hashlib
+import io
 import json
 import os
 import uuid
@@ -176,12 +178,26 @@ def write_atomic(path, data, *, flush=True):
     durable.replace(tmp, path)
 
 
+SIDECAR_SUFFIX = '.sha256'
+
+
 def _reject_cache(path):
-    try:
-        os.remove(path)
-    except OSError:
-        pass
+    for name in (path, path + SIDECAR_SUFFIX):
+        try:
+            os.remove(name)
+        except OSError:
+            pass
     return None
+
+
+def _sidecar_matches(path, blob):
+    """True when <path>.sha256 holds the SHA-256 of these exact gzip bytes (this app wrote the file)."""
+    try:
+        with open(path + SIDECAR_SUFFIX, 'r', encoding='ascii') as f:
+            want = f.read(80).strip().lower()
+    except (OSError, ValueError):
+        return False
+    return len(want) == 64 and want == hashlib.sha256(blob).hexdigest()
 
 
 def read_cache_json(path, *, key, schema=1, validate=None, max_compressed=None, max_unzipped=None):
@@ -194,8 +210,11 @@ def read_cache_json(path, *, key, schema=1, validate=None, max_compressed=None, 
         if os.path.getsize(path) > max_compressed:
             return _reject_cache(path)
         with open(path, 'rb') as f:
-            with gzip.GzipFile(fileobj=f, mode='rb') as gz:
-                raw = gz.read(max_unzipped + 1)
+            blob = f.read(max_compressed + 1)
+        if len(blob) > max_compressed:
+            return _reject_cache(path)
+        with gzip.GzipFile(fileobj=io.BytesIO(blob), mode='rb') as gz:
+            raw = gz.read(max_unzipped + 1)
         if len(raw) > max_unzipped:
             return _reject_cache(path)
         data = json.loads(raw.decode('utf-8'))
@@ -204,7 +223,9 @@ def read_cache_json(path, *, key, schema=1, validate=None, max_compressed=None, 
         return _reject_cache(path)
     if not isinstance(data, dict) or data.get('schema') != schema or data.get('key') != key:
         return _reject_cache(path)
-    if validate is not None:
+    # The key (which holds the normalised root) was checked above; a matching sidecar means this app wrote these
+    # exact bytes, so the deep structure check is skipped. A missing or different sidecar validates as before.
+    if validate is not None and not _sidecar_matches(path, blob):
         try:
             ok = bool(validate(data))
         except Exception:
@@ -228,5 +249,13 @@ def write_cache_json(path, data, *, max_unzipped=None):
             f'This cache is too large to keep ({len(payload)} of {cap}); nothing was written.',
             'payload_cap',
         )
-    gz = gzip.compress(payload, 6)
+    gz = gzip.compress(payload, 1)
+    try:
+        os.remove(path + SIDECAR_SUFFIX)
+    except OSError:
+        pass
     write_atomic(path, gz)
+    try:
+        write_atomic(path + SIDECAR_SUFFIX, hashlib.sha256(gz).hexdigest().encode('ascii'))
+    except OSError:
+        pass

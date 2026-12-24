@@ -2,12 +2,14 @@
 // user-triggered Fetch from TheFaceoff.net (never on open/start), template check, Apply to game, Verify and Undo.
 // Slice `suite_centerice`.
 import { html, cls, useState, useRef } from '../lib.js';
-import { useSlice } from '../store.js';
+import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select } from '../ui.js';
 
 export default function SuiteCenterIce({ go, active }) {
   const u = useSlice('suite_centerice');
+  const meta = useMeta();
+  const previewBase = String((meta && meta.preview_base) || '/scorebug-preview/');
   const [fileTyping, setFileTyping] = useState(false);
   const [filePath, setFilePath] = useState('');
   const fileRef = useRef('');
@@ -74,7 +76,7 @@ export default function SuiteCenterIce({ go, active }) {
       <${Card} n="2" title="Stock slot (what is in the game now)">
         <div class="card-body cm-body">
           ${stock.loaded
-            ? html`<img class="cm-preview" alt="Stock center ice preview" src=${stock.preview.url}/>
+            ? html`<img class="cm-preview" alt="Stock center ice preview" src=${stock.preview.src ? previewBase + stock.preview.src : stock.preview.url}/>
               <div class="cm-chips">
                 <${Tag}>${stock.w}×${stock.h}<//>
                 <${Tag}>${stock.mips} mip(s)<//>
@@ -91,7 +93,7 @@ export default function SuiteCenterIce({ go, active }) {
       <${Card} n="3" title="Result (what will be written)">
         <div class="card-body cm-body">
           ${result.ready
-            ? html`<img class="cm-preview" alt="Center ice result preview" src=${result.preview.url}/>
+            ? html`<img class="cm-preview" alt="Center ice result preview" src=${result.preview.src ? previewBase + result.preview.src : result.preview.url}/>
               <div class="cm-chips">
                 <${Tag}>${result.w}×${result.h}<//>
                 <${Tag}>BC7<//>

@@ -512,6 +512,7 @@ def test_textures_scan_search_pick_export_and_mod(tmp_path, make_app, monkeypatc
     root = _texture_root(tmp_path)
     app = make_app(root)
     part, host, ctl = app['part'], app['host'], app['ctl']
+    host.keep_image = None   # the data-URL fallback
     assert view(app, 'suite_textures')['can']['scan'] is True
     assert call(app, 'suite_tex_list') == {'ok': True}
     settle(ctl)
@@ -1839,3 +1840,34 @@ def test_update_helper_already_installed_and_base_only_flags(tmp_path, make_app)
     s3 = view(app2)
     assert s3['update']['already_installed'] is False
     assert s3['update']['can']['apply'] is True
+
+
+def test_texture_preview_served_by_url_when_the_host_keeps_images(tmp_path, make_app):
+    from overtime_roster.window import server
+    root = _texture_root(tmp_path)
+    app = make_app(root)
+    host, ctl = app['host'], app['ctl']
+    assert call(app, 'suite_tex_list') == {'ok': True}
+    settle(ctl)
+    assert call(app, 'suite_tex_pick', 'content/demo') == {'ok': True}
+    settle(ctl)
+    host.keep_image = server.keep_image
+    slice_ = view(app, 'suite_textures')
+    preview = slice_['picked']['preview']
+    assert preview['url'] == '' and preview['src'].startswith('images/') and 'png' not in preview
+    assert len(json.dumps(slice_)) < 2048
+    code, body, ctype, _cache, extra = server.preview_reply(preview['src'])
+    assert code == 200 and ctype == 'image/png' and body[:8] == b'\x89PNG\r\n\x1a\n' and extra
+    assert server.preview_reply(preview['src'], extra[0][1])[0] == 304
+    assert server.preview_reply('images/0123456789abcdef.png')[0] == 404
+    assert server.preview_reply('images/../x.png')[0] == 404
+
+
+def test_keep_image_holds_at_most_eight_pictures_and_reuses_a_known_one():
+    from overtime_roster.window import server
+    first = server.keep_image(b'\x89PNG-first')
+    assert server.keep_image(b'\x89PNG-first') == first
+    for n in range(8):
+        server.keep_image(b'\x89PNG-%d' % n)
+    assert len(server._IMAGES) <= 8
+    assert server.preview_reply(first)[0] == 404
