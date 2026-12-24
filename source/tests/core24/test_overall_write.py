@@ -104,7 +104,10 @@ def test_edit_both_writes_what_the_attributes_give_and_says_so():
     said = players.edit(w, 1, {'speed': 40, 'overall': 95})
     got = players.franchise_overall(w, 1)
     assert got != 95 and w.overall(1) == got
-    assert any('Overall 95 would not hold in Franchise' in s for s in said)
+    assert any('typed overall 95 would not hold in Franchise' in s for s in said)
+    # history records the real result, never the typed overall as a change
+    assert not any(s.startswith('Overall 70 -> 95') or s == 'Overall 95' for s in said)
+    assert f'Overall 70 -> {got}' in said and not any('-> 95' in s for s in said)
 
 
 def test_edit_nothing_changes_nothing():

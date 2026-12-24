@@ -327,7 +327,9 @@ def edit(world, w, changes):
             value = _date(value).isoformat()
         if value != was[key]:
             new[key] = value
-    said = [f"{known[k]['label']} {_say(known[k], was[k])} -> {_say(known[k], v)}" for k, v in new.items()]
+    typed_attributes = any(k in tags(group) for k in new)      # then the overall follows them; the typed one is not written
+    said = [f"{known[k]['label']} {_say(known[k], was[k])} -> {_say(known[k], v)}" for k, v in new.items()
+            if not (k == 'overall' and typed_attributes)]
     if 'first' in new or 'last' in new:
         world.set_name(w, new.get('first'), new.get('last'))
     if 'number' in new:
@@ -341,13 +343,13 @@ def edit(world, w, changes):
         set_attributes(world, w, attributes)
         before, after = was['overall'], franchise_overall(world, w)
         world.set_rating(w, 'hFLF', after)
-        if 'overall' in new and new['overall'] != after:
-            said.append(f"Overall {new['overall']} would not hold in Franchise; it is {after} from these attributes")
-        elif before != after:
+        if before != after:
             said.append(f'Overall {before} -> {after}')
+        if 'overall' in new and new['overall'] != after:
+            said.append(f"The typed overall {new['overall']} would not hold in Franchise; it is {after} from these attributes")
     elif 'overall' in new:
-        write_overall(world, w, new['overall'])
-        said.append(f'Ratings moved to give overall {new["overall"]}')
+        got = write_overall(world, w, new['overall'])
+        said.append(f'Ratings moved to give overall {got}')
     if 'position' in new:
         world.set_bio(w, 'gkKW', W.POSITION_CODES[new['position']])
         world.set_bio(w, 'vjla', W.OLD_POSITIONS[new['position']])
