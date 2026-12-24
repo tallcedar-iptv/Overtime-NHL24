@@ -26,7 +26,7 @@ import time
 import urllib.error
 
 from .. import EXE_NAME, REPO, VERSION
-from . import ghrelease as gh, net, paths
+from . import ghrelease as gh, net, paths, procs
 from .registry import Part
 from .shell import friendly_date
 
@@ -103,6 +103,7 @@ SCRIPT = r"""$ErrorActionPreference = 'SilentlyContinue'
 $target = @TARGET@
 $new = @NEW@
 $log = @LOG@
+$marker = @MARKER@
 $staged = $target + '.ot24-replace'
 $done = $false
 for ($i = 0; $i -lt 480; $i++) {
@@ -120,14 +121,17 @@ if ($done) {
     Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
     # The app is a PyInstaller onefile program. Its process environment points at the old unpacked _MEI folder
     # (_PYI_APPLICATION_HOME_DIR / _PYI_ARCHIVE_FILE); inheriting those into the new app makes it load python312.dll
-    # from the deleted old folder. Clear them before starting the new exe. Also drop stale _MEI entries from PATH.
-    foreach ($name in @('_PYI_APPLICATION_HOME_DIR', '_PYI_ARCHIVE_FILE', '_PYI_PARENT_PROCESS_LEVEL', '_PYI_SPLASH_IPC', '_MEIPASS', '_MEIPASS2', 'PYINSTALLER_RESET_ENVIRONMENT')) {
+    # from the deleted old folder. Clear them and ask PyInstaller to reset (RESET_ENVIRONMENT=1, set, not removed)
+    # before starting the new exe. Also drop stale _MEI entries from PATH.
+    foreach ($name in @('_PYI_APPLICATION_HOME_DIR', '_PYI_ARCHIVE_FILE', '_PYI_PARENT_PROCESS_LEVEL', '_PYI_SPLASH_IPC', '_MEIPASS', '_MEIPASS2')) {
         Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue
     }
+    $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
     if ($env:PATH) {
         $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -notmatch '\\_MEI[0-9A-Fa-f]+(\\|$)' }) -join ';'
     }
     Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target)
+    Set-Content -LiteralPath $marker -Value $target -Encoding UTF8
     Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 } else {
     Set-Content -LiteralPath $log -Value ('Could not replace ' + $target + '. Is its folder writable? The new file is ' + $new) -Encoding UTF8
@@ -135,10 +139,17 @@ if ($done) {
 """
 
 
-def write_helper(folder, target, new, log):
-    """The PowerShell script that waits for the app to end, copies `new` over `target` and starts it."""
+def marker_path():
+    """The small file the helper leaves after it starts the new exe; the next start reports it once."""
+    return paths.app_dir(paths.CACHE, 'app-update', 'restarted.txt')
+
+
+def write_helper(folder, target, new, log, marker=None):
+    """The PowerShell script that waits for the app to end, copies `new` over `target`, starts it and leaves a marker."""
+    marker = marker or marker_path()
     path = os.path.join(folder, 'finish-update.ps1')
-    text = (SCRIPT.replace('@TARGET@', _ps(target)).replace('@NEW@', _ps(new)).replace('@LOG@', _ps(log)))
+    text = (SCRIPT.replace('@TARGET@', _ps(target)).replace('@NEW@', _ps(new)).replace('@LOG@', _ps(log))
+            .replace('@MARKER@', _ps(marker)))
     with open(path, 'w', encoding='utf-8-sig', newline='\r\n') as f:
         f.write(text)
     return path
@@ -151,9 +162,13 @@ def _launch_helper(path):
     DETACHED_PROCESS (or DETACHED_PROCESS|CREATE_NO_WINDOW) is set. CREATE_NO_WINDOW alone works and still lets
     the child outlive this process."""
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    env = procs.clean_environment()
+    for name in list(env):
+        if name.startswith(('_PYI_', '_MEI')):
+            del env[name]
     subprocess.Popen(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     creationflags=flags, close_fds=True)
+                     creationflags=flags, close_fds=True, env=env)
 
 
 class UpdateCtl(Part):
@@ -166,7 +181,20 @@ class UpdateCtl(Part):
         self.checked = 0        # when it was last checked (time.time())
         self.problem = ''       # what the last check said when it could not read GitHub
         self.running = ''
+        self.restarted = False  # the app was just restarted by the updater (told once, at this start)
         self._stop = threading.Event()
+
+    def started(self):
+        """If the helper left its marker, say once that the update finished, then delete it. No network."""
+        try:
+            path = marker_path()
+            if not os.path.isfile(path):
+                return
+            os.remove(path)
+        except OSError:
+            return
+        self.restarted = True
+        self.ctl.say(f'Updated. You have version {VERSION}.', 'good')
 
     # --- what the About window shows
     def _frozen(self):
@@ -177,6 +205,8 @@ class UpdateCtl(Part):
         newer = _newer(self.info)
         if self.problem:
             text = self.problem
+        elif self.restarted and self.info is None:
+            text = f'The app was updated and restarted. You have version {VERSION}.'
         elif self.info is None:
             text = 'Check whether a newer version of the app is in its GitHub repository.'
         elif newer:
@@ -323,7 +353,8 @@ class UpdateCtl(Part):
             c.say(f'The update downloaded, but its last step could not start ({err.strerror or err}). Close the app, then '
                   f'copy {EXE_NAME}.ot24-new over {EXE_NAME} and start it again.', 'bad')
             return
-        c.say(f'Version {info["version"]} is downloaded. The app closes and starts the new version...', 'good')
+        c.say(f'Version {info["version"]} is downloaded. The app closes and starts the new version. '
+                  'If it does not open, start OvertimeNHL24.exe again.', 'good')
 
         def close_soon():
             time.sleep(CLOSE_DELAY)

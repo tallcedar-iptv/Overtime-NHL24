@@ -152,6 +152,7 @@ def test_a_newer_release_downloads_checks_and_writes_the_new_exe_beside_it(app, 
     text = open(script, encoding='utf-8-sig').read()
     assert str(exe) in text and str(new) in text and 'Start-Process' in text
     assert 'The app closes and starts the new version' in ctl.status['text']
+    assert ctl.status['text'].endswith('If it does not open, start OvertimeNHL24.exe again.')
 
 
 def test_launch_helper_actually_runs_the_script(tmp_path):
@@ -182,7 +183,7 @@ def test_helper_script_swaps_the_existing_exe_and_cleans_up(tmp_path):
     new.write_bytes(b'MZnew')
     script = tmp_path / 'finish-update.ps1'
     text = (U.SCRIPT.replace('@TARGET@', U._ps(str(target))).replace('@NEW@', U._ps(str(new)))
-            .replace('@LOG@', U._ps(str(log))))
+            .replace('@LOG@', U._ps(str(log))).replace('@MARKER@', U._ps(str(tmp_path / 'restarted.txt'))))
     # Do not start the fake exe in this test; keep the real swap logic.
     text = '\n'.join(ln for ln in text.splitlines() if 'Start-Process -FilePath $target' not in ln)
     script.write_text(text + '\n', encoding='utf-8-sig', newline='\r\n')
@@ -209,7 +210,7 @@ def test_helper_clears_pyinstaller_environment_before_starting_new_app(tmp_path,
                    encoding='ascii')
     monkeypatch.setenv('_PYI_APPLICATION_HOME_DIR', r'C:\Users\x\AppData\Local\Temp\_MEI000055302')
     monkeypatch.setenv('_PYI_ARCHIVE_FILE', r'C:\old\archive.pyz')
-    script = U.write_helper(str(tmp_path), str(target), str(new), str(log))
+    script = U.write_helper(str(tmp_path), str(target), str(new), str(log), str(tmp_path / 'restarted.txt'))
     U._launch_helper(script)
     deadline = time.time() + 15
     while time.time() < deadline and not out.exists():
@@ -270,3 +271,59 @@ def test_drafts_and_pre_releases_are_not_offered(app, monkeypatch):
     assert U._published() == []
     with pytest.raises(gh.ReleaseError, match='no published release'):
         U.latest()
+
+
+def test_helper_text_sets_reset_and_clears_the_pyinstaller_variables():
+    text = U.SCRIPT
+    assert "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'" in text
+    for name in ('_PYI_APPLICATION_HOME_DIR', '_PYI_ARCHIVE_FILE', '_PYI_PARENT_PROCESS_LEVEL', '_PYI_SPLASH_IPC',
+                 '_MEIPASS', '_MEIPASS2'):
+        assert f"'{name}'" in text
+    clears = text.split('foreach ($name in @(')[1].split(')) {')[0]
+    assert 'PYINSTALLER_RESET_ENVIRONMENT' not in clears        # set, never removed
+    assert '_MEI[0-9A-Fa-f]+' in text and '$marker' in text
+
+
+def test_launch_helper_hands_powershell_an_environment_without_pyinstaller_variables(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(U.subprocess, 'Popen', lambda cmd, **kw: seen.update(cmd=cmd, **kw))
+    for name in ('_PYI_APPLICATION_HOME_DIR', '_PYI_ARCHIVE_FILE', '_PYI_PARENT_PROCESS_LEVEL', '_PYI_SPLASH_IPC',
+                 '_MEIPASS', '_MEIPASS2'):
+        monkeypatch.setenv(name, 'x')
+    U._launch_helper('finish-update.ps1')
+    env = seen['env']
+    assert not [k for k in env if k.startswith(('_PYI_', '_MEI'))]
+    assert env['PYINSTALLER_RESET_ENVIRONMENT'] == '1'
+
+
+def test_the_restart_marker_is_reported_once_and_deleted(app, monkeypatch, tmp_path):
+    ctl, api = app
+    marker = tmp_path / 'restarted.txt'
+    monkeypatch.setattr(U, 'marker_path', lambda: str(marker))
+    u = ctl.parts['appupdate']
+    u.started()                                   # no marker: nothing to say
+    assert not u.restarted
+    marker.write_text('C:/x/OvertimeNHL24.exe', encoding='utf-8')
+    u.started()
+    assert u.restarted and not marker.exists()
+    assert ctl.status['text'] == f'Updated. You have version {U.VERSION}.'
+    assert u.view()['text'].startswith('The app was updated and restarted')
+    ctl.say('something else', 'info')
+    u2 = U.UpdateCtl(ctl)
+    u2.started()                                  # a second start finds nothing
+    assert not u2.restarted and ctl.status['text'] == 'something else'
+
+
+def test_the_helper_script_leaves_the_marker_after_starting_the_new_exe(tmp_path):
+    if os.name != 'nt':
+        pytest.skip('Windows PowerShell helper')
+    target, new = tmp_path / 'OvertimeNHL24.cmd', tmp_path / 'OvertimeNHL24.cmd.ot24-new'
+    marker = tmp_path / 'restarted.txt'
+    target.write_text('@echo off\r\n', encoding='ascii')
+    new.write_text('@echo off\r\n', encoding='ascii')
+    script = U.write_helper(str(tmp_path), str(target), str(new), str(tmp_path / 'update.log'), str(marker))
+    U._launch_helper(script)
+    deadline = time.time() + 15
+    while time.time() < deadline and not marker.exists():
+        time.sleep(.05)
+    assert marker.exists()
