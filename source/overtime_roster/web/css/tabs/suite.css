@@ -110,7 +110,7 @@
 .tab-suite .cm-bugframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block;
   background: transparent; pointer-events: none; }
 .tab-suite .cm-bugplaceholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3);
-  font-size: 13px; }
+  font-size: 13px; text-align: center; padding: 0 16px; }
 .tab-suite .cm-showrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .tab-suite .cm-showrow .field-label { flex: none; }
 .tab-suite .cm-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-soft);
