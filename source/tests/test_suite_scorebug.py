@@ -827,6 +827,24 @@ def test_bundled_style_movies_apply_to_game_legacy_movies(tmp_path):
 
 
 # --- bundled Ruffle previewer options, query building, team logos ----------------------------------------------------
+def test_preview_logo_caps_message_priority_and_fallback_size():
+    # Layout caps keep logos inside the preview frames (the movie scales 256px logos).
+    q = sb.preview_query('espn', sb.Settings('espn'), None, 'UTA', 'BOS', sb.default_preview_options())
+    assert 'cfg=logoSize%3D45%3BgoalLogo%3D95%3BppLogoSize%3D36' in q
+    qp = sb.preview_query('prime', sb.Settings('prime'), None, 'UTA', 'BOS', sb.default_preview_options())
+    assert 'cfg=logoSize%3D45' in qp and 'goalLogo' not in qp and 'ppLogoSize' not in qp
+    small = sb.Settings('espn')
+    small.set('logoSize', '40')
+    assert 'logoSize%3D45' not in sb.preview_query('espn', small, None, 'UTA', 'BOS', sb.default_preview_options())
+    # Message is applied before Goal and wins over the PP/PK warning so it is visible.
+    opts = sb.normalise_preview_options({'show': {'pk': True, 'pp': True, 'shots': True, 'goal': True, 'popup': True}})
+    q2 = sb.preview_query('espn', sb.Settings('espn'), None, 'UTA', 'BOS', opts)
+    assert '&state=shots%2Cpopup%2Cgoal&' in q2
+    # The fallback badge is 256x256 like the game's medium team logos.
+    png = sb.fallback_logo_png(22)
+    assert struct.unpack('>II', png[16:24]) == (256, 256)
+
+
 def test_preview_options_defaults_normalise_strings_and_updates():
     assert sb.PREVIEW_SHOW_KEYS == ('pp', 'pk', 'shots', 'info', 'goal', 'popup')
     opts = sb.default_preview_options()

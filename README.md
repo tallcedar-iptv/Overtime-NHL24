@@ -5,9 +5,19 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.14** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.15** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.15
+
+- **Scorebug live preview fixes:** team logos now use 256px fallback badges and preview-only layout caps so they
+  stay inside the team rows and goal banner instead of appearing tiny, clipped or out of frame (ESPN+ and Prime).
+  The Prime goal-banner logo is resized to fit its panel.
+- **Message Show option:** the preview movie now shows the selected **Message** even when Goal or the power-play /
+  penalty-kill warning is also selected (message takes over the bottom bar instead of being hidden by the goal state).
+  The preview movies also carry the 0.1.13 wrapped stat-label fix.
+- Everything from 0.1.14 (Ruffle previewer with Show controls, Center Ice tab) and 0.1.13 is unchanged.
 
 ## What's new in 0.1.14
 
@@ -97,7 +107,7 @@ Current version: **0.1.14** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.14` GitHub Release carry the rebuilt 0.1.14 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.15` GitHub Release carry the rebuilt 0.1.15 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

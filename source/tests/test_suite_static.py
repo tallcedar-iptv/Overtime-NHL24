@@ -294,7 +294,7 @@ def test_about_credits_and_empty_url_link():
 
 
 def test_docs_mention_suite_update_helper_and_credits():
-    assert VERSION == '0.1.14'
+    assert VERSION == '0.1.15'
     contract = (ROOT / 'docs' / 'CONTRACT.md').read_text(encoding='utf-8')
     assert '## Suite' in contract and 'Centre Ice Mods' in contract and 'suite_update_pick' in contract
     setup = (ROOT / 'docs' / 'SETUP.md').read_text(encoding='utf-8')
@@ -302,7 +302,7 @@ def test_docs_mention_suite_update_helper_and_credits():
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     assert 'Suite tab' in readme and 'Centre Ice Mods' in readme and 'MoneyPuck.com' in readme
     changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    assert changelog.startswith('# Changelog\n\n## 0.1.14')
+    assert changelog.startswith('# Changelog\n\n## 0.1.15')
     assert 'Suite' in changelog and 'US 1.60 update helper' in changelog and 'Centre Ice Mods' in changelog
 
 
@@ -371,6 +371,6 @@ def test_stage04_packaged_notice_and_root_readme_credit_and_version():
         assert 'no raw data redistributed' in text
     assert 'optional user-triggered Centre Ice ratings' not in root_notice
     readme = (root / 'README.md').read_text(encoding='utf-8')
-    assert 'Current version: **0.1.14**' in readme
-    assert "What's new in 0.1.14" in readme
+    assert 'Current version: **0.1.15**' in readme
+    assert "What's new in 0.1.15" in readme
     assert 'Ratings Model' in readme and 'Suite' in readme and 'MoneyPuck.com' in readme

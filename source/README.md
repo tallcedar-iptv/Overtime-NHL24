@@ -46,7 +46,7 @@ not an exact reproduction; hidden prior group vectors/prior Edge are approximate
 
 ## Mods tab
 
-Overtime 0.1.14 keeps the **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
+Overtime 0.1.15 keeps the **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
 installs/reverts it through Overtime's own engine and backup (`backups/mods`, never Centre Ice's `user\cims_mod_backup`).
 It needs a US NHL 24 01.00 base plus the US 1.60 update (`game-UPDATE`), the game closed, and enough free space; it gates
 on stock sizes and SHA-256 hashes and never runs `CIMS-Mod-Installer.exe`. Credit for the `.cimspkg` format and engine

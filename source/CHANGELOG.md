@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.15
+
+- **Scorebug live preview fixes:** the preview movies now draw team logos inside their frames: fallback badges are
+  256x256 (not 128), ESPN/Prime preview queries cap row/goal/bar logo sizes to their layout frames (preview-only; user
+  settings are unchanged), and the Prime goal-banner logo scale is fixed to fit its panel. The patched preview movies
+  also include the 0.1.13 wrapped stat-label fix.
+- **Message Show option:** selected Message now appears even when Goal or Power play / Penalty kill is selected:
+  Message is applied before Goal, the preview movie skips the goal banner when a message/popup is selected, and a
+  selected Message takes over the bottom bar from the PP/PK warning so it stays visible.
+- Added tests for the 256px fallback badge, preview layout caps and Message/Goal state order.
+
 ## 0.1.14
 
 - **Scorebug previewer (Phase 2):** bundled Ruffle plus the real ESPN+ and Prime SWF movies (`assets/scorebug/preview/`)
