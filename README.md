@@ -232,7 +232,7 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
      v0.9.5 + hilals v1.0.2 + Utah Mammoth + the video-memory fix) and the source. The build renames Arizona to Utah in
      game on APP_VER 01.00 and 01.60 by itself; the 64 bundled Mammoth logos/textures are applied by Setup automatically
      when missing (or with **Apply Utah update to all builds**; **Restore stock Utah files** reverts them). Setup also
-     attempts the team-colour DB/save edits, but the red Utah/Arizona backgrounds remain in game. A hilals build whose game is APP_VER 01.00 gets the
+     attempts the team-colour DB/save edits, (fixed in code in 0.1.25, needs an in-game check). A hilals build whose game is APP_VER 01.00 gets the
      rebuilt hilals v1.0.2 `nhl24.exe` from release `v0.1.7` (backup `nhl24.exe.hilals-1.0.2.stock` kept); on 01.60
      hilals' own exe stays. Then skip to step 3.
    - **Or just the app:** download `OvertimeNHL24.exe` from the
@@ -246,7 +246,7 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
    - pick a build in the list — *Tallcedar-native* is included and picked first — or press
      **Download hilals** / **Download HajDEO** to fetch one of those builds from GitHub into this folder (needs the
      internet). Setup applies the 64 bundled Utah logos/textures to the Tallcedar-native build (no internet needed), and
-     attempts the team-colour DB/save edits (red backgrounds remain in game); **Apply Utah update to all builds**
+     attempts the team-colour DB/save edits (fixed in code in 0.1.25, needs an in-game check); **Apply Utah update to all builds**
      re-applies them to every hilals/Tallcedar-native build (no custom roster slot, your rosters untouched), and
      **Restore stock Utah files** reverses the textures and colour edits. On a hilals
      build with APP_VER 01.00 and hilals' shipped v1.0.2 `nhl24.exe`, the same update (or the automatic first Setup
@@ -336,7 +336,7 @@ updates itself, and how to rebuild it.
 3. Start `OvertimeNHL24.exe` (SmartScreen: **More info → Run anyway**), open **Setup**, press **Find game…**, pick `game\`,
    and pick the included **Tallcedar-native** build (or press **Download hilals** / **Download HajDEO** if you downloaded
    only the exe). Setup applies the bundled Utah Mammoth logos/textures automatically and attempts the team-colour
-   edits (the red Utah/Arizona backgrounds remain in game); use **Apply Utah update to all builds** for the other builds
+   edits (fixed in code in 0.1.25, needs an in-game check); use **Apply Utah update to all builds** for the other builds
    or **Restore stock Utah files** to revert.
 4. Bring your own US 1.60 update and apply it with **Suite → Game → US 1.60 update** (`Choose PKG…` or
    `Choose game-UPDATE folder…` → `Check update` → `Install update`, game closed, ~6 GB free). This is required for
@@ -507,10 +507,7 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 
 ### Utah Mammoth textures and rename (all builds)
 
-**Known limitation — Utah colours are not fixed.** The game still shows red/Arizona backgrounds in team select,
-favourite team and menus. Setup still applies the reversible team-colour edits to `nhl_game.db`,
-`initial_experience.db` and existing `RosterCustom*` saves, but those edits did not resolve the red backgrounds. The
-working Utah changes are the naming and logos/textures.
+**Utah colours: fixed in code, needs an in-game check.** Earlier releases never wrote the team-colour edits, because Setup looked at the `game` folder instead of the folder above it (this is fixed in 0.1.25). The colours (and the Utah arena lighting) are written the next time Setup runs, and a skipped step is now reported as a problem. Franchises created before the fix keep their stored colours. After installing a Centre Ice package, apply Utah again.
 
 Overtime bundles the Utah Mammoth textures and team-colour edit values in `source/overtime_roster/assets/utah/` (64 DDS
 textures, manifest, colours; hilals' Utah pack plus Overtime additions, credited in `NOTICE.md`, bundled with repository
