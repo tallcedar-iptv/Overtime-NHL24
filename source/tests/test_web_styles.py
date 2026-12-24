@@ -52,3 +52,19 @@ def test_blur_finder_sees_a_blurred_card():
     assert blurred_rules('.a { color: red; }\n/* .x { backdrop-filter: blur(2px); } */\n'
                          '.card { -webkit-backdrop-filter: blur(1px); backdrop-filter: blur(18px) saturate(1.25); }\n'
                          '.b { backdrop-filter: none; }\n.c { -webkit-backdrop-filter: blur(3px); }') == ['.card', '.c']
+
+
+def test_backdrop_stands_still_without_the_graphics_card():
+    shell = (WEB_JS / 'shell.js').read_text(encoding='utf-8')
+    assert "(running || away || !(meta && meta.gpu)) && 'bg-still'" in shell
+    from overtime_roster.window import main as window_main
+    import os
+    old = os.environ.pop('OT24_GPU', None)
+    try:
+        assert window_main.meta()['gpu'] is False
+        os.environ['OT24_GPU'] = '1'
+        assert window_main.meta()['gpu'] is True
+    finally:
+        os.environ.pop('OT24_GPU', None)
+        if old is not None:
+            os.environ['OT24_GPU'] = old

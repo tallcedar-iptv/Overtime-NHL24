@@ -2,13 +2,15 @@
 import { html, cls, useRef, useLayoutEffect, useState, useEffect } from './lib.js';
 import { ProgressBar, Button, Modal, Keycap } from './ui.js';
 import { call } from './bridge.js';
-import { useLog, onEvent, useSlice } from './store.js';
+import { useLog, onEvent, useSlice, useMeta } from './store.js';
 import { LogsButton } from './logs.js';
 
+// Without the graphics card (no OT24_GPU=1) the band never moves: software drawing repaints it every frame.
 // The page behind everything: dark blue-black, a red-orange glow at the left, diagonal stripes and streaks. The slow
 // band of light (look.css) stands still while NHL 24 runs and while this window is not in front or is hidden: a moving
 // layer behind the cards is drawn again every frame, and the app sits open beside the game.
 export function Backdrop({ running }) {
+  const meta = useMeta();
   const [away, setAway] = useState(() => document.hidden || !document.hasFocus());
   useEffect(() => {
     const look = () => setAway(document.hidden || !document.hasFocus());
@@ -21,7 +23,7 @@ export function Backdrop({ running }) {
       document.removeEventListener('visibilitychange', look);
     };
   }, []);
-  return html`<div class=${cls('backdrop', (running || away) && 'bg-still')} aria-hidden="true">
+  return html`<div class=${cls('backdrop', (running || away || !(meta && meta.gpu)) && 'bg-still')} aria-hidden="true">
     <div class="dots"></div>
     <div class="stripes"></div>
     <div class="stripes low"></div>

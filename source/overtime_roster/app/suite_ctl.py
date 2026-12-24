@@ -1425,6 +1425,13 @@ class SuiteCtl(Part):
             c.host.log('Oodle library problem: ' + _sanitize_log_text(status.get('problem', '')))
         return status
 
+    def _known_index(self, root):
+        """(index, key) of the in-memory index for this game folder, for write_transaction; None when it is not held."""
+        with self.ctl.lock:
+            if self._index_mem is not None and os.path.normcase(os.path.abspath((self.facts or {}).get('root', '') or '.')) == os.path.normcase(os.path.abspath(root)):
+                return self._index_mem, self._index_mem_key
+        return None
+
     def _index_for_job(self, root, progress=None):
         key = suite_gen4b.index_key(root)
         with self.ctl.lock:
@@ -2319,7 +2326,8 @@ class SuiteCtl(Part):
             build_roots = [b.root for b in c.builds.all()]
             res = suite_centerice.apply_centerice(
                 root, backups_dir, slot, image, oodle=None, progress=progress,
-                cancelled=self._stop.is_set, build_roots=build_roots, cache_dir=cache_dir)
+                cancelled=self._stop.is_set, build_roots=build_roots, cache_dir=cache_dir,
+                known_index=self._known_index)
             return {'result': res, 'slot': slot}
 
         def progress(text, done_n, total):
@@ -2875,7 +2883,7 @@ class SuiteCtl(Part):
                 result = suite_scorebug.restore_default(
                     root, idx, backups_dir=backups_dir, oodle=None, progress=progress,
                     cancelled=self._stop.is_set, legacy_cache_dir=legacy_cache,
-                    build_roots=build_roots, cache_dir=cache_dir)
+                    build_roots=build_roots, cache_dir=cache_dir, known_index=self._known_index)
                 return {'result': result, 'source': {'source': 'default'}, 'style': style}
             src = suite_scorebug.source_style_movie(
                 style, style_dir=style_dir or None, game_root=root, index=idx, oodle=None,
@@ -2888,7 +2896,7 @@ class SuiteCtl(Part):
             result = suite_scorebug.apply(root, idx, style, settings, movie, backups_dir=backups_dir,
                                           oodle=None, progress=progress, cancelled=self._stop.is_set,
                                           legacy_cache_dir=legacy_cache,
-                                          build_roots=build_roots, cache_dir=cache_dir)
+                                          build_roots=build_roots, cache_dir=cache_dir, known_index=self._known_index)
             return {'result': result, 'source': src, 'style': style}
 
         def progress(text, done_n, total):
@@ -3536,7 +3544,7 @@ class SuiteCtl(Part):
             res = suite_t3db.save_game_db(root, idx, working, original, db['db'],
                                           backups_dir=backups_dir, oodle=None, progress=progress,
                                           cancelled=self._stop.is_set, cache_dir=cache_dir,
-                                          build_roots=build_roots)
+                                          build_roots=build_roots, known_index=self._known_index)
             return {'result': res, 'saved': saved_bytes, 'touched': touched, 'kind': kind}
 
         def progress(text, done_n, total):
@@ -3748,7 +3756,7 @@ class SuiteCtl(Part):
                                        source_kind=db['kind'], backups_dir=backups_dir, oodle=None,
                                        progress=progress, cancelled=self._stop.is_set,
                                        meta=db.get('meta'), cache_dir=cache_dir,
-                                       build_roots=build_roots)
+                                       build_roots=build_roots, known_index=self._known_index)
             return {'result': res, 'saved': saved_main, 'touched': touched}
 
         def progress(text, done_n, total):
@@ -3988,7 +3996,7 @@ class SuiteCtl(Part):
             result = suite_engine.write_transaction(
                 root, backups_dir, 'textures', f'Apply {n} replacement(s)', planner, oodle=None,
                 build_roots=build_roots, cache_dir=cache_dir, progress=progress,
-                cancelled=self._stop.is_set)
+                cancelled=self._stop.is_set, known_index=self._known_index)
             return {'result': result, 'n': n, 'm': len(mods)}
 
         def progress(text, done_n, total):

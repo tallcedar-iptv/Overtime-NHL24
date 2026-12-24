@@ -1290,19 +1290,38 @@ def state_identity(root):
     return '|'.join(parts)
 
 
+_TOC_DIGEST = {}
+
+
+def _toc_digest(path):
+    """(size, mtime_ns, SHA-1) of one TOC. The digest is remembered per (path, size, mtime_ns) for the session."""
+    st = os.stat(path)
+    memo = (os.path.normcase(path), st.st_size, st.st_mtime_ns)
+    digest = _TOC_DIGEST.get(memo)
+    if digest is None:
+        with open(path, 'rb') as f:
+            data = f.read()
+        digest = hashlib.sha1(data).hexdigest()
+        if len(_TOC_DIGEST) > 256:
+            _TOC_DIGEST.clear()
+        _TOC_DIGEST[memo] = digest
+        # The size is that of the bytes hashed; a change between the stat and the read gets its own entry next time.
+        return len(data), st.st_mtime_ns, digest
+    return st.st_size, st.st_mtime_ns, digest
+
+
 def index_key(root):
     """Cache key: SHA-1 of normcase(root), each TOC's rel|size|mtime_ns|content SHA-1 and each CAS's
     rel|size|mtime_ns, first 20 hex. TOC content catches same-size same-tick rewrites; CAS size/mtime
     invalidates index and slot caches after a mod install or revert changes CAS bytes.
+    A TOC is hashed once per size and mtime_ns in one app session, so a rewrite that keeps both the size and the
+    mtime_ns (NTFS has 100 ns steps) inside one session is not caught.
     """
     root_abs = os.path.abspath(root)
     parts = [os.path.normcase(root_abs)]
     for rel, path in sorted(list_tocs(root_abs), key=lambda item: item[0]):
         try:
-            with open(path, 'rb') as f:
-                data = f.read()
-            size, mtime_ns = len(data), os.stat(path).st_mtime_ns
-            digest = hashlib.sha1(data).hexdigest()
+            size, mtime_ns, digest = _toc_digest(path)
         except OSError:
             size, mtime_ns, digest = -1, -1, ''
         parts.append(f'toc:{rel}|{size}|{mtime_ns}|{digest}')

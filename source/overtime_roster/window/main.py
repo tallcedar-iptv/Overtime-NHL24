@@ -68,7 +68,7 @@ def meta():
     from ..app import about
     return {'app_name': APP_NAME, 'version': VERSION, 'title': [BRAND, SUBTITLE, VERSION],
             'repo': f'https://github.com/{REPO}', 'credits': [dict(c) for c in about.CREDITS], 'note': about.NOTE,
-            'preview_base': PREVIEW_PREFIX}
+            'preview_base': PREVIEW_PREFIX, 'gpu': os.environ.get('OT24_GPU') == '1'}
 
 
 def build(reopen=True):

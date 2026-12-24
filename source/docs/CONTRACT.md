@@ -304,7 +304,7 @@ slice `pages` list (only built pages; no dead buttons): `game`/`settings` (slice
 `suite_pkg_revert`: `.cimspkg` install/revert is the Mods tab; Suite builds and inspects only). Jobs are one at a time
 (`self.run`, `self._stop`), slice views take `ctl.lock` only to copy state and never hash/scan/create folders/call the
 network, and writes go through `suite_engine.write_transaction` (gate, process check, fresh index, disk plan, snapshot
-journal, readback, undo entry) with backups under `backups/suite`.
+journal, readback, undo entry) with backups under `backups/suite`. A write uses the controller's in-memory index when its key still equals the current `index_key` (`known_index`), else it loads or builds one. A write changes the TOC or CAS files, so the key changes and the next Suite job rebuilds the index (known cost).
 
 Large games are supported: the bundle index caps are 4,000,000 entries / 1.6 GB decompressed JSON / 192 MB gzip and
 500,000 texture rows; non-bundle TOCs such as `layout.toc` are skipped by bounds checking, index building is linear and
