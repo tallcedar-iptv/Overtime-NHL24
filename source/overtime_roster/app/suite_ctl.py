@@ -5,6 +5,7 @@ headless Suite engines (`suite_engine`, `suite_gen4b`, `suite_texture`, `suite_s
 `suite_modlib`, `suite_pkg`, `suite_update`); the slices are quick snapshots of cached state (no hashing,
 scanning, big reads, folder creation or network). Local files only; docs/CONTRACT.md "Suite".
 """
+import atexit
 import copy
 import functools
 import os
@@ -68,6 +69,8 @@ def _serial(fn):
             return fn(self, *args, **kwargs)
     return run
 
+
+PREF_SAVE_DELAY = 0.6   # seconds: preview/team/style prefs reach settings.json at most this often
 
 _EMPTY_PREVIEW = {'url': '', 'w': 0, 'h': 0, 'note': ''}
 _EMPTY_PREVIEWER = {'available': False, 'style': '', 'movie': '', 'view': 'band', 'query': '', 'path': '',
@@ -285,6 +288,9 @@ class SuiteCtl(Part):
         self.scorebug_home = ''
         self.scorebug = suite_scorebug.Settings('espn')
         self._scorebug_serial = threading.RLock()
+        self._pref_timer = None
+        self._pref_dirty = False
+        atexit.register(self.flush_prefs)
         self.scorebug_pack_mods = []
         self.scorebug_pack_name = ''
         self.scorebug_pack_author = ''
@@ -1013,7 +1019,7 @@ class SuiteCtl(Part):
             c.changed(slice_name)
         return None
 
-    def _set_pref(self, key, value):
+    def _set_pref(self, key, value, soon=False):
         if key not in PREF_KEYS:
             return
         value = _clean_text(value) if isinstance(value, str) else ''
@@ -1032,9 +1038,31 @@ class SuiteCtl(Part):
                 data[key] = value
             else:
                 data.pop(key, None)
+            if soon:
+                # in memory now; settings.json is written once per PREF_SAVE_DELAY (and at exit)
+                c.prefs['suite'] = dict(data)
+                self.prefs = dict(data)
+                self._pref_dirty = True
+                if self._pref_timer is None:
+                    t = threading.Timer(PREF_SAVE_DELAY, self.flush_prefs)
+                    t.daemon = True
+                    self._pref_timer = t
+                    t.start()
+                return
         c.remember(suite=data)
         with c.lock:
             self.prefs = dict(data)
+
+    def flush_prefs(self):
+        """Write the delayed preview/team/style prefs now (the timer, the exit, and tests that restart)."""
+        c = self.ctl
+        with c.lock:
+            self._pref_timer = None
+            if not self._pref_dirty:
+                return
+            self._pref_dirty = False
+            data = dict(c.prefs.get('suite') or {})
+        c.remember(suite=data)
 
     def _pref(self, key, default=''):
         with self.ctl.lock:
@@ -2566,7 +2594,7 @@ class SuiteCtl(Part):
                 settings = suite_scorebug.Settings(sid)
         else:
             settings = current
-        self._set_pref('scorebug_style', sid)
+        self._set_pref('scorebug_style', sid, soon=True)
         template = self._template_for(sid, self._pref('style_dir', ''))
         self._scorebug_commit(settings, template=template, style=sid)
         c.host.log(f'Scorebug style switched to {suite_scorebug.style_name(sid)}.')
@@ -2617,8 +2645,8 @@ class SuiteCtl(Part):
         h = str(home or '').strip().upper()
         if not _ABBR_RE.match(a) or not _ABBR_RE.match(h):
             return self._refuse('That team code is not valid.')
-        self._set_pref('scorebug_away', a)
-        self._set_pref('scorebug_home', h)
+        self._set_pref('scorebug_away', a, soon=True)
+        self._set_pref('scorebug_home', h, soon=True)
         with c.lock:
             self.scorebug_away = a
             self.scorebug_home = h
@@ -2638,7 +2666,7 @@ class SuiteCtl(Part):
             new = suite_scorebug.update_preview_option(current, str(key or ''), value)
             if new is None:
                 return self._refuse('That preview option does not exist.')
-        self._set_pref('scorebug_preview', suite_scorebug.preview_options_to_string(new))
+        self._set_pref('scorebug_preview', suite_scorebug.preview_options_to_string(new), soon=True)
         with c.lock:
             self.scorebug_preview_options = new
         self._scorebug_commit(settings)

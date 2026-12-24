@@ -1444,7 +1444,8 @@ def test_scorebug_preview_options_and_previewer_query(tmp_path, make_app):
     assert isinstance(suite_prefs.get('scorebug_preview'), str)
     assert 'animate=1' in suite_prefs['scorebug_preview'] and 'whole_screen=1' in suite_prefs['scorebug_preview']
     assert 'clock=05:00' in suite_prefs['scorebug_preview']
-    # restart restores them
+    # restart restores them (the delayed write is flushed first)
+    part.flush_prefs()
     app2 = make_app(root)
     sbv2 = view(app2, 'suite_scorebug')
     assert sbv2['preview_options']['clock'] == '05:00' and sbv2['preview_options']['dark'] is True
@@ -1466,6 +1467,26 @@ def test_scorebug_preview_png_only_without_ruffle(tmp_path, make_app, monkeypatc
     assert call(app, 'suite_scorebug_style', 'prime') == {'ok': True}
     assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
     assert view(app, 'suite_scorebug')['preview']['url'].startswith('data:image/png;base64,')
+
+
+def test_scorebug_preview_prefs_are_debounced(tmp_path, make_app, monkeypatch):
+    root = plain_root(tmp_path, 'preview-debounce')
+    app = make_app(root)
+    part, ctl = app['part'], app['ctl']
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    part.flush_prefs()
+    from overtime_roster.app import settings as settings_mod
+    saves = []
+    real = settings_mod.save_text
+    monkeypatch.setattr(settings_mod, 'save_text', lambda text: saves.append(1) or real(text))
+    monkeypatch.setattr(suite_ctl, 'PREF_SAVE_DELAY', 0.05)
+    for i in range(10):
+        assert call(app, 'suite_scorebug_preview', 'clock', f'0{i}:00') == {'ok': True}
+        assert 'clock=0%d:00' % i in ctl.prefs['suite']['scorebug_preview']
+    time.sleep(0.4)
+    assert len(saves) <= 2
+    assert 'clock=09:00' in ctl.prefs['suite']['scorebug_preview']
+    assert part._pref_dirty is False
 
 
 def test_scorebug_preview_set_concurrent_calls_keep_every_change(tmp_path, make_app):
