@@ -1144,7 +1144,7 @@ class SuiteCtl(Part):
             self._set_pref('style_dir', path)
             with c.lock:
                 self.template_cache = template
-            self._scorebug_commit(settings, template=template)
+            self._scorebug_commit(settings, template=template, suite=True)
             return None
         if key == 'scorebug_style':
             return self.scorebug_style_id(value)
@@ -1159,7 +1159,7 @@ class SuiteCtl(Part):
                 else:
                     self.scorebug_home = code
                 settings = self.scorebug
-            self._scorebug_commit(settings)
+            self._scorebug_commit(settings, suite=True)
             return None
         if key == 'tex_mod':
             value = _clean_text(value)
@@ -2537,7 +2537,8 @@ class SuiteCtl(Part):
     # ------------------------------------------------------------------------------------------------------------------
     # scorebug
     # ------------------------------------------------------------------------------------------------------------------
-    def _scorebug_commit(self, settings, template=None, preview=None, pack_fields=None, style=None):
+    def _scorebug_commit(self, settings, template=None, preview=None, pack_fields=None, style=None,
+                         suite=False):
         c = self.ctl
         with c.lock:
             teams = self.teams_cache
@@ -2563,7 +2564,10 @@ class SuiteCtl(Part):
             if pack_fields:
                 self.scorebug_pack_problem = pack_fields.get('problem', self.scorebug_pack_problem)
                 self.scorebug_pack_note = pack_fields.get('note', self.scorebug_pack_note)
-        c.changed('suite_scorebug', 'suite')
+        if suite:
+            c.changed('suite_scorebug', 'suite')
+        else:
+            c.changed('suite_scorebug')   # SuiteCtl.view reads no scorebug state; skip the game-folder walk
 
     def _scorebug_edit_refusal(self):
         with self.ctl.lock:
@@ -2596,7 +2600,7 @@ class SuiteCtl(Part):
             settings = current
         self._set_pref('scorebug_style', sid, soon=True)
         template = self._template_for(sid, self._pref('style_dir', ''))
-        self._scorebug_commit(settings, template=template, style=sid)
+        self._scorebug_commit(settings, template=template, style=sid, suite=True)
         c.host.log(f'Scorebug style switched to {suite_scorebug.style_name(sid)}.')
         return None
 
@@ -2757,7 +2761,7 @@ class SuiteCtl(Part):
             self.scorebug_pack_name = str(data.get('name') or '')
             self.scorebug_pack_author = str(data.get('author') or '')
         self._scorebug_commit(settings, template=template, pack_fields={'problem': '', 'note': note},
-                              style=sid)
+                              style=sid, suite=True)
         c.host.log(f"Imported scorebug pack '{data['name']}' ({suite_scorebug.style_name(sid)}).")
         c.say(note, 'good')
         return None

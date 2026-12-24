@@ -255,8 +255,11 @@ def make_app(tmp_path, monkeypatch):
     monkeypatch.setattr(suite_oodle, '_default_dirs', lambda: [str(tmp_path / 'no-oodle')])
     monkeypatch.setattr(suite_scorebug, '_default_suite_dirs', lambda: [str(tmp_path / 'no-suite')])
     suite_oodle.reset()
+    built = []
 
     def build(root, hajdeo=None):
+        for old in built:
+            old.flush_prefs()      # a delayed settings write must land before the next app starts
         monkeypatch.setenv('OT24_HILALS_ROOT', str(root))
         monkeypatch.setenv('OT24_HAJDEO_ROOT', str(hajdeo or (tmp_path / 'none-hajdeo')))
         monkeypatch.setenv('OT24_VRAM_ROOT', str(tmp_path / 'none-vram'))
@@ -268,9 +271,12 @@ def make_app(tmp_path, monkeypatch):
         for name, method in part.CALLS.items():
             ctl.calls[name] = getattr(part, method)
         part.started()
+        built.append(part)
         return {'root': str(root), 'host': host, 'ctl': ctl, 'api': api, 'part': part,
                 'tmp': tmp_path, 'monkeypatch': monkeypatch}
     yield build
+    for old in built:
+        old.flush_prefs()
     suite_oodle.reset()
 
 
