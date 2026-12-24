@@ -385,7 +385,7 @@ def selftest():
     import importlib
     lines, bad = [f'{APP_NAME} {VERSION} selftest  frozen={bool(getattr(sys, "frozen", False))}'], 0
     modules = ['overtime_roster.app.controller', 'overtime_roster.window.api', 'overtime_roster.window.host',
-               'overtime_roster.window.server', 'nhl24_core']
+               'overtime_roster.window.server', 'nhl24_core', 'nhl24_core.overall']
     if getattr(sys, 'frozen', False) or have_pywebview():
         modules.append('webview')
     for name in modules:

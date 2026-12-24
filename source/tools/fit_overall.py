@@ -1,7 +1,7 @@
-"""Regenerate franchise_overall_weights.json from a STOCK NHL 24 roster copy (reference tool for tools/fit_overall.py).
+"""Regenerate nhl24_core/overall_weights.json from a STOCK NHL 24 roster copy.
 
 Usage (never on a live save; copy the slot folder first):
-  python -I franchise_fit_overall.py <path-to-source-dir> <roster-slot-folder-copy> <out.json>
+  python -I tools/fit_overall.py <path-to-source-dir> <roster-slot-folder-copy> <out.json>
 
 Fits overall = intercept + sum(w * attribute) by least squares, pooled F (C/LW/RW), D (LD/RD) and G, on every rated,
 named player whose stored overall (hFLF) is EA's own (a stock roster: no app ratings edits). Prints 5-fold

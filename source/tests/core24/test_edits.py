@@ -581,6 +581,9 @@ def test_franchise_check_and_fix(roster):
     assert bool(players.franchise_check(r._world, [w]))
     assert not any(p['rule'] == 'franchise_overall' for p in r.problems()['blocking'])
     assert any(p['rule'] == 'franchise_overall' for p in r.problems()['warnings'])
+    quick = r.problems(odd=False)                       # the save and the trial previews only need the damage
+    assert quick['blocking'] == r.problems()['blocking']
+    assert not any(p['rule'] == 'franchise_overall' for p in quick['warnings'])
     r.franchise_fix(ids=[w])
     assert not bool(players.franchise_check(r._world, [w]))
     assert r._world.overall(w) == stored

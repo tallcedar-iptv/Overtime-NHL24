@@ -322,7 +322,7 @@ hand, set by hand). Each row's per-row key is `rating:<roster player id>`.
 NHL 24 **Franchise recomputes every player's overall from his attributes** and ignores the stored `hFLF`. For players nobody
 touched the two agree (2251 of 2251 measured). `nhl24_core/overall.py` is the only place that knows the formula: our own
 least-squares fit (weights in `overall_weights.json`, regenerate with `tools/fit_overall.py`; F = C/LW/RW, D = LD/RD, G),
-95.4% exact and 99.5% within 1 against a Franchise save. `value(kind, attrs)` is the overall; `solve(kind, base, target,
+95.35% exact and 99.64% within 1 against the 3657 skaters of a Franchise save (96.7% exact on all 9067 rated players of a stock roster). The few slightly negative weights (endurance, pokeCheck) are kept: clipping them to 0 drops it to 87.5%. `solve` moves only attributes with weight 0.01 or more (not fighting, discipline, aggression; faceoffs never unless a centre). `value(kind, attrs)` is the overall; `solve(kind, base, target,
 movable=None, profile=None)` shifts the movable attributes by one common amount so `value` hits the target.
 
 **Invariant: every write of `hFLF` equals `overall.value()` of the attributes written.** Writers: `players.write_overall`
@@ -354,8 +354,8 @@ be shown. They keep their values. See `docs/STRATEGY24.md` for the evidence behi
 | `undo()` / `redo()` | `{message, players}`; `EditError` when there is nothing. The bytes are exactly as before. |
 | `edits()` | `[{id, kind, message, changes, players, when}]`, newest first, undone ones left out. `kind`: `player create move trade release lines repair strategy csv update franchise` |
 | `discard()` | Takes back every edit since it was opened or last saved; redo is cleared |
-| `problems()` | `{blocking: [Problem], warnings: [Problem]}` |
-| `franchise_check()` | `{count, rows: [{id, name, team, stored, franchise}]}`: players whose stored overall is 2 or more from what Franchise works out (at most 500 rows) |
+| `problems(odd=True)` | `{blocking: [Problem], warnings: [Problem]}`; `odd=False` skips the oddities (numbers, letters, Franchise overall), about 2.4 times faster, for callers that need only `blocking` |
+| `franchise_check()` | `{count, rows: [{id, name, team, stored, franchise}]}`: players whose stored overall is 2 or more from what Franchise works out (at most 500 rows); cards the formula clamps at 99 with a stored overall of 95 or more (EA legend cards) are left out |
 | `save(slot=None, name=None, backups=None, overwrite=False)` | SaveResult |
 
 **Problem**: `{rule, message, team, player}`. Blocking ones are damage the edits made (a roster row without a player, a player

@@ -202,6 +202,8 @@ def write_overall(world, w, target, movable=None, base=None, profile=None):
     This is the only place that writes the overall without writing it from attributes already on the card."""
     kind = O.kind_of(world.group(w))
     now = attrs_of(world, w)
+    if movable is None:
+        movable = O.default_movable(kind, world.position(w))
     attrs, achieved = O.solve(kind, {**now, **(base or {})}, target, movable=movable, profile=profile)
     set_attributes(world, w, {k: v for k, v in attrs.items() if v != now[k]})
     world.set_rating(w, 'hFLF', achieved)
@@ -229,19 +231,24 @@ def overall_check(world, w, overall=None, new=None):
     """(what Franchise makes of his attributes, a sentence when the overall is far from it or None)"""
     derived = franchise_overall(world, w, new)
     shown = world.overall(w) if overall is None else overall
-    off = f'Franchise will show {derived}: the game works the overall out from the attributes.' \
+    off = f'Franchise will show about {derived}: the game works the overall out from the attributes.' \
         if abs(shown - derived) >= 2 else None
     return derived, off
 
 
+LEGEND = 95            # a stored overall from here up, with the formula at its 99 clamp, is not touched
+
+
 def franchise_check(world, ids=None):
-    """Rated players whose stored overall is 2 or more from what Franchise works out from their attributes."""
+    """Rated players whose stored overall is 2 or more from what Franchise works out from their attributes. Left out:
+    a card the formula clamps at 99 while the stored overall is 95 or more (EA's legend cards, e.g. Lemieux and
+    Gretzky): the formula was not fitted up there and nothing shows Franchise disagrees with EA. Needs an in-game check."""
     out = []
     for w in (sorted(world.rated) if ids is None else ids):
         if w not in world.rated:
             continue
         stored, franchise = world.overall(w), franchise_overall(world, w)
-        if abs(stored - franchise) >= 2:
+        if abs(stored - franchise) >= 2 and not (franchise >= O.MAX_OVR and stored >= LEGEND):
             out.append({'id': w, 'name': world.name(w), 'team': world.team_name(world.club(w)), 'stored': stored,
                         'franchise': franchise})
     return out
@@ -340,7 +347,7 @@ def edit(world, w, changes):
             said.append(f'Overall {before} -> {after}')
     elif 'overall' in new:
         write_overall(world, w, new['overall'])
-        said.append('Attributes moved to back the overall')
+        said.append(f'Ratings moved to give overall {new["overall"]}')
     if 'position' in new:
         world.set_bio(w, 'gkKW', W.POSITION_CODES[new['position']])
         world.set_bio(w, 'vjla', W.OLD_POSITIONS[new['position']])

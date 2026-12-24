@@ -317,9 +317,16 @@ class RosterCtl(Part):
         changes, wrong = self._parse(p, typed)
         attributes = {k: v for k, v in changes.items() if k in self._attributes(p)}
         overall, warning = changes.get('overall', p['overall']), ''
-        if attributes and 'overall' not in typed:
+        if attributes:
             seen = self.ctl.session.roster.preview_overall(p['id'], attributes)
-            overall, warning = seen['overall'], seen['warning'] or ''
+            typed_overall = changes.get('overall')
+            if typed_overall is not None and typed_overall != seen['overall']:
+                warning = f"These ratings give {seen['overall']} in Franchise; that is the overall that will be saved."
+            else:
+                warning = seen['warning'] or ''
+            overall = seen['overall']
+        elif changes.get('overall') not in (None, p['overall']):
+            warning = 'The ratings will move to give this overall.'
         return {'problems': wrong, 'overall': overall, 'warning': warning}
 
     def _newer(self, seq):
@@ -477,7 +484,6 @@ class RosterCtl(Part):
         made = self.ctl.edit(lambda r: r.franchise_fix(), tab='roster')
         if 'error' in made:
             return {'error': made['error']}
-        self.ctl.changed('roster', 'rail')
         return {'changed': made['changed'], 'message': made['message']}
 
     def problems(self):

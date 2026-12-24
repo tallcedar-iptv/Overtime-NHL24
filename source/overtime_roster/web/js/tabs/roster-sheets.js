@@ -65,7 +65,7 @@ const FIRST = 40;
 function Group({ g, onGo, onFix }) {
   const [all, setAll] = useState(false);
   const rows = all ? g.rows : g.rows.slice(0, FIRST);
-  return html`<div class="ro-ck-group"><h4 class="ro-sheet-h">${g.title} (${g.rows.length})</h4><p class="small-note">${g.help}</p>
+  return html`<div class="ro-ck-group"><h4 class="ro-sheet-h">${g.title}${g.rule !== 'franchise_overall' && ` (${g.rows.length})`}</h4><p class="small-note">${g.help}</p>
     ${g.rule === 'franchise_overall' && onFix && html`<${Button} kind="pick" className="ro-franchise-fix" onClick=${onFix}>Make Franchise-ready<//>`}
     <ul class="ro-sheet-list">${rows.map((r, i) => html`<li key=${i}>${r.text}${(r.team || r.player) && html` <${Button} kind="link" onClick=${() => onGo(r)}>Go there<//>`}</li>`)}</ul>
     ${!all && g.rows.length > FIRST && html`<${Button} kind="link" onClick=${() => setAll(true)}>Show the other ${g.rows.length - FIRST}<//>`}</div>`;

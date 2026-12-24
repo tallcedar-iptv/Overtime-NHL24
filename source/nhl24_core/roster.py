@@ -212,8 +212,7 @@ class Roster:
                 raise EditError(f'There is no attribute {k}.')
             new[k] = players._int(v, *players.ATTRIBUTE, k)
         overall = players.overall_after(world, w, new)
-        derived, warning = players.overall_check(world, w, overall, new)
-        return {'overall': overall, 'derived': derived, 'warning': warning}
+        return {'overall': overall, 'derived': overall, 'warning': None}
 
     def franchise_check(self):
         """The players whose overall Franchise would work out differently from the stored one."""
@@ -604,7 +603,7 @@ class Roster:
                     if (gold, silver) != (d['gold'], d['silver']):
                         change.update(gold=gold, silver=silver)
                 if change:
-                    if 'overall' not in change:         # the file says what the overall is: it stays
+                    if 'overall' not in change:         # a row with attributes: the overall follows them; a row without: the file's overall stays
                         change['overall'] = now['overall']
                     rows.append((pid, change))
             except (ValueError, TypeError) as e:
@@ -787,23 +786,25 @@ class Roster:
         self._world = World(self._db)
 
     # --- problems
-    def problems(self):
+    def problems(self, odd=True):
+        """{blocking, warnings}. `odd=False` skips the oddities (numbers, letters, the Franchise overall: about half the
+        time) for callers that only need `blocking`."""
         if self._start is None:
-            self._start = {(p['rule'], p['key']) for p in _problems(World(bytearray(self._opened)))[0]}
-        damage, odd = _problems(self._world, self._clubs)
+            self._start = {(p['rule'], p['key']) for p in _problems(World(bytearray(self._opened)), want_odd=False)[0]}
+        damage, oddities = _problems(self._world, self._clubs, odd)
         blocking = [p for p in damage if (p['rule'], p['key']) not in self._start]
         old = [p for p in damage if (p['rule'], p['key']) in self._start]
 
         def clean(rows):
             return [{k: p[k] for k in ('rule', 'message', 'team', 'player')} for p in rows]
-        return {'blocking': clean(blocking), 'warnings': clean(old + odd)}
+        return {'blocking': clean(blocking), 'warnings': clean(old + oddities)}
 
     # --- saving
     def save(self, slot=None, name=None, backups=None, overwrite=False):
         target = slot or self.slot
         path = slots.slot_path(self.savedata, target)
         slots.refuse_while_playing()
-        blocking = self.problems()['blocking']
+        blocking = self.problems(odd=False)['blocking']
         if blocking:
             raise SaveError(f"The roster has {len(blocking)} problem{'s' if len(blocking) != 1 else ''} the game cannot "
                             f"take, so it was not saved. {blocking[0]['message']}", 'problems', problems=blocking)
@@ -817,9 +818,9 @@ class Roster:
         return out
 
 
-def _problems(world, clubs=()):
+def _problems(world, clubs=(), want_odd=True):
     """(damage, oddities): lists of {rule, key, message, team, player}. `clubs`: teams that must be there, also when nobody
-    is left on them."""
+    is left on them. `want_odd=False` leaves the oddities empty and does not work them out."""
     damage, odd = [], []
 
     def add(to, rule, key, message, team=None, player=None):
@@ -852,6 +853,8 @@ def _problems(world, clubs=()):
                     add(damage, 'no_ratings', w, f'{world.name(w)} has no ratings.', number, w)
         for text in lineups.problems(world, number):
             add(damage, 'lines', (number, text.split(':')[0]), f'{world.team_name(number)}: {text}', number)
+        if not want_odd:
+            continue
         members = world.members(number)
         worn = {}
         for w in members:
@@ -869,7 +872,7 @@ def _problems(world, clubs=()):
     rows = [(row['toWX'], number) for number, rs in world.teams.items() for row in rs]
     if len({k for k, _n in rows}) != len(rows):
         add(damage, 'row_keys', ROWS, 'Two roster rows have the same place.')
-    off = len(players.franchise_check(world))
+    off = len(players.franchise_check(world)) if want_odd else 0
     if off:
         add(odd, 'franchise_overall', 'roster', f"{off} player{'s' if off != 1 else ''} will show a different overall in "
             'Franchise (the game works it out from the attributes). Use Make Franchise-ready.')
