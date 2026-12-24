@@ -43,13 +43,13 @@
   function config(q) {
     const parameters = { nhl24kitPreview: "1" };
     for (const [k, v] of q) if (k !== "movie" && k !== "view" && k !== "band" && k !== "bg") parameters[k] = v;
-    const rate = idle ? 1 : (q.get("instant") === "0" ? 30 : 20);
+    const rate = q.get("instant") === "0" ? 30 : 20;
     return { url: q.get("movie") + "?v=" + encodeURIComponent(MV), parameters, frameRate: rate };
   }
   function nextFrame() { return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
   function tell(type, seq) { if (window.parent !== window) window.parent.postMessage({ type, seq }, "*"); }
   async function pump() {
-    if (busy || !pending) return;
+    if (busy || !pending || idle) return;
     const msg = pending; pending = null;
     if (msg.query === lastQuery && !msg.force) { tell("ot24-preview-shown", msg.seq); return pump(); }
     busy = true;
@@ -64,6 +64,7 @@
     next.style.opacity = "1";
     if (shown) shown.remove();                      // removing the element destroys its instance
     shown = next; lastQuery = msg.query; busy = false;
+    if (idle) shown.pause();
     tell("ot24-preview-shown", msg.seq);
     pump();
   }
@@ -74,7 +75,8 @@
       const now = !!e.data.idle;
       if (now === idle) return;
       idle = now;
-      if (lastQuery !== null) { pending = pending || { query: lastQuery, seq: -1, force: true }; pump(); }
+      if (shown) { if (idle) shown.pause(); else shown.play(); }
+      if (!idle) pump();                            // a query that arrived while idle is loaded now, once
     }
   });
   window.addEventListener("load", () => {
