@@ -49,8 +49,8 @@ def test_missing_ruffle_reports_failure_and_does_not_throw():
 def test_a_load_that_never_finishes_fails_and_the_next_query_still_loads():
     log, posts = run('hang')
     types = [(p['type'], p['seq']) for p in posts[1:]]
-    assert types == [('ot24-preview-failed', 1), ('ot24-preview-shown', 2)]
-    assert ['remove', 1] in log                            # the stuck player is removed
+    assert types == [('ot24-preview-shown', 1), ('ot24-preview-failed', 2), ('ot24-preview-shown', 3)]
+    assert ['remove', 2] in log                            # the stuck player is removed
 
 
 def test_a_failed_load_keeps_the_good_picture_and_a_retry_is_not_ignored():
@@ -68,3 +68,15 @@ def test_rapid_queries_coalesce_to_the_newest():
     loads = kinds(log, 'load')
     assert len(loads) == 2 and loads[-1][4] == '5'
     assert [p['seq'] for p in posts if p['type'] == 'ot24-preview-shown'] == [1, 5]
+
+
+def test_a_cold_first_load_is_retried_once_before_it_is_reported():
+    log, posts = run('cold-retry')
+    assert [(p['type'], p['seq']) for p in posts[1:]] == [('ot24-preview-shown', 1)]   # no failure in between
+    assert len(kinds(log, 'load')) == 2 and ['remove', 1] in log
+
+
+def test_a_cold_first_load_that_fails_twice_reports_failure_once():
+    log, posts = run('cold-fail')
+    assert [(p['type'], p['seq']) for p in posts[1:]] == [('ot24-preview-failed', 1)]
+    assert len(kinds(log, 'load')) == 2

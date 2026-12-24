@@ -64,9 +64,16 @@ if (scenario === 'idle') {
   send(q(1)); await sleep(100);
   send(q(2)); await sleep(100);
 } else if (scenario === 'hang') {
-  behaviour.load = (p) => (p.id === 1 ? new Promise(() => {}) : Promise.resolve());
-  send(q(1)); await sleep(300);
+  behaviour.load = (p) => (p.id === 2 ? new Promise(() => {}) : Promise.resolve());
+  send(q(1)); await sleep(150);
   send(q(2)); await sleep(300);
+  send(q(3)); await sleep(300);
+} else if (scenario === 'cold-retry') {                // the first load never finishes; the one retry works
+  behaviour.load = (p) => (p.id === 1 ? new Promise(() => {}) : Promise.resolve());
+  send(q(1)); await sleep(400);
+} else if (scenario === 'cold-fail') {                 // both tries hang: one failure, only after the second
+  behaviour.load = () => new Promise(() => {});
+  send(q(1)); await sleep(400);
 } else if (scenario === 'failure-keeps-picture') {
   behaviour.load = async (p) => { if (p.id === 2) throw new Error('boom'); };
   send(q(1)); await sleep(150);

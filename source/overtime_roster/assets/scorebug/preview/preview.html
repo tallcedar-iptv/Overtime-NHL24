@@ -80,7 +80,9 @@
       // keep the picture that is showing (and lastQuery), so the same query can be sent again
       console.warn("preview load failed", e);
       if (next) { try { next.remove(); } catch (e2) { /* already gone */ } }
-      tell("ot24-preview-failed", msg.seq);
+      // nothing drawn yet (a cold start): try this first load once more, and stay quiet until it has failed twice
+      if (!shown && !msg.retried && !pending) pending = { ...msg, retried: true };
+      else if (!(!shown && pending)) tell("ot24-preview-failed", msg.seq);
     } finally {
       busy = false;
       pump();

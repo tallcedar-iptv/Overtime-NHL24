@@ -122,7 +122,7 @@ export default function SuiteScorebug({ go, active }) {
     const onMsg = (e) => {
       const win = frameRef.current && frameRef.current.contentWindow;
       if (!win || e.source !== win || !e.data) return;
-      if (e.data.type === 'ot24-preview-ready') setFrameReady(true);
+      if (e.data.type === 'ot24-preview-ready') { setFrameReady(true); setFailed(false); }
       if (e.data.type === 'ot24-preview-shown') {
         firstShownRef.current = true; setFirstShown(true); setFailed(false);
         if (e.data.seq === seqRef.current) setShownView(pendingView.current);
@@ -137,10 +137,10 @@ export default function SuiteScorebug({ go, active }) {
   }, []);
   useEffect(() => { setFrameReady(false); setFirstShown(false); setFailed(false); firstShownRef.current = false; }, [frameSrc]);
   useEffect(() => {          // the frame answers 'shown' or 'failed' by itself; this is for a page that never loads
-    if (!frameSrc || firstShown) return undefined;
+    if (!frameSrc || frameReady || firstShown) return undefined;   // once the frame is up, it reports on its own
     const t = setTimeout(() => setFailed(true), PREVIEW_START_MS);
     return () => clearTimeout(t);
-  }, [frameSrc, firstShown]);
+  }, [frameSrc, frameReady, firstShown]);
   const [local, setLocal] = useState({});
   const localTimers = useRef({});
   const confirmed = u && u.preview_options;
