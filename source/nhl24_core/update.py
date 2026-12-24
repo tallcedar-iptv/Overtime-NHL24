@@ -38,6 +38,7 @@ SWITCHES = (
      'A guess from numbers, not EA\'s formula.', False, 'MoneyPuck.com, NHL Edge, NHL.com, AHL'))
 SPARE = (*range(40, 99), *range(10, 40), *range(1, 10))     # the order free numbers are handed out in
 CAP = 84                # the highest overall given to a player nobody has rated
+NEED = {'F': 12, 'D': 6, 'G': 2}        # the least a club has to dress
 DEFAULTS = {key: default for key, _l, _n, default, _s in SWITCHES}
 # first names that are the same man
 ALIASES = [{'alexander', 'alex', 'alexandre', 'aleksander', 'aleksandr', 'sasha'}, {'matthew', 'matt', 'mathew'},
@@ -147,6 +148,7 @@ class Run:
         self.touched = set()            # teams that lost or won a player
         self.unhand = {'club': set(), 'number': set(), 'letter': set(), 'lines': set()}
         self.new = set()                # ids of players made here
+        self.missing, self.farm_missing = [], []    # real players not in the game yet
         self.hurt = {}                  # club number -> ids out hurt
         self.ratings = []               # raw-stat rows the ratings model looked at
         self.rating_counts = {}         # plan_estimated scope counts: change/same/skipped/unmatched/outside/total/nhl_ahl
@@ -227,6 +229,7 @@ class Run:
                 farm_missing.append((p, number))
             else:
                 self.farm[w] = (p, number)
+        self.missing, self.farm_missing = missing, farm_missing
         self._hurt()
         numbers = {NUMBERS[c] for c in self.clubs}
         if self.on['releases']:
@@ -302,11 +305,43 @@ class Run:
                 if w not in self.place and self.world.club(w) == number and norm(p['name']) not in listed:
                     self.place[w] = (None, number)
 
+    def _release_plan(self, world, cands, base):
+        """Which of `cands` may leave while the club keeps NEED per position: those beyond what `base` (the
+        players who stay anyway) and the minimum need. The weakest go first."""
+        by = {g: [] for g in NEED}
+        for w in cands:
+            by[world.group(w)].append(w)
+        out = set()
+        for g, ws in by.items():
+            keep = max(0, NEED[g] - base.get(g, 0))
+            extra = max(0, len(ws) - keep)
+            ws.sort(key=lambda w: (world.overall(w) if w in world.rated else 0, -w))
+            out.update(ws[:extra])
+        return out
+
     def _releases(self, numbers):
         world = self.world
         for number in sorted(numbers):
-            for w in list(world.members(number)):
-                if w in self.place:
+            base = {g: 0 for g in NEED}
+            for w, (_p, n) in self.place.items():
+                if n == number:
+                    base[world.group(w)] += 1
+            if self.on['create']:
+                for p, n in self.missing:
+                    if n == number and self.matcher.twin(p) is None:
+                        base[group(players.position_of(p))] += 1
+            members = list(world.members(number))
+            cands = [w for w in members if w not in self.place]
+            fixed = set()
+            for w in cands:
+                key = f'release:{w}'
+                if (w in self.hand['club'] and key not in self.take) or key in self.skip:
+                    fixed.add(w)
+                    base[world.group(w)] += 1
+            releasable = [w for w in cands if w not in fixed]
+            release = self._release_plan(world, releasable, base)
+            for w in cands:
+                if w in releasable and w not in release:
                     continue
                 farm = self.farm.get(w, (None, 0))[1]
                 by_hand = 'You put him on this club.' if w in self.hand['club'] else ''
@@ -408,16 +443,56 @@ class Run:
                 except EditError as e:
                     self._fail(w, e)
 
+    def _farm_base(self, number, world):
+        """Group counts of the AHL players who will be on this club after its moves and newcomers, before filler."""
+        base = {g: 0 for g in NEED}
+        for w, (_p, n) in self.farm.items():
+            if w in self.place:
+                continue
+            now = world.club(w)
+            moves = (now != n and w not in self.new
+                     and not (1 <= now <= 32 and not self.on['releases']))
+            if n == number:
+                if now == number or moves:
+                    base[world.group(w)] += 1
+            elif now == number and not moves:
+                base[world.group(w)] += 1
+        for w, (_p, n) in self.place.items():
+            if w not in self.farm and world.club(w) == number:
+                base[world.group(w)] += 1
+        for w in self.new:
+            if w not in self.farm and w not in self.place and world.club(w) == number:
+                base[world.group(w)] += 1
+        if self.on['ahl_create']:
+            for p, n in self.farm_missing:
+                if n == number and len(p['birth']) == 10 and p['last'] and self.matcher.twin(p) is None:
+                    base[group(players.position_of(p))] += 1
+        return base
+
     def _farm_releases(self):
-        """AHL players on no AHL list (and on no NHL list here) leave the AHL club for free agents.
+        """AHL players on no AHL list (and on no NHL list here) leave the AHL club for free agents, except those
+        the club still needs to dress its minimum at their position.
 
         Only when most AHL clubs were listed: a failed or partial feed must never empty the AHL rosters."""
         if len(self.ahl_team_numbers) < 16:
             return
         world = self.world
         for number in sorted(self.ahl_team_numbers):
-            for w in list(world.members(number)):
-                if w in self.farm or w in self.place or w in self.new:
+            members = list(world.members(number))
+            cands = [w for w in members if w not in self.farm and w not in self.place and w not in self.new]
+            if not cands:
+                continue
+            base = self._farm_base(number, world)
+            fixed = set()
+            for w in cands:
+                key = f'release:{w}'
+                if (w in self.hand['club'] and key not in self.take) or key in self.skip:
+                    fixed.add(w)
+                    base[world.group(w)] += 1
+            releasable = [w for w in cands if w not in fixed]
+            release = self._release_plan(world, releasable, base)
+            for w in cands:
+                if w in releasable and w not in release:
                     continue
                 by_hand = 'You put him on this club.' if w in self.hand['club'] else ''
                 if self._go('ahl', 'release', w, number, f'{self._where(number)} -> Free agents',
@@ -449,7 +524,7 @@ class Run:
             return
         mine = list(world.members(number))
         level = median(world.overall(w) for w in mine) if mine else 60
-        for g, need in (('F', 12), ('D', 6), ('G', 2)):
+        for g, need in NEED.items():
             short = need - sum(world.group(w) == g for w in mine)
             if short <= 0:
                 continue

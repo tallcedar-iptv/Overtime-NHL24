@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.18
+
+- **Fixed persistent Update & save differences:** after applying and saving a roster update, Patch could still show
+  release/fill changes for AHL fringe goalies. `_farm_releases()` sent unlisted AHL goalies to free agents, dropping
+  clubs below the 2-goalie minimum, and `_man()` immediately re-signed free-agent goalies (including the same
+  players) to restore the floor; the next Check released them again, sometimes with number/rating changes when a
+  goalie moved back into AHL scope. Releases in `nhl24_core/update.py` now keep each club's positional minimum
+  (12 F, 6 D, 2 G): unlisted players beyond the minimum are still released weakest-first, while players needed for the
+  minimum (including fillers) stay, so preview/apply/Check converges to 0 changes. Hand edits and skipped changes stay
+  protected.
+- **Update & save review flow:** `overtime_roster/app/rosterupdate_ctl.py` now includes ticked hand-edit conflicts in
+  the one-click chosen gate (so a ticked conflict can be applied alone), counts only untaken conflicts as left for
+  review, and skips saving/logging a fake update when Apply made no actual roster change.
+- Tests added for AHL minimum/surplus/fill idempotency and for Update & save taking a conflict alone. Verified on a
+  temp copy of a real save with cached data and saved bases: repeated apply cycles leave 0 changes and 0 conflicts.
+
 ## 0.1.17
 
 - **2027 Prospects update UI in Patch:** new `prospectupdate_ctl.py` part (off by default) with slice

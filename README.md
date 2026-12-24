@@ -5,9 +5,19 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.17** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.18** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.18
+
+- **No more phantom Update & save differences:** fixed the AHL release/fill loop where fringe goalies were sent to free
+  agents and immediately re-signed to meet the 2-goalie minimum, leaving repeating release/fill (and number/rating)
+  changes after Apply and Save. Releases now keep each club's 12 F / 6 D / 2 G minimum; genuine surplus unlisted players
+  are still released, and minimum fillers stay, so Check/Update & save converges to 0 changes.
+- **Update & save review fixes:** ticked hand-edit conflicts are now included in the one-click chosen count, only
+  untaken conflicts are reported as left for review, and a no-op Apply no longer saves/reports fake changes.
+- Everything from 0.1.17 (Patch 2027 Prospects update card, seed/model/apply engine, off by default) is unchanged.
 
 ## What's new in 0.1.17
 
@@ -132,7 +142,7 @@ Current version: **0.1.17** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.17` GitHub Release carry the rebuilt 0.1.17 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.18` GitHub Release carry the rebuilt 0.1.18 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

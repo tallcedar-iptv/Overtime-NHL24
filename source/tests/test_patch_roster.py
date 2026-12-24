@@ -200,6 +200,20 @@ def test_update_and_save_does_check_apply_and_save_in_one_step(app, web):
     assert 'already' in ctl.status['text']
 
 
+def test_update_and_save_can_take_a_conflict_alone(app, web):
+    """Update & save applies a hand-edit conflict when it is the only thing ticked."""
+    ctl, api, fake = app
+    ctl.edit(lambda r: r.add(1))
+    run(ctl, api.rosterupdate_check)
+    api.rosterupdate_club('ANA', False)
+    api.rosterupdate_club('WPG', False)
+    api.rosterupdate_take('letter:1', True)
+    assert view(ctl)['chosen'] == 1
+    run(ctl, api.rosterupdate_run)
+    assert ctl.session.roster.value == 3 and fake.disk['RosterCustom0'] == 3
+    assert view(ctl)['now']['updated_count'] == 1 and 'saved' in ctl.status['text'].lower()
+
+
 def test_an_update_taken_back_and_saved_is_not_called_updated(app):
     ctl, api, fake = app
     run(ctl, api.rosterupdate_check)

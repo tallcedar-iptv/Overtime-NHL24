@@ -407,8 +407,8 @@ class RosterUpdateCtl(Part):
                 with c.lock:
                     self._compare(session, options, sources)
                     plan = self.plan
-                    chosen = sum(x['key'] not in self.skip for x in plan['changes'])
-                    conflicts = len(plan['conflicts'])
+                    chosen = self._chosen()
+                    conflicts = sum(1 for x in plan['conflicts'] if x['key'] not in self.take)
                     if not chosen:
                         return {'chosen': 0, 'conflicts': conflicts, 'saved': False}
                     made = c.edit(lambda r: r.apply_update(skip=sorted(self.skip), take=sorted(self.take)),
@@ -422,6 +422,8 @@ class RosterUpdateCtl(Part):
                         if self.applied['had_ratings']:
                             self._keep_bases(session, plan.get('ratings'), sorted(self.skip))
                     self._compare(session, options)
+                    if not made['changed']:
+                        return {'chosen': 0, 'conflicts': conflicts, 'saved': False, 'unchanged': True}
                     result = session.save()
                     return {'chosen': sum(made['done'].values()), 'conflicts': conflicts, 'saved': True,
                             'backup': result.get('backup'), 'failed': len(made['failed'])}
@@ -441,7 +443,9 @@ class RosterUpdateCtl(Part):
             self._end()
             if not result['saved']:
                 n = result['conflicts']
-                if n:
+                if result.get('unchanged'):
+                    c.say('Nothing had to be changed.', 'good')
+                elif n:
                     c.say(f"{session.name}: {_count(n, 'difference')} left for review (changed by you). Nothing was saved.",
                           'caution')
                 else:

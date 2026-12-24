@@ -25,6 +25,7 @@ class FakeWeb:
     def __init__(self, r):
         self.clubs, self.letters, self.asked, self.broken = {}, {}, [], {}
         self.pages, self.ahl = {}, {}
+        self.ahl_clubs = AHL
         self.ovr, self.no_edge, self.thin = {}, set(), {}      # for the rating refresh's numbers
         for code, number in NUMBERS.items():
             rows = []
@@ -254,14 +255,15 @@ class FakeWeb:
             return ('(' + json.dumps({'current_season_id': '94',
                 'regularSeasons': [{'id': s, 'name': f'{s} Regular Season'} for s in ('94', '90', '86')],
                 'teams': [{'id': -1, 'name': 'All Teams'}, *(
-                    {'id': str(i), 'name': n, 'team_code': f'T{i}'} for i, n in enumerate(AHL))]}) + ')').encode()
+                    {'id': str(i), 'name': n, 'team_code': f'T{i}'} for i, n in enumerate(getattr(self, 'ahl_clubs', AHL)))]}) + ')').encode()
         if m := re.search(r'view=players&season=(\d+).*position=(skaters|goalies)', url):
             return self.ahl_stats_page(m[2], int(m[1]))
         if m := re.search(r'moneypuck\.com/moneypuck/playerData/seasonSummary/(\d+)/regular/(skaters|goalies)\.csv$',
                           url):
             return self.moneypuck_csv(m[2], int(m[1]))
         if m := re.search(r'view=roster&season_id=94&team_id=(\d+)$', url):
-            rows = self.ahl.get(AHL[int(m[1])]) or [dict(FILLER, name=f'Nobody Fillerman{m[1]}x{i}') for i in range(12)]
+            clubs = getattr(self, 'ahl_clubs', AHL)
+            rows = self.ahl.get(clubs[int(m[1])]) or [dict(FILLER, name=f'Nobody Fillerman{m[1]}x{i}') for i in range(12)]
             return ('(' + json.dumps({'roster': [{'sections': [
                 {'title': 'Forwards', 'data': [{'row': x} for x in rows]},
                 {'title': 'Team Personnel', 'data': [{'row': {'name': 'A Coach', 'role': 'Head Coach'}}]}]}]}) + ')').encode()
@@ -526,6 +528,106 @@ def test_what_was_done_by_hand_stays(roster, web, backups):
     later.apply_update(take=[f"move:{moved['id']}"])
     assert moved['id'] in ids(later, 'MTL') and made in ids(later, 'NYR')
     assert f"move:{moved['id']}" not in {c['key'] for c in later.preview_update(refresh=False)['conflicts']}
+
+
+def all_ahl_lists(r):
+    """A synthetic AHL list for every game AHL club, matching its roster; the keys map back to the club."""
+    out = {}
+    for n in range(37, 69):
+        name = r.team(n)['team']['name']
+        rows = []
+        for p in r.team(n)['players']:
+            card = {f['key']: f['value'] for f in r.player(p['id'])['fields']}
+            h = max(0, int(card['height']))
+            rows.append({'name': f"{p['first'].split()[0]} {p['last']}", 'birthdate': card['birth'],
+                         'position': p['position'], 'shoots': p['hand'], 'height_hyphenated': f'{h // 12}-{h % 12}',
+                         'w': str(card['weight']), 'tp_jersey_number': str(p['number'])})
+        out[f'{name} Synthetic'] = rows
+    return out
+
+
+def test_ahl_release_keeps_a_goal_to_fill_the_minimum(roster, web):
+    """A fringe AHL goalie the club still needs for its second goalie is not released and filled again."""
+    r = roster
+    lists = all_ahl_lists(r)
+    for n in range(37, 69):
+        players = r.team(n)['players']
+        goalies = [p for p in players if p['group'] == 'G']
+        if len(goalies) != 2:
+            continue
+        drop = goalies[1]
+        card = {f['key']: f['value'] for f in r.player(drop['id'])['fields']}
+        key = f"{r.team(n)['team']['name']} Synthetic"
+        lists[key] = [x for x in lists[key] if not (x['birthdate'] == card['birth']
+                                                    and x['name'].split()[-1] == drop['last'])]
+        web.ahl_clubs, web.ahl = list(lists), lists
+        u = r.preview_update()
+        assert not [c for c in u['changes'] if c['id'] == drop['id']]
+        assert not [c for c in u['changes'] if c['switch'] == 'ahl' or c['key'].startswith('fill:')]
+        assert u['conflicts'] == []
+        r.apply_update()
+        again = r.preview_update(refresh=False)
+        assert again['changes'] == [] and again['conflicts'] == []
+        assert r.player(drop['id'])['team'] == n
+        assert sum(p['group'] == 'G' for p in r.team(n)['players']) == 2
+        return
+    pytest.skip('no AHL club with two goalies')
+
+
+def test_ahl_release_surplus_keeps_the_minimum_and_is_idempotent(roster, web):
+    """An unlisted spare forward still leaves; the club keeps 12 forwards and the next preview is empty."""
+    r = roster
+    lists = all_ahl_lists(r)
+    for n in range(37, 69):
+        players = r.team(n)['players']
+        forwards = [p for p in players if p['group'] == 'F']
+        if len(forwards) <= 12:
+            continue
+        drop = min(forwards, key=lambda p: p['overall'])
+        card = {f['key']: f['value'] for f in r.player(drop['id'])['fields']}
+        key = f"{r.team(n)['team']['name']} Synthetic"
+        lists[key] = [x for x in lists[key] if not (x['birthdate'] == card['birth']
+                                                    and x['name'].split()[-1] == drop['last'])]
+        web.ahl_clubs, web.ahl = list(lists), lists
+        u = r.preview_update()
+        assert [(c['switch'], c['kind']) for c in u['changes'] if c['id'] == drop['id']] == [('ahl', 'release')]
+        r.apply_update()
+        assert r.player(drop['id'])['team'] == 0
+        assert sum(p['group'] == 'F' for p in r.team(n)['players']) >= 12
+        again = r.preview_update(refresh=False)
+        assert again['changes'] == [] and again['conflicts'] == []
+        return
+    pytest.skip('no AHL club with a spare forward')
+
+
+def test_ahl_fill_to_cover_a_moved_goalie_is_not_oscillating(roster, web):
+    """An AHL club that loses a listed goalie fills the hole; the unlisted filler stays and the next preview is empty."""
+    r = roster
+    lists = all_ahl_lists(r)
+    for n in range(37, 69):
+        goalies = [p for p in r.team(n)['players'] if p['group'] == 'G']
+        if len(goalies) != 2:
+            continue
+        other = 38 if n != 38 else 37
+        moved = goalies[1]
+        card = {f['key']: f['value'] for f in r.player(moved['id'])['fields']}
+        key_a, key_b = (f"{r.team(x)['team']['name']} Synthetic" for x in (n, other))
+        row = next(x for x in lists[key_a] if x['birthdate'] == card['birth']
+                   and x['name'].split()[-1] == moved['last'])
+        lists[key_a].remove(row)
+        lists[key_b].append(row)
+        web.ahl_clubs, web.ahl = list(lists), lists
+        u = r.preview_update()
+        assert [c['text'] for c in kinds(u, 'move') if c['id'] == moved['id']] == [
+            f"{r._world.where(n)} -> {r._world.where(other)}"]
+        r.apply_update()
+        assert r.player(moved['id'])['team'] == other
+        assert sum(p['group'] == 'G' for p in r.team(n)['players']) >= 2
+        again = r.preview_update(refresh=False)
+        assert again['changes'] == [] and again['conflicts'] == []
+        assert r.problems()['blocking'] == []
+        return
+    pytest.skip('no AHL club with two goalies')
 
 
 def test_the_ahl(roster, web, backups):
