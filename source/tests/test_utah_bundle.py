@@ -241,6 +241,9 @@ def test_a_lasting_colour_problem_for_the_same_root_starts_no_job(tmp_path, monk
     assert started == [True]
     s.ctl.prefs = {'setup': {'utah_colours': {'state': 'skipped', 'root': ''}}}
     s._retry_utah_colours()
+    assert started == [True]                  # the same game was tried once this session
+    s._utah_colours_tried = ''
+    s._retry_utah_colours()
     assert started == [True, True]
 
 
