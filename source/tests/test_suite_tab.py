@@ -638,7 +638,7 @@ def test_scorebug_flow_style_set_pack_apply_read(tmp_path, make_app, monkeypatch
     sbv = view(app, 'suite_scorebug')
     assert sbv['template']['ok'] is True and sbv['template']['exists'] is True
     assert len(sbv['groups']) and sbv['changed_count'] == 0
-    assert sbv['preview']['url'].startswith('data:image/png;base64,')
+    assert sbv['preview']['url'] == '' and sbv['previewer']['available'] is True
     assert call(app, 'suite_scorebug_style', 'bogus') == {
         'error': suite_scorebug.STYLE_ERROR}
     assert call(app, 'suite_scorebug_set', 'x', '120') == {'ok': True}
@@ -1455,6 +1455,17 @@ def test_scorebug_preview_options_and_previewer_query(tmp_path, make_app):
     assert 'cfg=x%3D120' in view(app, 'suite_scorebug')['previewer']['query']
     assert call(app, 'suite_scorebug_colour', 'UTA', '6cace4', '010101') == {'ok': True}
     assert 'awayColor=0x6CACE4' in view(app, 'suite_scorebug')['previewer']['query']
+
+
+def test_scorebug_preview_png_only_without_ruffle(tmp_path, make_app, monkeypatch):
+    root = plain_root(tmp_path, 'preview-png')
+    app = make_app(root)
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    assert view(app, 'suite_scorebug')['preview']['url'] == ''
+    monkeypatch.setattr(suite_scorebug, 'preview_available', lambda *a, **k: False)
+    assert call(app, 'suite_scorebug_style', 'prime') == {'ok': True}
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    assert view(app, 'suite_scorebug')['preview']['url'].startswith('data:image/png;base64,')
 
 
 def test_scorebug_ea_default_restore_flow(tmp_path, make_app):

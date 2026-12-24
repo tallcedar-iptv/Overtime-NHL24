@@ -817,6 +817,8 @@ class SuiteCtl(Part):
     def _preview_for(self, style, settings, teams, away, home):
         if suite_scorebug.is_default_style(style):
             return {'url': '', 'w': 0, 'h': 0, 'note': suite_scorebug.PREVIEW_NOTE_DEFAULT}
+        if suite_scorebug.preview_available(style):
+            return dict(_EMPTY_PREVIEW)  # the Ruffle previewer shows it; no rough PNG needed
         try:
             teams_arg = {'away': away, 'home': home, 'list': teams}
             png = suite_scorebug.render_preview(style, settings, teams_arg)
