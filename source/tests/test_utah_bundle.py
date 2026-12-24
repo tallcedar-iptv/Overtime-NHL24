@@ -109,8 +109,8 @@ class _Stub:
     """Just enough controller for SetupCtl's Utah helpers."""
 
     def __init__(self, eboot='', prefs=None):
-        self.builds = type('B', (), {'current': type('C', (), {'eboot': eboot})() if eboot else None,
-                                     'all': lambda self: []})()
+        cur = type('C', (), {'eboot': eboot, 'id': 'hajdeo-vram', 'root': '', 'name': 'Tallcedar-native'})() if eboot else None
+        self.builds = type('B', (), {'current': cur, 'all': lambda self: [cur] if cur else []})()
         self.prefs = prefs or {}
         self.logged = []
         self.host = type('H', (), {'log': lambda s, m: self.logged.append(m)})()

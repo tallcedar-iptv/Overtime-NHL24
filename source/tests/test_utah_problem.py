@@ -10,7 +10,7 @@ def _game(tmp_path, monkeypatch):
     (root / 'game' / 'Data').mkdir(parents=True)
     (root / 'game' / 'eboot.bin').write_bytes(b'')
     (root / 'game-UPDATE' / 'Patch').mkdir(parents=True)
-    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self: str(root))
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self, build=None: str(root))
     monkeypatch.setattr(suite_engine, 'game_facts',
                         lambda r: {'shape_ok': True, 'update_present': True, 'writable': True})
     return root
@@ -24,7 +24,7 @@ def test_a_colour_step_that_raises_is_tried_once_over_four_looks(fresh, monkeypa
     set_textures(vram, ('a.dds', 'b.dds'))
     calls = []
 
-    def boom(self):
+    def boom(self, root=None):
         calls.append(1)
         raise RuntimeError('disk exploded')
     monkeypatch.setattr(setup_ctl.SetupCtl, '_apply_utah_colours', boom)

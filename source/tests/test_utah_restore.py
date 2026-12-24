@@ -77,7 +77,7 @@ def test_restore_undoes_colours_applied_in_two_separate_steps(fresh, monkeypatch
     assert read('nhl/ui/a.bin') == new_a and read('nhl/ui/b.bin') == new_b
     assert len(suite_engine.read_undo(str(root), backups)['entries']) == 2
     ctl.remember(setup={'utah_colours': {'applied': True, 'root': str(root), 'when': 'then'}})
-    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self: str(root))
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self, build=None: str(root))
     real_undo = suite_engine.undo_last
     monkeypatch.setattr(suite_engine, 'undo_last', lambda r, b, **k: real_undo(r, b, **{**k, **_wk()}))
     ctl.parts['setup']._run_utah_restore()
