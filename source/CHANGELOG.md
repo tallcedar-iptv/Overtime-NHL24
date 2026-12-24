@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.20
+
+- **Prospect peak cap at 94 (Makar):** projected peak/potential for all prospects is capped at 94, so nobody in the
+  prospect pool touches McDavid's rating. Daxon Rudolph drops 97 -> 94; Landon DuPont stays 94; plenty of 90+
+  defencemen remain (Cripps/McAslan/Shtyrkhunov/Villeneuve 93, Harper 92) and mid-80s ceilings are preserved.
+- **Goalie fix + slight boost:** missing `sv_pct` was previously treated as 0.0, which rated seed goalies 44–46 OVR /
+  67–69 peak. Missing save percentage now uses the league baseline and emits a warning; the goalie curve was raised
+  slightly (seed goalies now 58–59 current, 84–86 peak, top goals 85–86 Elite/Starter) so fresh goalie blood can enter
+  the draft. No goalie is rated on invented save-percentage data.
+- Everything from 0.1.19 (235-player 2027/2028 prospects pack, unsigned draftees folded into 2027, pre-NHL 85 current
+  cap) and 0.1.18 is unchanged.
+
 ## 0.1.19
 
 - **Expanded prospects pack (235 players, 2027 + 2028 classes):** the bundled credited seed now has 141 undrafted

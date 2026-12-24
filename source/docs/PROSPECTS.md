@@ -43,14 +43,17 @@ Model version: `prospects-0.1`; features version: `1.0.0`. Inputs are up to two 
 (GP/G/A/points), league NHLe factor, age, height/weight, draft slot and consensus ranking, and optional WJC
 roster/played flags. The model is deliberately conservative and flags low confidence; it does not pretend to replace
 the calibrated NHL/AHL Centre Ice ratings model, and NHL/AHL roster players are out of scope (`centre_ice` owns them).
-Prospects with zero NHL regular-season games have their projected current overall capped at 85; projected peak
-overall and potential tier/letter are not capped, so once they reach the NHL their potential remains the limit.
+Prospects with zero NHL regular-season games have their projected current overall capped at 85 while pre-NHL. Projected
+peak/potential is capped at **94** (Makar's rating; nobody in the prospect pool touches McDavid's rating), with the
+mid-80s preserved so there are plenty of 90+ defencemen. Once a player is an NHL regular, the central Ratings Model
+owns his rating and his potential/tier is the limit.
 
 Limitations of this first model:
 
-- Goalkeeper save percentage/shot volume are not yet in the canonical season schema, so goalie outputs use the
-  prototype's league baseline/shrinkage and are lower confidence; a later schema revision can add optional `sv_pct`,
-  `shots_against`, `gaa` fields without changing existing rows.
+- Goalkeeper save percentage/shot volume are not yet in the canonical season schema, so missing SV% uses the league
+  baseline (never 0.0) and is flagged low confidence; the goalie curve is slightly more generous (seed top peaks
+  85–86, current 58–59) so fresh starter/elite goalie blood enters the draft. A later schema revision can add optional
+  `sv_pct`, `shots_against`, `gaa` fields without changing existing rows.
 - European and non-Canada WJC data are manual/CSV inputs for now; CHL and College Hockey News are the clean automated
   sources identified in the source report.
 - No franchise start-date changes and no BeAGM save editing; stock 2023–2026 classes are not mass-deleted.

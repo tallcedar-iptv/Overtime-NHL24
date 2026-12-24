@@ -5,9 +5,20 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.19** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.20** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.20
+
+- **Prospect peak cap at 94 (Makar's rating):** no prospect, including Daxon Rudolph, touches McDavid's rating. Rudolph
+  moves 97 -> 94; plenty of 90+ defencemen remain (Cripps/McAslan/Shtyrkhunov/Villeneuve 93, Harper 92) and mid-80s
+  ceilings stay intact.
+- **Goalie fix and slight boost:** missing save percentage was treated as 0.000 in 0.1.19, giving goalies 44–46 OVR /
+  67–69 peak. It now uses the league baseline with a warning, and the goalie curve is slightly more generous: seed
+  goalies are 58–59 current / 84–86 peak (top 85–86 so fresh goalie blood enters the draft).
+- Everything from 0.1.19 (235-player 2027/2028 prospects pack, unsigned draftees in 2027, pre-NHL 85 current cap) and
+  0.1.18 is unchanged.
 
 ## What's new in 0.1.19
 
@@ -163,7 +174,7 @@ Current version: **0.1.19** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.19` GitHub Release carry the rebuilt 0.1.19 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.20` GitHub Release carry the rebuilt 0.1.20 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

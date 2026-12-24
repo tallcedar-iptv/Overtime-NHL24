@@ -100,6 +100,7 @@ SKATER_GROUPS = ("shoot", "puck", "sense", "skate", "physical", "defense")
 GOALIE_GROUPS = ("reflex", "control", "athletics")
 OVERALL_MIN, OVERALL_MAX = 40, 99
 ZERO_NHL_GAMES_OVR_CAP = 85        # pre-NHL current overall caps in the 80s; potential stays the limit
+PROSPECT_PEAK_CAP = 94             # Makar's 94; nobody in the prospect pool may touch McDavid's rating
 OFFSET = 30
 
 # Existing Overtime role words (players.ROLES).  The game stores QoMA values 1..10; Overtime currently edits 1..7 F,
@@ -509,16 +510,20 @@ def _goalie(player, seasons, confidence):
     league_cur = str(cur.get("league") or "UNKNOWN").upper()
     base_sv = _goalie_sv_base(league_cur)
     gp_cur = _season_gp(cur)
-    sv_cur = _num(cur.get("sv_pct"), 0.0)
+    sv_raw = cur.get("sv_pct")
+    missing_sv = sv_raw is None
+    sv_cur = base_sv if missing_sv else _num(sv_raw, base_sv)
     if sv_cur > 1.0:
         sv_cur /= 100.0
     # Shrink save percentage toward the league mean by an estimated shot volume (~30 shots/game).
+    # A missing save percentage means the league baseline, not 0.0 (0.0 would rate a goalie as if every shot scored).
     shots = max(0.0, _num(cur.get("shots_against"), gp_cur * 30.0))
     k_sv = 300.0
     sv_shrunk = (sv_cur * shots + base_sv * k_sv) / (shots + k_sv) if shots > 0 else base_sv
     sv_prev_shrunk = None
     if prev and _season_gp(prev) > 0:
-        sv_prev = _num(prev.get("sv_pct"), 0.0)
+        prev_raw = prev.get("sv_pct")
+        sv_prev = base_sv if prev_raw is None else _num(prev_raw, base_sv)
         if sv_prev > 1.0:
             sv_prev /= 100.0
         shots_prev = max(0.0, _num(prev.get("shots_against"), _season_gp(prev) * 30.0))
@@ -540,10 +545,10 @@ def _goalie(player, seasons, confidence):
     if wjc_gp >= 4:
         # For goalies we only have flags if the caller supplies WJC sv%; otherwise do not invent it.
         wjc_adj = _num(flags.get("wjc_adj"), 0.0)
-    peak_raw = 76.0 + 5.0 * sv_z + ped_bonus + size_adj + age_adj + wjc_adj
+    peak_raw = 81.0 + 5.0 * sv_z + ped_bonus + size_adj + age_adj + wjc_adj
     peak_ovr = _clip(_round_half_up(_soft_cap(peak_raw, knee=90.0, top=96.0)), 45, 96)
     readiness = _table(READINESS, age_cur)
-    current_raw = 54.0 + 5.0 * sv_z * readiness + 0.4 * ped_bonus + 0.3 * size_adj + (2.0 if age_cur <= 19 else 0.0)
+    current_raw = 56.0 + 5.0 * sv_z * readiness + 0.4 * ped_bonus + 0.3 * size_adj + (2.0 if age_cur <= 19 else 0.0)
     current_ovr = _clip(_round_half_up(current_raw), 40, 92)
     min_gap = 2 if age_cur >= 21 else 4
     current_ovr = min(current_ovr, peak_ovr - min_gap)
@@ -551,6 +556,7 @@ def _goalie(player, seasons, confidence):
     detail = {
         "league": league_cur, "league_factor": LEAGUE_FACTORS.get(league_cur, LEAGUE_FACTORS["UNKNOWN"]),
         "league_factor_known": False, "gp_cur": gp_cur, "sv_pct_cur": round(sv_cur, 4),
+        "sv_pct_missing": missing_sv,
         "sv_league_base": base_sv, "sv_shrunk": round(sv_shrunk, 4), "sv_used": round(sv_use, 4),
         "sv_z": round(sv_z, 3), "age_at_season": age_cur, "pedigree": ped_label,
         "pedigree_bonus": ped_bonus, "size_adj": size_adj, "age_adj": age_adj, "wjc_adj": wjc_adj,
@@ -717,10 +723,12 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
     nhl_games = _nhl_games(player)
     detail["nhl_games"] = nhl_games
     if nhl_games <= 0:
-        # Before he plays an NHL game his current overall tops out in the 80s; peak/potential is not capped,
-        # so once he is an NHLer his potential remains the limit.
+        # Before he plays an NHL game his current overall tops out in the 80s; peak/potential is the ceiling.
         current_ovr = max(OVERALL_MIN, min(current_ovr, ZERO_NHL_GAMES_OVR_CAP))
         detail["zero_nhl_games_ovr_cap"] = ZERO_NHL_GAMES_OVR_CAP
+    if peak_ovr > PROSPECT_PEAK_CAP:
+        peak_ovr = PROSPECT_PEAK_CAP
+        detail["prospect_peak_cap"] = PROSPECT_PEAK_CAP
     tier = _tier(group, peak_ovr, confidence, ped_bonus)
     letter = _potential_letter(tier, confidence, detail.get("age_at_season", age))
     type_code = str(player.get("type_override") or _infer_type(player, group, seasons))
@@ -735,6 +743,8 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
             notes.append("low confidence keeps tier at Elite or lower")
     if group in ("D", "G"):
         warnings.append(f"{group}: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence")
+    if group == "G" and detail.get("sv_pct_missing"):
+        warnings.append("goalie save percentage missing; league baseline used")
     if not league_known:
         warnings.append(f"league factor for {detail.get('league')} is an unvalidated estimate")
     if not ped_known:

@@ -6553,7 +6553,7 @@
     "computed_at_utc": "2026-12-24T14:55:18Z",
     "rating_scale": "NHL24 overall 40-99 (Overtime card formula)",
     "overall": 69,
-    "potential": 97,
+    "potential": 94,
     "nhl_equivalency_ppg": 0.461,
     "star_probability": null,
     "nhler_probability": null,
@@ -31516,14 +31516,14 @@
     "model_version": "prospects-0.1",
     "computed_at_utc": "2026-12-24T14:55:18Z",
     "rating_scale": "NHL24 overall 40-99 (Overtime card formula)",
-    "overall": 46,
-    "potential": 69,
+    "overall": 59,
+    "potential": 86,
     "nhl_equivalency_ppg": null,
     "star_probability": null,
     "nhler_probability": null,
     "confidence": 0.35,
-    "role_projection": "Backup",
-    "notes": "created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); low confidence: shrunk toward prior; cap attribute movement (see apply rules); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; potential letter LOW (5); game overall 46; draftable True"
+    "role_projection": "Elite",
+    "notes": "low confidence keeps tier at Elite or lower; created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); low confidence: shrunk toward prior; cap attribute movement (see apply rules); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; goalie save percentage missing; league baseline used; potential letter LOW (5); game overall 59; draftable True"
    }
   },
   {
@@ -32954,14 +32954,14 @@
     "model_version": "prospects-0.1",
     "computed_at_utc": "2026-12-24T14:55:18Z",
     "rating_scale": "NHL24 overall 40-99 (Overtime card formula)",
-    "overall": 46,
-    "potential": 68,
+    "overall": 59,
+    "potential": 85,
     "nhl_equivalency_ppg": null,
     "star_probability": null,
     "nhler_probability": null,
     "confidence": 0.35,
-    "role_projection": "Backup",
-    "notes": "created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); low confidence: shrunk toward prior; cap attribute movement (see apply rules); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; potential letter LOW (5); game overall 46; draftable True"
+    "role_projection": "Elite",
+    "notes": "low confidence keeps tier at Elite or lower; created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); low confidence: shrunk toward prior; cap attribute movement (see apply rules); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; goalie save percentage missing; league baseline used; potential letter LOW (5); game overall 59; draftable True"
    }
   },
   {
@@ -35344,14 +35344,14 @@
     "model_version": "prospects-0.1",
     "computed_at_utc": "2026-12-24T14:55:18Z",
     "rating_scale": "NHL24 overall 40-99 (Overtime card formula)",
-    "overall": 46,
-    "potential": 68,
+    "overall": 59,
+    "potential": 85,
     "nhl_equivalency_ppg": null,
     "star_probability": null,
     "nhler_probability": null,
     "confidence": 0.35,
-    "role_projection": "Backup",
-    "notes": "created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); low confidence: shrunk toward prior; cap attribute movement (see apply rules); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; league factor for LHJMQ is an unvalidated estimate; potential letter LOW (5); game overall 46; draftable True"
+    "role_projection": "Elite",
+    "notes": "low confidence keeps tier at Elite or lower; created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); low confidence: shrunk toward prior; cap attribute movement (see apply rules); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; goalie save percentage missing; league baseline used; league factor for LHJMQ is an unvalidated estimate; potential letter LOW (5); game overall 59; draftable True"
    }
   },
   {
@@ -35536,14 +35536,14 @@
     "model_version": "prospects-0.1",
     "computed_at_utc": "2026-12-24T14:55:18Z",
     "rating_scale": "NHL24 overall 40-99 (Overtime card formula)",
-    "overall": 45,
-    "potential": 67,
+    "overall": 58,
+    "potential": 84,
     "nhl_equivalency_ppg": null,
     "star_probability": null,
     "nhler_probability": null,
     "confidence": 0.6,
-    "role_projection": "Backup",
-    "notes": "created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; league factor for LHJMQ is an unvalidated estimate; potential letter MED (3); game overall 45; draftable True"
+    "role_projection": "Starter",
+    "notes": "created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; goalie save percentage missing; league baseline used; league factor for LHJMQ is an unvalidated estimate; potential letter MED (3); game overall 58; draftable True"
    }
   },
   {
@@ -36378,14 +36378,14 @@
     "model_version": "prospects-0.1",
     "computed_at_utc": "2026-12-24T14:55:18Z",
     "rating_scale": "NHL24 overall 40-99 (Overtime card formula)",
-    "overall": 46,
-    "potential": 67,
+    "overall": 58,
+    "potential": 84,
     "nhl_equivalency_ppg": null,
     "star_probability": null,
     "nhler_probability": null,
     "confidence": 0.35,
-    "role_projection": "Backup",
-    "notes": "created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); low confidence: shrunk toward prior; cap attribute movement (see apply rules); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; league factor for USHL is an unvalidated estimate; potential letter LOW (5); game overall 46; draftable True"
+    "role_projection": "Starter",
+    "notes": "created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); low confidence: shrunk toward prior; cap attribute movement (see apply rules); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; goalie save percentage missing; league baseline used; league factor for USHL is an unvalidated estimate; potential letter LOW (5); game overall 58; draftable True"
    }
   },
   {
@@ -37513,14 +37513,14 @@
     "model_version": "prospects-0.1",
     "computed_at_utc": "2026-12-24T14:55:18Z",
     "rating_scale": "NHL24 overall 40-99 (Overtime card formula)",
-    "overall": 44,
-    "potential": 67,
+    "overall": 58,
+    "potential": 84,
     "nhl_equivalency_ppg": null,
     "star_probability": null,
     "nhler_probability": null,
     "confidence": 0.6,
-    "role_projection": "Backup",
-    "notes": "created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; potential letter MED (3); game overall 44; draftable True"
+    "role_projection": "Starter",
+    "notes": "created prospect: draftable pool default on per owner request; real draft slot retained (verify in game whether draftyear should be reset to the current class); G: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence; goalie save percentage missing; league baseline used; potential letter MED (3); game overall 58; draftable True"
    }
   },
   {

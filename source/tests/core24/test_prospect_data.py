@@ -130,13 +130,40 @@ def test_zero_nhl_games_caps_current_overall_at_85_but_not_peak():
     res = prospect_model.evaluate_player(player)
     assert res['status'] == 'ok'
     assert res['projected_current_ovr'] == 85
-    assert res['projected_peak_ovr'] > 85
+    assert 85 < res['projected_peak_ovr'] <= prospect_model.PROSPECT_PEAK_CAP
     assert res['detail']['nhl_games'] == 0 and res['detail']['zero_nhl_games_ovr_cap'] == 85
+    # High-end peaks are capped at Makar's 94, while the mid-80s are still preserved.
+    assert res['projected_peak_ovr'] == 94 and res['detail']['prospect_peak_cap'] == 94
+    player['position'] = 'D'
+    def_res = prospect_model.evaluate_player(player)
+    assert def_res['projected_peak_ovr'] == 94
     # Once he has played an NHL game the pre-NHL current-overall cap no longer applies.
     player['seasons'][0]['league'] = 'NHL'
     after = prospect_model.evaluate_player(player)
     assert after['detail']['nhl_games'] == 60
     assert after['projected_current_ovr'] > 85
+    player['seasons'][0]['league'] = 'OHL'
+    player['seasons'][0]['g'] = player['seasons'][0]['a'] = 20
+    player['seasons'][1]['g'] = player['seasons'][1]['a'] = 20
+    mid = prospect_model.evaluate_player(player)
+    assert 80 <= mid['projected_peak_ovr'] < 94
+
+
+def test_goalie_missing_sv_pct_uses_league_baseline_not_zero():
+    player = {
+        'id': 'test-goalie', 'name': 'Test Goalie', 'position': 'G', 'birth_date': '2008-01-01',
+        'height_in': 73, 'weight_lb': 180,
+        'draft': {'year': 2027, 'round': 2, 'pick': 45, 'team': 'ANA'},
+        'seasons': [{'season': '2026-27', 'league': 'WHL', 'gp': 20, 'g': 0, 'a': 1}],
+        'created': True, 'draftable_override': True,
+    }
+    res = prospect_model.evaluate_player(player)
+    assert res['status'] == 'ok'
+    assert res['detail']['sv_pct_missing'] is True
+    assert res['detail']['sv_z'] == 0.0
+    assert res['projected_current_ovr'] >= 56
+    assert res['projected_peak_ovr'] >= 80
+    assert any('save percentage missing' in w for w in res['warnings'])
 
 
 def test_canonical_to_model_goalie_and_missing_birthdate():
