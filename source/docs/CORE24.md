@@ -131,11 +131,12 @@ leaves every byte as it was.
 
 | Method | Notes |
 |---|---|
-| `edit_player(id, changes)` | `changes` keys: any Field key (`first`, `last`, `number`, `birth`, `height`, `weight`, `hand`, `position`, `type`, `letter`, `overall`, `role`, `potential`, `speed`, ...), plus `gold` (code) and `silver` (list of codes). Editing attributes without `overall` moves the overall by the same rule the preview uses. `position` stays within the group. Giving a `C` takes it from the team's present captain; at most 3 letters on a team. |
+| `edit_player(id, changes)` | `changes` keys: any Field key (`first`, `last`, `number`, `birth`, `height`, `weight`, `hand`, `position`, `type`, `letter`, `overall`, `role`, `potential`, `speed`, ...), plus `gold` (code) and `silver` (list of codes). Editing attributes sets the overall to what Franchise works out from them (see Overall); typing only `overall` moves the attributes to back it. `position` stays within the group. Giving a `C` takes it from the team's present captain; at most 3 letters on a team. |
 | `create_player(spec)` | See Create. The Edit also has `id`, the new player. |
 | `move_player(id, team)` | To any playable team with room (40 players at most); `0` releases. He joins as a scratch. The best player left of his group takes the line spots he leaves; a spot nobody can take is a blocking problem until somebody does. |
 | `trade(ids_a, ids_b)` | An id or a list on each side, any sizes, two clubs. One for one in the same group: each takes the other's line spots. |
 | `release(id)` | Same as `move_player(id, 0)` |
+| `franchise_fix(ids=None, keep='stored')` | Makes the attributes and the overall agree for every player `franchise_check` lists (or for `ids`). `keep='stored'` re-solves the attributes so the shown overall stays; `keep='attributes'` sets the overall to what the attributes give. |
 
 Numbers stay unique on a team after a move: the newcomer gives way. Letters stay behind.
 
@@ -292,7 +293,7 @@ athletics 20; `overall_of(role, groups)` = `floor((sum(weight * group) + 30) / 1
 `vision` = `floor((reflex + control) / 2 + 0.5)`, `faceoffs` only for centres); all 25 skater and all 19 goalie card
 attributes are covered exactly once using `players.tags(group)` and `players.card(group)`. Only changed attributes are
 passed to `players.set_attributes`; then `world.set_rating(w, 'hFLF', target)` writes the proven overall directly (not
-`ovr_calc.apply_delta`; `players.overall_check` may report the expected mismatch and does not block apply). Player type,
+`ovr_calc.apply_delta`). The attributes are the model's attribute shape shifted by `overall.solve` so NHL 24's own formula gives that overall, and `new_overall` is the value achieved. Player type,
 role, potential, position, number, letter and X-Factors are left alone. A change is one tickable `Change` of kind
 `'rating'`, switch `'ratings'`, key `rating:<id>`, one per player; `skip` with that key leaves that player alone.
 
@@ -316,6 +317,19 @@ sample), `groups` the six skater or three goalie groups (empty when skipped), `a
 (changed attributes only, in card order), and `notes` plain notes (low games, prior season used, no Edge, changed by
 hand, set by hand). Each row's per-row key is `rating:<roster player id>`.
 
+## Overall
+
+NHL 24 **Franchise recomputes every player's overall from his attributes** and ignores the stored `hFLF`. For players nobody
+touched the two agree (2251 of 2251 measured). `nhl24_core/overall.py` is the only place that knows the formula: our own
+least-squares fit (weights in `overall_weights.json`, regenerate with `tools/fit_overall.py`; F = C/LW/RW, D = LD/RD, G),
+95.4% exact and 99.5% within 1 against a Franchise save. `value(kind, attrs)` is the overall; `solve(kind, base, target,
+movable=None, profile=None)` shifts the movable attributes by one common amount so `value` hits the target.
+
+**Invariant: every write of `hFLF` equals `overall.value()` of the attributes written.** Writers: `players.write_overall`
+(card edit with only an overall, `create`, Make Franchise-ready), `players.edit` (attributes typed: the overall follows),
+`prospect_update._write_prospect` and the Ratings model (both solve the model's attribute shape to the projected overall).
+The old `ovr_calc` stays in `vendor/` for reference and is used only by the unused `rating_refresh.py`.
+
 ## Strategy
 
 `strategy_layout()` -> `[{title, fields: [StrategyField]}]`. Titles: `Team`, `Forward Line 1-4`, `Defence Pair 1-3`.
@@ -338,15 +352,16 @@ be shown. They keep their values. See `docs/STRATEGY24.md` for the evidence behi
 | Method | Returns |
 |---|---|
 | `undo()` / `redo()` | `{message, players}`; `EditError` when there is nothing. The bytes are exactly as before. |
-| `edits()` | `[{id, kind, message, changes, players, when}]`, newest first, undone ones left out. `kind`: `player create move trade release lines repair strategy csv update` |
+| `edits()` | `[{id, kind, message, changes, players, when}]`, newest first, undone ones left out. `kind`: `player create move trade release lines repair strategy csv update franchise` |
 | `discard()` | Takes back every edit since it was opened or last saved; redo is cleared |
 | `problems()` | `{blocking: [Problem], warnings: [Problem]}` |
+| `franchise_check()` | `{count, rows: [{id, name, team, stored, franchise}]}`: players whose stored overall is 2 or more from what Franchise works out (at most 500 rows) |
 | `save(slot=None, name=None, backups=None, overwrite=False)` | SaveResult |
 
 **Problem**: `{rule, message, team, player}`. Blocking ones are damage the edits made (a roster row without a player, a player
 on two clubs, a goalie in a skater's spot, a line spot held by nobody or twice, a table over its size, a strategy value out of
 range). The same kind of damage already in the file when it was opened is a warning, as are roster oddities the game
-accepts (two players with one number, a wrong number of letters, an empty roster row).
+accepts (two players with one number, a wrong number of letters, an empty roster row, and rule `franchise_overall`: one summary item when `franchise_check` finds players; it never blocks Save).
 
 **SaveResult**: `{slot, label, folder, backup, size, changed_tables: [tag]}`; `backup` is a Backup id, or `None` when the slot was new.
 

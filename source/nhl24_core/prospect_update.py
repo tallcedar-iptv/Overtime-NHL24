@@ -17,7 +17,7 @@ from __future__ import annotations
 import datetime as _dt
 import unicodedata
 
-from . import lineups, players, prospect_data, prospect_model, update
+from . import lineups, overall, players, prospect_data, prospect_model, update
 from .errors import EditError
 from .world import CODES, ROW_LIMIT
 
@@ -334,10 +334,24 @@ def _bio_matches(world, w, desired):
     return True
 
 
+def _group(result):
+    return 'G' if result.get('group') == 'G' else ('D' if result.get('group') == 'D' else 'F')
+
+
+def _solved(world, w, result):
+    """(attributes, overall) to write: the model's attribute shape, shifted so NHL 24's formula (which Franchise
+    uses) gives the projected current overall. Only the model's own attributes move, so it is repeatable."""
+    known = players.tags(_group(result))
+    targets = {k: v for k, v in (result.get('attribute_targets') or {}).items() if k in known}
+    base = {**players.attrs_of(world, w), **targets}
+    return overall.solve(_group(result), base, int(result['projected_current_ovr']), movable=list(targets))
+
+
 def _rating_matches(world, w, result):
     if w not in world.rated:
         return False
-    if world.overall(w) != result.get('projected_current_ovr'):
+    attrs, achieved = _solved(world, w, result)
+    if world.overall(w) != achieved:
         return False
     if world.rating(w, 'QoMA') != (result.get('potential_tier') or {}).get('code'):
         return False
@@ -346,9 +360,8 @@ def _rating_matches(world, w, result):
     style = (result.get('player_type') or {}).get('raw_field_value')
     if style is not None and world.rating(w, 'QgFs') != style:
         return False
-    for key, value in (result.get('attribute_targets') or {}).items():
-        tag = players.tags('G' if result.get('group') == 'G' else ('D' if result.get('group') == 'D' else 'F')).get(key)
-        if tag and world.rating(w, tag) != value:
+    for key, tag in players.tags(_group(result)).items():
+        if key in attrs and world.rating(w, tag) != attrs[key]:
             return False
     return True
 
@@ -369,18 +382,16 @@ def _write_prospect(world, w, prospect, result, desired, created=False):
             world.set_bio(w, tag, desired.get(tag, 0))
     # Ensure the generic head applies even if the template already had a real head (>60000 check inside create);
     # for a newly created player players.create has already chosen the generic head.
-    world.set_rating(w, 'hFLF', int(result['projected_current_ovr']))
     world.set_rating(w, 'QoMA', int(result['potential_tier']['code']))
     world.set_rating(w, 'mBef', int(result['potential_letter']['raw_field_value']))
     world.set_rating(w, 'QgFs', int(result['player_type']['raw_field_value']))
     world.set_rating(w, 'wZsE', 3)
-    attrs = result.get('attribute_targets') or {}
-    if attrs:
-        try:
-            players.set_attributes(world, w, attrs)
-        except (KeyError, EditError):
-            pass
-    world.set_rating(w, 'hFLF', int(result['projected_current_ovr']))
+    if result.get('attribute_targets'):
+        attrs, achieved = _solved(world, w, result)
+        players.set_attributes(world, w, {k: v for k, v in attrs.items() if v != world.rating(w, players.tags(group)[k])})
+    else:
+        achieved = int(result['projected_current_ovr'])
+    world.set_rating(w, 'hFLF', achieved)
     world.set_bio(w, 'dXSB', world.club(w))
     world.set_bio(w, 'dbBW', 0)
 
@@ -480,7 +491,7 @@ def _plan_entry(world, preview, prospect, result, lookup, existing, planned=None
                 'name': name, 'position': world.position(w),
                 'team': team_name if needs_team else (world.team_name(club) if club else ''),
                 'text': f"Update: overall {world.overall(w) if w in world.rated else '?'} -> "
-                        f"{result['projected_current_ovr']}, {result['potential_tier']['name']} potential"
+                        f"{_solved(world, w, result)[1] if w in world.rated else result['projected_current_ovr']}, {result['potential_tier']['name']} potential"
                         + (f", draft class {1900 + desired['YKzW']}" if desired['YKzW'] != 255 else '')
                         + (f", add to {team_name}" if needs_team and team_name else ''),
                 'reason': '', 'prospect_id': prospect.get('prospect_id'),

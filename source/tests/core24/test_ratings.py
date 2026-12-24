@@ -67,7 +67,7 @@ def test_points_per_60_lift_a_player_not_just_his_totals(roster, monkeypatch):
             assert x['new_overall'] == x['overall']
             continue
         assert all(abs(d['new'] - d['old']) >= rr.MIN_CHANGE for d in x['attrs'])
-        said = players.overall_after(world, x['id'], {d['key']: d['new'] for d in x['attrs']})
+        said = players.legacy_overall_after(world, x['id'], {d['key']: d['new'] for d in x['attrs']})
         assert x['new_overall'] == said
 
 
@@ -105,7 +105,7 @@ def test_age_lifts_a_young_player_and_trims_an_old_one(roster, monkeypatch):
         assert 79 <= row['new_overall'] <= 87
         assert row['confidence'] == 'high'
         if row['attrs']:
-            assert row['new_overall'] == players.overall_after(world, w, {d['key']: d['new'] for d in row['attrs']})
+            assert row['new_overall'] == players.legacy_overall_after(world, w, {d['key']: d['new'] for d in row['attrs']})
 
 
 def test_the_plan_writes_nothing_and_is_the_same_twice(roster, monkeypatch):
@@ -255,7 +255,7 @@ def test_nobody_on_an_nhl_roster_ends_under_75(roster, monkeypatch):
         assert x['new_overall'] >= rr.FLOOR
         if x['overall'] < rr.FLOOR:
             assert x['confidence'] == 'low' and x['attrs'] and 'roster minimum' in x['reason']
-            assert x['new_overall'] == players.overall_after(world, w, {d['key']: d['new'] for d in x['attrs']})
+            assert x['new_overall'] == players.legacy_overall_after(world, w, {d['key']: d['new'] for d in x['attrs']})
         else:
             assert x['confidence'] == 'skipped' and x['attrs'] == [] and x['new_overall'] == x['overall']
 

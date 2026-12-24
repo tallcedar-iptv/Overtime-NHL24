@@ -215,6 +215,30 @@ class Roster:
         derived, warning = players.overall_check(world, w, overall, new)
         return {'overall': overall, 'derived': derived, 'warning': warning}
 
+    def franchise_check(self):
+        """The players whose overall Franchise would work out differently from the stored one."""
+        rows = players.franchise_check(self._world)
+        return {'count': len(rows), 'rows': rows[:500]}
+
+    def franchise_fix(self, ids=None, keep='stored'):
+        """Make the attributes and the overall agree for the flagged players (or `ids`), as one undoable step.
+        keep='stored': re-solve the attributes so the shown overall stays. keep='attributes': the overall follows."""
+        if keep not in ('stored', 'attributes'):
+            raise EditError("keep is 'stored' or 'attributes'.")
+        wanted = None if ids is None else [self._who(i) for i in ids]
+
+        def work(world):
+            rows = players.franchise_check(world, wanted)
+            for r in rows:
+                if keep == 'stored':
+                    players.write_overall(world, r['id'], r['stored'])
+                else:
+                    world.set_rating(r['id'], 'hFLF', r['franchise'])
+            n = len(rows)
+            return (f"{n} player{'s' if n != 1 else ''} made Franchise-ready" if n else
+                    'Every player already matches Franchise.'), [r['name'] for r in rows[:50]], [r['id'] for r in rows]
+        return self._edit('franchise', work)
+
     # --- edits
     def _edit(self, kind, work, hand=None):
         """Run `work(world)` -> (message, changes, player ids) as one undo step and return the Edit. `hand`: what the
@@ -845,6 +869,10 @@ def _problems(world, clubs=()):
     rows = [(row['toWX'], number) for number, rs in world.teams.items() for row in rs]
     if len({k for k, _n in rows}) != len(rows):
         add(damage, 'row_keys', ROWS, 'Two roster rows have the same place.')
+    off = len(players.franchise_check(world))
+    if off:
+        add(odd, 'franchise_overall', 'roster', f"{off} player{'s' if off != 1 else ''} will show a different overall in "
+            'Franchise (the game works it out from the attributes). Use Make Franchise-ready.')
     return damage, odd
 
 

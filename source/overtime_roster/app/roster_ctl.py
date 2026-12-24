@@ -36,6 +36,8 @@ RULES = {
     'strategy': ('Strategy', 'Set it again on the Strategy tab.'),
     'capacity': ('Roster file full', 'Take back the last edits in My edits.'),
     'row_keys': ('Damaged places', 'Take back the last edits in My edits.'),
+    'franchise_overall': ('Overall differs in Franchise', 'Franchise works the overall out from the attributes. '
+                          'Make Franchise-ready keeps the overall shown here and moves the attributes to match. One Undo takes it back.'),
 }
 
 
@@ -65,7 +67,7 @@ class RosterCtl(Part):
     SLICES = {'roster': 'view'}
     CALLS = {'roster_rows': 'rows', 'roster_search': 'search', 'roster_pick': 'pick', 'roster_typed': 'keep_typed',
              'roster_apply': 'apply', 'roster_undo': 'undo', 'roster_check': 'problems', 'roster_show': 'show',
-             'roster_warm': 'warm', 'roster_chips': 'chips'}
+             'roster_warm': 'warm', 'roster_chips': 'chips', 'roster_franchise_fix': 'franchise_fix'}
     TAB = 'roster'
 
     def __init__(self, ctl):
@@ -469,6 +471,15 @@ class RosterCtl(Part):
         c.changed('roster', 'rail')
         return None
 
+    def franchise_fix(self):
+        """Make Franchise-ready: every player whose overall Franchise would work out differently keeps the overall shown
+        and gets attributes that give it. One undo step. Returns {changed} or {error}."""
+        made = self.ctl.edit(lambda r: r.franchise_fix(), tab='roster')
+        if 'error' in made:
+            return {'error': made['error']}
+        self.ctl.changed('roster', 'rail')
+        return {'changed': made['changed'], 'message': made['message']}
+
     def problems(self):
         """The Check roster window: {blocking, warnings}, each [{title, help, rows: [{text, team, player}]}]."""
         c = self.ctl
@@ -481,7 +492,7 @@ class RosterCtl(Part):
             out = {}
             for p in rows:
                 title, words = RULES.get(p['rule'], (p['rule'], ''))
-                out.setdefault(p['rule'], {'title': title, 'help': words, 'rows': []})['rows'].append(
+                out.setdefault(p['rule'], {'rule': p['rule'], 'title': title, 'help': words, 'rows': []})['rows'].append(
                     {'text': p['message'], 'team': p['team'], 'player': p['player']})
             return list(out.values())
         return {'blocking': grouped(got['blocking']), 'warnings': grouped(got['warnings'])}

@@ -867,9 +867,7 @@ def test_roster_plus_ratings_previews_writes_attributes_and_undo(roster, web, ba
             card = {f['key']: f['value'] for f in now['fields']}
             assert now['overall'] == x['new_overall']
             assert all(card[a['key']] == a['new'] for a in x['attrs'])
-            targets, _labels = ci.attribute_targets(world.group(w), world.position(w), x['groups'])
-            tags = players.tags(world.group(w))
-            assert all(world.rating(w, tags[k]) == v for k, v in targets.items())
+            assert players.franchise_overall(world, w) == x['new_overall'] == world.overall(w)
         elif x['status'] == 'same':
             assert now['overall'] == was[w]['overall']
     assert applied > 0

@@ -55,7 +55,7 @@ def units_of(r, team='MTL'):
 
 CARDS = {
     'attribute': ({'speed': 77}, {'dSvy': None}),
-    'overall': ({'overall': 71}, {'dSvy': {'hFLF'}}),
+    'overall': ({'overall': 71}, {'dSvy': None}),   # Franchise works the overall out from attributes, so they move too
     'role': ({'role': 4, 'potential': 'LOW'}, {'dSvy': {'QoMA', 'mBef'}}),
     'abilities': ({'gold': 6, 'silver': [1, 14]}, {'dSvy': {'JGFa', 'RRDb', 'ndGk', 'uSTl', 'sWCm', 'tPzs'}}),
     'type': ({'type': 'ENF'}, {'dSvy': {'QgFs'}, 'eGlu': {'QgFs'}}),
@@ -117,7 +117,8 @@ def test_every_attribute_is_its_own_field(roster):
         for key in players.tags(group):
             r.edit_player(p['id'], {key: 50 if old[key] != 50 else 51, 'overall': old['overall']})
             now = {f['key']: f['value'] for f in r.player(p['id'])['fields']}
-            assert {k for k in now if now[k] != old[k]} == {key}
+            assert {k for k in now if now[k] != old[k]} - {'overall'} == {key}
+            assert now['overall'] == players.franchise_overall(r._world, p['id'])
             r.undo()
 
 
@@ -558,3 +559,41 @@ def test_undo_redo_and_discard_in_a_row(roster, backups):
     r.edit_player(p, {'overall': 62})
     r.save(backups=backups)
     assert core.open_slot(r.savedata, r.slot).player(p)['overall'] == 62
+
+
+def test_typed_overall_moves_attributes(roster):
+    r = roster
+    for group in 'FDG':
+        p = next(p for p in mtl(r) if p['group'] == group and p['overall'] < 90)
+        before = players.attrs_of(r._world, p['id'])
+        r.edit_player(p['id'], {'overall': p['overall'] + 5})
+        assert r.player(p['id'])['overall'] == p['overall'] + 5
+        assert players.franchise_overall(r._world, p['id']) == p['overall'] + 5
+        assert any(v > before[k] for k, v in players.attrs_of(r._world, p['id']).items())
+
+
+def test_franchise_check_and_fix(roster):
+    r = roster
+    w = next(p['id'] for p in mtl(r) if p['group'] == 'F' and p['overall'] < 80)
+    base = len(players.franchise_check(r._world))
+    r._edit('test', lambda wd: (wd.set_rating(w, 'hFLF', wd.overall(w) + 8) or ('x', [], [w])))
+    stored = r._world.overall(w)
+    assert bool(players.franchise_check(r._world, [w]))
+    assert not any(p['rule'] == 'franchise_overall' for p in r.problems()['blocking'])
+    assert any(p['rule'] == 'franchise_overall' for p in r.problems()['warnings'])
+    r.franchise_fix(ids=[w])
+    assert not bool(players.franchise_check(r._world, [w]))
+    assert r._world.overall(w) == stored
+    r.undo()
+    assert bool(players.franchise_check(r._world, [w]))
+    assert r.franchise_check()['count'] >= base
+
+
+def test_franchise_fix_keeping_attributes(roster):
+    r = roster
+    w = next(p['id'] for p in mtl(r) if p['group'] == 'F' and p['overall'] < 80)
+    r._edit('test', lambda wd: (wd.set_rating(w, 'hFLF', wd.overall(w) + 8) or ('x', [], [w])))
+    attrs = players.attrs_of(r._world, w)
+    r.franchise_fix(ids=[w], keep='attributes')
+    assert players.attrs_of(r._world, w) == attrs
+    assert r._world.overall(w) == players.franchise_overall(r._world, w)
