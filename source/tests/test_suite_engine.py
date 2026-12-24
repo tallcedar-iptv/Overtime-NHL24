@@ -1624,3 +1624,33 @@ def test_stage04_sce_sys_exact_path_protected_and_cas_error_wording(tmp_path, mo
     g = suite_engine.write_gate(root, facts)
     assert not g['ok'] and g['code'] == 'cas_open'
     assert g['message'] == f'The CAS file could not be opened for writing: {cas}'
+
+
+def test_known_index_skips_the_disk_load_only_when_its_key_matches(tmp_path, monkeypatch):
+    info = _chunk_root(tmp_path, raw=b'hello')
+    root = str(info['root'])
+    backups = _backups(tmp_path)
+    cache_dir = str(tmp_path / 'cache')
+    held = suite_gen4b.load_or_build_index(root, cache_dir=cache_dir)
+    key = suite_gen4b.index_key(root)
+    calls = []
+    real = suite_gen4b.load_or_build_index
+    monkeypatch.setattr(suite_gen4b, 'load_or_build_index',
+                        lambda *a, **k: calls.append(1) or real(*a, **k))
+    seen = []
+
+    def planner(ctx):
+        seen.append(ctx['index'])
+        return {'items': [], 'appends': {}, 'appended': [], 'toc_writes': {}, 'toc_before': {},
+                'toc_bytes': 0, 'after_state': {'toc_after': [], 'toc_written': [], 'cas_after': []},
+                'readback': lambda: None, 'changed': False}
+
+    def go(known):
+        return suite_engine.write_transaction(root, str(backups), 'textures', 'n', planner, oodle=None,
+                                              cache_dir=cache_dir, known_index=known, **_tx_kw())
+    go(lambda r: (held, key))
+    assert calls == [] and seen[-1] is held
+    go(lambda r: (held, 'stale'))
+    assert len(calls) == 1 and seen[-1] is not held
+    go(lambda r: 1 / 0)
+    assert len(calls) == 2

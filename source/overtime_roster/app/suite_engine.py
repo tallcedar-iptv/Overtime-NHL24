@@ -1516,8 +1516,12 @@ def _validate_plan(root, plan):
 
 def write_transaction(root, backups_dir, kind, note, planner, *, mod=None, build_roots=None,
                       facts_fn=None, processes=None, program_path=None, disk_usage=None,
-                      oodle=None, cache_dir=None, progress=None, cancelled=None):
-    """The single Suite writer: gate, fresh index, pure planner, disk plan, snapshot, writes, readback, undo."""
+                      oodle=None, cache_dir=None, progress=None, cancelled=None, known_index=None):
+    """The single Suite writer: gate, fresh index, pure planner, disk plan, snapshot, writes, readback, undo.
+
+    known_index: optional callable(root) -> (index, key) or None, the caller's in-memory index. It is used only when
+    its key equals the current index_key of the game files; otherwise the index is loaded or built as before.
+    """
     root_abs = os.path.abspath(str(root))
 
     def _check():
@@ -1533,8 +1537,17 @@ def write_transaction(root, backups_dir, kind, note, planner, *, mod=None, build
     if cancelled is not None and cancelled():
         raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
     _check()
-    idx = suite_gen4b.load_or_build_index(root_abs, cache_dir=cache_dir, progress=progress,
-                                          cancelled=cancelled)
+    idx = None
+    if known_index is not None:
+        try:
+            held = known_index(root_abs)
+            if held and isinstance(held[0], dict) and held[1] == suite_gen4b.index_key(root_abs):
+                idx = held[0]
+        except Exception:  # noqa: BLE001 (a hint that fails is just not used)
+            idx = None
+    if idx is None:
+        idx = suite_gen4b.load_or_build_index(root_abs, cache_dir=cache_dir, progress=progress,
+                                              cancelled=cancelled)
 
     def read_toc_bytes(rel):
         path = safe_rel(root_abs, rel)
