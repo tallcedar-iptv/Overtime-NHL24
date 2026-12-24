@@ -331,8 +331,21 @@ def read_slot(root, index, slot, *, oodle=None, tocs=None):
     return {'res': res, 'fmt': fmt, 'chunk': chunk, 'res_bytes': bytes(raw)}
 
 
+def preview_mip(res, max_side=None):
+    """Smallest mip whose long side still fills max_side; never a mip under 4 px or past the chain."""
+    max_side = PREVIEW_MAX_SIDE if max_side is None else max_side
+    mip = 0
+    while mip + 1 < len(res.mip_sizes):
+        w = res.width >> (mip + 1)
+        h = res.height >> (mip + 1)
+        if max(w, h) < max_side or min(w, h) < 4:
+            break
+        mip += 1
+    return mip
+
+
 def preview_png(root, index, slot, *, layer=0, oodle=None, progress=None, cancelled=None):
-    """Decode slice mip0 and return {'png','w','h','note'} for the UI preview."""
+    """Decode the smallest mip that still fills the preview and return {'png','w','h','note'} for the UI preview."""
     _check_cancel(cancelled)
     try:
         layer_i = int(layer)
@@ -343,16 +356,19 @@ def preview_png(root, index, slot, *, layer=0, oodle=None, progress=None, cancel
     fmt = data['fmt']
     layer_i = max(0, min(layer_i, res.slices - 1))
     _progress(progress, 'Decoding texture…', 0, 1)
-    start = texture_offset(res, layer_i, 0)
-    mip_data = data['chunk'][start:start + res.mip_sizes[0]]
+    mip = preview_mip(res)
+    mw = max(1, res.width >> mip)
+    mh = max(1, res.height >> mip)
+    start = texture_offset(res, layer_i, mip)
+    mip_data = data['chunk'][start:start + res.mip_sizes[mip]]
     if fmt == 'bc6':
-        suite_bc.decode_image('bc6', mip_data, res.width, res.height)
-    rgba = suite_bc.decode_image(fmt, mip_data, res.width, res.height)
+        suite_bc.decode_image('bc6', mip_data, mw, mh)
+    rgba = suite_bc.decode_image(fmt, mip_data, mw, mh)
     _check_cancel(cancelled)
-    scaled, w2, h2 = suite_image.schematic_scale(rgba, res.width, res.height, PREVIEW_MAX_SIDE)
+    scaled, w2, h2 = suite_image.schematic_scale(rgba, mw, mh, PREVIEW_MAX_SIDE)
     png = suite_image.write_png(w2, h2, scaled)
     if len(png) > PREVIEW_PNG_CAP and max(w2, h2) > PREVIEW_SMALL_SIDE:
-        scaled, w2, h2 = suite_image.schematic_scale(rgba, res.width, res.height, PREVIEW_SMALL_SIDE)
+        scaled, w2, h2 = suite_image.schematic_scale(rgba, mw, mh, PREVIEW_SMALL_SIDE)
         png = suite_image.write_png(w2, h2, scaled)
     _progress(progress, 'Decoding texture…', 1, 1)
     return {'png': png, 'w': w2, 'h': h2, 'note': PREVIEW_NOTE}
