@@ -1448,10 +1448,11 @@ def _prune_index_cache(cache_dir, keep=2, keep_path=None):
         entries.append((path == keep_path, mtime, name, path))
     entries.sort(reverse=True)
     for _is_keep, _mtime, _name, path in entries[keep:]:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        for victim in (path, path + suite_common.SIDECAR_SUFFIX):
+            try:
+                os.remove(victim)
+            except OSError:
+                pass
 
 
 def load_or_build_index(root, *, cache_dir, progress=None, cancelled=None):
