@@ -47,29 +47,48 @@
     return { url: q.get("movie") + "?v=" + encodeURIComponent(MV), parameters, frameRate: rate };
   }
   function nextFrame() { return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
-  function tell(type, seq) { if (window.parent !== window) window.parent.postMessage({ type, seq }, "*"); }
+  let parentOrigin = "*";                           // the parent's real origin, known after its first message
+  function tell(type, seq) { if (window.parent !== window) window.parent.postMessage({ type, seq }, parentOrigin); }
+  function within(promise, ms, what) {
+    let t;
+    const stop = new Promise((_, no) => { t = setTimeout(() => no(new Error(what + " took too long")), ms); });
+    return Promise.race([promise, stop]).finally(() => clearTimeout(t));
+  }
+  const LOAD_MS = 20000;                            // a cold start compiles the 14 MB Ruffle module
   async function pump() {
     if (busy || !pending || idle) return;
     const msg = pending; pending = null;
+    if (!window.RufflePlayer || typeof window.RufflePlayer.newest !== "function") { tell("ot24-preview-failed", msg.seq); return; }
     if (msg.query === lastQuery && !msg.force) { tell("ot24-preview-shown", msg.seq); return pump(); }
     busy = true;
-    const q = new URLSearchParams(msg.query);
-    const next = window.RufflePlayer.newest().createPlayer();
-    next.style.opacity = "0";                       // not display:none: Ruffle needs a real size to draw
-    wrap.appendChild(next);
-    const loaded = new Promise((r) => { next.addEventListener("loadeddata", r, { once: true }); setTimeout(r, 2000); });
-    try { await next.load(config(q)); await loaded; await nextFrame(); }
-    catch (e) { console.warn("preview load failed", e); }
-    layout(q);
-    next.style.opacity = "1";
-    if (shown) shown.remove();                      // removing the element destroys its instance
-    shown = next; lastQuery = msg.query; busy = false;
-    if (idle) shown.pause();
-    tell("ot24-preview-shown", msg.seq);
-    pump();
+    let next = null;
+    try {
+      const q = new URLSearchParams(msg.query);
+      next = window.RufflePlayer.newest().createPlayer();
+      next.style.opacity = "0";                     // not display:none: Ruffle needs a real size to draw
+      wrap.appendChild(next);
+      const loaded = new Promise((r) => { next.addEventListener("loadeddata", r, { once: true }); setTimeout(r, 2000); });
+      const player = next;
+      await within((async () => { await player.load(config(q)); await loaded; await nextFrame(); })(), LOAD_MS, "the preview");
+      layout(q);
+      next.style.opacity = "1";
+      if (shown) shown.remove();                    // removing the element destroys its instance
+      shown = next; next = null; lastQuery = msg.query;
+      if (idle) shown.pause();
+      tell("ot24-preview-shown", msg.seq);
+    } catch (e) {
+      // keep the picture that is showing (and lastQuery), so the same query can be sent again
+      console.warn("preview load failed", e);
+      if (next) { try { next.remove(); } catch (e2) { /* already gone */ } }
+      tell("ot24-preview-failed", msg.seq);
+    } finally {
+      busy = false;
+      pump();
+    }
   }
   window.addEventListener("message", (e) => {
     if (e.source !== window.parent || !e.data) return;
+    if (e.origin && e.origin !== "null") parentOrigin = e.origin;
     if (e.data.type === "ot24-preview" && typeof e.data.query === "string") { pending = e.data; pump(); }
     if (e.data.type === "ot24-preview-idle") {
       const now = !!e.data.idle;
