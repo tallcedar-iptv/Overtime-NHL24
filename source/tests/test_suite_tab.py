@@ -1464,6 +1464,13 @@ def test_scorebug_preview_options_and_previewer_query(tmp_path, make_app):
     assert 'awayColor=0x6CACE4' in view(app, 'suite_scorebug')['previewer']['query']
 
 
+def test_suite_setting_scorebug_style_switches_the_style(tmp_path, make_app):
+    app = make_app(plain_root(tmp_path, 'setting-style'))
+    assert call(app, 'suite_setting', 'scorebug_style', 'prime') == {'ok': True}
+    assert view(app, 'suite_scorebug')['style'] == 'prime'
+    assert call(app, 'suite_setting', 'scorebug_style', 'nope') != {'ok': True}
+
+
 def test_scorebug_preview_png_only_without_ruffle(tmp_path, make_app, monkeypatch):
     root = plain_root(tmp_path, 'preview-png')
     app = make_app(root)
@@ -1473,6 +1480,26 @@ def test_scorebug_preview_png_only_without_ruffle(tmp_path, make_app, monkeypatc
     assert call(app, 'suite_scorebug_style', 'prime') == {'ok': True}
     assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
     assert view(app, 'suite_scorebug')['preview']['url'].startswith('data:image/png;base64,')
+
+
+class FakeTimer:
+    """A threading.Timer that fires only when the test says so."""
+    made = []
+
+    def __init__(self, delay, fn, args=(), kwargs=None):
+        self.delay, self.fn, self.args, self.kwargs, self.daemon = delay, fn, args, kwargs or {}, False
+        FakeTimer.made.append(self)
+
+    def start(self):
+        pass
+
+    def fire(self):
+        self.fn(*self.args, **self.kwargs)
+
+
+def settings_on_disk():
+    from overtime_roster.app import settings as settings_mod
+    return settings_mod.load()
 
 
 def test_scorebug_preview_prefs_are_debounced(tmp_path, make_app, monkeypatch):
@@ -1485,20 +1512,83 @@ def test_scorebug_preview_prefs_are_debounced(tmp_path, make_app, monkeypatch):
     saves = []
     real = settings_mod.save_text
     monkeypatch.setattr(settings_mod, 'save_text', lambda text: saves.append(1) or real(text))
-    monkeypatch.setattr(suite_ctl, 'PREF_SAVE_DELAY', 0.05)
+    FakeTimer.made = []
+    monkeypatch.setattr(suite_ctl.threading, 'Timer', FakeTimer)
     for i in range(10):
         assert call(app, 'suite_scorebug_preview', 'clock', f'0{i}:00') == {'ok': True}
         assert 'clock=0%d:00' % i in ctl.prefs['suite']['scorebug_preview']
-    time.sleep(0.4)
-    assert len(saves) <= 2
-    assert 'clock=09:00' in ctl.prefs['suite']['scorebug_preview']
-    assert part._pref_dirty is False
+    assert len(FakeTimer.made) == 1 and saves == []            # one timer for ten calls, nothing written yet
+    assert 'clock=09:00' not in str((settings_on_disk().get('suite') or {}).get('scorebug_preview', ''))
+    FakeTimer.made[0].fire()
+    assert len(saves) == 1
+    assert 'clock=09:00' in settings_on_disk()['suite']['scorebug_preview']
 
 
-def test_scorebug_preview_set_concurrent_calls_keep_every_change(tmp_path, make_app):
+def test_flush_prefs_keeps_a_change_made_while_it_writes(tmp_path, make_app, monkeypatch):
+    root = plain_root(tmp_path, 'preview-flush-race')
+    app = make_app(root)
+    part, ctl = app['part'], app['ctl']
+    assert call(app, 'suite_scorebug_preview', 'clock', '01:00') == {'ok': True}
+    real = ctl._write_prefs
+    seen = []
+
+    def gap(n, text):
+        if not seen:           # a second delayed change lands between the snapshot and the disk write
+            seen.append(1)
+            assert call(app, 'suite_scorebug_preview', 'clock', '02:00') == {'ok': True}
+        real(n, text)
+    monkeypatch.setattr(ctl, '_write_prefs', gap)
+    part.flush_prefs()
+    assert 'clock=02:00' in ctl.prefs['suite']['scorebug_preview']
+    assert 'clock=02:00' in part.prefs['scorebug_preview']
+    part.flush_prefs()
+    assert 'clock=02:00' in settings_on_disk()['suite']['scorebug_preview']
+
+
+def test_ordinary_pref_write_does_not_replace_a_newer_delayed_change(tmp_path, make_app, monkeypatch):
+    root = plain_root(tmp_path, 'preview-remember-race')
+    app = make_app(root)
+    part, ctl = app['part'], app['ctl']
+    assert call(app, 'suite_scorebug_preview', 'clock', '01:00') == {'ok': True}
+    real = ctl._write_prefs
+    seen = []
+
+    def gap(n, text):
+        if not seen:
+            seen.append(1)
+            assert call(app, 'suite_scorebug_preview', 'clock', '02:00') == {'ok': True}
+        real(n, text)
+    monkeypatch.setattr(ctl, '_write_prefs', gap)
+    part._set_pref('page', 'scorebug')           # the ordinary (immediate) path
+    assert 'clock=02:00' in ctl.prefs['suite']['scorebug_preview'] and ctl.prefs['suite']['page'] == 'scorebug'
+    ctl.flush_prefs()
+    disk = settings_on_disk()['suite']
+    assert 'clock=02:00' in disk['scorebug_preview'] and disk['page'] == 'scorebug'
+
+
+def test_controller_shutdown_writes_delayed_prefs(tmp_path, make_app):
+    app = make_app(plain_root(tmp_path, 'preview-shutdown'))
+    assert call(app, 'suite_scorebug_preview', 'clock', '04:00') == {'ok': True}
+    app['ctl'].shutdown()
+    assert 'clock=04:00' in settings_on_disk()['suite']['scorebug_preview']
+
+
+def test_controller_flush_prefs_writes_delayed_prefs(tmp_path, make_app):
+    root = plain_root(tmp_path, 'preview-ctl-flush')
+    app = make_app(root)
+    ctl = app['ctl']
+    assert call(app, 'suite_scorebug_preview', 'clock', '03:00') == {'ok': True}
+    ctl.flush_prefs()                             # the CONTRACT promise: the newest is on disk
+    assert 'clock=03:00' in settings_on_disk()['suite']['scorebug_preview']
+
+
+def test_scorebug_preview_set_concurrent_calls_keep_every_change(tmp_path, make_app, monkeypatch):
     root = plain_root(tmp_path, 'preview-race')
     app = make_app(root)
     part = app['part']
+    real = suite_scorebug.update_preview_option
+    # widen the read-modify-write gap: without the serial lock the calls overwrite each other's change
+    monkeypatch.setattr(suite_scorebug, 'update_preview_option', lambda *a, **k: (real(*a, **k), time.sleep(0.02))[0])
     assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
     keys = list(suite_scorebug.PREVIEW_SHOW_KEYS) + ['animate', 'dark']
     keys.remove('pk')                      # starts on; toggling it would switch it off

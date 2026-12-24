@@ -15,6 +15,11 @@ const SHOW_OPTIONS = [
   ['popup', 'Message'],
 ];
 
+const PREVIEW_START_MS = 10000;
+const LOCAL_HOLD_MS = 2000;     // how long a local value waits for the slice after the reply
+const LOCAL_WAIT_MS = 15000;    // ... and for the reply itself
+const PREVIEW_FAILED = 'The live preview could not start. Restart Overtime; if it keeps happening, reinstall it.';
+
 const norm = (v) => String(v === undefined || v === null ? '' : v).trim().toUpperCase();
 
 function ShowCheck({ label, on, disabled, onChange }) {
@@ -100,6 +105,9 @@ export default function SuiteScorebug({ go, active }) {
   // One iframe for the whole visit: it boots Ruffle once and the page sends each new query with postMessage.
   const frameRef = useRef(null);
   const [frameReady, setFrameReady] = useState(false);
+  const [firstShown, setFirstShown] = useState(false);      // the frame has drawn a picture at least once
+  const [failed, setFailed] = useState(false);              // the frame could not start, or the last load failed
+  const firstShownRef = useRef(false);
   const [shownView, setShownView] = useState(previewer.view || 'band');
   const seqRef = useRef(0);
   const pendingView = useRef(previewer.view || 'band');
@@ -107,17 +115,32 @@ export default function SuiteScorebug({ go, active }) {
   const frameSrc = u && previewer.available
     ? root + 'preview.html?mv=' + encodeURIComponent(String((meta && meta.version) || '1'))
     : '';
+  const previewOrigin = (() => {
+    try { const o = new URL(root, window.location.href).origin; return o && o !== 'null' ? o : '*'; } catch (err) { return '*'; }
+  })();
   useEffect(() => {
     const onMsg = (e) => {
       const win = frameRef.current && frameRef.current.contentWindow;
       if (!win || e.source !== win || !e.data) return;
       if (e.data.type === 'ot24-preview-ready') setFrameReady(true);
-      if (e.data.type === 'ot24-preview-shown' && e.data.seq === seqRef.current) setShownView(pendingView.current);
+      if (e.data.type === 'ot24-preview-shown') {
+        firstShownRef.current = true; setFirstShown(true); setFailed(false);
+        if (e.data.seq === seqRef.current) setShownView(pendingView.current);
+      }
+      if (e.data.type === 'ot24-preview-failed') {
+        setFailed(true);
+        if (!firstShownRef.current) setShownView(pendingView.current);   // no picture yet: follow the Whole screen box anyway
+      }
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
   }, []);
-  useEffect(() => { setFrameReady(false); }, [frameSrc]);
+  useEffect(() => { setFrameReady(false); setFirstShown(false); setFailed(false); firstShownRef.current = false; }, [frameSrc]);
+  useEffect(() => {          // the frame answers 'shown' or 'failed' by itself; this is for a page that never loads
+    if (!frameSrc || firstShown) return undefined;
+    const t = setTimeout(() => setFailed(true), PREVIEW_START_MS);
+    return () => clearTimeout(t);
+  }, [frameSrc, firstShown]);
   const [local, setLocal] = useState({});
   const localTimers = useRef({});
   const confirmed = u && u.preview_options;
@@ -138,11 +161,11 @@ export default function SuiteScorebug({ go, active }) {
     if (!frameReady || !win || !previewer.query) return;
     seqRef.current += 1;
     pendingView.current = previewer.view || 'band';
-    win.postMessage({ type: 'ot24-preview', seq: seqRef.current, query: previewer.query }, '*');
+    win.postMessage({ type: 'ot24-preview', seq: seqRef.current, query: previewer.query }, previewOrigin);
   }, [frameReady, previewer.query]);
   useEffect(() => {
     const win = frameRef.current && frameRef.current.contentWindow;
-    if (frameReady && win) win.postMessage({ type: 'ot24-preview-idle', idle: !active }, '*');
+    if (frameReady && win) win.postMessage({ type: 'ot24-preview-idle', idle: !active }, previewOrigin);
   }, [frameReady, active]);
   if (!u) return null;
   const busy = !!u.busy;
@@ -153,13 +176,22 @@ export default function SuiteScorebug({ go, active }) {
   const options = u.preview_options || { show: {}, animate: false, whole_screen: false, dark: false,
     away_score: '2', home_score: '3', period: '2ND', clock: '12:34', zoom: '1.6' };
   const show = options.show || {};
-  // Local-first: a control shows the player's change at once and drops it when the slice confirms it (or after 2 s).
+  // Local-first: a control shows the player's change at once. It drops that value when the slice confirms it, at once
+  // when the call is refused, or LOCAL_HOLD_MS after the reply (the clock starts at the reply, not at the click).
   const shown = (key) => (key in local ? local[key] : (key in (options.show || {}) ? show[key] : options[key]));
+  const dropLocal = (key) => {
+    clearTimeout(localTimers.current[key]);
+    setLocal((m) => { if (!(key in m)) return m; const n = { ...m }; delete n[key]; return n; });
+  };
   const setOption = (key, value) => {
     setLocal((m) => ({ ...m, [key]: value }));
     clearTimeout(localTimers.current[key]);
-    localTimers.current[key] = setTimeout(() => setLocal((m) => { const n = { ...m }; delete n[key]; return n; }), 2000);
-    return call('suite_scorebug_preview', key, value);
+    localTimers.current[key] = setTimeout(() => dropLocal(key), LOCAL_WAIT_MS);     // only if no reply ever comes
+    return call('suite_scorebug_preview', key, value).then((reply) => {
+      if (!reply || reply.error) dropLocal(key);
+      else { clearTimeout(localTimers.current[key]); localTimers.current[key] = setTimeout(() => dropLocal(key), LOCAL_HOLD_MS); }
+      return reply;
+    });
   };
   const editRows = [];
   const seen = new Set();
@@ -225,8 +257,9 @@ export default function SuiteScorebug({ go, active }) {
         ${previewer.available ? html`
           <div class=${cls('cm-bugbox', shownView === 'full' ? 'cm-bug-full' : 'cm-bug-band')}>
             <iframe ref=${frameRef} class="cm-bugframe" title="Scorebug preview" src=${frameSrc} tabIndex=${-1}></iframe>
-            ${!frameReady && html`<div class="cm-bugplaceholder">Loading preview…</div>`}
-          </div>` : (u.preview && u.preview.url
+            ${!firstShown && html`<div class="cm-bugplaceholder" role="status">${failed ? PREVIEW_FAILED : 'Loading preview…'}</div>`}
+          </div>
+          ${failed && firstShown && html`<div class="cm-note" role="status">The last change could not be shown. ${PREVIEW_FAILED}</div>`}` : (u.preview && u.preview.url
           ? html`<img class="cm-preview cm-band" alt="Rough scorebug preview" src=${u.preview.url}/>`
           : html`<${Empty} small>${isDefault ? 'No preview for EA default.' : (previewer.note || 'No preview yet.')}<//>`)}
         ${!isDefault && html`

@@ -133,8 +133,14 @@ class Quit:
 
     def __init__(self):
         self.fn = lambda: os._exit(0)
+        self.before = None          # called first: the app's ctl.shutdown (os._exit runs no atexit handlers)
 
     def __call__(self):
+        if self.before:
+            try:
+                self.before()
+            except Exception:  # noqa: BLE001 (closing must go on)
+                pass
         self.fn()
 
 
@@ -159,9 +165,10 @@ def run_browser(host, api, port=0, open_browser=True, ready=None, quit=None, why
         ready(server)
     if open_browser:
         threading.Timer(0.3, webbrowser.open, (url,)).start()
+    ctl = getattr(api, '_c', None)
     if quit is not None:
         quit.fn = lambda: os._exit(0)
-    ctl = getattr(api, '_c', None)
+        quit.before = ctl.shutdown if ctl is not None else None
     if ctl is not None and quit is not None:
         ctl.close_app = quit
     if HEADLESS:        # no console to press Ctrl+C in: a box is the way to stop
@@ -171,6 +178,8 @@ def run_browser(host, api, port=0, open_browser=True, ready=None, quit=None, why
                                    + 'Keep this box open while you use it. Press OK to close the app.', info=True)
         server.shutdown()
         server.server_close()
+        if ctl is not None:
+            ctl.shutdown()
         return 0
     print('Keep this window open while you use the app; press Ctrl+C to stop.', flush=True)
     try:
@@ -179,6 +188,8 @@ def run_browser(host, api, port=0, open_browser=True, ready=None, quit=None, why
         pass
     finally:
         server.server_close()
+        if ctl is not None:
+            ctl.shutdown()
     return 0
 
 
@@ -312,6 +323,8 @@ def run_window(host, api, quit=None, ctl=None):
     dog.start()
     webview.start(http_server=True, private_mode=True, storage_path=watchdog.browser_folder(),
                   debug=os.environ.get('OT24_DEVTOOLS') == '1', icon=window_icon())
+    if ctl is not None:
+        ctl.shutdown()
     if dog.outcome == 'browser':
         host.remove_transport(send)
         return run_browser(host, api, quit=quit, why=dog.reason)
