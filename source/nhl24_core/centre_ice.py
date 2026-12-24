@@ -44,8 +44,6 @@ VISION_MIX = 0.5
 DROP_CAP = 6
 SKATER_PRIOR_GP = 3
 GOALIE_GP_GATE = 10
-SLUMP_DAMP = 0.5
-GP_RAMP = 16
 
 _SKATER_ATTR_GROUP = {
     'slapshotAccuracy': 'shoot', 'slapshotPower': 'shoot', 'wristshotAccuracy': 'shoot',
