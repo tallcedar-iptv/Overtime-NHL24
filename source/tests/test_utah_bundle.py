@@ -101,3 +101,54 @@ def test_real_bundle_matches_manifest():
     assert len(entries) >= 64
     assert {'f4e69971545beac0.dds', '5aa42af81034ef3d.dds', '7c863947a3fdd074.dds',
             '3690be5285881bd6.dds', 'dc0c3002269e44ef.dds', '5749f6bfac3acdf1.dds'} <= names
+
+
+# ---- game root, skip report, retry (brief 02) ----------------------------------------------------------
+
+class _Stub:
+    """Just enough controller for SetupCtl's Utah helpers."""
+
+    def __init__(self, eboot='', prefs=None):
+        self.builds = type('B', (), {'current': type('C', (), {'eboot': eboot})() if eboot else None,
+                                     'all': lambda self: []})()
+        self.prefs = prefs or {}
+        self.logged = []
+        self.host = type('H', (), {'log': lambda s, m: self.logged.append(m)})()
+
+
+def _setup(stub):
+    s = setup_ctl.SetupCtl.__new__(setup_ctl.SetupCtl)
+    s.ctl = stub
+    return s
+
+
+def _fake_game(tmp_path, update=True):
+    root = tmp_path / 'root'
+    (root / 'game' / 'Data').mkdir(parents=True)
+    (root / 'game' / 'eboot.bin').write_bytes(b'')
+    if update:
+        (root / 'game-UPDATE' / 'Patch').mkdir(parents=True)
+    return root
+
+
+def test_utah_game_root_is_the_parent_of_game(tmp_path, monkeypatch):
+    from overtime_roster.app import builds, suite_engine
+    root = _fake_game(tmp_path)
+    monkeypatch.setattr(builds, 'game_info', lambda eboot: {'folder': str(root / 'game')})
+    s = _setup(_Stub(str(root / 'game' / 'eboot.bin')))
+    assert s._utah_game_root() == str(root)
+    assert suite_engine.game_facts(s._utah_game_root())['shape_ok'] is True
+    assert _setup(_Stub())._utah_game_root() == ''
+
+
+def test_old_skipped_pref_triggers_a_retry_once(tmp_path, monkeypatch):
+    from overtime_roster.app import builds, suite_engine
+    root = _fake_game(tmp_path)
+    monkeypatch.setattr(builds, 'game_info', lambda eboot: {'folder': str(root / 'game')})
+    monkeypatch.setattr(suite_engine, 'game_facts',
+                        lambda r: {'shape_ok': True, 'update_present': True, 'writable': True})
+    old = {'setup': {'utah_colours': {'state': 'skipped', 'root': ''}}}
+    s = _setup(_Stub(str(root / 'game' / 'eboot.bin'), old))
+    assert s._utah_colours_need() is True
+    s.ctl.prefs = {'setup': {'utah_colours': {'applied': True, 'root': str(root)}}}
+    assert s._utah_colours_need() is False

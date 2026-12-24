@@ -962,7 +962,11 @@ class SetupCtl(Part):
             folder = (builds.game_info(now.eboot) or {}).get('folder') or ''
         except Exception:  # noqa: BLE001
             folder = ''
-        return os.path.abspath(folder) if folder else ''
+        if not folder:
+            return ''
+        from . import suite_engine
+        # game_info gives ...\game; the Suite wants the folder that holds game\ and game-UPDATE\.
+        return suite_engine._map_root(folder)
 
     def _utah_colours_need(self):
         """True when the pointed game supports the colour patch and it has not been applied for this root yet."""
