@@ -1862,7 +1862,7 @@ class SuiteCtl(Part):
             picked = None
             if self.picked:
                 picked = dict(self.picked)
-                picked['preview'] = dict(picked['preview']) if picked.get('preview') else None
+                picked['preview'] = self._preview_view(picked['preview']) if picked.get('preview') else None
             replacement = dict(self.replacement or {'path': '', 'name': '', 'exists': False, 'problem': ''})
             exported = self.exported
             mod_name = (self.prefs or {}).get('tex_mod', '')
@@ -1899,6 +1899,20 @@ class SuiteCtl(Part):
         report['issues'] = list(report.get('issues') or [])
         return report
 
+    def _preview_view(self, preview):
+        """A stored preview as the page gets it: with the preview server it is a short `src` (a path under
+        meta.preview_base) and no data URL; without one (tests, fixtures) the data URL stays. The PNG never goes out."""
+        out = dict(preview or {})
+        png = out.pop('png', None)
+        keep = getattr(self.ctl.host, 'keep_image', None)
+        if png and keep:
+            try:
+                out['src'] = keep(png)
+                out['url'] = ''
+            except Exception:  # noqa: BLE001 (the data URL still shows the picture)
+                pass
+        return out
+
     def _centerice_stock_view(self, stock):
         if not isinstance(stock, dict) or not stock.get('image'):
             return {'loaded': False, 'slot': None, 'w': 0, 'h': 0, 'mips': 0, 'bytes': 0,
@@ -1906,7 +1920,7 @@ class SuiteCtl(Part):
         return {'loaded': True, 'slot': int(stock.get('slot', 0)),
                 'w': int(stock.get('w', 0)), 'h': int(stock.get('h', 0)),
                 'mips': int(stock.get('mips', 0)), 'bytes': int(stock.get('bytes', 0)),
-                'fmt': stock.get('fmt', 'bc7'), 'preview': dict(stock.get('preview') or {}),
+                'fmt': stock.get('fmt', 'bc7'), 'preview': self._preview_view(stock.get('preview')),
                 'size_text': f"Slot {stock.get('slot')}: {stock.get('w')}x{stock.get('h')}, "
                              f"{stock.get('mips')} mips, BC7."}
 
@@ -1915,7 +1929,7 @@ class SuiteCtl(Part):
             return {'ready': False}
         return {'ready': True, 'slot': int(result.get('slot', 0)),
                 'w': int(result.get('w', 0)), 'h': int(result.get('h', 0)),
-                'preview': dict(result.get('preview') or {}),
+                'preview': self._preview_view(result.get('preview')),
                 'template': self._centerice_template_view(result.get('template')),
                 'kind': result.get('kind', ''), 'mode_text': result.get('mode_text', ''),
                 'source': dict(result.get('source') or {})}

@@ -1,7 +1,7 @@
 // Suite - Textures page. Lists the game's texture slots, previews/export them as PNG and adds replacement pictures to
 // the Suite mod list (nothing is written to the game here; apply on Mods & restore). Slice `suite_textures`.
 import { html, cls, useState, useRef } from '../lib.js';
-import { useSlice } from '../store.js';
+import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select } from '../ui.js';
 
@@ -21,6 +21,8 @@ function fmtBytes(n) {
 
 export default function SuiteTextures({ go, active }) {
   const u = useSlice('suite_textures');
+  const meta = useMeta();
+  const previewBase = String((meta && meta.preview_base) || '/scorebug-preview/');
   const [exportTyping, setExportTyping] = useState(false);
   const [exportPath, setExportPath] = useState('');
   const exportRef = useRef('');
@@ -95,7 +97,7 @@ export default function SuiteTextures({ go, active }) {
             ${picked.loading && html`<div class="cm-busy" role="status">
               <${ProgressBar} active=${true} indeterminate=${true} label="Making the texture preview"/> Making the preview…
             </div>`}
-            ${picked.preview && picked.preview.url && html`<img class="cm-preview" alt="Texture preview" src=${picked.preview.url}/>`}
+            ${picked.preview && (picked.preview.src || picked.preview.url) && html`<img class="cm-preview" alt="Texture preview" src=${picked.preview.src ? previewBase + picked.preview.src : picked.preview.url}/>`}
             ${picked.preview && picked.preview.note && html`<div class="cm-note">${picked.preview.note}</div>`}
             ${picked.problem && html`<${Why} text=${picked.problem}/>`}
             ${picked.slices > 1 && html`<${Field} label="Layer">

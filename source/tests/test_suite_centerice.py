@@ -564,6 +564,7 @@ def test_centerice_page_slice_stock_fetch_file_apply_undo_verify(tmp_path, monke
     root, _index = _centerice_root(tmp_path, [spec])
     app = _make_app(tmp_path, monkeypatch)(root)
     part, ctl, host = app['part'], app['ctl'], app['host']
+    host.keep_image = None   # the data-URL fallback
     s0 = _view(app)
     assert len(s0['slots']) == 34 and s0['slot'] == 22 and s0['stock']['loaded'] is False
     assert s0['fetch_label'] == 'Fetch from TheFaceoff.net' and 'thefaceoff.net' in s0['credit']
@@ -593,6 +594,13 @@ def test_centerice_page_slice_stock_fetch_file_apply_undo_verify(tmp_path, monke
     assert s2['result']['ready'] is True and s2['result']['kind'] == 'rink'
     assert s2['result']['template']['summary']
     assert s2['result']['preview']['url'].startswith('data:image/png;base64,')
+    from overtime_roster.window import server
+    host.keep_image = server.keep_image
+    kept = _view(app)
+    for shown in (kept['stock']['preview'], kept['result']['preview']):
+        assert shown['url'] == '' and shown['src'].startswith('images/') and 'png' not in shown
+        assert server.preview_reply(shown['src'])[0] == 200
+    host.keep_image = None
     cache_files = list((tmp_path / 'app' / 'faceoff').glob('*'))
     assert any(p.name.endswith('.source.txt') and centerice_net.CREDIT in p.read_text(encoding='utf-8')
                for p in cache_files)

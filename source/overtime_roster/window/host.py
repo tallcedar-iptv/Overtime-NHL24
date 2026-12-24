@@ -46,6 +46,7 @@ class WebHost:
         self.lines = []
         self._pushing = False
         self._seq = 0           # the last message's (first() and take() count up under _lock)
+        self.keep_image = None  # png bytes -> a URL under meta.preview_base (the preview server); None: data URLs
         self.picker = None  # (folder, start, kinds) -> path, '' when cancelled; None: no window to show one in
         self.disk = disk    # the Details lines also go to logs/app.log (jobs.app_log)
         if disk:

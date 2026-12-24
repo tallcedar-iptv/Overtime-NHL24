@@ -168,7 +168,7 @@ def preview_data(image, *, max_side=PREVIEW_MAX_SIDE, note=PREVIEW_NOTE):
     rgba = bytes(image['rgba'])
     scaled, pw, ph = suite_image.schematic_scale(rgba, w, h, max_side)
     png = suite_image.write_png(pw, ph, scaled)
-    return {'url': suite_image.png_data_url(png), 'w': pw, 'h': ph, 'note': note}
+    return {'url': suite_image.png_data_url(png), 'w': pw, 'h': ph, 'note': note, 'png': png}
 
 
 def image_png(image):

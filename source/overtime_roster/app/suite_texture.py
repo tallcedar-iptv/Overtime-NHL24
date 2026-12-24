@@ -382,6 +382,7 @@ def preview_data_url(root, index, slot, *, layer=0, oodle=None, progress=None, c
         'w': out['w'],
         'h': out['h'],
         'note': out['note'],
+        'png': out['png'],
     }
 
 
