@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.24
+
+- Updater restart verification release: same prospect update as 0.1.23; helper also clears
+  `PYINSTALLER_RESET_ENVIRONMENT` and strips `_MEI...` PATH entries. Allows an install running 0.1.23 to test the fixed
+  in-app updater end to end (0.1.23 -> 0.1.24 closes, replaces the exe and reopens automatically).
+
 ## 0.1.23
 
 - **Prospects draft-calendar shift:** the game's Franchise calendar is fixed at 2024 (2023-24 start), so the real 2027
