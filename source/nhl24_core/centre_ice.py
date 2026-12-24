@@ -10,7 +10,7 @@ no import-time I/O.  docs/CORE24.md.
 """
 import math
 
-from . import players, update
+from . import overall, players, update
 from .centre_ice_model import MODEL as _MODEL
 from .errors import EditError
 from .world import CODES, NUMBERS
@@ -1069,12 +1069,18 @@ def plan_estimated(world, placed, data, bases=None, edited=None):
                     notes.append(f"few AHL games played ({int(round(info['gp']))}); anchored to prior rating")
             reason_text = '; '.join(notes)
         base['groups'] = groups
-        base['new_overall'] = int(ovr)
-        base['weeks'] = [int(ovr)]
         base['confidence'] = confidence
         reason = reason_text
         target_attrs, labels = attribute_targets(full_group, pos, groups)
         tags = players.tags(full_group)
+        # the model's attribute shape, shifted so NHL 24's own formula (Franchise recomputes from attributes) gives ovr
+        target_attrs = {k: v for k, v in target_attrs.items() if k in tags}
+        target_attrs, achieved = overall.solve(overall.kind_of(full_group), {**players.attrs_of(world, w), **target_attrs},
+                                               int(ovr), movable=list(target_attrs))
+        target_attrs = {k: v for k, v in target_attrs.items() if k in labels}
+        ovr = achieved
+        base['new_overall'] = int(ovr)
+        base['weeks'] = [int(ovr)]
         changed = []
         for key, value in target_attrs.items():
             old = world.rating(w, tags[key])
