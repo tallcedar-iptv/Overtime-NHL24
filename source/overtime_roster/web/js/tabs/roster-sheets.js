@@ -62,11 +62,11 @@ export function SheetsWindow() {
 
 const FIRST = 40;
 
-function Group({ g, onGo, onFix }) {
+function Group({ g, onGo, onFix, busy }) {
   const [all, setAll] = useState(false);
   const rows = all ? g.rows : g.rows.slice(0, FIRST);
   return html`<div class="ro-ck-group"><h4 class="ro-sheet-h">${g.title}${g.rule !== 'franchise_overall' && ` (${g.rows.length})`}</h4><p class="small-note">${g.help}</p>
-    ${g.rule === 'franchise_overall' && onFix && html`<${Button} kind="pick" className="ro-franchise-fix" onClick=${onFix}>Make Franchise-ready<//>`}
+    ${g.rule === 'franchise_overall' && onFix && html`<${Button} kind="pick" className="ro-franchise-fix" disabled=${busy} onClick=${onFix}>${busy ? 'Working...' : 'Make Franchise-ready'}<//>`}
     <ul class="ro-sheet-list">${rows.map((r, i) => html`<li key=${i}>${r.text}${(r.team || r.player) && html` <${Button} kind="link" onClick=${() => onGo(r)}>Go there<//>`}</li>`)}</ul>
     ${!all && g.rows.length > FIRST && html`<${Button} kind="link" onClick=${() => setAll(true)}>Show the other ${g.rows.length - FIRST}<//>`}</div>`;
 }
@@ -75,7 +75,8 @@ export function CheckWindow({ onClose }) {
   const [got, setGot] = useState(null);
   const load = () => call('roster_check').then((r) => setGot(r && r.blocking ? r : { blocking: [], warnings: [], failed: true }));
   useEffect(() => { load(); }, []);
-  const fix = () => call('roster_franchise_fix').then(load);
+  const [busy, setBusy] = useState(false);
+  const fix = () => { setBusy(true); call('roster_franchise_fix').then(load).finally(() => setBusy(false)); };
   const go = (r) => { call('roster_show', r.team, r.player); onClose(); };
   const fine = got && !got.failed && !got.blocking.length;
   return html`<${Modal} wide className="ro-checks" title="Check roster" onClose=${onClose} buttons=${html`<${Button} kind="pick" onClick=${onClose}>Close<//>`}>
@@ -85,6 +86,6 @@ export function CheckWindow({ onClose }) {
     ${got && got.blocking.length > 0 && html`<div class="note bad">Save will not write the roster until these are fixed, because the game could not take it.</div>
       ${got.blocking.map((g) => html`<${Group} key=${g.title} g=${g} onGo=${go}/>`)}`}
     ${got && got.warnings.length > 0 && html`<p class="small-note">The rest does not stop Save. It was in the roster already, or the game accepts it.</p>
-      ${got.warnings.map((g) => html`<${Group} key=${g.title} g=${g} onGo=${go} onFix=${fix}/>`)}`}
+      ${got.warnings.map((g) => html`<${Group} key=${g.title} g=${g} onGo=${go} onFix=${fix} busy=${busy}/>`)}`}
   <//>`;
 }

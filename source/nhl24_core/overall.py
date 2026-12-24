@@ -52,8 +52,9 @@ MIN_MOVE = 0.01          # an attribute with less weight than this barely change
 
 
 def default_movable(kind, position=None):
-    """The attributes a typed overall may move: weight >= MIN_MOVE, and faceoffs only for a centre."""
-    return [k for k, x in POSITIVE[kind].items() if x >= MIN_MOVE and (k != 'faceoffs' or position in (None, 'C'))]
+    """The attributes a typed overall may move: weight >= MIN_MOVE. (`position` is unused: faceoffs weigh 0.004-0.008,
+    below MIN_MOVE, so they never move, for a centre either.)"""
+    return [k for k, x in POSITIVE[kind].items() if x >= MIN_MOVE]
 
 
 def solve(kind, base, target, movable=None, profile=None):
