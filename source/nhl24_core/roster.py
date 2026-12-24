@@ -212,8 +212,7 @@ class Roster:
                 raise EditError(f'There is no attribute {k}.')
             new[k] = players._int(v, *players.ATTRIBUTE, k)
         overall = players.overall_after(world, w, new)
-        derived, warning = players.overall_check(world, w, overall, new)
-        return {'overall': overall, 'derived': derived, 'warning': warning}
+        return {'overall': overall, 'derived': overall, 'warning': None}
 
     def franchise_check(self):
         """The players whose overall Franchise would work out differently from the stored one."""
@@ -604,7 +603,7 @@ class Roster:
                     if (gold, silver) != (d['gold'], d['silver']):
                         change.update(gold=gold, silver=silver)
                 if change:
-                    if 'overall' not in change:         # the file says what the overall is: it stays
+                    if 'overall' not in change:         # a row with attributes: the overall follows them; a row without: the file's overall stays
                         change['overall'] = now['overall']
                     rows.append((pid, change))
             except (ValueError, TypeError) as e:

@@ -96,7 +96,7 @@ def test_edit_overall_only_moves_the_attributes():
     said = players.edit(w, 1, {'overall': 80})
     assert w.overall(1) == 80 == players.franchise_overall(w, 1)
     assert players.attrs_of(w, 1) != before and w._bio == bio
-    assert 'Attributes moved to back the overall' in said
+    assert 'Ratings moved to give overall 80' in said
 
 
 def test_edit_both_writes_what_the_attributes_give_and_says_so():

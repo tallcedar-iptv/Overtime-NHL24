@@ -484,7 +484,6 @@ class RosterCtl(Part):
         made = self.ctl.edit(lambda r: r.franchise_fix(), tab='roster')
         if 'error' in made:
             return {'error': made['error']}
-        self.ctl.changed('roster', 'rail')
         return {'changed': made['changed'], 'message': made['message']}
 
     def problems(self):

@@ -231,7 +231,7 @@ def overall_check(world, w, overall=None, new=None):
     """(what Franchise makes of his attributes, a sentence when the overall is far from it or None)"""
     derived = franchise_overall(world, w, new)
     shown = world.overall(w) if overall is None else overall
-    off = f'Franchise will show {derived}: the game works the overall out from the attributes.' \
+    off = f'Franchise will show about {derived}: the game works the overall out from the attributes.' \
         if abs(shown - derived) >= 2 else None
     return derived, off
 
@@ -347,7 +347,7 @@ def edit(world, w, changes):
             said.append(f'Overall {before} -> {after}')
     elif 'overall' in new:
         write_overall(world, w, new['overall'])
-        said.append('Attributes moved to back the overall')
+        said.append(f'Ratings moved to give overall {new["overall"]}')
     if 'position' in new:
         world.set_bio(w, 'gkKW', W.POSITION_CODES[new['position']])
         world.set_bio(w, 'vjla', W.OLD_POSITIONS[new['position']])
