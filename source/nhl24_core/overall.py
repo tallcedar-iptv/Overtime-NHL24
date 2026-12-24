@@ -48,16 +48,24 @@ def value(kind, attrs):
     return _clamp(_round(raw(kind, attrs)))
 
 
+MIN_MOVE = 0.01          # an attribute with less weight than this barely changes the overall, so it is left alone
+
+
+def default_movable(kind, position=None):
+    """The attributes a typed overall may move: weight >= MIN_MOVE, and faceoffs only for a centre."""
+    return [k for k, x in POSITIVE[kind].items() if x >= MIN_MOVE and (k != 'faceoffs' or position in (None, 'C'))]
+
+
 def solve(kind, base, target, movable=None, profile=None):
     """(attrs, achieved): `base` shifted by one common x along `profile` (default 1.0) on `movable` keys (default:
-    every key with weight > 0) so value() == target, preferring a raw value within CENTRE of the integer."""
+    every key with weight >= MIN_MOVE) so value() == target, preferring a raw value within CENTRE of the integer."""
     target = _clamp(int(target))
     w = WEIGHTS[kind][1]
     up = POSITIVE[kind]
     if movable is not None:
         keys = [k for k in movable if k in base and k in up]
     else:
-        keys = [k for k in base if k in up]
+        keys = [k for k in default_movable(kind) if k in base]
     share = {k: (profile or {}).get(k, 1.0) for k in keys}
 
     def make(x):

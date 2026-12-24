@@ -202,6 +202,8 @@ def write_overall(world, w, target, movable=None, base=None, profile=None):
     This is the only place that writes the overall without writing it from attributes already on the card."""
     kind = O.kind_of(world.group(w))
     now = attrs_of(world, w)
+    if movable is None:
+        movable = O.default_movable(kind, world.position(w))
     attrs, achieved = O.solve(kind, {**now, **(base or {})}, target, movable=movable, profile=profile)
     set_attributes(world, w, {k: v for k, v in attrs.items() if v != now[k]})
     world.set_rating(w, 'hFLF', achieved)
