@@ -1,6 +1,6 @@
 import pytest
 
-from nhl24_core import prospect_update as pu
+from nhl24_core import players, prospect_update as pu
 
 
 def test_seed_plan_loads_offline():
@@ -77,6 +77,10 @@ def test_preview_and_apply_roundtrip_real_slot(real_slot, savedata):
     assert len(res['added']) == plan['counts']['add']
     assert len(res['updated']) == plan['counts']['update']
     assert r._world.tabs['ubPc'].n == before + len(res['added'])
+    # Franchise recomputes the overall from the attributes, so the stored one must be what they give
+    assert not players.franchise_check(r._world, [*res['added'], *res['updated']])
+    for w in [*res['added'], *res['updated']]:
+        assert players.franchise_overall(r._world, w) == r._world.overall(w)
     # idempotent: a second preview/apply plans no changes
     again = pu.preview(r._world)
     assert again['counts']['add'] == 0 and again['counts']['update'] == 0

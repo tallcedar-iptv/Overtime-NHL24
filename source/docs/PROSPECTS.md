@@ -31,7 +31,7 @@ Apply and Undo.
   `load_plan()`, `preview(world, dataset=...)`, `apply(world, plan_or_dataset, skip=...)`. It creates
   `YKzW` from the fixed game calendar: real 2027 class -> game **2024** (`YKzW=124`), real 2028 class -> game **2025**
   (`YKzW=125`), because Franchise starts in 2023-24 and the draft year cannot be changed; `vgWu=ccjU=tTfW=dbBW=0`,
-  `VrPQ=0` (matches stock), generic heads, rookie/junior flags, exact model attributes/growth fields. Every prospect
+  `VrPQ=0` (matches stock), generic heads, rookie/junior flags, the model attribute shape, shifted so NHL 24's formula (which Franchise uses) gives the projected current overall. Every prospect
   gets a visible team row (matching CHL/European club when known, otherwise national junior/worlds/senior team or Top
   Prospects) plus refilled lines; no team-0 key-only rows (Franchise/BeAGM drops them). Unsigned drafted amateurs are
   folded into the 2027 class and therefore also map to game 2024; undrafted 2028 prospects map to game 2025.
