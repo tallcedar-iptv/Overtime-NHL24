@@ -1468,6 +1468,36 @@ def test_scorebug_preview_png_only_without_ruffle(tmp_path, make_app, monkeypatc
     assert view(app, 'suite_scorebug')['preview']['url'].startswith('data:image/png;base64,')
 
 
+def test_scorebug_preview_set_concurrent_calls_keep_every_change(tmp_path, make_app):
+    root = plain_root(tmp_path, 'preview-race')
+    app = make_app(root)
+    part = app['part']
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+    keys = list(suite_scorebug.PREVIEW_SHOW_KEYS) + ['animate', 'dark']
+    keys.remove('pk')                      # starts on; toggling it would switch it off
+    errors = []
+
+    def go(key):
+        try:
+            assert call(app, 'suite_scorebug_preview', key, True) == {'ok': True}
+        except BaseException as err:  # noqa: BLE001
+            errors.append(err)
+    threads = [threading.Thread(target=go, args=(k,)) for k in keys]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors
+    sbv = view(app, 'suite_scorebug')
+    opts = sbv['preview_options']
+    assert all(opts['show'][k] for k in suite_scorebug.PREVIEW_SHOW_KEYS if k in keys + ['pk'])
+    assert opts['animate'] is True and opts['dark'] is True
+    away, home = part._resolved_teams(part.teams_cache, part.scorebug_away, part.scorebug_home)
+    expect = suite_scorebug.preview_query('espn', part.scorebug, part.teams_cache, away, home,
+                                          part.scorebug_preview_options)
+    assert sbv['previewer']['query'] == expect
+
+
 def test_scorebug_ea_default_restore_flow(tmp_path, make_app):
     stock = _stock_movie()
     root = legacy_root(tmp_path, {GAME_A: stock, GAME_B: stock})

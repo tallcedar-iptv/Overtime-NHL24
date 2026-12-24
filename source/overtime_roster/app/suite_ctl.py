@@ -6,6 +6,7 @@ headless Suite engines (`suite_engine`, `suite_gen4b`, `suite_texture`, `suite_s
 scanning, big reads, folder creation or network). Local files only; docs/CONTRACT.md "Suite".
 """
 import copy
+import functools
 import os
 import re
 import threading
@@ -59,6 +60,15 @@ NOTES = (
 )
 
 _ABBR_RE = re.compile(r'^[A-Z0-9]{2,4}$')
+def _serial(fn):
+    """Run a scorebug mutator one at a time (lock order: _scorebug_serial, then ctl.lock; never the reverse)."""
+    @functools.wraps(fn)
+    def run(self, *args, **kwargs):
+        with self._scorebug_serial:
+            return fn(self, *args, **kwargs)
+    return run
+
+
 _EMPTY_PREVIEW = {'url': '', 'w': 0, 'h': 0, 'note': ''}
 _EMPTY_PREVIEWER = {'available': False, 'style': '', 'movie': '', 'view': 'band', 'query': '', 'path': '',
                     'note': '', 'template': {'movie': '', 'available': False, 'ok': False, 'exists': False,
@@ -274,6 +284,7 @@ class SuiteCtl(Part):
         self.scorebug_away = ''
         self.scorebug_home = ''
         self.scorebug = suite_scorebug.Settings('espn')
+        self._scorebug_serial = threading.RLock()
         self.scorebug_pack_mods = []
         self.scorebug_pack_name = ''
         self.scorebug_pack_author = ''
@@ -2533,6 +2544,7 @@ class SuiteCtl(Part):
             return self._refuse('Choose ESPN+ or NHL on Prime Video first to edit scorebug settings.')
         return None
 
+    @_serial
     def scorebug_style(self, style):
         c = self.ctl
         try:
@@ -2560,6 +2572,7 @@ class SuiteCtl(Part):
         c.host.log(f'Scorebug style switched to {suite_scorebug.style_name(sid)}.')
         return None
 
+    @_serial
     def scorebug_set(self, key, value):
         c = self.ctl
         refusal = self._scorebug_edit_refusal()
@@ -2577,6 +2590,7 @@ class SuiteCtl(Part):
         self._scorebug_commit(current)
         return None
 
+    @_serial
     def scorebug_reset(self):
         c = self.ctl
         refusal = self._scorebug_edit_refusal()
@@ -2593,6 +2607,7 @@ class SuiteCtl(Part):
         c.say('Reset the scorebug settings to their defaults.', 'info')
         return None
 
+    @_serial
     def scorebug_teams(self, away, home):
         c = self.ctl
         refusal = self._scorebug_edit_refusal()
@@ -2611,6 +2626,7 @@ class SuiteCtl(Part):
         self._scorebug_commit(settings)
         return None
 
+    @_serial
     def scorebug_preview_set(self, key, value=None):
         c = self.ctl
         with c.lock:
@@ -2628,6 +2644,7 @@ class SuiteCtl(Part):
         self._scorebug_commit(settings)
         return None
 
+    @_serial
     def scorebug_colour(self, abbr, primary, secondary):
         c = self.ctl
         refusal = self._scorebug_edit_refusal()
