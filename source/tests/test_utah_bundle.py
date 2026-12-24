@@ -152,3 +152,16 @@ def test_old_skipped_pref_triggers_a_retry_once(tmp_path, monkeypatch):
     assert s._utah_colours_need() is True
     s.ctl.prefs = {'setup': {'utah_colours': {'applied': True, 'root': str(root)}}}
     assert s._utah_colours_need() is False
+
+
+def test_bad_layout_is_a_problem_not_a_silent_skip(tmp_path, monkeypatch):
+    from overtime_roster.app import builds
+    root = tmp_path / 'odd'
+    (root / 'game').mkdir(parents=True)
+    (root / 'game' / 'eboot.bin').write_bytes(b'')   # no Data folder: not a game layout
+    monkeypatch.setattr(builds, 'game_info', lambda eboot: {'folder': str(root / 'game')})
+    stub = _Stub(str(root / 'game' / 'eboot.bin'))
+    res = _setup(stub)._apply_utah_colours()
+    assert res['state'] == 'problem'
+    assert res['root'] and res['problem']
+    assert stub.logged

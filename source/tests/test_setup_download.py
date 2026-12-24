@@ -42,6 +42,13 @@ def web(monkeypatch):
     return FakeGitHub(monkeypatch)
 
 
+@pytest.fixture(autouse=True)
+def _no_utah_colours(monkeypatch):
+    """These tests are about textures and the exe; their made-up game folders carry no real game, so the colour
+    step has nothing to find (the colour step is covered in test_utah_bundle.py)."""
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self: '')
+
+
 @pytest.fixture
 def fresh(tmp_path, monkeypatch, web):
     """An app folder with one build in it (HajDEO, whose game is the one game folder) and none of hilals."""

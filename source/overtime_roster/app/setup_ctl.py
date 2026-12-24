@@ -912,6 +912,8 @@ class SetupCtl(Part):
                          else ' Utah team colours already applied.')
             elif cstate == 'problem':
                 cpref['last_problem'] = colours.get('problem', '')
+                cpref['state'] = 'problem'
+                cpref['root'] = colours.get('root', '')
                 cnote = f" Utah team colours were not changed: {colours.get('problem', '')}"
             if cstate in ('applied', 'already'):
                 saves = colours.get('saves') or []
@@ -969,7 +971,9 @@ class SetupCtl(Part):
         return suite_engine._map_root(folder)
 
     def _utah_colours_need(self):
-        """True when the pointed game supports the colour patch and it has not been applied for this root yet."""
+        """True when the pointed game supports the colour patch and it has not been applied for this root yet.
+        An old 'skipped' pref (empty root, from before the game-root fix) or a problem recorded for another root
+        is not 'applied for this root', so it retries."""
         root = self._utah_game_root()
         if not root:
             return False
@@ -995,8 +999,15 @@ class SetupCtl(Part):
             facts = suite_engine.game_facts(root)
         except SuiteError as err:
             return {'state': 'problem', 'root': root, 'problem': str(err)}
-        if not (facts.get('shape_ok') and facts.get('update_present')):
-            return {'state': 'skipped', 'root': root, 'problem': ''}
+        if not facts.get('shape_ok'):
+            why = (f'The game folder layout was not recognised in {root}: expected a game folder (with '
+                   'eboot.bin and Data) and a game-UPDATE folder beside it.')
+            c.host.log(f'Utah colours: {why}')
+            return {'state': 'problem', 'root': root, 'problem': why}
+        if not facts.get('update_present'):
+            why = f'The 01.60 update (game-UPDATE folder) was not found next to the game in {root}.'
+            c.host.log(f'Utah colours: {why}')
+            return {'state': 'problem', 'root': root, 'problem': why}
         if not facts.get('writable'):
             return {'state': 'problem', 'root': root,
                     'problem': facts.get('write_problem') or 'The game files are not writable.'}
