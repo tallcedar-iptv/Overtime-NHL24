@@ -1075,8 +1075,10 @@ def plan_estimated(world, placed, data, bases=None, edited=None):
         tags = players.tags(full_group)
         # the model's attribute shape, shifted so NHL 24's own formula (Franchise recomputes from attributes) gives ovr
         target_attrs = {k: v for k, v in target_attrs.items() if k in tags}
-        target_attrs, achieved = overall.solve(overall.kind_of(full_group), {**players.attrs_of(world, w), **target_attrs},
-                                               int(ovr), movable=list(target_attrs))
+        kind = overall.kind_of(full_group)
+        movable = [k for k in target_attrs if k in overall.default_movable(kind, world.position(w))]
+        target_attrs, achieved = overall.solve(kind, {**players.attrs_of(world, w), **{k: target_attrs[k] for k in movable}},
+                                               int(ovr), movable=movable)
         target_attrs = {k: v for k, v in target_attrs.items() if k in labels}
         ovr = achieved
         base['new_overall'] = int(ovr)

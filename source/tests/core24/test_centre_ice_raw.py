@@ -497,6 +497,8 @@ def test_plan_estimated_shapes_scope_nhl_ahl_and_counts():
     assert sum(plan['counts'][k] for k in ('change', 'same', 'skipped', 'unmatched')) == plan['counts']['nhl_ahl']
     assert plan['counts']['nhl_ahl'] + plan['counts']['outside'] == plan['counts']['total']
     assert 'outside the model scope' in ' '.join(plan['notes'])
+    small = {'fightingSkill', 'discipline', 'aggression', 'faceoffs'}     # no weight in the formula: left as they were
+    assert not [c for r in plan['rows'] for c in r['attrs'] if c['key'] in small]
     json.dumps(plan)
 
 
