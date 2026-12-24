@@ -191,12 +191,18 @@ class SetupCtl(Part):
         c = self.ctl
         if self._utah_auto_tried or c.busy or running or configfile.blocked() or self._utah_restored():
             return
-        if self._utah_need() is None:
+        need = self._utah_need()
+        if need is None:
+            return
+        root = self._utah_game_root() if need.get('colours') else ''
+        if root and getattr(self, '_utah_colours_tried', '') == root and not (need.get('textures') or need.get('exe')):
             return
         reply = self.install_utah(auto=True)
         if isinstance(reply, dict) and reply.get('error'):
             return                      # refused before any job started: try again on a later look
         self._utah_auto_tried = True
+        if root:
+            self._utah_colours_tried = root
 
     def _forget_colour_problem(self):
         """Check (and a changed build) clears a stored colour problem, so the next automatic attempt can run once."""
@@ -992,10 +998,30 @@ class SetupCtl(Part):
                     pass
 
         def failed(message):
+            if auto:
+                self._record_colour_problem(message)
             c.changed('setup')
             c.say(message, 'bad')
         c.job(f'Applying {title}...', work, done, failed, expected=(gh.ReleaseError,))
         return None
+
+    def _record_colour_problem(self, message):
+        """The automatic step failed: keep a plain problem for this game, so no later look starts it again."""
+        try:
+            root = self._utah_game_root()
+            if not root:
+                return
+            problem = str(message) or 'The Utah update could not be applied.'
+
+            def merge(old):
+                new = dict(old or {})
+                col = dict(new.get('utah_colours') or {})
+                col.update({'state': 'problem', 'problem_root': root, 'last_problem': problem})
+                new['utah_colours'] = col
+                return new
+            self.ctl.remember_update('setup', merge)
+        except Exception as err:  # noqa: BLE001
+            self.ctl.host.log(f'Utah colours: the problem could not be recorded: {err}')
 
     def _utah_game_root(self):
         c = self.ctl
@@ -1073,6 +1099,10 @@ class SetupCtl(Part):
                                              cache_dir=cache_dir, build_roots=build_roots)
         except SuiteError as err:
             return {'state': 'problem', 'root': root, 'problem': str(err)}
+        except Exception as err:  # noqa: BLE001 (the colour half never fails the texture half)
+            c.host.log(f'Utah colours failed: {type(err).__name__}: {err}')
+            return {'state': 'problem', 'root': root,
+                    'problem': f'The team colours could not be applied ({err or type(err).__name__}).'}
         # Roster saves are never written here (only the player's Save writes one).
         if res.get('noop') or res.get('already'):
             return {'state': 'already', 'root': root, 'result': res}
