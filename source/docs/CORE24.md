@@ -327,7 +327,7 @@ movable=None, profile=None)` shifts the movable attributes by one common amount 
 
 **Invariant: every write of `hFLF` equals `overall.value()` of the attributes written.** Writers: `players.write_overall`
 (card edit with only an overall, `create`, Make Franchise-ready), `players.edit` (attributes typed: the overall follows),
-`prospect_update._write_prospect` and the Ratings model (both solve the model's attribute shape to the projected overall).
+`prospect_update._write_prospect` and the Ratings model (both solve the model's attribute shape to the projected overall). Both pass only the attributes `default_movable` allows, so for an existing player fightingSkill, discipline, aggression and faceoffs keep the value on his card (the model does not set them). A new prospect is made from a template of his position: those four, and every attribute the model has no target for, are the template's; the model's shape is then set on the movable attributes and shifted to the projected overall.
 The old `ovr_calc` stays in `vendor/` for reference and is used only by the unused `rating_refresh.py`.
 
 ## Strategy

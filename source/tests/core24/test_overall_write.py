@@ -177,3 +177,19 @@ def test_a_prospect_without_attribute_targets_is_written_through_write_overall()
     w.fields = {'ubPc': ()}
     pu._write_prospect(w, 1, {}, _result('F', None, ovr=64), {})
     assert w.overall(1) == 64 == players.franchise_overall(w, 1)
+
+
+@pytest.mark.parametrize('pos', ['C', 'LW', 'RW', 'LD', 'RD'])
+def test_the_prospect_update_keeps_the_small_traits_of_an_existing_player(pos):
+    from nhl24_core import prospect_update
+    w = world_with(pos, overall_=60)
+    before = players.attrs_of(w, 1)
+    group = w.group(1)
+    result = {'attribute_targets': {k: 70 for k in players.tags(group)}, 'projected_current_ovr': 78}
+    attrs, achieved = prospect_update._solved(w, 1, result)
+    kind = overall.kind_of(group)
+    assert achieved == overall.value(kind, attrs) == 78
+    small = [k for k in attrs if k not in overall.default_movable(kind, w.position(1))]
+    assert small and all(attrs[k] == before[k] for k in small)
+    assert all(attrs[k] == before[k] for k in SMALL)
+

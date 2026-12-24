@@ -340,8 +340,12 @@ def _solved(world, w, result):
     group = world.group(w)       # Franchise decides from the player's own position, not the model's
     known = players.tags(group)
     targets = {k: v for k, v in (result.get('attribute_targets') or {}).items() if k in known}
-    base = {**players.attrs_of(world, w), **targets}
-    return overall.solve(overall.kind_of(group), base, int(result['projected_current_ovr']), movable=list(targets))
+    kind = overall.kind_of(group)
+    # only attributes that carry weight in the formula take the model's shape; fighting, discipline, aggression and
+    # faceoffs keep the player's own value (a new prospect's come from his template)
+    movable = [k for k in targets if k in overall.default_movable(kind, world.position(w))]
+    base = {**players.attrs_of(world, w), **{k: targets[k] for k in movable}}
+    return overall.solve(kind, base, int(result['projected_current_ovr']), movable=movable)
 
 
 def _rating_matches(world, w, result):
