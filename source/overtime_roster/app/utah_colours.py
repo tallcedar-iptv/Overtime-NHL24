@@ -156,13 +156,19 @@ def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, c
         counts[db_name] = changed
         touched.extend(tags)
     changed_total = sum(counts.values())
-    stadium_raw = suite_legacy.read_legacy(root, index, STADIUM_LEGACY, oodle=oodle)
-    stadium_new, stadium_changed = plan_stadium(stadium_raw)
+    notes = []
+    stadium_new, stadium_changed = None, 0
+    try:
+        stadium_raw = suite_legacy.read_legacy(root, index, STADIUM_LEGACY, oodle=oodle)
+        stadium_new, stadium_changed = plan_stadium(stadium_raw)
+    except SuiteError as exc:
+        # The arena lighting is a side part: a missing or non-stock file must not stop the database colours.
+        notes.append(f'The arena lighting was left as it is: {exc}')
     counts['stadiumlighting'] = stadium_changed
     changed_total += stadium_changed
     if not changed_total:
         return {'changed': 0, 'noop': True, 'already': True, 'style': 'utah-colours',
-                'counts': counts, 'touched': sorted(set(touched))}
+                'counts': counts, 'touched': sorted(set(touched)), 'notes': notes}
     files = {}
     for db_name in GAME_DBS:
         if counts[db_name]:
@@ -177,9 +183,9 @@ def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, c
         cancelled=cancelled, kind='utah-colours', note='Utah Mammoth team colours', **tx)
     if res.get('noop') or not res.get('changed'):
         return {'changed': 0, 'noop': True, 'already': True, 'style': 'utah-colours',
-                'counts': counts, 'touched': sorted(set(touched))}
+                'counts': counts, 'touched': sorted(set(touched)), 'notes': notes}
     out = dict(res)
-    out.update({'style': 'utah-colours', 'counts': counts, 'touched': sorted(set(touched)),
+    out.update({'style': 'utah-colours', 'counts': counts, 'touched': sorted(set(touched)), 'notes': notes,
                 'changed_cells': changed_total,
                 'sha256': {name: hashlib.sha256(patched[name]).hexdigest() for name in GAME_DBS}})
     return out

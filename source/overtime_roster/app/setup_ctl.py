@@ -911,6 +911,8 @@ class SetupCtl(Part):
                          'counts': res_c.get('counts') or cpref.get('counts') or {}}
                 cnote = (' Utah team colours applied (blue #4D88C0).' if cstate == 'applied'
                          else ' Utah team colours already applied.')
+                if res_c.get('notes'):
+                    cnote += ' ' + ' '.join(res_c['notes'])
             elif cstate == 'noupdate':
                 cnote = f" {colours.get('note', '')}"
             elif cstate == 'problem':

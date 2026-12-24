@@ -267,3 +267,49 @@ def test_the_automatic_colour_step_never_touches_a_roster_save(tmp_path, monkeyp
     res = _setup(stub)._apply_utah_colours()
     assert res['state'] == 'applied' and 'saves' not in res
     assert fake.read_bytes() == before
+
+
+def _patched_game(monkeypatch, tmp_path, *, db_raises=None, lighting=None, lighting_error=None):
+    from overtime_roster.app import suite_legacy, suite_t3db
+    seen = {'replaced': 0}
+    monkeypatch.setattr(suite_t3db, 'read_game_db', lambda *a, **k: b'DB')
+
+    def plan(raw, edits, **k):
+        if db_raises:
+            raise db_raises
+        return b'patched-db', 5, ['kOtt']
+    monkeypatch.setattr(utah_colours, 'plan_db', plan)
+
+    def read(*a, **k):
+        if lighting_error:
+            raise lighting_error
+        return lighting
+    monkeypatch.setattr(suite_legacy, 'read_legacy', read)
+    monkeypatch.setattr(suite_legacy, 'replace_legacy',
+                        lambda root, idx, files, **k: seen.update(files=files, replaced=seen['replaced'] + 1) or {'changed': 1})
+    return seen
+
+
+def test_a_non_stock_database_is_refused_with_a_plain_message_and_nothing_is_written(tmp_path, monkeypatch):
+    seen = _patched_game(monkeypatch, tmp_path, lighting=_lighting(),
+                         db_raises=SuiteError('Utah team colours: nhl_game row 22 field XooE has a value Overtime '
+                                              'does not expect (1234). Restore stock game files or undo the other '
+                                              'change first; nothing was changed.', 'utah_colours_conflict'))
+    with pytest.raises(SuiteError) as err:
+        utah_colours.apply_to_game(str(tmp_path), {}, backups_dir=str(tmp_path))
+    assert 'does not expect' in str(err.value) and 'nothing was changed' in str(err.value)
+    assert seen['replaced'] == 0
+
+
+def test_a_missing_lighting_file_is_skipped_with_a_note_and_the_db_colours_apply(tmp_path, monkeypatch):
+    seen = _patched_game(monkeypatch, tmp_path, lighting_error=SuiteError('stadiumlighting.json is missing', 'legacy_missing'))
+    res = utah_colours.apply_to_game(str(tmp_path), {}, backups_dir=str(tmp_path))
+    assert seen['replaced'] == 1 and utah_colours.STADIUM_LEGACY not in seen['files']
+    assert res['counts']['stadiumlighting'] == 0 and 'lighting was left as it is' in res['notes'][0]
+
+
+def test_a_non_stock_lighting_file_does_not_block_the_db_colours(tmp_path, monkeypatch):
+    seen = _patched_game(monkeypatch, tmp_path, lighting=_lighting(2))      # 2 hits: another mod's file
+    res = utah_colours.apply_to_game(str(tmp_path), {}, backups_dir=str(tmp_path))
+    assert seen['replaced'] == 1 and utah_colours.STADIUM_LEGACY not in seen['files']
+    assert res['notes'] and res['counts']['nhl_game'] == 5
