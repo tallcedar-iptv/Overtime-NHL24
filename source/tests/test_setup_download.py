@@ -42,16 +42,17 @@ def web(monkeypatch):
     return FakeGitHub(monkeypatch)
 
 
-@pytest.fixture(autouse=True)
-def _no_utah_colours(monkeypatch):
-    """These tests are about textures and the exe; their made-up game folders carry no real game, so the colour
-    step has nothing to find (the colour step is covered in test_utah_bundle.py)."""
+def no_utah_colours(monkeypatch):
+    """Most tests here are about textures and the exe; their made-up game folders carry no real game, so the colour
+    step has nothing to find. A test that wants the real colour step says so with @pytest.mark.colours."""
     monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self: '')
 
 
 @pytest.fixture
-def fresh(tmp_path, monkeypatch, web):
+def fresh(request, tmp_path, monkeypatch, web):
     """An app folder with one build in it (HajDEO, whose game is the one game folder) and none of hilals."""
+    if not request.node.get_closest_marker('colours'):
+        no_utah_colours(monkeypatch)
     home = tmp_path / 'Overtime-NHL24'
     home.mkdir()
     hajdeo = install(home / 'NHL24-PC-v0.9.5', 'hajdeo')
@@ -953,3 +954,35 @@ def test_setup_view_reports_the_hilals_exe_state(fresh, web, monkeypatch):
     ctl.parts['setup']._clear_utah_caches()
     view = ctl.parts['setup'].view()['utah']['exe']
     assert view == {'build': hilals.name, 'state': 'stock', 'version': '01.60', 'needs': False}
+
+
+# --- the Utah colour step through install_utah / restore (the real colour step, a made-up game folder)
+def _bad_layout_root(tmp_path, monkeypatch, name='gameA'):
+    root = tmp_path / name
+    (root / 'game').mkdir(parents=True)
+    (root / 'game' / 'eboot.bin').write_bytes(b'')          # no Data folder: not a game layout
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self: str(root))
+    return root
+
+
+@pytest.mark.colours
+def test_a_problem_on_another_game_does_not_replace_the_applied_root(fresh, web, monkeypatch, tmp_path):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, app_ver='01.60', textures=True)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    other = _bad_layout_root(tmp_path, monkeypatch, 'gameB')
+    ctl.remember(setup={'utah_colours': {'applied': True, 'root': str(tmp_path / 'gameA'), 'when': 'then'}})
+    api.setup_utah()
+    settle(ctl)
+    pref = ctl.prefs['setup']['utah_colours']
+    assert pref['applied'] is True and pref['root'] == str(tmp_path / 'gameA')   # A stays A
+    assert pref['state'] == 'problem' and pref['problem_root'] == str(other)
+    # restore acts on the recorded game, not the one pointed at now
+    seen = []
+    from overtime_roster.app import suite_engine
+    monkeypatch.setattr(suite_engine, 'read_undo', lambda r, b: seen.append(r) or {'entries': []})
+    ctl.parts['setup']._run_utah_restore()
+    settle(ctl)
+    assert seen == [str(tmp_path / 'gameA')]

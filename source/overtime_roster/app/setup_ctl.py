@@ -910,6 +910,8 @@ class SetupCtl(Part):
                          'counts': res_c.get('counts') or cpref.get('counts') or {}}
                 cnote = (' Utah team colours applied (blue #4D88C0).' if cstate == 'applied'
                          else ' Utah team colours already applied.')
+            elif cstate == 'noupdate':
+                cnote = f" {colours.get('note', '')}"
             elif cstate == 'problem':
                 cpref['last_problem'] = colours.get('problem', '')
                 cpref['state'] = 'problem'
@@ -998,9 +1000,10 @@ class SetupCtl(Part):
             c.host.log(f'Utah colours: {why}')
             return {'state': 'problem', 'root': root, 'problem': why}
         if not facts.get('update_present'):
-            why = f'The 01.60 update (game-UPDATE folder) was not found next to the game in {root}.'
+            # A game without the 01.60 update has no patch layer to recolour: a plain note, not a warning.
+            why = 'Utah team colours need the 01.60 update (game-UPDATE folder), which this game does not have.'
             c.host.log(f'Utah colours: {why}')
-            return {'state': 'problem', 'root': root, 'problem': why}
+            return {'state': 'noupdate', 'root': root, 'note': why}
         if not facts.get('writable'):
             return {'state': 'problem', 'root': root,
                     'problem': facts.get('write_problem') or 'The game files are not writable.'}
@@ -1058,7 +1061,7 @@ class SetupCtl(Part):
                 for key in ('restored', 'removed', 'skipped'):
                     tex[key] += stats.get(key) or []
             state = (c.prefs.get('setup') or {}).get('utah_colours') or {}
-            root = self._utah_game_root() or state.get('root', '')
+            root = state.get('root') or self._utah_game_root()
             colour_problem = ''
             colour_done = False
             if state.get('applied') and root:
