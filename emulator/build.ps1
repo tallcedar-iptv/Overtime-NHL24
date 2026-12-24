@@ -1,11 +1,13 @@
-# Builds nhl24.exe from the source in this folder (HajDEO/nhl24pc v0.9.5 with the video-memory fix applied).
+# Builds nhl24.exe from a source checkout (the standalone tallcedar-iptv/NHL24-TallCedar-Native repository, or HajDEO/nhl24pc
+# v0.9.5 with emulator/dist/nhl24-tallcedar-native.patch applied). This repository no longer holds a source copy, so pass
+# -Source with the folder of your checkout (a full path, or one relative to this folder).
 # Changes nothing outside this folder: PATH and the Visual Studio variables are set for this process only.
-#   pwsh -NoProfile -File build.ps1                       # src -> build\patched
+#   pwsh -NoProfile -File build.ps1 -Source ..\..\NHL24-TallCedar-Native    # checkout -> build\patched
 #   pwsh -NoProfile -File build.ps1 -Build build\nhl24 -Jobs 4 -Lto
 # Needs Visual Studio (with the C++ toolset) and LLVM's clang-cl, CMake and Ninja: on PATH, or placed under .\tools as
 # tools\llvm\bin\clang-cl.exe, tools\cmake\<version>\bin\cmake.exe and tools\ninja\ninja.exe.
 param(
-    [string]$Source = 'src',
+    [string]$Source = '',
     [string]$Build = 'build\patched',
     [int]$Jobs = 6,
     [switch]$Lto,
@@ -13,7 +15,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$src = Join-Path $root $Source
+if (-not $Source) { throw 'Pass -Source with the folder of a source checkout (see emulator\SOURCE.md): this repository holds no source copy.' }
+$src = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $Source))
+if (-not (Test-Path -LiteralPath (Join-Path $src 'CMakeLists.txt'))) { throw "No CMakeLists.txt in $src" }
 $bld = Join-Path $root $Build
 
 function Find-Tool([string]$inTools, [string]$name) {

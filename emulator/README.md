@@ -36,7 +36,8 @@ It replaces the earlier experimental "HajDEO + memory fix" build in the app; the
 | `hilals-1.0.2-utah.patch` | GPL source patch for the separately released rebuilt hilals v1.0.2 `nhl24.exe` (release asset `hilals-nhl24-1.0.2-utah.exe`; not bundled in `dist\`) |
 | `dist\user\` | Its own settings, controls, patches (`patches\nhl24.xml`) and Utah textures (`texture_override\`) |
 | `dist\README.md` | The Tallcedar-native build's own notes (features, memory fix, credits) |
-| `src\` | The earlier HajDEO v0.9.5 memory-fix baseline source (kept for reference) |
+| `SOURCE.md` | Where the source of the bundled build lives (there is no source copy in this repository) |
+| `build.ps1`, `test-long.ps1` | Build and long-run test scripts for a source checkout of the standalone repository |
 
 ## Related hilals build
 
@@ -61,7 +62,7 @@ arguments.
 
 ## Licences
 
-GPL-2.0-or-later (`dist\LICENSE`, `src\LICENSE`). Third-party notices are in `dist\LICENSES\` and `src\LICENSES\`.
+GPL-2.0-or-later (`dist\LICENSE`). Third-party notices are in `dist\LICENSES\`. The source is described in `SOURCE.md`.
 Based on HajDEO/nhl24pc, hilals/nhl24pc and shadPS4. If you give someone this build, include the source patch and the
 licence texts. Do not distribute the modified Utah `.dds` textures as game art; they are modified copies of game art
 for personal use with a copy of the game you own.

@@ -56,7 +56,7 @@ Settings (`config.json` under `user\`) are generated on first run; DLSS / FPS ca
 
 ## Building
 
-Requires the Windows toolchain (LLVM clang-cl + CMake + Ninja) and populated `externals\` submodules. `release\` holds the ready-to-run Windows build produced from this source tree.
+Requires the Windows toolchain (LLVM clang-cl + CMake + Ninja) and populated `externals\` submodules. This folder holds the ready-to-run Windows build, not the source: the source is in the standalone repository and in `nhl24-tallcedar-native.patch` (see `..\SOURCE.md` in the Overtime repository).
 
 ## Related project
 

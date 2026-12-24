@@ -33,9 +33,10 @@ VRAM reclaim memory fix, distributed under GPL-2.0-or-later. The emulator has it
 **NHL24 PC v1.1.0** (FileVersion 1.1.0.0), separate from Overtime's app version. Its source patch is
 `emulator\dist\nhl24-tallcedar-native.patch`. The emulator source and ready-to-run build live in the standalone
 repository [tallcedar-iptv/NHL24-TallCedar-Native](https://github.com/tallcedar-iptv/NHL24-TallCedar-Native) (renamed
-from `OT-NHL24-Memfix-Utah`); `emulator\dist` in this repository is the same v1.1.0 build used by Overtime. `emulator\src\`
-keeps the earlier HajDEO memory-fix baseline source. Third-party licence texts are in `emulator\dist\LICENSES\` and
-`emulator\src\LICENSES\`. See `emulator/README.md`.
+from `OT-NHL24-Memfix-Utah`); `emulator\dist` in this repository is the same v1.1.0 build used by Overtime. The repository no longer carries a full
+source copy: the source is the standalone repository above plus the patch against HajDEO v0.9.5, and older commits of
+this repository still hold an earlier source copy. Third-party licence texts are in `emulator\dist\LICENSES\`. See
+`emulator\SOURCE.md` and `emulator\README.md`.
 
 ## Game files
 
