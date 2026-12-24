@@ -59,3 +59,19 @@ def test_a_hilals_only_pc_is_never_updated_by_a_look(fresh, web, monkeypatch):
     api.setup_look()
     settle(ctl)
     assert dds_names(hilals) == [] and not ctl.busy and 'setup' not in ctl.prefs or 'utah' not in ctl.prefs.get('setup', {})
+
+
+def test_the_result_keeps_added_repaired_and_unchanged_apart(fresh, web, monkeypatch):
+    home, hajdeo, ctl, api = fresh
+    hilals, hroot = add_hilals(home, ctl, textures=False)
+    set_textures(hilals, ('a.dds',))                       # a is right, b is missing
+    vram, vroot = add_vram(home, ctl)
+    set_textures(vram, ('a.dds', 'b.dds'))                 # both right
+    pathlib.Path(vram.user_dir, 'texture_override', 'b.dds').write_bytes(b'someone else')   # b differs: repaired
+    api.setup_utah()
+    settle(ctl)
+    state = ctl.prefs['setup']['utah']
+    assert state['added'] == ['b.dds']
+    assert state['repaired'] == ['b.dds']
+    assert state['unchanged'] == ['a.dds']
+    assert state['backed_up'] and all(isinstance(x, str) for x in state['backed_up'])

@@ -933,7 +933,7 @@ class SetupCtl(Part):
             except utah_bundle.BundleError as err:
                 raise gh.ReleaseError(str(err)) from err
             applied = []
-            added = repaired = unchanged = backed_up = extra = []
+            added, repaired, unchanged, backed_up, extra = [], [], [], [], []
             for b in targets:
                 dest = os.path.join(b.user_dir, 'texture_override')
                 backup_dir = paths.app_path(paths.BACKUPS, 'utah', b.id or 'build')
