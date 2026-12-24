@@ -3,6 +3,7 @@
 Every edit runs against a World and is one undo step. A step keeps the 4 KB pages of the database it changed, as they
 were and as they became, so undo puts back the exact bytes whatever the edit did. A refused edit leaves no trace.
 """
+import collections
 import csv
 import hashlib
 import io
@@ -111,7 +112,7 @@ class Roster:
         return [n for a, b in lg.team_numbers for n in range(a, b + 1)
                 if world.teams.get(n) or n in self._clubs]
 
-    def _team_info(self, number):
+    def _team_info(self, number, counts=None):
         world = self._world
         if number == FREE_AGENTS:
             return {'number': 0, 'code': '', 'name': 'Free agents', 'full_name': 'Free agents', 'short': 'FA',
@@ -121,7 +122,12 @@ class Roster:
         dressed = [w for w, row in members.items() if row[lineups.DRESSED]]
         goalies = sum(world.position(w) == 'G' for w in dressed)
         lg = world.league(number)
-        n = len(members) if lg.lines_from_rows else sum(1 for w in world.at if world.club(w) == number)
+        if lg.lines_from_rows:
+            n = len(members)
+        elif counts is not None:
+            n = counts.get(number, 0)
+        else:
+            n = sum(1 for w in world.at if world.club(w) == number)
         full, short, colours = world.look(number)
         return {'number': number, 'code': CODES.get(number, ''), 'name': world.team_name(number),
                 'full_name': full or world.team_name(number), 'short': short or str(number), 'colours': colours, 'league': lg.key,
@@ -137,7 +143,11 @@ class Roster:
         return out
 
     def teams(self, league='nhl'):
-        return [self._team_info(n) for n in self._numbers(league)]
+        numbers = self._numbers(league)
+        counts = None
+        if any(not self._world.league(n).lines_from_rows for n in numbers if n != FREE_AGENTS):
+            counts = collections.Counter(self._world.club(w) for w in self._world.at)
+        return [self._team_info(n, counts) for n in numbers]
 
     def _free(self):
         world = self._world
