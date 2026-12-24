@@ -6,16 +6,35 @@ from nhl24_core import prospect_update as pu
 def test_seed_plan_loads_offline():
     plan = pu.load_plan()
     assert plan['dataset_id']
-    assert len(plan['entries']) + len(plan['skipped']) == 37
-    assert len(plan['entries']) == 22  # 18 new + 4 existing stock prospects updated against 0.1.12 save
-    assert len(plan['skipped']) == 15
+    assert len(plan['entries']) >= 100
+    assert len(plan['skipped']) <= 20
     reasons = [s['reason'] for s in plan['skipped']]
-    assert sum('birth date' in r for r in reasons) == 14
-    assert sum('not in the default draft pool' in r for r in reasons) == 1
+    assert all(reasons)
+    assert any(e['prospect'].get('draft_class_year') == 2028 for e in plan['entries'])
+    assert any((e['prospect'].get('status') or {}).get('roster_status') == 'drafted_amateur' for e in plan['entries'])
+    assert any((e['prospect'].get('identity') or {}).get('name') == 'Michael Hage' for e in plan['entries'])
     first = plan['entries'][0]
     assert first['result']['status'] == 'ok'
     assert 40 <= first['result']['projected_current_ovr'] <= 99
     assert first['prospect']['identity']['name']
+    # Every seed prospect has zero NHL games: current overall caps in the 80s, potential stays uncapped.
+    assert all(e['result']['detail']['nhl_games'] == 0 for e in plan['entries'])
+    assert all(e['result']['projected_current_ovr'] <= 85 for e in plan['entries'])
+    assert any(e['result']['projected_peak_ovr'] > 85 for e in plan['entries'])
+    assert any(e['result']['detail'].get('zero_nhl_games_ovr_cap') == 85 for e in plan['entries'])
+
+
+def test_pool_draft_class_years_fold_drafted_and_keep_2028():
+    meta = {'target_year': 2027}
+    drafted = {'status': {'roster_status': 'drafted_amateur'}, 'draft_class_year': 2024}
+    assert pu._draft_class_year(drafted, meta) == 2027
+    assert pu._draft_class_year({'status': {'roster_status': 'undrafted_amateur'}, 'draft_class_year': 2027}, meta) == 2027
+    assert pu._draft_class_year({'status': {'roster_status': 'undrafted_amateur'}, 'draft_class_year': 2028}, meta) == 2028
+    bio = pu._desired_bio({'identity': {'name': 'Test Prospect', 'birth_date': '2010-01-02'},
+                           'status': {'roster_status': 'undrafted_amateur'}, 'draft_class_year': 2028},
+                          {'group': 'F'}, meta)
+    assert bio['YKzW'] == 128
+    assert bio['vgWu'] == bio['ccjU'] == bio['tTfW'] == bio['VrPQ'] == 0
 
 
 def test_helpers():
@@ -50,6 +69,6 @@ def test_preview_and_apply_roundtrip_real_slot(real_slot, savedata):
     # every new key is not on the free-agent list
     for w in res['added']:
         assert not any(k in r._world.free for k in r._world.keys_of.get(w, ()))
-        assert r._world.bio(w, 'YKzW') == 127
+        assert r._world.bio(w, 'YKzW') in (127, 128)
         assert r._world.bio(w, 'VrPQ') == 0
         assert r._world.bio(w, 'dbBW') == 0

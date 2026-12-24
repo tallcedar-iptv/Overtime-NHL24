@@ -490,7 +490,7 @@ def test_prospect_update_card_off_by_default_check_apply_and_undo(app, monkeypat
     ctl, api, fake = app
     view = ctl.host.sources['prospectupdate']()
     assert view['enabled'] is False and view['changes'] == [] and view['can']['check'] is False
-    assert api.prospectupdate_check() == {'error': 'Switch on the 2027 prospects update first.'}
+    assert api.prospectupdate_check() == {'error': 'Switch on the prospects update first.'}
     api.prospectupdate_toggle(True)
     view = ctl.host.sources['prospectupdate']()
     assert view['enabled'] is True and view['can']['check'] is True

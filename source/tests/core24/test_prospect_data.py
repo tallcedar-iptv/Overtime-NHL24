@@ -116,6 +116,29 @@ def test_enrich_writes_valid_model_outputs_and_is_deterministic():
     assert m['nhl_equivalency_ppg'] is not None
 
 
+def test_zero_nhl_games_caps_current_overall_at_85_but_not_peak():
+    player = {
+        'id': 'test-zero-nhl', 'name': 'Test Zero NHL', 'position': 'C', 'birth_date': '2008-01-01',
+        'height_in': 72, 'weight_lb': 185,
+        'draft': {'year': 2027, 'round': 1, 'pick': 1, 'team': 'ANA'},
+        'seasons': [
+            {'season': '2026-27', 'league': 'OHL', 'gp': 60, 'g': 200, 'a': 200},
+            {'season': '2025-26', 'league': 'OHL', 'gp': 60, 'g': 150, 'a': 150},
+        ],
+        'created': True, 'draftable_override': True,
+    }
+    res = prospect_model.evaluate_player(player)
+    assert res['status'] == 'ok'
+    assert res['projected_current_ovr'] == 85
+    assert res['projected_peak_ovr'] > 85
+    assert res['detail']['nhl_games'] == 0 and res['detail']['zero_nhl_games_ovr_cap'] == 85
+    # Once he has played an NHL game the pre-NHL current-overall cap no longer applies.
+    player['seasons'][0]['league'] = 'NHL'
+    after = prospect_model.evaluate_player(player)
+    assert after['detail']['nhl_games'] == 60
+    assert after['projected_current_ovr'] > 85
+
+
 def test_canonical_to_model_goalie_and_missing_birthdate():
     data = _dataset()
     p = data['prospects'][0]

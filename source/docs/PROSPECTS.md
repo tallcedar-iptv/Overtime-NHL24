@@ -1,8 +1,8 @@
-# Prospects update — model and data core (2027 draft class)
+# Prospects update — model and data core (2027 + 2028 draft classes)
 
-This is the data/model foundation for the optional 2027 prospects update. It is offline and deterministic; nothing
-here fetches from the network or applies to the game automatically. The game-facing Patch toggle and apply path are the
-next step.
+This is the data/model foundation for the optional prospects update. It is offline and deterministic; nothing here
+fetches from the network or applies to the game automatically. The Patch card exposes the enable switch, Check/preview,
+Apply and Undo.
 
 ## Files
 
@@ -27,11 +27,12 @@ next step.
   - `dataset_summary(dataset)` and `dataset_hash(data)`.
 - `nhl24_core/prospect_update.py` — headless game apply on an open roster `World`:
   `load_plan()`, `preview(world, dataset=...)`, `apply(world, plan_or_dataset, skip=...)`. It creates
-  `YKzW=target-1900` (127 for 2027), `vgWu=ccjU=tTfW=dbBW=0`, `VrPQ=0` (matches stock; in-game draft-pool test still
-  recommended), generic heads, rookie/junior flags, exact model attributes/growth fields; matching CHL/Europe club
-  row plus refilled lines, or team-0 `ZBac` key only (not in `VoEQ`). Existing matching players outside NHL/AHL are
-  updated in place, so re-running the same dataset plans no changes; NHL/AHL players are left alone. Prospects without
-  an exact birth date are skipped with a reason rather than guessing.
+  `YKzW=draft-class-1900` (127 for 2027, 128 for 2028), `vgWu=ccjU=tTfW=dbBW=0`, `VrPQ=0` (matches stock; in-game
+  draft-pool test still recommended), generic heads, rookie/junior flags, exact model attributes/growth fields;
+  matching CHL/Europe club row plus refilled lines, or team-0 `ZBac` key only (not in `VoEQ`). Unsigned drafted
+  amateurs are folded into the 2027 draft class by default; undrafted prospects keep their own class (2027 or 2028).
+  Existing matching players outside NHL/AHL are updated in place, so re-running the same dataset plans no changes;
+  NHL/AHL players are left alone. Prospects without an exact birth date are skipped with a reason rather than guessing.
 - `tests/core24/test_prospect_data.py` and `tests/core24/test_prospect_update.py` — validation, derived features,
   model enrichment determinism, merge, CSV import, missing-birthdate/goalie handling, seed plan and a gated real-save
   preview/apply/idempotency roundtrip.
@@ -42,6 +43,8 @@ Model version: `prospects-0.1`; features version: `1.0.0`. Inputs are up to two 
 (GP/G/A/points), league NHLe factor, age, height/weight, draft slot and consensus ranking, and optional WJC
 roster/played flags. The model is deliberately conservative and flags low confidence; it does not pretend to replace
 the calibrated NHL/AHL Centre Ice ratings model, and NHL/AHL roster players are out of scope (`centre_ice` owns them).
+Prospects with zero NHL regular-season games have their projected current overall capped at 85; projected peak
+overall and potential tier/letter are not capped, so once they reach the NHL their potential remains the limit.
 
 Limitations of this first model:
 
@@ -60,12 +63,27 @@ seed/coefficients → shipped manual overrides → user-triggered allow-listed c
 scraped pages are never stored in the repository; per-user cache will live under the app data folder when refresh
 fetching is added. Public sources credited in `NOTICE.md`.
 
+## Bundled seed (expanded 2027/2028 pack)
+
+The credited seed at `nhl24_core/prospects_2027.seed.json` contains **235 prospects** as of 2026-12-24:
+- 141 undrafted 2027-eligible amateurs (CHL OHL/WHL/QMJHL, NCAA, USHL/NTDP, European junior/pro, ranked names);
+- 35 undrafted 2028-eligible amateurs (CHL 2010/late-2009-born class);
+- 59 unsigned drafted amateurs from draft years 2023–2026 (NCAA/CHL original draft rights kept in model pedigree),
+  folded into the 2027 draft class by default;
+- 17 credited sources with per-fact provenance (CHL HockeyTech, College Hockey News, Hockey Canada, TSN, Daily Faceoff,
+  Tankathon, USA Hockey NTDP, Swedish Ice Hockey Association, National League, Kärpät/Ilves, MHL/CSKA, Český hokej and
+  HokejPortal.cz, Frozen Tools/MoneyPuck-related methodology references).
+
+On a copy of a real `RosterCustom0`, the update evaluates 227 default-pool prospects (204 new + 23 existing stock
+updates), creates 192 in the 2027 class (`YKzW=127`) and 35 in the 2028 class (`YKzW=128`), skips 8 (7 missing exact
+birth date: USHL/Slovak/Czech players; 1 with fewer than 10 games in both seasons), and re-runs to 227 already-up-to-date
+with no blocking roster problems.
+
 ## Next steps
 
-1. Bundled curated, credited 2027 seed dataset (`nhl24_core/prospects_2027.seed.json`): 37 players (27 undrafted 2027, 9 drafted amateurs, 1 2028 context; 54 season rows, 11 WJC named). Keep refreshes credited and facts-only.
-2. Headless game apply and the Patch UI are implemented (`prospectupdate_ctl.py` + Patch card): off-by-default enable
-   switch, Check/preview, Apply as one edit for Save/Undo. Next: test the draft pool in a new Franchise, continue to
-   base `nhl_game.db`/mode DB coverage if needed, and add backup/journal metadata.
-3. Fill exact birth dates for the 14 seed players missing them (Tankathon-only) via CHL/CHN profile fetches so they
-   can be created in game; add optional user-triggered fetch with local cache and CSV/manual fallback for rankings,
-   Europe and non-Canada WJC entries; no network at startup or tab open.
+1. Keep the bundled seed credited and facts-only; the 7 remaining missing-DOB players (USHL/Czech/Slovak) can be added
+   after a profile refresh, and the 2028 class can grow beyond CHL skaters.
+2. Add non-Canada WJC 2027 rosters and tournament stats after the WJC finishes, plus user-triggered refresh/CSV import
+   for rankings/Europe/WJC entries (no network at startup or tab open).
+3. Test the created 2027/2028 draft classes in a new Franchise/Season draft, continue to base `nhl_game.db`/mode DB
+   coverage if needed, and add backup/journal metadata.

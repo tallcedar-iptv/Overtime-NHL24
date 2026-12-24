@@ -99,6 +99,7 @@ ROLE_WEIGHTS = {
 SKATER_GROUPS = ("shoot", "puck", "sense", "skate", "physical", "defense")
 GOALIE_GROUPS = ("reflex", "control", "athletics")
 OVERALL_MIN, OVERALL_MAX = 40, 99
+ZERO_NHL_GAMES_OVR_CAP = 85        # pre-NHL current overall caps in the 80s; potential stays the limit
 OFFSET = 30
 
 # Existing Overtime role words (players.ROLES).  The game stores QoMA values 1..10; Overtime currently edits 1..7 F,
@@ -224,6 +225,12 @@ def _season_age(born: str, season: str) -> int:
 
 def _season_gp(season):
     return _num(season.get("gp"))
+
+
+def _nhl_games(player):
+    """Regular-season NHL games in the seasons handed to the model."""
+    return sum(_season_gp(s) for s in (player.get("seasons") or [])
+               if str(s.get("league") or "").upper() == "NHL")
 
 
 def _season_points(season):
@@ -707,6 +714,13 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
         current_ovr, peak_ovr, detail = _goalie(player, seasons, confidence)
     else:
         current_ovr, peak_ovr, detail = _skater(player, group, seasons, confidence)
+    nhl_games = _nhl_games(player)
+    detail["nhl_games"] = nhl_games
+    if nhl_games <= 0:
+        # Before he plays an NHL game his current overall tops out in the 80s; peak/potential is not capped,
+        # so once he is an NHLer his potential remains the limit.
+        current_ovr = max(OVERALL_MIN, min(current_ovr, ZERO_NHL_GAMES_OVR_CAP))
+        detail["zero_nhl_games_ovr_cap"] = ZERO_NHL_GAMES_OVR_CAP
     tier = _tier(group, peak_ovr, confidence, ped_bonus)
     letter = _potential_letter(tier, confidence, detail.get("age_at_season", age))
     type_code = str(player.get("type_override") or _infer_type(player, group, seasons))

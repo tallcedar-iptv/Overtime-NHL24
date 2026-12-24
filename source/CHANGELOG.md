@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.19
+
+- **Expanded prospects pack (235 players, 2027 + 2028 classes):** the bundled credited seed now has 141 undrafted
+  2027 amateurs, 35 undrafted 2028 amateurs (CHL 2010/late-2009 class), and 59 unsigned drafted amateurs from 2023–2026
+  folded into the 2027 draft class. Sources include CHL HockeyTech, College Hockey News, TSN, Daily Faceoff, Tankathon,
+  USA Hockey NTDP, Swedish Ice Hockey Association, National League (Switzerland), Kärpät, Ilves, MHL/CSKA, Český hokej
+  and HokejPortal.cz, all credited with per-fact provenance in the seed.
+- **Roster apply:** on a temp copy of a real `RosterCustom0`, the update evaluates 227 default-pool prospects (204 new +
+  23 existing stock updates): 192 are written into the 2027 class (`YKzW=127`) and 35 into the 2028 class
+  (`YKzW=128`). Michael Hage, Dean Letourneau, the expanded unsigned NCAA/CHL draftees and 2028 CHL class are included;
+  8 are skipped (7 missing exact birth date, 1 with fewer than 10 games). Second preview is 227 already up to date;
+  0 failed, 0 blocking problems.
+- **Pre-NHL rating cap (corrected semantics):** a prospect with zero NHL regular-season games has his current overall
+  capped at 85 while in junior/NCAA/Europe; projected peak and potential tier/letter are not capped, so once he plays
+  in the NHL his potential remains the limit. The cap lifts after any NHL regular-season games (`nhl_games > 0`).
+- **Patch card:** now says "Prospects update (experimental)" instead of 2027-only, shows the draft classes dynamically
+  (`classes 2027 + 2028`), adds the draft class to new-prospect rows, and keeps the off-by-default enable/Check/Apply/
+  Undo flow. Code supports per-prospect draft class years (unsigned drafted amateurs -> 2027; undrafted 2028 -> 2028).
+- Everything from 0.1.18 (AHL Update & save fix and review flow) and truthful Utah docs from `68a9487` is unchanged.
+
 ## 0.1.18
 
 - **Fixed persistent Update & save differences:** after applying and saving a roster update, Patch could still show

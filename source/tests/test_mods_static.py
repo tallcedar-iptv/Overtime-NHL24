@@ -118,15 +118,15 @@ def test_about_credit_and_about_window_url_guard():
 
 
 def test_docs_version_and_mods_sections():
-    assert VERSION == '0.1.18'
-    assert 'version = "0.1.18"' in (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
+    assert VERSION == '0.1.19'
+    assert 'version = "0.1.19"' in (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
     contract = (ROOT / 'docs' / 'CONTRACT.md').read_text(encoding='utf-8')
     assert '**Mods**' in contract and 'mods_ctl.py' in contract and 'mods_pkg.py' in contract
     assert "Settings key `mods`" in contract and 'backups/mods' in contract and 'Centre Ice Mods' in contract
     setup = (ROOT / 'docs' / 'SETUP.md').read_text(encoding='utf-8')
     assert '## Mods' in setup and 'cimspkg' in setup and 'cims_mod_backup' in setup
     changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    assert changelog.startswith('# Changelog\n\n## 0.1.18')
+    assert changelog.startswith('# Changelog\n\n## 0.1.19')
     assert 'Mods' in changelog and 'Centre Ice Mods' in changelog
 
 

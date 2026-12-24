@@ -1,6 +1,6 @@
-"""Patch tab's optional 2027 Prospects update card.
+"""Patch tab's optional Prospects update card.
 
-Off by default. Check previews the bundled credited 2027 seed against the open roster (no network, no writes);
+Off by default. Check previews the bundled credited draft-class seed against the open roster (no network, no writes);
 Apply creates/updates the default-pool prospects in the open roster as one edit for Save/Undo; nothing is saved here.
 The dataset/model and headless game-apply engine live in nhl24_core (prospect_data.py, prospect_model.py,
 prospect_update.py); this part only exposes them in Patch.
@@ -80,7 +80,7 @@ class ProspectUpdateCtl(Part):
         if session is None:
             return self._refuse('Pick a roster in Setup first.')
         if not self.enabled():
-            return self._refuse('Switch on the 2027 prospects update first.')
+            return self._refuse('Switch on the prospects update first.')
         self.running = 'check'
         self.problem = ''
 
@@ -109,7 +109,7 @@ class ProspectUpdateCtl(Part):
             c.say(message, 'bad')
 
         try:
-            c.job('Checking the 2027 prospects...', work, done, failed, expected=(core.CoreError, ValueError))
+            c.job('Checking the prospects...', work, done, failed, expected=(core.CoreError, ValueError))
         except BaseException:
             self.running = ''
             raise
@@ -175,7 +175,7 @@ class ProspectUpdateCtl(Part):
 
         self.running = 'apply'
         try:
-            c.job('Applying the 2027 prospects...', work, done, failed, expected=(core.CoreError, ValueError))
+            c.job('Applying the prospects...', work, done, failed, expected=(core.CoreError, ValueError))
         except BaseException:
             self.running = ''
             raise
@@ -228,7 +228,8 @@ class ProspectUpdateCtl(Part):
                                 'name': item.get('name', ''), 'position': '', 'team': '',
                                 'text': item.get('reason', ''), 'reason': item.get('reason', '')})
             meta = {'dataset_id': plan.get('dataset_id', ''), 'as_of': plan.get('as_of', ''),
-                    'source': plan.get('source', ''), 'target_year': plan.get('target_year', 2027)}
+                    'source': plan.get('source', ''), 'target_year': plan.get('target_year', 2027),
+                    'draft_classes': plan.get('draft_classes', [])}
         return {'enabled': enabled, 'roster': roster_name if roster_open else '', 'roster_open': roster_open,
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,
                 'counts': counts, 'changes': changes, 'skipped': skipped,

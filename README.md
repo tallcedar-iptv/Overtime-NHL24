@@ -5,9 +5,27 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.18** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.19** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.19
+
+- **Expanded prospects pack — 235 credited players, two draft classes:** 141 undrafted 2027 amateurs, 35 undrafted 2028
+  amateurs (CHL 2010/late-2009 class) and 59 unsigned drafted amateurs from 2023–2026 folded into the 2027 draft class.
+  Includes Michael Hage, Dean Letourneau and expanded NCAA/CHL unsigned drafted players, plus CHL/European/USHL/NTDP
+  ranked names. New sources are credited with per-fact provenance in the seed and `NOTICE.md`.
+- **Roster apply:** 227 default-pool prospects evaluated (204 new + 23 stock updates) on a real-save copy — 192 written
+  into the 2027 class (`YKzW=127`) and 35 into the 2028 class (`YKzW=128`); 8 skipped (7 missing exact birth date, 1 with
+  fewer than 10 games in both seasons); re-run shows 227 already up to date; 0 failed/blocking.
+- **Pre-NHL 85 cap (corrected):** current overall is capped at 85 only while the player has zero NHL regular-season
+  games; projected peak/potential is **not** capped — once he reaches the NHL, potential is the limit. The cap lifts
+  after any NHL regular-season games.
+- **Prospects Patch card:** renamed to **Prospects update (experimental)** (no longer 2027-only), shows draft classes
+  2027 + 2028 dynamically, and adds the draft class to new-prospect rows. Off by default; Check/Apply/Undo/Save flow is
+  unchanged.
+- Everything from 0.1.18 (AHL Update & save fix, review flow, and truthful Utah docs — Utah logos/naming work, red
+  background colours remain unfixed) is unchanged.
 
 ## What's new in 0.1.18
 
@@ -145,7 +163,7 @@ Current version: **0.1.18** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.18` GitHub Release carry the rebuilt 0.1.18 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.19` GitHub Release carry the rebuilt 0.1.19 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

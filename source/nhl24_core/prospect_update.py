@@ -17,7 +17,7 @@ from . import lineups, players, prospect_data, prospect_model, update
 from .errors import EditError
 from .world import CODES, ROW_LIMIT
 
-SOURCE_LABEL = '2027 prospects seed (CHL/NCAA/Hockey Canada/rankings; credited in NOTICE.md)'
+SOURCE_LABEL = '2027/2028 prospects seed (CHL/NCAA/Hockey Canada/rankings; credited in NOTICE.md)'
 PROSPECT_TAGS = ('YKzW', 'vgWu', 'ccjU', 'tTfW', 'VrPQ', 'dbBW', 'AEHM', 'QOur', 'dCnv', 'ywRO',
                  'BQVU', 'kKYN', 'Uyza', 'GKKz', 'oENT', 'kKhd', 'IhDG', 'GowQ', 'LoVD', 'tmHg', 'tUvy',
                  'DECd', 'BXgY', 'SvcL', 'rhhC', 'pPaD', 'CbNl')
@@ -137,12 +137,25 @@ def _existing_index(world):
     return out
 
 
+def _draft_class_year(prospect, meta):
+    """Game draft class for a prospect: unsigned drafted amateurs are folded into the target pool year;
+    undrafted amateurs keep their own class (2027, 2028, ...)."""
+    status = prospect.get('status') or {}
+    if status.get('roster_status') == 'drafted_amateur':
+        return int(meta.get('target_year') or 2027)
+    try:
+        year = int(prospect.get('draft_class_year') or 0)
+    except (TypeError, ValueError):
+        year = 0
+    return year or int(meta.get('target_year') or 2027)
+
+
 def _desired_bio(prospect, result, meta):
     ident = prospect.get('identity') or {}
     first, last = _split_name(ident.get('name'))
     birth = ident.get('birth_date')
     birth_year = int(birth[:4])
-    draft_year = int(meta.get('target_year') or 2027)
+    draft_year = _draft_class_year(prospect, meta)
     return {
         'first': first, 'last': last,
         'YKzW': max(0, min(255, draft_year - 1900)),
@@ -323,7 +336,8 @@ def _plan_entry(world, preview, prospect, result, lookup, existing):
             'name': name, 'position': _game_position(prospect), 'team': team_name,
             'text': f"New: {result['group']} overall {result['projected_current_ovr']}, "
                     f"{result['potential_tier']['name']} potential ({result['confidence']} confidence)"
-                    + (f" on {team_name}" if team_name else ', team 0 key only'),
+                    + (f" on {team_name}" if team_name else ', team 0 key only')
+                    + f", draft class {1900 + desired['YKzW']}",
             'reason': '', 'prospect_id': prospect.get('prospect_id'), 'team_no': team,
             'desired': desired, 'result': result, 'prospect': prospect}
 
@@ -349,9 +363,12 @@ def preview(world, dataset=None, dataset_path=None, as_of=None):
     counts = {'add': 0, 'update': 0, 'same': 0, 'skip': 0}
     for c in changes:
         counts[c['action']] = counts.get(c['action'], 0) + 1
+    target_year = (loaded.get('scope') or {}).get('target_draft_year') or 2027
+    classes = sorted({_draft_class_year(entry['prospect'], {'target_year': target_year})
+                      for entry in loaded['entries']})
     return {'dataset_id': loaded.get('dataset_id'), 'dataset_hash': loaded.get('dataset_hash'),
             'as_of': loaded.get('as_of'), 'source': SOURCE_LABEL,
-            'target_year': (loaded.get('scope') or {}).get('target_draft_year') or 2027,
+            'target_year': target_year, 'draft_classes': classes,
             'counts': counts, 'changes': changes, 'skipped': skipped,
             'notes': [f"Prospects dataset: {len(loaded['entries'])} evaluated, "
                       f"{counts['add']} new, {counts['update']} updated, {counts['same']} already up to date, "
