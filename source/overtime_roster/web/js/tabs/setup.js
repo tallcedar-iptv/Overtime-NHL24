@@ -93,6 +93,7 @@ function WhereCard({ s }) {
           ? `Applied${s.utah.tag && s.utah.tag !== 'local' ? ` ${s.utah.tag}` : ''}${s.utah.when ? ` (${s.utah.when})` : ''}: ${s.utah.textures} textures${s.utah.where && s.utah.where.length ? ` to ${s.utah.where.join(', ')}` : ''}.`
           : "Mammoth jersey, logo and Utah blue textures into every hilals and Tallcedar-native build (no download). Rosters are kept."}</span>
         ${s.utah.colours && s.utah.colours.applied && html`<span class="small-note">Utah team colours: applied${s.utah.colours.when ? ` (${s.utah.colours.when})` : ''}. Restore stock Utah files reverses this.</span>`}
+        ${s.utah.colours && s.utah.colours.problem && html`<span class="small-note caution-text">Utah team colours were not changed: ${s.utah.colours.problem}</span>`}
         ${s.utah.exe && utahExeNote(s.utah.exe) && html`<span class="small-note">${utahExeNote(s.utah.exe)}</span>`}
       </div>`}
       ${b && html`<${Folders} b=${b} busy=${off}/>`}

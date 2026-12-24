@@ -119,7 +119,8 @@ class SetupCtl(Part):
                        'installed': bool(utah), 'tag': utah.get('tag', ''), 'when': utah.get('when', ''),
                        'textures': utah.get('textures', 0), 'where': list(utah.get('builds') or []),
                        'colours': {'applied': bool(colours.get('applied')), 'root': colours.get('root', ''),
-                                   'when': colours.get('when', ''), 'backup': colours.get('backup_dir', '')},
+                                   'when': colours.get('when', ''), 'backup': colours.get('backup_dir', ''),
+                                   'problem': colours.get('last_problem', '') if colours.get('state') == 'problem' else ''},
                        'exe': None if hilals is None else self._exe_view(hilals)}
         out['problems'] = launch.problems(now)
         out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())

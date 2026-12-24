@@ -986,3 +986,20 @@ def test_a_problem_on_another_game_does_not_replace_the_applied_root(fresh, web,
     ctl.parts['setup']._run_utah_restore()
     settle(ctl)
     assert seen == [str(tmp_path / 'gameA')]
+
+
+@pytest.mark.colours
+def test_setup_shows_the_colour_problem(fresh, web, monkeypatch, tmp_path):
+    home, hajdeo, ctl, api = fresh
+    stock_hash(monkeypatch)
+    pin_exe(monkeypatch, web)
+    hilals, root = add_hilals(home, ctl, app_ver='01.60', textures=True)
+    set_textures(hilals, ('a.dds', 'b.dds'))
+    other = _bad_layout_root(tmp_path, monkeypatch)
+    assert ctl.parts['setup'].view()['utah']['colours']['problem'] == ''
+    api.setup_utah()
+    settle(ctl)
+    colours = ctl.parts['setup'].view()['utah']['colours']
+    assert 'layout was not recognised' in colours['problem']
+    assert ctl.status['tone'] == 'caution' and 'Utah team colours were not changed' in ctl.status['text']
+    assert ctl.prefs['setup']['utah_colours']['problem_root'] == str(other)
