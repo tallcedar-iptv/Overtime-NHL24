@@ -383,6 +383,8 @@ def test_scorebug_preview_uses_one_frame_and_messages():
     # the overlay waits for the first picture (not the frame's load) and turns into a plain-words note on failure
     assert 'ot24-preview-failed' in page and 'firstShown' in page and 'could not start' in page
     assert "}, '*')" not in page and 'previewOrigin' in page
+    # local-first: the 2 s expiry starts at the reply and a refused call drops the local value at once
+    assert 'LOCAL_HOLD_MS' in page and 'reply.error) dropLocal(key)' in page and 'setTimeout(() => setLocal' not in page
     frame = (ROOT / 'overtime_roster' / 'assets' / 'scorebug' / 'preview' / 'preview.html').read_text(encoding='utf-8')
     assert 'addEventListener("message"' in frame and 'e.source !== window.parent' in frame
     assert 'Date.now()' not in frame

@@ -16,6 +16,8 @@ const SHOW_OPTIONS = [
 ];
 
 const PREVIEW_START_MS = 10000;
+const LOCAL_HOLD_MS = 2000;     // how long a local value waits for the slice after the reply
+const LOCAL_WAIT_MS = 15000;    // ... and for the reply itself
 const PREVIEW_FAILED = 'The live preview could not start. Restart Overtime; if it keeps happening, reinstall it.';
 
 const norm = (v) => String(v === undefined || v === null ? '' : v).trim().toUpperCase();
@@ -174,13 +176,22 @@ export default function SuiteScorebug({ go, active }) {
   const options = u.preview_options || { show: {}, animate: false, whole_screen: false, dark: false,
     away_score: '2', home_score: '3', period: '2ND', clock: '12:34', zoom: '1.6' };
   const show = options.show || {};
-  // Local-first: a control shows the player's change at once and drops it when the slice confirms it (or after 2 s).
+  // Local-first: a control shows the player's change at once. It drops that value when the slice confirms it, at once
+  // when the call is refused, or LOCAL_HOLD_MS after the reply (the clock starts at the reply, not at the click).
   const shown = (key) => (key in local ? local[key] : (key in (options.show || {}) ? show[key] : options[key]));
+  const dropLocal = (key) => {
+    clearTimeout(localTimers.current[key]);
+    setLocal((m) => { if (!(key in m)) return m; const n = { ...m }; delete n[key]; return n; });
+  };
   const setOption = (key, value) => {
     setLocal((m) => ({ ...m, [key]: value }));
     clearTimeout(localTimers.current[key]);
-    localTimers.current[key] = setTimeout(() => setLocal((m) => { const n = { ...m }; delete n[key]; return n; }), 2000);
-    return call('suite_scorebug_preview', key, value);
+    localTimers.current[key] = setTimeout(() => dropLocal(key), LOCAL_WAIT_MS);     // only if no reply ever comes
+    return call('suite_scorebug_preview', key, value).then((reply) => {
+      if (!reply || reply.error) dropLocal(key);
+      else { clearTimeout(localTimers.current[key]); localTimers.current[key] = setTimeout(() => dropLocal(key), LOCAL_HOLD_MS); }
+      return reply;
+    });
   };
   const editRows = [];
   const seen = new Set();
