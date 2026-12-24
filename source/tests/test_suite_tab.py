@@ -1464,6 +1464,13 @@ def test_scorebug_preview_options_and_previewer_query(tmp_path, make_app):
     assert 'awayColor=0x6CACE4' in view(app, 'suite_scorebug')['previewer']['query']
 
 
+def test_suite_setting_scorebug_style_switches_the_style(tmp_path, make_app):
+    app = make_app(plain_root(tmp_path, 'setting-style'))
+    assert call(app, 'suite_setting', 'scorebug_style', 'prime') == {'ok': True}
+    assert view(app, 'suite_scorebug')['style'] == 'prime'
+    assert call(app, 'suite_setting', 'scorebug_style', 'nope') != {'ok': True}
+
+
 def test_scorebug_preview_png_only_without_ruffle(tmp_path, make_app, monkeypatch):
     root = plain_root(tmp_path, 'preview-png')
     app = make_app(root)

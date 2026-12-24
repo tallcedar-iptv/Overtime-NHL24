@@ -1149,7 +1149,7 @@ class SuiteCtl(Part):
             self._scorebug_commit(settings, template=template, suite=True)
             return None
         if key == 'scorebug_style':
-            return self.scorebug_style_id(value)
+            return self.scorebug_style(value)
         if key in ('scorebug_away', 'scorebug_home'):
             code = _clean_text(value).strip().upper()
             if not _ABBR_RE.match(code):
