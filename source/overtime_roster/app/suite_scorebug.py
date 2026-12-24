@@ -1497,11 +1497,20 @@ def _save_stock_backup(root, movies, stock_dir=None):
     return {name: bytes(movies[name]) for name in GAME_FILES}
 
 
-def read_game_movies(root, index, *, oodle=None):
+def read_game_movies(root, index, *, oodle=None, progress=None, cancelled=None, legacy_cache_dir=None):
     from . import suite_legacy
     out = {}
-    for name in GAME_FILES:
-        out[name] = suite_legacy.read_legacy(root, index, name, oodle=oodle)
+    for i, name in enumerate(GAME_FILES):
+        if cancelled is not None and cancelled():
+            from .suite_common import Cancelled
+            raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
+        if progress is not None:
+            try:
+                progress(f'Reading {os.path.basename(name)}…', i, len(GAME_FILES))
+            except TypeError:
+                progress(f'Reading {os.path.basename(name)}…')
+        out[name] = suite_legacy.read_legacy(root, index, name, oodle=oodle, progress=progress,
+                                             cancelled=cancelled, cache_dir=legacy_cache_dir)
     return out
 
 
@@ -1511,7 +1520,8 @@ def _is_stock_movies(movies):
     return all(not _valid_style_movie(movies[name]) for name in GAME_FILES)
 
 
-def _recover_stock_from_backups(root, index, *, backups_dir=None, oodle=None):
+def _recover_stock_from_backups(root, index, *, backups_dir=None, oodle=None, progress=None, cancelled=None,
+                               legacy_cache_dir=None):
     """Try the oldest active Overtime snapshot (before Overtime first changed the game) for stock movies."""
     from . import suite_common, suite_engine, suite_gen4b, suite_legacy
     backups_dir = backups_dir or paths.app_path(paths.BACKUPS, 'suite')
@@ -1537,7 +1547,12 @@ def _recover_stock_from_backups(root, index, *, backups_dir=None, oodle=None):
                 fresh[rel] = suite_gen4b.TocFile.load(data, copy_abs)
             movies = {}
             for name in GAME_FILES:
-                movies[name] = suite_legacy.read_legacy(root, index, name, oodle=oodle, fresh_tocs=fresh)
+                if cancelled is not None and cancelled():
+                    from .suite_common import Cancelled
+                    raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
+                movies[name] = suite_legacy.read_legacy(root, index, name, oodle=oodle, fresh_tocs=fresh,
+                                                        progress=progress, cancelled=cancelled,
+                                                        cache_dir=legacy_cache_dir)
             if _is_stock_movies(movies):
                 return movies
         except (OSError, ValueError, TypeError, KeyError, AttributeError, SuiteError):
@@ -1545,7 +1560,8 @@ def _recover_stock_from_backups(root, index, *, backups_dir=None, oodle=None):
     return None
 
 
-def capture_default(root, index, *, backups_dir=None, stock_dir=None, oodle=None):
+def capture_default(root, index, *, backups_dir=None, stock_dir=None, oodle=None, progress=None, cancelled=None,
+                    legacy_cache_dir=None):
     """Save the game's original EA default scoreclock movies before Overtime overwrites them."""
     try:
         existing = _load_stock_backup(root, stock_dir)
@@ -1553,10 +1569,13 @@ def capture_default(root, index, *, backups_dir=None, stock_dir=None, oodle=None
             return existing
     except SuiteError:
         existing = None
-    movies = read_game_movies(root, index, oodle=oodle)
+    movies = read_game_movies(root, index, oodle=oodle, progress=progress, cancelled=cancelled,
+                              legacy_cache_dir=legacy_cache_dir)
     if _is_stock_movies(movies):
         return _save_stock_backup(root, movies, stock_dir)
-    recovered = _recover_stock_from_backups(root, index, backups_dir=backups_dir, oodle=oodle)
+    recovered = _recover_stock_from_backups(root, index, backups_dir=backups_dir, oodle=oodle,
+                                            progress=progress, cancelled=cancelled,
+                                            legacy_cache_dir=legacy_cache_dir)
     if recovered is not None:
         try:
             return _save_stock_backup(root, recovered, stock_dir)
@@ -1566,9 +1585,10 @@ def capture_default(root, index, *, backups_dir=None, stock_dir=None, oodle=None
 
 
 def restore_default(root, index, *, backups_dir=None, stock_dir=None, oodle=None,
-                    progress=None, cancelled=None, **tx):
+                    progress=None, cancelled=None, legacy_cache_dir=None, **tx):
     """Put the original EA default scoreclock movies back into the game."""
-    movies = read_game_movies(root, index, oodle=oodle)
+    movies = read_game_movies(root, index, oodle=oodle, progress=progress, cancelled=cancelled,
+                              legacy_cache_dir=legacy_cache_dir)
     if _is_stock_movies(movies):
         return {'changed': 0, 'noop': True, 'already_default': True, 'style': DEFAULT_STYLE_ID,
                 'kind': 'scorebug', 'message': MSG_DEFAULT_ALREADY}
@@ -1579,7 +1599,9 @@ def restore_default(root, index, *, backups_dir=None, stock_dir=None, oodle=None
     except SuiteError as exc:
         problem = str(exc)
     if stock is None:
-        recovered = _recover_stock_from_backups(root, index, backups_dir=backups_dir, oodle=oodle)
+        recovered = _recover_stock_from_backups(root, index, backups_dir=backups_dir, oodle=oodle,
+                                                progress=progress, cancelled=cancelled,
+                                                legacy_cache_dir=legacy_cache_dir)
         if recovered is not None:
             try:
                 stock = _save_stock_backup(root, recovered, stock_dir)
@@ -1601,7 +1623,7 @@ def restore_default(root, index, *, backups_dir=None, stock_dir=None, oodle=None
 
 
 def apply(root, index, style, settings, style_movie_bytes, *, backups_dir=None, stock_dir=None,
-          oodle=None, progress=None, cancelled=None, **tx):
+          oodle=None, progress=None, cancelled=None, legacy_cache_dir=None, **tx):
     """Write the scorebug settings into a style movie and apply both legacy game files."""
     info = style_info(style)
     if info['id'] not in STYLE_IDS:
@@ -1612,7 +1634,8 @@ def apply(root, index, style, settings, style_movie_bytes, *, backups_dir=None, 
     built = write_settings(bytes(style_movie_bytes or b''), text)
     if read_settings(built) != text:
         raise SuiteError('The scorebug settings did not read back from the movie.', 'scorebug_write')
-    capture_default(root, index, backups_dir=backups_dir, stock_dir=stock_dir, oodle=oodle)
+    capture_default(root, index, backups_dir=backups_dir, stock_dir=stock_dir, oodle=oodle,
+                    progress=progress, cancelled=cancelled, legacy_cache_dir=legacy_cache_dir)
     files = {GAME_FILES[0]: built, GAME_FILES[1]: built}
     from . import suite_legacy
     res = suite_legacy.replace_legacy(
@@ -1627,11 +1650,21 @@ def apply(root, index, style, settings, style_movie_bytes, *, backups_dir=None, 
     return out
 
 
-def read_game(root, index, styles=None, style_dir=None, oodle=None):
+def read_game(root, index, styles=None, style_dir=None, oodle=None, progress=None, cancelled=None,
+              legacy_cache_dir=None):
     """Read the scoreclock movie in the game: {state: none|stock|custom, ...} (read-only)."""
     from . import suite_legacy
+    if cancelled is not None and cancelled():
+        from .suite_common import Cancelled
+        raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
     try:
-        movie = suite_legacy.read_legacy(root, index, GAME_FILES[0], oodle=oodle)
+        if progress is not None:
+            try:
+                progress('Reading the scorebug movie…', 0, 1)
+            except TypeError:
+                progress('Reading the scorebug movie…')
+        movie = suite_legacy.read_legacy(root, index, GAME_FILES[0], oodle=oodle, progress=progress,
+                                         cancelled=cancelled, cache_dir=legacy_cache_dir)
     except SuiteError as exc:
         if getattr(exc, 'code', '') == 'legacy_missing':
             return {'state': 'none'}
@@ -1648,6 +1681,10 @@ def read_game(root, index, styles=None, style_dir=None, oodle=None):
         got_fp = fingerprint(movie)
     except SuiteError:
         return {'state': 'stock', 'text': MSG_STOCK}
+    _cancel = cancelled is not None and cancelled()
+    if _cancel:
+        from .suite_common import Cancelled
+        raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
     matched = ''
     for sid in ids:
         if sid not in STYLE_IDS:
@@ -2310,8 +2347,19 @@ def export_team_logos(root, index, folder=None, *, oodle=None, progress=None, ca
     if not wanted:
         return 0
     out_dir = str(folder) if folder else paths.app_path(paths.CACHE, 'suite', 'scorebug-logos')
+    # Missing cache files only: load the TOCs once for all logo chunks instead of once per logo.
+    missing = [(abbr, logo_id, slot) for abbr, logo_id, slot in wanted
+               if not os.path.isfile(os.path.join(out_dir, f't{logo_id}.png'))]
+    if not missing:
+        return 0
+    from . import suite_bc, suite_texture
+    try:
+        from . import suite_gen4b
+        tocs = suite_gen4b._parse_fresh_tocs(os.path.abspath(str(root)))[0] or None
+    except Exception:  # noqa: BLE001
+        tocs = None
     made = 0
-    for i, (abbr, logo_id, slot) in enumerate(wanted):
+    for i, (abbr, logo_id, slot) in enumerate(missing):
         if cancelled is not None and cancelled():
             break
         target = os.path.join(out_dir, f't{logo_id}.png')
@@ -2319,12 +2367,12 @@ def export_team_logos(root, index, folder=None, *, oodle=None, progress=None, ca
             continue
         if progress is not None:
             try:
-                progress(f'Reading {abbr} logo…', i, len(wanted))
+                progress(f'Reading {abbr} logo…', i, len(missing))
             except TypeError:
                 progress(f'Reading {abbr} logo…')
         try:
-            from . import suite_bc, suite_texture
-            data = suite_texture.read_slot(root, index, slot, oodle=oodle)
+            data = (suite_texture.read_slot(root, index, slot, oodle=oodle, tocs=tocs) if tocs is not None
+                    else suite_texture.read_slot(root, index, slot, oodle=oodle))
             res = data['res']
             fmt = data['fmt']
             start = suite_texture.texture_offset(res, 0, 0)

@@ -154,6 +154,47 @@ def test_a_newer_release_downloads_checks_and_writes_the_new_exe_beside_it(app, 
     assert 'The app closes and starts the new version' in ctl.status['text']
 
 
+def test_launch_helper_actually_runs_the_script(tmp_path):
+    """The helper must really execute (DETACHED_PROCESS made PowerShell exit silently and left .ot24-new behind)."""
+    if os.name != 'nt':
+        pytest.skip('Windows PowerShell helper')
+    marker = tmp_path / 'ran.txt'
+    script = tmp_path / 'helper.ps1'
+    script.write_text("Set-Content -LiteralPath '" + str(marker) + "' -Value 'ok' -Encoding UTF8\n",
+                      encoding='utf-8-sig', newline='\r\n')
+    U._launch_helper(str(script))
+    deadline = time.time() + 15
+    while time.time() < deadline and not marker.exists():
+        time.sleep(.05)
+    assert marker.exists(), 'the update helper did not run'
+    assert marker.read_text(encoding='utf-8-sig').strip() == 'ok'
+    assert "Move-Item -LiteralPath $staged -Destination $target -Force" in U.SCRIPT
+    assert 'DETACHED_PROCESS' not in U._launch_helper.__doc__.split('Do not use DETACHED_PROCESS')[0]
+
+
+def test_helper_script_swaps_the_existing_exe_and_cleans_up(tmp_path):
+    if os.name != 'nt':
+        pytest.skip('Windows PowerShell helper')
+    target = tmp_path / 'OvertimeNHL24.exe'
+    new = tmp_path / 'OvertimeNHL24.exe.ot24-new'
+    log = tmp_path / 'update.log'
+    target.write_bytes(b'MZold')
+    new.write_bytes(b'MZnew')
+    script = tmp_path / 'finish-update.ps1'
+    text = (U.SCRIPT.replace('@TARGET@', U._ps(str(target))).replace('@NEW@', U._ps(str(new)))
+            .replace('@LOG@', U._ps(str(log))))
+    # Do not start the fake exe in this test; keep the real swap logic.
+    text = '\n'.join(ln for ln in text.splitlines() if 'Start-Process -FilePath $target' not in ln)
+    script.write_text(text + '\n', encoding='utf-8-sig', newline='\r\n')
+    U._launch_helper(str(script))
+    deadline = time.time() + 15
+    while time.time() < deadline and (new.exists() or target.read_bytes() != b'MZnew'):
+        time.sleep(.05)
+    assert target.read_bytes() == b'MZnew'
+    assert not new.exists() and not log.exists()
+    assert not (tmp_path / 'OvertimeNHL24.exe.ot24-replace').exists()
+
+
 def test_a_tampered_or_incomplete_download_is_refused_and_leaves_nothing(app, monkeypatch, tmp_path):
     ctl, api, exe, folder, events = frozen_app(app, monkeypatch, tmp_path)
     # the release describes NEW_EXE (size and sha256), but the download delivers other bytes

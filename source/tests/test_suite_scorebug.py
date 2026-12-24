@@ -478,6 +478,18 @@ def test_pack_read_errors_format_name_style_normalisation_and_caps(tmp_path, mon
 
 
 # --- apply / read game / rollback -------------------------------------------------------------------------------------
+def test_read_game_reports_progress_and_honours_cancel(tmp_path):
+    from overtime_roster.app.suite_common import Cancelled
+    stock = _stock_movie()
+    root = _legacy_root(tmp_path, 'cancel-game', {GAME_A: stock, GAME_B: stock})
+    idx = suite_gen4b.build_index(root)
+    seen = []
+    state = sb.read_game(root, idx, ['espn'], progress=lambda text, done, total: seen.append((text, done, total)))
+    assert state['state'] == 'stock' and any('scorebug movie' in t.lower() for t, _d, _n in seen)
+    with pytest.raises(Cancelled):
+        sb.read_game(root, idx, ['espn'], cancelled=lambda: True)
+
+
 def test_apply_read_game_states_and_rollback(tmp_path, monkeypatch):
     # none: no legacy index records.
     empty_root = fake_gen4b.build_root(tmp_path / 'empty', update=True, patch_layer=True)

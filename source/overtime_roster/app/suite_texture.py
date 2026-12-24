@@ -313,7 +313,7 @@ def _select_chunk(entries, need, slot):
     raise SuiteError(f"The game's copy of this texture is not the size Overtime expected: {slot}.", 'tex_size')
 
 
-def read_slot(root, index, slot, *, oodle=None):
+def read_slot(root, index, slot, *, oodle=None, tocs=None):
     """Read a texture slot's RES header and full texture chunk."""
     slot = str(slot or '')
     if not slot:
@@ -326,7 +326,7 @@ def read_slot(root, index, slot, *, oodle=None):
     res = TextureRes.parse(raw[:132], slot=slot)
     fmt = format_of(res.format_byte, res.block_bytes)
     need = res.payload_size * res.slices
-    entries = suite_gen4b.read_chunk_all(root, index, res.chunk_guid, oodle=oodle)
+    entries = suite_gen4b.read_chunk_all(root, index, res.chunk_guid, oodle=oodle, tocs=tocs)
     chunk = _select_chunk(entries, need, slot)
     return {'res': res, 'fmt': fmt, 'chunk': chunk, 'res_bytes': bytes(raw)}
 

@@ -5,38 +5,52 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.20** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.21** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
 
+## What's new in 0.1.21
+
+- **In-app updater fixed:** pressing Update now downloads the new version, replaces `OvertimeNHL24.exe` in place and
+  restarts the app. Previous builds could leave the new file as `OvertimeNHL24.exe.ot24-new` because the update helper
+  did not run. Since older builds still contain the old updater, **0.1.21 must be installed manually once** (replace
+  `OvertimeNHL24.exe` with this release's exe); updates after that work from inside the app.
+- **Faster Scorebug "Read from game":** uses cached game data and no longer waits for team-logo cache generation
+  (logos finish in the background after the read). Shows progress and can be cancelled.
+- **Cancel running work:** Cancel is now available for in-app update downloads, Center Ice fetch, Patch "Update & save",
+  and Scorebug read/write jobs, and cancellation is checked during the long file reads.
+- **Prospect updates ready for WJC goalies:** prospect season and tournament data now supports goalie statistics
+  (save percentage, shots, goals against, GAA, minutes, wins/losses/shutouts), and World Juniors goalie performances with
+  enough games affect potential and overall. Added `docs/PROSPECT_UPDATES.md` with the repeatable process for future
+  prospect-pack refreshes (rankings, league sources, unsigned drafted players, and WJC rosters/stats including goalies).
+- Everything from 0.1.20 (prospect peak cap at 94; goalie rating fix) and 0.1.19 (235-player 2027/2028 prospects pack) is
+  unchanged.
+
 ## What's new in 0.1.20
 
-- **Prospect peak cap at 94 (Makar's rating):** no prospect, including Daxon Rudolph, touches McDavid's rating. Rudolph
-  moves 97 -> 94; plenty of 90+ defencemen remain (Cripps/McAslan/Shtyrkhunov/Villeneuve 93, Harper 92) and mid-80s
-  ceilings stay intact.
-- **Goalie fix and slight boost:** missing save percentage was treated as 0.000 in 0.1.19, giving goalies 44–46 OVR /
-  67–69 peak. It now uses the league baseline with a warning, and the goalie curve is slightly more generous: seed
-  goalies are 58–59 current / 84–86 peak (top 85–86 so fresh goalie blood enters the draft).
+- **Prospect peak cap at 94:** projected prospect peak overall is capped at 94, down from 97. Existing mid-80s ceilings
+  are unchanged, and the 90+ range remains available for top prospects.
+- **Goalie ratings fixed:** missing save-percentage data was treated as 0.000, which produced 44–46 overall / 67–69
+  potential goalies. Missing data now uses the league baseline and shows a warning; seed goalies now rate 58–59 overall
+  with 84–86 potential.
 - Everything from 0.1.19 (235-player 2027/2028 prospects pack, unsigned draftees in 2027, pre-NHL 85 current cap) and
   0.1.18 is unchanged.
 
 ## What's new in 0.1.19
 
 - **Expanded prospects pack — 235 credited players, two draft classes:** 141 undrafted 2027 amateurs, 35 undrafted 2028
-  amateurs (CHL 2010/late-2009 class) and 59 unsigned drafted amateurs from 2023–2026 folded into the 2027 draft class.
-  Includes Michael Hage, Dean Letourneau and expanded NCAA/CHL unsigned drafted players, plus CHL/European/USHL/NTDP
-  ranked names. New sources are credited with per-fact provenance in the seed and `NOTICE.md`.
-- **Roster apply:** 227 default-pool prospects evaluated (204 new + 23 stock updates) on a real-save copy — 192 written
-  into the 2027 class (`YKzW=127`) and 35 into the 2028 class (`YKzW=128`); 8 skipped (7 missing exact birth date, 1 with
-  fewer than 10 games in both seasons); re-run shows 227 already up to date; 0 failed/blocking.
-- **Pre-NHL 85 cap (corrected):** current overall is capped at 85 only while the player has zero NHL regular-season
-  games; projected peak/potential is **not** capped — once he reaches the NHL, potential is the limit. The cap lifts
-  after any NHL regular-season games.
-- **Prospects Patch card:** renamed to **Prospects update (experimental)** (no longer 2027-only), shows draft classes
-  2027 + 2028 dynamically, and adds the draft class to new-prospect rows. Off by default; Check/Apply/Undo/Save flow is
-  unchanged.
-- Everything from 0.1.18 (AHL Update & save fix, review flow, and truthful Utah docs — Utah logos/naming work, red
-  background colours remain unfixed) is unchanged.
+  amateurs (CHL 2010/late-2009 class) and 59 unsigned drafted amateurs from 2023–2026 assigned to the 2027 draft class.
+  Includes Michael Hage, Dean Letourneau, additional NCAA/CHL unsigned drafted players, and ranked CHL/European/USHL/
+  NTDP names. New sources are credited in the seed and `NOTICE.md`.
+- **Roster apply:** applying the pack evaluates 227 prospects; 192 go into the 2027 class and 35 into the 2028 class.
+  8 are skipped (missing exact birth date or fewer than 10 games), and applying again makes no further changes.
+- **Pre-NHL 85 cap:** current overall is capped at 85 while a player has zero NHL regular-season games; potential is not
+  capped and the cap no longer applies once the player has played an NHL game.
+- **Prospects update card:** renamed from **2027 Prospects update** to **Prospects update (experimental)**, displays the
+  draft classes found in the seed, and shows the draft class on each new-prospect row. Still off by default with
+  Check/Apply/Undo/Save.
+- Everything from 0.1.18 (AHL Update & save fix, review flow, and Utah documentation correction — Utah logos/naming work,
+  red background colours remain unfixed) is unchanged.
 
 ## What's new in 0.1.18
 
@@ -174,7 +188,7 @@ Current version: **0.1.20** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.20` GitHub Release carry the rebuilt 0.1.20 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.21` GitHub Release carry the rebuilt 0.1.21 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

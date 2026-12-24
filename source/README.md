@@ -46,7 +46,7 @@ not an exact reproduction; hidden prior group vectors/prior Edge are approximate
 
 ## Mods tab
 
-Overtime 0.1.20 keeps the **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
+Overtime 0.1.21 keeps the **Mods** tab that reads your own local Centre Ice `.cimspkg` package (none is bundled) and
 installs/reverts it through Overtime's own engine and backup (`backups/mods`, never Centre Ice's `user\cims_mod_backup`).
 It needs a US NHL 24 01.00 base plus the US 1.60 update (`game-UPDATE`), the game closed, and enough free space; it gates
 on stock sizes and SHA-256 hashes and never runs `CIMS-Mod-Installer.exe`. Credit for the `.cimspkg` format and engine
@@ -94,6 +94,8 @@ local cache, raw data not redistributed).
 - `docs\STRATEGY24.md` — the evidence behind each strategy field.
 - `docs\SETUP.md` — the Setup tab: builds, settings, controls, launching.
 - `docs\PROSPECTS.md` — the 2027/2028 prospects seed, model and game-apply engine (offline; Patch card included).
+- `docs\PROSPECT_UPDATES.md` — repeatable playbook for future prospect refreshes (rankings, CHL/NCAA/Europe, WJC
+  rosters + tournament stats especially goalies, schema/goalie fields, merge, validation and release).
 - `docs\PERF.md` — the F9 overlay.
 
 ## Licence

@@ -70,6 +70,7 @@ export function AboutWindow({ meta, onClose }) {
         <${Button} small disabled=${u.busy || !u.can_check} onClick=${() => call('appupdate_check')}>${u.checked ? 'Check again' : 'Check for updates'}<//>
         ${u.can_install && html`<${Button} small kind="primary" disabled=${u.busy} onClick=${() => call('appupdate_install')}
           title="Downloads the newer app from its GitHub repository, then the app closes and starts it again">Update to ${u.latest}<//>`}
+        ${u.can_cancel && html`<${Button} small onClick=${() => call('appupdate_cancel')}>Cancel<//>`}
       </div>
     </div>`}
     <div class="about-list">${(meta.credits || []).map((c) => html`<div key=${c.id} class="about-row">
@@ -113,7 +114,9 @@ function UpdateButton() {
   if (!u) return null;
   return html`<span class="help-update">
     <span class="help-ver" title=${`You have version ${u.version}${u.checked ? `; last checked ${u.checked}` : ''}`}>v${u.version}</span>
-    ${u.can_install
+    ${u.can_cancel
+      ? html`<${Button} small onClick=${() => call('appupdate_cancel')}>Cancel<//>`
+      : u.can_install
       ? html`<${Button} small kind="primary" disabled=${u.busy} onClick=${() => call('appupdate_install')}
           title=${`Downloads the newer app from ${u.repo} and starts it again. Only the app exe is replaced.`}>Update to ${u.latest}<//>`
       : html`<${Button} small disabled=${u.busy || !u.can_check} onClick=${() => call('appupdate_check')}

@@ -540,15 +540,20 @@ def _goalie(player, seasons, confidence):
     size_adj = 1.0 if height >= 75 else 0.0
     age_adj = 2.0 if age_cur <= 18 else 1.0 if age_cur == 19 else 0.0 if age_cur == 20 else -1.5
     flags = player.get("flags") or {}
-    wjc_gp, wjc_pts = _num(flags.get("wjc_gp")), _num(flags.get("wjc_pts"))
-    wjc_adj = 0.0
-    if wjc_gp >= 4:
-        # For goalies we only have flags if the caller supplies WJC sv%; otherwise do not invent it.
-        wjc_adj = _num(flags.get("wjc_adj"), 0.0)
+    wjc_gp = _num(flags.get("wjc_gp"))
+    wjc_adj = _num(flags.get("wjc_adj"), 0.0)
+    if wjc_gp >= 3 and flags.get("wjc_sv_pct") is not None:
+        # Tournament SV% is a short sample: shrink it hard toward the league baseline and cap its peak effect.
+        wjc_sv = _num(flags.get("wjc_sv_pct"), base_sv)
+        if wjc_sv > 1.0:
+            wjc_sv /= 100.0
+        wjc_shots = max(0.0, _num(flags.get("wjc_shots_against"), wjc_gp * 25.0))
+        wjc_shrunk = (wjc_sv * wjc_shots + base_sv * 120.0) / (wjc_shots + 120.0) if wjc_shots > 0 else base_sv
+        wjc_adj = _clip((wjc_shrunk - base_sv) / 0.012, -1.5, 2.0)
     peak_raw = 81.0 + 5.0 * sv_z + ped_bonus + size_adj + age_adj + wjc_adj
     peak_ovr = _clip(_round_half_up(_soft_cap(peak_raw, knee=90.0, top=96.0)), 45, 96)
     readiness = _table(READINESS, age_cur)
-    current_raw = 56.0 + 5.0 * sv_z * readiness + 0.4 * ped_bonus + 0.3 * size_adj + (2.0 if age_cur <= 19 else 0.0)
+    current_raw = 56.0 + 5.0 * sv_z * readiness + 0.4 * ped_bonus + 0.3 * size_adj + (2.0 if age_cur <= 19 else 0.0) + 0.4 * wjc_adj
     current_ovr = _clip(_round_half_up(current_raw), 40, 92)
     min_gap = 2 if age_cur >= 21 else 4
     current_ovr = min(current_ovr, peak_ovr - min_gap)

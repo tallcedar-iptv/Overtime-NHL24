@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 from . import net, paths, suite_common
-from .suite_common import SuiteError
+from .suite_common import Cancelled, SuiteError
 
 CREDIT = 'Center ice art from TheFaceoff.net (thefaceoff.net), personal use only.'
 FETCH_LABEL = 'Fetch from TheFaceoff.net'
@@ -151,15 +151,19 @@ class _AllowedRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
-def _http_get(url, max_bytes):
+def _http_get(url, max_bytes, cancelled=None):
     """One HTTP GET with the 10-second spacing and a strict redirect/host check. Tests monkeypatch this or net.urlopen."""
     global _last_request
     validate_url(url, any_allowed=True)
+    if cancelled and cancelled():
+        raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
     with _LOCK:
         if _last_request is not None:
             wait = (_last_request + RATE_LIMIT_SECONDS) - _now()
             if wait > 0:
                 _sleep(wait)
+        if cancelled and cancelled():
+            raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
         _last_request = _now()
         request = net.request(url, {'Accept': 'text/html,application/xhtml+xml,image/*,*/*;q=0.8'})
         handlers = [_AllowedRedirect()]
@@ -170,7 +174,18 @@ def _http_get(url, max_bytes):
             with opener.open(request, timeout=TIMEOUT) as response:
                 final = response.geturl() or url
                 validate_url(final, any_allowed=True)
-                data = response.read(max_bytes + 1)
+                parts, got = [], 0
+                while True:
+                    if cancelled and cancelled():
+                        raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
+                    block = response.read(min(1 << 16, max_bytes + 1 - got))
+                    if not block:
+                        break
+                    got += len(block)
+                    if got > max_bytes:
+                        raise SuiteError(MSG_TOO_LARGE, 'fetch_size')
+                    parts.append(block)
+                data = b''.join(parts)
         except urllib.error.HTTPError as err:
             raise SuiteError(f'That link answered with an error ({err.code}). Try again later.', 'fetch_http') from err
         except SuiteError:
@@ -208,7 +223,7 @@ def write_credit(path, source_link, image_url):
     suite_common.write_atomic(str(path) + '.source.txt', text.encode('utf-8'))
 
 
-def fetch_link(link, *, cache_dir=None):
+def fetch_link(link, *, cache_dir=None, cancelled=None):
     """Fetch one Center Ice picture (page or image link) into the cache; return its path and credit.
 
     One request at a time, 10 s apart. A cached picture is reused (only the .source.txt credit is rewritten).
@@ -217,11 +232,23 @@ def fetch_link(link, *, cache_dir=None):
     if not link:
         raise SuiteError(MSG_EMPTY_LINK, 'fetch_link')
     url = validate_url(link, any_allowed=True)
+
+    def get(u, limit):
+        if cancelled is None:
+            return _http_get(u, limit)
+        try:
+            return _http_get(u, limit, cancelled=cancelled)
+        except TypeError as err:
+            if 'cancelled' not in str(err):
+                raise
+            return _http_get(u, limit)
     parts = _split(url)
     host = parts.hostname or ''
     with _LOCK:
+        if cancelled and cancelled():
+            raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
         if is_allowed_host(host, image=False):
-            page = _http_get(url, PAGE_MAX_BYTES)
+            page = get(url, PAGE_MAX_BYTES)
             image_url = parse_page_image(page, url)
             validate_url(image_url, image=True)
         elif is_allowed_host(host, image=True):
@@ -239,7 +266,7 @@ def fetch_link(link, *, cache_dir=None):
         cached = os.path.isfile(path)
         data = None
         if not cached:
-            data = _http_get(image_url, IMAGE_MAX_BYTES)
+            data = get(image_url, IMAGE_MAX_BYTES)
             try:
                 suite_common.write_atomic(path, data)
             except OSError as err:

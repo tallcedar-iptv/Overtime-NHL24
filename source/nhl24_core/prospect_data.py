@@ -267,6 +267,16 @@ def _model_seasons(prospect):
             'g': goals if goals is not None else (None if str(prospect.get('identity', {}).get('position_group')) == 'G' else 0),
             'a': assists if assists is not None else (None if str(prospect.get('identity', {}).get('position_group')) == 'G' else 0),
             'pim': row.get('pim'),
+            'sv_pct': row.get('sv_pct'),
+            'shots_against': row.get('shots_against'),
+            'goals_against': row.get('goals_against'),
+            'saves': row.get('saves'),
+            'gaa': row.get('gaa'),
+            'minutes': row.get('minutes'),
+            'wins': row.get('wins'),
+            'losses': row.get('losses'),
+            'ot_losses': row.get('ot_losses'),
+            'shutouts': row.get('shutouts'),
         })
     return out
 
@@ -298,8 +308,26 @@ def canonical_to_model_player(prospect, derived=None):
     flags = {'wjc_gp': 0, 'wjc_pts': 0}
     wjc = [t for t in prospect.get('tournaments', []) if t.get('event_id') == WJC_EVENT]
     if wjc:
+        played = [t for t in wjc if t.get('status') == 'played' and int(t.get('gp') or 0) > 0]
+        flags['wjc_played'] = bool(played)
         flags['wjc_gp'] = sum(int(t.get('gp') or 0) for t in wjc)
         flags['wjc_pts'] = sum(int(t.get('points') or 0) for t in wjc)
+        if played:
+            for field in ('goals', 'assists', 'points', 'shots_against', 'goals_against', 'saves',
+                          'minutes', 'wins', 'losses', 'ot_losses', 'shutouts'):
+                vals = [t.get(field) for t in played if t.get(field) is not None]
+                if vals:
+                    flags['wjc_' + field] = sum(vals)
+            shots = sum(int(t.get('shots_against') or 0) for t in played)
+            goals_against = sum(int(t.get('goals_against') or 0) for t in played)
+            if shots > 0:
+                flags['wjc_sv_pct'] = (shots - goals_against) / shots
+            else:
+                svs = [(_num(t.get('sv_pct'), None), int(t.get('gp') or 0)) for t in played]
+                svs = [(sv / 100.0 if sv > 1.0 else sv, gp) for sv, gp in svs if sv is not None and gp > 0]
+                if svs:
+                    total_gp = sum(gp for _sv, gp in svs)
+                    flags['wjc_sv_pct'] = sum(sv * gp for sv, gp in svs) / total_gp
     # Missing birth dates are estimated from the draft class year for the age curve only;
     # the canonical record stays null and the derived flags mark missing_birth_date.
     birth = ident.get('birth_date') or f'{int(target_year) - 18}-01-01'

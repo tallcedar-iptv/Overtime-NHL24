@@ -1,16 +1,34 @@
 # Changelog
 
+## 0.1.21
+
+- **In-app updater replaced the old helper flow:** the update helper now runs without `DETACHED_PROCESS`, stages the
+  download beside the target and swaps it into `OvertimeNHL24.exe` with `Move-Item -Force`, retrying up to 120 seconds
+  for the old process to exit. This fixes updates that left `OvertimeNHL24.exe.ot24-new` behind and needed a manual
+  rename. Users on older builds must install 0.1.21 manually once; later in-app updates work normally.
+- **Scorebug read speed and cancellation:** "Read from game" now uses the legacy index cache and an in-memory game
+  index, loads the scorebug movie before warming the team-logo cache (logos warm in a background thread), reports
+  progress, and checks cancellation while reading legacy files.
+- **Cancel running work:** added Cancel to in-app update downloads (`appupdate_cancel`), Center Ice fetch
+  (`centerice_net` reads in chunks and checks cancel), Patch "Update & save" (`can_cancel` for run), and Scorebug
+  read/write capture paths.
+- **Prospect goalie/WJC data support:** schema and `prospect_data` now accept optional goalie stats in regular-season
+  and tournament rows (`sv_pct`, `shots_against`, `goals_against`, `saves`, `gaa`, `minutes`, wins/losses/OT losses/
+  shutouts). WJC played rows with at least 3 games and SV% apply a shrunk save-percentage adjustment (up to +2.0 peak,
+  0.4× current). Added `docs/PROSPECT_UPDATES.md` with the repeatable refresh playbook including WJC rosters and goalie
+  stats. Seed ratings are unchanged; seed goalies still use the league baseline (58–59 current / 84–86 peak).
+- Everything from 0.1.20 (prospect peak cap at 94; goalie baseline fix) and 0.1.19 (235-player 2027/2028 pack) is
+  unchanged.
+
 ## 0.1.20
 
-- **Prospect peak cap at 94 (Makar):** projected peak/potential for all prospects is capped at 94, so nobody in the
-  prospect pool touches McDavid's rating. Daxon Rudolph drops 97 -> 94; Landon DuPont stays 94; plenty of 90+
-  defencemen remain (Cripps/McAslan/Shtyrkhunov/Villeneuve 93, Harper 92) and mid-80s ceilings are preserved.
-- **Goalie fix + slight boost:** missing `sv_pct` was previously treated as 0.0, which rated seed goalies 44–46 OVR /
-  67–69 peak. Missing save percentage now uses the league baseline and emits a warning; the goalie curve was raised
-  slightly (seed goalies now 58–59 current, 84–86 peak, top goals 85–86 Elite/Starter) so fresh goalie blood can enter
-  the draft. No goalie is rated on invented save-percentage data.
-- Everything from 0.1.19 (235-player 2027/2028 prospects pack, unsigned draftees folded into 2027, pre-NHL 85 current
-  cap) and 0.1.18 is unchanged.
+- **Prospect peak cap at 94:** projected peak/potential for all prospects is capped at 94 (down from 97). Daxon Rudolph
+  moves 97 -> 94; mid-80s and 90+ ranges remain in use.
+- **Goalie ratings fixed:** missing `sv_pct` was previously treated as 0.0, which rated seed goalies 44–46 OVR / 67–69
+  peak. Missing save percentage now uses the league baseline with a warning; seed goalies now rate 58–59 current and
+  84–86 peak.
+- Everything from 0.1.19 (235-player 2027/2028 prospects pack, unsigned draftees in 2027, pre-NHL 85 current cap) and
+  0.1.18 is unchanged.
 
 ## 0.1.19
 
@@ -19,17 +37,17 @@
   folded into the 2027 draft class. Sources include CHL HockeyTech, College Hockey News, TSN, Daily Faceoff, Tankathon,
   USA Hockey NTDP, Swedish Ice Hockey Association, National League (Switzerland), Kärpät, Ilves, MHL/CSKA, Český hokej
   and HokejPortal.cz, all credited with per-fact provenance in the seed.
-- **Roster apply:** on a temp copy of a real `RosterCustom0`, the update evaluates 227 default-pool prospects (204 new +
-  23 existing stock updates): 192 are written into the 2027 class (`YKzW=127`) and 35 into the 2028 class
-  (`YKzW=128`). Michael Hage, Dean Letourneau, the expanded unsigned NCAA/CHL draftees and 2028 CHL class are included;
-  8 are skipped (7 missing exact birth date, 1 with fewer than 10 games). Second preview is 227 already up to date;
-  0 failed, 0 blocking problems.
-- **Pre-NHL rating cap (corrected semantics):** a prospect with zero NHL regular-season games has his current overall
-  capped at 85 while in junior/NCAA/Europe; projected peak and potential tier/letter are not capped, so once he plays
-  in the NHL his potential remains the limit. The cap lifts after any NHL regular-season games (`nhl_games > 0`).
-- **Patch card:** now says "Prospects update (experimental)" instead of 2027-only, shows the draft classes dynamically
-  (`classes 2027 + 2028`), adds the draft class to new-prospect rows, and keeps the off-by-default enable/Check/Apply/
-  Undo flow. Code supports per-prospect draft class years (unsigned drafted amateurs -> 2027; undrafted 2028 -> 2028).
+- **Roster apply:** the update evaluates 227 default-pool prospects (204 new + 23 existing stock updates): 192 are
+  written into the 2027 class and 35 into the 2028 class. Michael Hage, Dean Letourneau, the expanded unsigned NCAA/CHL
+  draftees and 2028 CHL class are included; 8 are skipped (7 missing exact birth date, 1 with fewer than 10 games), and
+  a second apply makes no further changes.
+- **Pre-NHL rating cap:** a prospect with zero NHL regular-season games has his current overall capped at 85 while in
+  junior/NCAA/Europe; projected peak and potential tier/letter are not capped, and the cap no longer applies once he
+  has played an NHL game.
+- **Prospects update card:** renamed from "2027 Prospects update" to "Prospects update (experimental)", shows the
+  draft classes found in the seed, adds the draft class to new-prospect rows, and keeps the off-by-default
+  enable/Check/Apply/Undo flow. Code supports per-prospect draft class years (unsigned drafted amateurs -> 2027;
+  undrafted 2028 -> 2028).
 - Everything from 0.1.18 (AHL Update & save fix and review flow) and truthful Utah docs from `68a9487` is unchanged.
 
 ## 0.1.18

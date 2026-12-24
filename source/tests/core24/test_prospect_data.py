@@ -149,6 +149,33 @@ def test_zero_nhl_games_caps_current_overall_at_85_but_not_peak():
     assert 80 <= mid['projected_peak_ovr'] < 94
 
 
+def test_goalie_schema_fields_and_wjc_goalie_stats_feed_the_model():
+    data = _dataset()
+    p = data['prospects'][0]
+    p['identity'].update(name='Test Goalie', position='G', position_group='G')
+    p['seasons'] = [{'season': '2026-27', 'season_type': 'regular_season', 'league_id': 'ohl',
+                     'league_name': 'OHL', 'team': 'Team', 'level': 'junior', 'gp': 30,
+                     'goals': 0, 'assists': 0, 'points': 0, 'sv_pct': 0.915,
+                     'shots_against': 900, 'goals_against': 77, 'saves': 823, 'gaa': 2.55,
+                     'minutes': 1800, 'wins': 20, 'losses': 8, 'ot_losses': 2, 'shutouts': 3,
+                     'source_id': 'chl_hockeytech', 'as_of_date': '2026-12-24'}]
+    p['tournaments'] = [{'event_id': pd.WJC_EVENT, 'season': '2026-27', 'team': 'CAN',
+                         'status': 'played', 'gp': 6, 'goals': 0, 'assists': 0, 'points': 0,
+                         'sv_pct': 0.939, 'shots_against': 180, 'goals_against': 11, 'saves': 169,
+                         'gaa': 1.83, 'minutes': 360, 'wins': 5, 'losses': 1, 'ot_losses': 0,
+                         'shutouts': 1, 'source_id': 'hockeycanada_wjc_roster', 'as_of_date': '2027-01-06'}]
+    out = pd.enrich_dataset(data)
+    assert pd.validate_dataset(out) == []
+    assert out['prospects'][0]['model_outputs'] is not None
+    player = pd.canonical_to_model_player(out['prospects'][0], out['prospects'][0]['derived'])
+    assert player['seasons'][0]['sv_pct'] == 0.915 and player['seasons'][0]['shots_against'] == 900
+    assert player['flags']['wjc_played'] is True and player['flags']['wjc_gp'] == 6
+    assert abs(player['flags']['wjc_sv_pct'] - 169 / 180) < 1e-9
+    res = prospect_model.evaluate_player(player)
+    assert res['projected_peak_ovr'] >= 80
+    assert res['detail']['wjc_adj'] > 0
+
+
 def test_goalie_missing_sv_pct_uses_league_baseline_not_zero():
     player = {
         'id': 'test-goalie', 'name': 'Test Goalie', 'position': 'G', 'birth_date': '2008-01-01',

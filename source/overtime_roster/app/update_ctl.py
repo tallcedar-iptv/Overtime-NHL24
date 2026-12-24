@@ -35,8 +35,12 @@ EXE_MAX = 80 << 20           # bytes: the app exe is about 16 MB; anything far b
 CLOSE_DELAY = 1.0            # seconds between starting the helper and closing the app (the page shows the message)
 
 
+class UpdateCancelled(Exception):
+    """The player pressed Cancel while the new app was downloading."""
+
+
 # --- talking to GitHub (the network is in _published and _read; tests replace both) -------------------------------------
-def _read(url, limit, progress=None):
+def _read(url, limit, progress=None, cancelled=None):
     """(the bytes, the length GitHub said) of a URL. ReleaseError in plain words on any failure."""
     req = net.request(url, {'Cache-Control': 'no-cache'})
     try:
@@ -44,12 +48,16 @@ def _read(url, limit, progress=None):
             total = int(answer.headers.get('Content-Length') or 0)
             parts, got = [], 0
             while block := answer.read(1 << 16):
+                if cancelled and cancelled():
+                    raise UpdateCancelled('Cancelled. Nothing was changed.')
                 got += len(block)
                 if got > limit:
                     raise gh.ReleaseError('The file on GitHub is far bigger than the app can be. Nothing was changed.')
                 parts.append(block)
                 if progress:
                     progress(got, total)
+            if cancelled and cancelled():
+                raise UpdateCancelled('Cancelled. Nothing was changed.')
             return b''.join(parts), total
     except urllib.error.HTTPError as err:
         if err.code == 404:
@@ -95,13 +103,18 @@ SCRIPT = r"""$ErrorActionPreference = 'SilentlyContinue'
 $target = @TARGET@
 $new = @NEW@
 $log = @LOG@
+$staged = $target + '.ot24-replace'
 $done = $false
-for ($i = 0; $i -lt 240; $i++) {
+for ($i = 0; $i -lt 480; $i++) {
     try {
-        Copy-Item -LiteralPath $new -Destination $target -Force -ErrorAction Stop
+        Copy-Item -LiteralPath $new -Destination $staged -Force -ErrorAction Stop
+        Move-Item -LiteralPath $staged -Destination $target -Force -ErrorAction Stop
         $done = $true
         break
-    } catch { Start-Sleep -Milliseconds 250 }
+    } catch {
+        Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 250
+    }
 }
 if ($done) {
     Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
@@ -123,8 +136,12 @@ def write_helper(folder, target, new, log):
 
 
 def _launch_helper(path):
-    """Start the helper detached, with no console window. OSError when it cannot be started."""
-    flags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    """Start the helper with no console window. OSError when it cannot be started.
+
+    Do not use DETACHED_PROCESS here: Windows PowerShell 5 exits immediately without running `-File` when
+    DETACHED_PROCESS (or DETACHED_PROCESS|CREATE_NO_WINDOW) is set. CREATE_NO_WINDOW alone works and still lets
+    the child outlive this process."""
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     subprocess.Popen(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=flags, close_fds=True)
@@ -132,13 +149,15 @@ def _launch_helper(path):
 
 class UpdateCtl(Part):
     SLICES = {'appupdate': 'view'}
-    CALLS = {'appupdate_check': 'check', 'appupdate_install': 'install'}
+    CALLS = {'appupdate_check': 'check', 'appupdate_install': 'install', 'appupdate_cancel': 'cancel'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
         self.info = None        # {'version', 'exe_sha', 'size'} from the repository's main branch
         self.checked = 0        # when it was last checked (time.time())
         self.problem = ''       # what the last check said when it could not read GitHub
+        self.running = ''
+        self._stop = threading.Event()
 
     # --- what the About window shows
     def _frozen(self):
@@ -160,7 +179,8 @@ class UpdateCtl(Part):
         return {'version': VERSION, 'latest': self.info['version'] if self.info else '', 'newer': newer,
                 'frozen': self._frozen(), 'repo': f'https://github.com/{REPO}',
                 'checked': friendly_date(self.checked) if self.checked else '',
-                'text': text, 'busy': bool(c.busy),
+                'text': text, 'busy': bool(c.busy), 'running': self.running,
+                'can_cancel': bool(self.running == 'download' and self._frozen()),
                 'can_check': not c.busy, 'can_install': bool(newer and self._frozen() and not c.busy)}
 
     def _refuse(self, why):
@@ -218,6 +238,9 @@ class UpdateCtl(Part):
         c, info = self.ctl, self.info
         target = os.path.abspath(sys.executable)
         top = paths.app_dir(paths.CACHE, 'app-update')
+        self._stop.clear()
+        self.running = 'download'
+        c.changed('appupdate')
 
         def work():
             for old in os.listdir(top):                 # leftovers of an earlier try
@@ -229,7 +252,14 @@ class UpdateCtl(Part):
                 def progress(got, total):
                     c.say(f'Downloading version {info["version"]}...', 'info', got / total if total else -1,
                           f'{got >> 20} of {info["size"] >> 20} MB')
-                data, _said = _read(info['url'], EXE_MAX, progress)
+                try:
+                    data, _said = _read(info['url'], EXE_MAX, progress, cancelled=self._stop.is_set)
+                except TypeError as err:
+                    if 'cancelled' not in str(err):
+                        raise
+                    data, _said = _read(info['url'], EXE_MAX, progress)
+                if self._stop.is_set():
+                    raise UpdateCancelled('Cancelled. Nothing was changed.')
                 if len(data) != info['size'] or hashlib.sha256(data).hexdigest() != info['sha256']:
                     raise gh.ReleaseError('The download is not the file the release describes (its size or checksum is '
                                           'wrong). Nothing was changed. Try again.')
@@ -252,12 +282,29 @@ class UpdateCtl(Part):
                 raise
 
         def done(script):
+            self.running = ''
+            c.changed('appupdate')
             self._finish(script)
 
         def failed(message):
-            c.say(message, 'bad')
-        c.job(f'Downloading version {info["version"]}...', work, done, failed, expected=(gh.ReleaseError,))
+            was_cancelled = bool(self._stop.is_set())
+            self.running = ''
+            c.changed('appupdate')
+            c.say('Cancelled. Nothing was changed.' if was_cancelled else message, 'info' if was_cancelled else 'bad')
+        try:
+            c.job(f'Downloading version {info["version"]}...', work, done, failed,
+                  expected=(gh.ReleaseError, UpdateCancelled))
+        except BaseException:
+            self.running = ''
+            c.changed('appupdate')
+            raise
         return None
+
+    def cancel(self):
+        if self.running == 'download':
+            self._stop.set()
+            self.ctl.say('Cancelling the download...', 'info')
+        return {'ok': True}
 
     def _finish(self, script):
         c, info = self.ctl, self.info

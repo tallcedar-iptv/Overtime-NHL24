@@ -534,7 +534,7 @@ class RosterUpdateCtl(Part):
             m = self.mode()
             mode = {'ratings': m == 'ratings'}
             out = {'roster': {'id': s.slot, 'name': s.name, 'place': s.label} if s else None, 'busy': bool(c.busy),
-                   'run': {'kind': self.running, 'can_cancel': self.running == 'check'} if self.running else None,
+                   'run': {'kind': self.running, 'can_cancel': self.running in ('check', 'run')} if self.running else None,
                    'mode': mode,
                    'switches': [{'key': o['key'], 'title': o['label'], 'sub': o['note'], 'source': o['source'],
                                  'on': options[o['key']] and (o['key'] != 'ahl_create' or options['ahl']),

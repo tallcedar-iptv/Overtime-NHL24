@@ -448,14 +448,19 @@ def legacy_index_chunks(root, names, *, oodle=None):
     return out
 
 
-def read_legacy(root, index, name, *, oodle=None, fresh_tocs=None):
+def read_legacy(root, index, name, *, oodle=None, fresh_tocs=None, progress=None, cancelled=None,
+                cache_dir=None):
     """Read a legacy file fresh: resolve the index/data chunks by GUID from fresh TOCs (M5)."""
     root_abs = os.path.abspath(str(root))
+    _cancel(cancelled)
     fresh = _normalize_tocs(root_abs, fresh_tocs)
-    idx_result = find_index(root_abs, index, name, oodle=oodle, fresh_tocs=fresh)
+    _cancel(cancelled)
+    idx_result = find_index(root_abs, index, name, oodle=oodle, fresh_tocs=fresh, progress=progress,
+                            cancelled=cancelled, cache_dir=cache_dir)
     chunk_guid = idx_result['chunk_guid']
     rec = idx_result['rec']
     allowed = _allowed_guids(index, fresh)
+    _cancel(cancelled)
     # Re-read the index chunk fresh by its chunk GUID.
     if fresh_tocs is not None:
         try:
@@ -464,6 +469,7 @@ def read_legacy(root, index, name, *, oodle=None, fresh_tocs=None):
             idx_res = None
         if idx_res is not None:
             stored_idx, _cas = _read_stored(root_abs, idx_res)
+            _cancel(cancelled)
             idx_raw = ChunkBlocks.decode_or_raw(stored_idx, oodle)
             records = _parse_records(idx_raw, allowed)
             fresh_rec = next((r for r in records if r['name'] == name), None)
@@ -474,13 +480,16 @@ def read_legacy(root, index, name, *, oodle=None, fresh_tocs=None):
                                  'legacy_missing')
             rec = fresh_rec
     # Resolve the data chunk fresh by the record's GUID.
+    _cancel(cancelled)
     data_res = _resolve_guid_refs(root_abs, index, fresh, rec['guid'], verify_cached=False)
     stored, _cas = _read_stored(root_abs, data_res)
+    _cancel(cancelled)
     raw = ChunkBlocks.decode_or_raw(stored, oodle)
     ro = int(rec['raw_offset'])
     rs = int(rec['raw_size'])
     if ro < 0 or rs <= 0 or ro + rs > len(raw):
         raise SuiteError(MSG_LEGACY_DAMAGED, 'legacy_index')
+    _cancel(cancelled)
     return raw[ro:ro + rs]
 
 

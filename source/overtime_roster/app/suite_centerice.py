@@ -722,9 +722,10 @@ def default_cache_dir():
     return centerice_net.cache_dir()
 
 
-def fetch_image(link, *, cache_dir=None):
+def fetch_image(link, *, cache_dir=None, cancelled=None):
     """Explicit Fetch action: download (or reuse the cache) and decode the fetched picture."""
-    fetched = centerice_net.fetch_link(link, cache_dir=cache_dir)
+    fetched = (centerice_net.fetch_link(link, cache_dir=cache_dir) if cancelled is None
+               else centerice_net.fetch_link(link, cache_dir=cache_dir, cancelled=cancelled))
     try:
         image = suite_image.read_image_any(fetched['path'])
     except SuiteError:

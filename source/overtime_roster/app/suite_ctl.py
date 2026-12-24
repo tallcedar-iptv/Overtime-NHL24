@@ -249,6 +249,8 @@ class SuiteCtl(Part):
         self.slots = []
         self.slots_key = ''
         self.index_cache = None
+        self._index_mem = None
+        self._index_mem_key = ''
         self.texture_rows = []
         self.texture_count = 0
         self.texture_truncated = False
@@ -515,6 +517,8 @@ class SuiteCtl(Part):
         self.texture_truncated = False
         self.slots_key = ''
         self.index_cache = None
+        self._index_mem = None
+        self._index_mem_key = ''
         self.picked = None
         self.layer = None
         self.exported = ''
@@ -1079,6 +1083,8 @@ class SuiteCtl(Part):
                 self.texture_truncated = False
                 self.slots_key = ''
                 self.index_cache = None
+                self._index_mem = None
+                self._index_mem_key = ''
                 self.picked = None
                 self.layer = None
                 self.texture_scan = dict(_EMPTY_SCAN, skipped=_skipped_zero())
@@ -1375,9 +1381,18 @@ class SuiteCtl(Part):
         return status
 
     def _index_for_job(self, root, progress=None):
+        key = suite_gen4b.index_key(root)
+        with self.ctl.lock:
+            if self._index_mem is not None and self._index_mem_key == key:
+                return self._index_mem
         cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
-        return suite_gen4b.load_or_build_index(root, cache_dir=cache_dir, progress=progress,
-                                               cancelled=self._stop.is_set)
+        idx = suite_gen4b.load_or_build_index(root, cache_dir=cache_dir, progress=progress,
+                                              cancelled=self._stop.is_set)
+        with self.ctl.lock:
+            if (self.facts or {}).get('root', '') == root:
+                self._index_mem = idx
+                self._index_mem_key = key
+        return idx
 
     def _apply_texture_filter(self, slots, query):
         res = suite_texture.search_slots(slots, query, limit=400)
@@ -1978,7 +1993,10 @@ class SuiteCtl(Part):
             with c.lock:
                 slot_now = self.centerice_slot_id
             stock_info = self._centerice_stock_for_job(root, slot_now, progress=progress)
-            fetched = suite_centerice.fetch_image(link, cache_dir=suite_centerice.default_cache_dir())
+            fetched = suite_centerice.fetch_image(link, cache_dir=suite_centerice.default_cache_dir(),
+                                                  cancelled=self._stop.is_set)
+            if self._stop.is_set():
+                raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
             conversion = suite_centerice.convert_fetch(fetched['image'], stock_info['image'],
                                                        progress=progress, cancelled=self._stop.is_set)
             return {'slot': slot_now, 'stock': stock_info, 'fetched': {
@@ -2797,10 +2815,12 @@ class SuiteCtl(Part):
                                                  oodle=None, cancelled=self._stop.is_set)
             except Exception:  # noqa: BLE001
                 pass
+            legacy_cache = paths.app_path(paths.CACHE, 'suite', 'legacy')
             if suite_scorebug.is_default_style(style):
                 result = suite_scorebug.restore_default(
                     root, idx, backups_dir=backups_dir, oodle=None, progress=progress,
-                    cancelled=self._stop.is_set, build_roots=build_roots, cache_dir=cache_dir)
+                    cancelled=self._stop.is_set, legacy_cache_dir=legacy_cache,
+                    build_roots=build_roots, cache_dir=cache_dir)
                 return {'result': result, 'source': {'source': 'default'}, 'style': style}
             src = suite_scorebug.source_style_movie(
                 style, style_dir=style_dir or None, game_root=root, index=idx, oodle=None,
@@ -2812,6 +2832,7 @@ class SuiteCtl(Part):
                 movie = f.read()
             result = suite_scorebug.apply(root, idx, style, settings, movie, backups_dir=backups_dir,
                                           oodle=None, progress=progress, cancelled=self._stop.is_set,
+                                          legacy_cache_dir=legacy_cache,
                                           build_roots=build_roots, cache_dir=cache_dir)
             return {'result': result, 'source': src, 'style': style}
 
@@ -2892,13 +2913,18 @@ class SuiteCtl(Part):
             root_j = self._current_root()
             self._ensure_oodle_job()
             idx = self._index_for_job(root_j, progress=progress)
-            try:
-                suite_scorebug.export_team_logos(root_j, idx, paths.app_path(paths.CACHE, 'suite', 'scorebug-logos'),
-                                                 oodle=None, progress=progress, cancelled=self._stop.is_set)
-            except Exception:  # noqa: BLE001
-                pass
-            res = suite_scorebug.read_game(root_j, idx, styles=None,
-                                           style_dir=style_dir or None, oodle=None)
+            legacy_cache = paths.app_path(paths.CACHE, 'suite', 'legacy')
+            res = suite_scorebug.read_game(root_j, idx, styles=None, style_dir=style_dir or None,
+                                           oodle=None, progress=progress, cancelled=self._stop.is_set,
+                                           legacy_cache_dir=legacy_cache)
+            # Warm the team-logo preview cache after the read finishes; Read itself must not wait for 32 textures.
+            def warm_logos():
+                try:
+                    suite_scorebug.export_team_logos(
+                        root_j, idx, paths.app_path(paths.CACHE, 'suite', 'scorebug-logos'), oodle=None)
+                except Exception:  # noqa: BLE001
+                    pass
+            threading.Thread(target=warm_logos, daemon=True, name='scorebug-logos').start()
             return {'read': res, 'root': root_j}
 
         def progress(text, done_n, total):

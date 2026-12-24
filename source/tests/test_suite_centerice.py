@@ -258,6 +258,8 @@ def test_fetch_offline_error_and_rate_limit_state(monkeypatch):
 
     # Two real _http_get calls are spaced 10 seconds apart (mocked clock/opener, no network).
     class Response:
+        def __init__(self):
+            self.sent = False
         def __enter__(self):
             return self
         def __exit__(self, *a):
@@ -265,6 +267,9 @@ def test_fetch_offline_error_and_rate_limit_state(monkeypatch):
         def geturl(self):
             return 'https://thefaceoff.net/x'
         def read(self, n):
+            if self.sent:
+                return b''
+            self.sent = True
             return b'ok'
     class Opener:
         def open(self, req, timeout=None):

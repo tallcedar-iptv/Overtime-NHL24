@@ -6,6 +6,8 @@ Apply and Undo.
 
 ## Files
 
+- `docs/PROSPECT_UPDATES.md` — the repeatable update playbook (rankings, league sources, unsigned draftees, WJC rosters
+  and stats especially goalies, schema/goalie fields, validation and release checklist).
 - `nhl24_core/prospects_schema.json` — canonical dataset schema (`schema_version` 1.0.0). Facts, derived features and
   model outputs are kept separate so derived/model blocks can be recomputed safely.
 - `nhl24_core/prospect_model.py` — deterministic two-season model producing:
@@ -50,10 +52,11 @@ owns his rating and his potential/tier is the limit.
 
 Limitations of this first model:
 
-- Goalkeeper save percentage/shot volume are not yet in the canonical season schema, so missing SV% uses the league
-  baseline (never 0.0) and is flagged low confidence; the goalie curve is slightly more generous (seed top peaks
-  85–86, current 58–59) so fresh starter/elite goalie blood enters the draft. A later schema revision can add optional
-  `sv_pct`, `shots_against`, `gaa` fields without changing existing rows.
+- Goalkeeper save percentage/shot volume are optional fields in the schema (`sv_pct`, `shots_against`, `goals_against`,
+  `saves`, `gaa`, `minutes`, `wins`, `losses`, `ot_losses`, `shutouts`) on both season and tournament rows. Missing SV%
+  uses the league baseline (never 0.0) and is flagged. WJC played rows with ≥3 games and SV% apply a heavily shrunk
+  tournament save-percentage adjustment (up to +2.0 peak, 0.4× current). Current seed goalie season rows mostly lack
+  SV% data, so they use the baseline and rate 58–59 current / 84–86 peak; future refreshes should collect goalie stats.
 - European and non-Canada WJC data are manual/CSV inputs for now; CHL and College Hockey News are the clean automated
   sources identified in the source report.
 - No franchise start-date changes and no BeAGM save editing; stock 2023–2026 classes are not mass-deleted.
