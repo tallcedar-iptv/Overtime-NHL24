@@ -259,7 +259,7 @@ export default function SuiteScorebug({ go, active }) {
             <iframe ref=${frameRef} class="cm-bugframe" title="Scorebug preview" src=${frameSrc} tabIndex=${-1}></iframe>
             ${!firstShown && html`<div class="cm-bugplaceholder" role="status">${failed ? PREVIEW_FAILED : 'Loading preview…'}</div>`}
           </div>
-          ${failed && firstShown && html`<div class="cm-note" role="status">The last change could not be shown. ${PREVIEW_FAILED}</div>`}` : (u.preview && u.preview.url
+          ${failed && firstShown && html`<div class="cm-note" role="status">The preview stopped updating. Change something to try again; if it keeps happening, restart Overtime.</div>`}` : (u.preview && u.preview.url
           ? html`<img class="cm-preview cm-band" alt="Rough scorebug preview" src=${u.preview.url}/>`
           : html`<${Empty} small>${isDefault ? 'No preview for EA default.' : (previewer.note || 'No preview yet.')}<//>`)}
         ${!isDefault && html`

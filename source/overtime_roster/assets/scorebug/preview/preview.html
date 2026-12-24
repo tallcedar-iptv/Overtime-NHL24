@@ -23,8 +23,11 @@
   //
   // The page loads this frame once. The parent sends each new query with postMessage ({type:"ot24-preview", seq,
   // query}); the frame loads it into a second hidden player (the compiled Ruffle module is reused), swaps it in when
-  // it has drawn, and answers {type:"ot24-preview-shown", seq}. {type:"ot24-preview-idle", idle} slows the player
-  // while the page is not showing. Opening preview.html?movie=... by itself still plays that one query.
+  // it has drawn, and answers {type:"ot24-preview-shown", seq}. A load gets 20 s (the first one compiles the 14 MB
+  // Ruffle module); a first load that fails is tried once more, then {type:"ot24-preview-failed", seq} is sent and
+  // the picture that is showing stays. {type:"ot24-preview-idle", idle} pauses the player while the page is not
+  // showing (and plays it again on return, without a reload); a query that arrives meanwhile is held until then.
+  // Opening preview.html?movie=... by itself still plays that one query.
   window.RufflePlayer = window.RufflePlayer || {};
   window.RufflePlayer.config = {
     autoplay: "on", unmuteOverlay: "hidden", splashScreen: false, letterbox: "off",

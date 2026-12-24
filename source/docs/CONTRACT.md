@@ -323,11 +323,14 @@ nothing is downloaded. `suite_scorebug.capture_default` saves the game's origina
 them from the oldest active Suite snapshot if the stock copy is missing).
 
 The Scorebug preview iframe loads once; the page sends each new `previewer.query` with `postMessage` (`ot24-preview`,
-`ot24-preview-idle`; the frame answers `ot24-preview-ready` and `ot24-preview-shown`) and the frame swaps in a second
-Ruffle player when it has drawn, so there is no reload and no flash. `preview.url` is empty while the Ruffle previewer is
+`ot24-preview-idle`; the frame answers `ot24-preview-ready`, `ot24-preview-shown` and `ot24-preview-failed`) and the
+frame swaps in a second Ruffle player when it has drawn, so there is no reload and no flash. A load has 20 s; a first
+load that fails is retried once, and a failed change keeps the picture that is showing. While the page is not visible
+the frame pauses the player (no reload) and holds new queries. The page's own 10 s "could not start" timer applies
+only to a frame that never sent `ot24-preview-ready`. `preview.url` is empty while the Ruffle previewer is
 available (the rough PNG is only the fallback). The scorebug mutators run one at a time (`_scorebug_serial`, taken
 before `ctl.lock`, never inside it); the preview, team and style prefs are written to settings.json at most once per
-`PREF_SAVE_DELAY` and at exit (`SuiteCtl.flush_prefs`), and a preview edit pushes only the `suite_scorebug` slice. The
+`PREF_SAVE_DELAY` and at exit (`ctl.shutdown()` → `SuiteCtl.flush_prefs`, which cancels the pending timer), and a preview edit pushes only the `suite_scorebug` slice. The
 preview route (`window/server.py` `preview_reply`) sends hashed Ruffle files as `immutable`, keeps asset bytes in memory
 and answers logo requests with an `ETag` and a 304.
 

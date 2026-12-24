@@ -332,7 +332,7 @@ def test_preview_byte_cache_rereads_a_changed_file_and_stays_under_its_byte_limi
     assert len(server._BYTES) <= server._BYTES_MAX
 
 
-def test_preview_cache_is_immutable_only_for_hashed_ruffle_files():
+def test_preview_cache_immutable_for_two_hashed_ruffle_files_and_not_for_three_others():
     from overtime_roster.window import server
     assert 'immutable' in server.preview_cache('ruffle/0123456789abcdef0123.wasm', '.wasm')
     assert 'immutable' in server.preview_cache('ruffle/core.ruffle.0123456789abcdef0123.js', '.js')
