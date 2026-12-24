@@ -141,15 +141,17 @@ export function TextField({ value, disabled, onChange, delay = 250, className, p
   const [text, setText] = useState(value || '');
   const typing = useRef(false);
   const timer = useRef(null);
-  useEffect(() => { if (!typing.current) setText(value || ''); }, [value]);
+  const sent = useRef(value || '');   // the last text given to onChange: blur must not send it again
+  useEffect(() => { if (!typing.current) { setText(value || ''); sent.current = value || ''; } }, [value]);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const send = (t) => { sent.current = t; onChange(t); };
   return html`<input class=${cls('field', className)} value=${text} disabled=${disabled} placeholder=${placeholder}
     spellcheck="false" aria-label=${ariaLabel || null}
     onFocus=${() => { typing.current = true; }}
-    onBlur=${() => { typing.current = false; clearTimeout(timer.current); if (text !== (value || '')) onChange(text); }}
-    onKeyDown=${(e) => { if (e.key === 'Enter') { clearTimeout(timer.current); onChange(text); onEnter && onEnter(text); } }}
+    onBlur=${() => { typing.current = false; clearTimeout(timer.current); if (text !== sent.current) send(text); }}
+    onKeyDown=${(e) => { if (e.key === 'Enter') { clearTimeout(timer.current); send(text); onEnter && onEnter(text); } }}
     onInput=${(e) => { const t = e.target.value; setText(t); clearTimeout(timer.current);
-      timer.current = setTimeout(() => onChange(t), delay); }}/>`;
+      timer.current = setTimeout(() => send(t), delay); }}/>`;
 }
 
 // a select over [{value, label, disabled?}]; onChange gets the option's value (numbers stay numbers)

@@ -15,6 +15,8 @@ const SHOW_OPTIONS = [
   ['popup', 'Message'],
 ];
 
+const norm = (v) => String(v === undefined || v === null ? '' : v).trim().toUpperCase();
+
 function ShowCheck({ label, on, disabled, onChange }) {
   return html`<label class=${cls('cm-check', disabled && 'disabled')}>
     <input type="checkbox" checked=${!!on} disabled=${!!disabled} onChange=${(e) => onChange(e.target.checked)} />
@@ -117,6 +119,21 @@ export default function SuiteScorebug({ go, active }) {
     return () => window.removeEventListener('message', onMsg);
   }, []);
   useEffect(() => { setFrameReady(false); }, [frameSrc]);
+  const [local, setLocal] = useState({});
+  const localTimers = useRef({});
+  const confirmed = u && u.preview_options;
+  useEffect(() => {
+    if (!confirmed) return;
+    setLocal((m) => {
+      let n = null;
+      for (const key of Object.keys(m)) {
+        const have = key in (confirmed.show || {}) ? confirmed.show[key] : confirmed[key];
+        if (norm(have) === norm(m[key])) { n = n || { ...m }; delete n[key]; clearTimeout(localTimers.current[key]); }
+      }
+      return n || m;
+    });
+  }, [confirmed]);
+  useEffect(() => () => Object.values(localTimers.current).forEach(clearTimeout), []);
   useEffect(() => {
     const win = frameRef.current && frameRef.current.contentWindow;
     if (!frameReady || !win || !previewer.query) return;
@@ -137,7 +154,14 @@ export default function SuiteScorebug({ go, active }) {
   const options = u.preview_options || { show: {}, animate: false, whole_screen: false, dark: false,
     away_score: '2', home_score: '3', period: '2ND', clock: '12:34', zoom: '1.6' };
   const show = options.show || {};
-  const setOption = (key, value) => call('suite_scorebug_preview', key, value);
+  // Local-first: a control shows the player's change at once and drops it when the slice confirms it (or after 2 s).
+  const shown = (key) => (key in local ? local[key] : (key in (options.show || {}) ? show[key] : options[key]));
+  const setOption = (key, value) => {
+    setLocal((m) => ({ ...m, [key]: value }));
+    clearTimeout(localTimers.current[key]);
+    localTimers.current[key] = setTimeout(() => setLocal((m) => { const n = { ...m }; delete n[key]; return n; }), 2000);
+    return call('suite_scorebug_preview', key, value);
+  };
   const editRows = [];
   const seen = new Set();
   for (const c of (u.colours || [])) {
@@ -211,10 +235,10 @@ export default function SuiteScorebug({ go, active }) {
         <div class="cm-showrow">
           <span class="field-label">Show</span>
           ${SHOW_OPTIONS.map(([key, label]) => html`<${ShowCheck} key=${key} label=${label}
-            on=${!!(show && show[key])} onChange=${(on) => setOption(key, on)}/>`)}
-          <${ShowCheck} label="Animate" on=${!!options.animate} onChange=${(on) => setOption('animate', on)}/>
-          <${ShowCheck} label="Whole screen" on=${!!options.whole_screen} onChange=${(on) => setOption('whole_screen', on)}/>
-          <${ShowCheck} label="Dark background" on=${!!options.dark} onChange=${(on) => setOption('dark', on)}/>
+            on=${!!shown(key)} onChange=${(on) => setOption(key, on)}/>`)}
+          <${ShowCheck} label="Animate" on=${!!shown('animate')} onChange=${(on) => setOption('animate', on)}/>
+          <${ShowCheck} label="Whole screen" on=${!!shown('whole_screen')} onChange=${(on) => setOption('whole_screen', on)}/>
+          <${ShowCheck} label="Dark background" on=${!!shown('dark')} onChange=${(on) => setOption('dark', on)}/>
         </div>
         <div class="cm-showrow cm-gamerow">
           <div class="cm-pickfield">
@@ -224,7 +248,7 @@ export default function SuiteScorebug({ go, active }) {
           </div>
           <div class="cm-numfield">
             <span class="field-label">Score</span>
-            <${TextField} className="cm-numinput" value=${options.away_score}
+            <${TextField} className="cm-numinput" value=${shown('away_score')}
               onChange=${(v) => setOption('away_score', v)} ariaLabel="Away score"/>
           </div>
           <div class="cm-pickfield">
@@ -234,17 +258,17 @@ export default function SuiteScorebug({ go, active }) {
           </div>
           <div class="cm-numfield">
             <span class="field-label">Score</span>
-            <${TextField} className="cm-numinput" value=${options.home_score}
+            <${TextField} className="cm-numinput" value=${shown('home_score')}
               onChange=${(v) => setOption('home_score', v)} ariaLabel="Home score"/>
           </div>
           <div class="cm-numfield cm-numwide">
             <span class="field-label">Period</span>
-            <${TextField} className="cm-numinput" value=${options.period}
+            <${TextField} className="cm-numinput" value=${shown('period')}
               onChange=${(v) => setOption('period', v)} ariaLabel="Period"/>
           </div>
           <div class="cm-numfield cm-numwide">
             <span class="field-label">Clock</span>
-            <${TextField} className="cm-numinput" value=${options.clock}
+            <${TextField} className="cm-numinput" value=${shown('clock')}
               onChange=${(v) => setOption('clock', v)} ariaLabel="Clock"/>
           </div>
         </div>`}
