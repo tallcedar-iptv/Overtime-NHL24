@@ -353,7 +353,8 @@ class UpdateCtl(Part):
             c.say(f'The update downloaded, but its last step could not start ({err.strerror or err}). Close the app, then '
                   f'copy {EXE_NAME}.ot24-new over {EXE_NAME} and start it again.', 'bad')
             return
-        c.say(f'Version {info["version"]} is downloaded. The app closes and starts the new version...', 'good')
+        c.say(f'Version {info["version"]} is downloaded. The app closes and starts the new version. '
+                  'If it does not open, start OvertimeNHL24.exe again.', 'good')
 
         def close_soon():
             time.sleep(CLOSE_DELAY)

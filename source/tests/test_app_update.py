@@ -152,6 +152,7 @@ def test_a_newer_release_downloads_checks_and_writes_the_new_exe_beside_it(app, 
     text = open(script, encoding='utf-8-sig').read()
     assert str(exe) in text and str(new) in text and 'Start-Process' in text
     assert 'The app closes and starts the new version' in ctl.status['text']
+    assert ctl.status['text'].endswith('If it does not open, start OvertimeNHL24.exe again.')
 
 
 def test_launch_helper_actually_runs_the_script(tmp_path):
