@@ -29,11 +29,13 @@ version (`LICENSE`). Parts keep their own licences, whose notices are kept in th
 
 `emulator\dist\nhl24.exe` is the Tallcedar-native build: HajDEO's NHL24 PC v0.9.5 (commit 035d65c9; itself a shadPS4
 fork) with hilals' v1.0.2 features (DLSS, frame-rate cap, PS4 Pro mode, Utah Mammoth, `user\texture_override`) and the
-VRAM reclaim memory fix, distributed under GPL-2.0-or-later. Its source patch is
-`emulator\dist\nhl24-tallcedar-native.patch` (full source tree on this PC in
-`C:\Apps\hajdeo-memfix-utah-textures\work\nhl24-tallcedar-native`). `emulator\src\` keeps the earlier HajDEO
-memory-fix baseline source. Third-party licence texts are in `emulator\dist\LICENSES\` and `emulator\src\LICENSES\`.
-See `emulator\README.md`.
+VRAM reclaim memory fix, distributed under GPL-2.0-or-later. The emulator has its own version series: this build is
+**NHL24 PC v1.1.0** (FileVersion 1.1.0.0), separate from Overtime's app version. Its source patch is
+`emulator\dist\nhl24-tallcedar-native.patch`. The emulator source and ready-to-run build live in the standalone
+repository [tallcedar-iptv/NHL24-TallCedar-Native](https://github.com/tallcedar-iptv/NHL24-TallCedar-Native) (renamed
+from `OT-NHL24-Memfix-Utah`); `emulator\dist` in this repository is the same v1.1.0 build used by Overtime. `emulator\src\`
+keeps the earlier HajDEO memory-fix baseline source. Third-party licence texts are in `emulator\dist\LICENSES\` and
+`emulator\src\LICENSES\`. See `emulator\README.md`.
 
 ## The rebuilt hilals v1.0.2 exe
 

@@ -4,7 +4,7 @@ This is the repeatable runbook for a future agent/owner update of the bundled pr
 (`nhl24_core/prospects_2027.seed.json`). The feature is offline at runtime; all gathering is done now, by a person/agent,
 with facts + per-fact provenance committed to the seed. Do not add automatic fetching to the app.
 
-## Current snapshot (v0.1.21, 2026-12-24)
+## Current snapshot (v0.1.22, 2026-12-24)
 
 - Seed: **235 prospects** / **17 credited sources**.
   - 141 undrafted 2027-eligible amateurs

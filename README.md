@@ -5,9 +5,19 @@ settings, updates them from GitHub, and edits rosters, lines and strategies in N
 lines, injuries, numbers and captains can be updated from NHL.com, Daily Faceoff and the AHL, and a clearly
 approximate ratings model rates NHL and AHL players from real stats on demand.
 
-Current version: **0.1.21** — every version is tagged `vX.Y.Z` and listed on the
+Current version: **0.1.22** — every version is tagged `vX.Y.Z` and listed on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first (the changes are in
 `source/CHANGELOG.md`).
+
+## What's new in 0.1.22
+
+- **Emulator version and standalone repository clarified:** the bundled Tallcedar-native emulator is **NHL24 PC v1.1.0**
+  (FileVersion 1.1.0.0), with its own version series separate from Overtime app versions. The standalone emulator
+  repository is now [tallcedar-iptv/NHL24-TallCedar-Native](https://github.com/tallcedar-iptv/NHL24-TallCedar-Native)
+  (renamed from `OT-NHL24-Memfix-Utah`) and contains the same refreshed v1.1.0 build as `emulator\dist`.
+- **Repository metadata updated:** `NOTICE.md` and `emulator/README.md` now document the emulator version and standalone
+  repository, and `.gitignore` excludes temporary updater files (`*.ot24-new`, `*.ot24-replace`, `*.ot24-old`).
+- No app behavior changes from 0.1.21.
 
 ## What's new in 0.1.21
 
@@ -188,7 +198,7 @@ Current version: **0.1.21** — every version is tagged `vX.Y.Z` and listed on t
 - External inputs (Oodle DLL, optional scorebug style overrides, game meta XML, packages, update PKG) come from your
   own Centre Ice materials or game files; missing inputs show plain messages. The two scorebug style movies are now
   included; no Centre Ice code, binaries, `.cimspkg` payloads or game files are shipped. Credit: **Centre Ice Mods**.
-- This repository and the `v0.1.21` GitHub Release carry the rebuilt 0.1.21 `OvertimeNHL24.exe` (Windows x64).
+- This repository and the `v0.1.22` GitHub Release carry the rebuilt 0.1.22 `OvertimeNHL24.exe` (Windows x64).
 
 It is a fork of [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) by MatusRiedl / Iksperial for NHL 19,
 with the same window and way of working. There is no online play and no analytics: nothing connects to the internet

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.22
+
+- **Emulator metadata:** Tallcedar-native build is now documented as **NHL24 PC v1.1.0** (FileVersion 1.1.0.0), with its
+  own emulator version series separate from Overtime app versions. `emulator\dist` is synced with the standalone
+  [tallcedar-iptv/NHL24-TallCedar-Native](https://github.com/tallcedar-iptv/NHL24-TallCedar-Native) repository (renamed
+  from `OT-NHL24-Memfix-Utah`), including its v1.1.0 binary (`3d4ae28e...`), README, marker and source patch.
+- **NOTICE and .gitignore:** updated Tallcedar-native credits/repository links in both `NOTICE.md` files; `.gitignore`
+  now excludes updater leftovers `*.ot24-new`, `*.ot24-replace` and `*.ot24-old`.
+- No app behavior changes from 0.1.21.
+
 ## 0.1.21
 
 - **In-app updater replaced the old helper flow:** the update helper now runs without `DETACHED_PROCESS`, stages the

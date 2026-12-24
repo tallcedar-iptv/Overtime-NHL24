@@ -1,8 +1,11 @@
-# NHL 24 on PC: the Tallcedar-native build
+# NHL 24 on PC: the Tallcedar-native build (NHL24 PC v1.1.0)
 
-`dist\nhl24.exe` is the Tallcedar-native build for NHL 24 (CUSA37933): **HajDEO/nhl24pc v0.9.5** (commit 035d65c9) with
-**hilals/nhl24pc v1.0.2** features merged in and the **VRAM reclaim memory fix** on top. All of it is built on
-[shadPS4](https://github.com/shadps4-emu/shadPS4) and distributed under **GPL-2.0-or-later**.
+`dist\nhl24.exe` is the Tallcedar-native build for NHL 24 (CUSA37933): **NHL24 PC v1.1.0** (FileVersion 1.1.0.0),
+combining **HajDEO/nhl24pc v0.9.5** (commit 035d65c9), **hilals/nhl24pc v1.0.2** features and the **VRAM reclaim
+memory fix**. All of it is built on [shadPS4](https://github.com/shadps4-emu/shadPS4) and distributed under
+**GPL-2.0-or-later**. The emulator has its own version series, separate from Overtime's app version. The standalone
+repository is [tallcedar-iptv/NHL24-TallCedar-Native](https://github.com/tallcedar-iptv/NHL24-TallCedar-Native)
+(formerly `OT-NHL24-Memfix-Utah`); this `emulator\dist` folder is the same build used by Overtime.
 
 It replaces the earlier experimental "HajDEO + memory fix" build in the app; the app shows it as
 **Tallcedar-native** and picks it first.

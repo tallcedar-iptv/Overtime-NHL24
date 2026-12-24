@@ -9054,7 +9054,7 @@ index 0df2dbe5..38fad176 100644
 +(experimental) are also set in the launcher.
 +
 +Source, documentation and issues: Tallcedar-native build (HajDEO/nhl24pc v0.9.5 + hilals/nhl24pc v1.0.2 +
-+VRAM reclaim); fork: https://github.com/tallcedar-iptv/OT-NHL24-Memfix-Utah; upstream:
++VRAM reclaim); fork: https://github.com/tallcedar-iptv/NHL24-TallCedar-Native; upstream:
 +https://github.com/HajDEO/nhl24pc and https://github.com/hilals/nhl24pc
  
  Slovensky: spustite launcher.exe, cez "Install PKG" vyberte PKG základnej hry NHL 24 v01.00 (update 1.60

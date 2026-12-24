@@ -28,6 +28,10 @@ emulator/dist/user/texture_override/
 *.pkg
 *.roster
 RosterCustom*/
+# In-app updater temporary files (a completed update replaces OvertimeNHL24.exe itself)
+*.ot24-new
+*.ot24-replace
+*.ot24-old
 
 # Local user materials and runtime data: never commit (game files, packages, Oodle DLL, saves, logs)
 /mods/
