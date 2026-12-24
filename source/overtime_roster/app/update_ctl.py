@@ -181,7 +181,20 @@ class UpdateCtl(Part):
         self.checked = 0        # when it was last checked (time.time())
         self.problem = ''       # what the last check said when it could not read GitHub
         self.running = ''
+        self.restarted = False  # the app was just restarted by the updater (told once, at this start)
         self._stop = threading.Event()
+
+    def started(self):
+        """If the helper left its marker, say once that the update finished, then delete it. No network."""
+        try:
+            path = marker_path()
+            if not os.path.isfile(path):
+                return
+            os.remove(path)
+        except OSError:
+            return
+        self.restarted = True
+        self.ctl.say(f'Updated. You have version {VERSION}.', 'good')
 
     # --- what the About window shows
     def _frozen(self):
@@ -192,6 +205,8 @@ class UpdateCtl(Part):
         newer = _newer(self.info)
         if self.problem:
             text = self.problem
+        elif self.restarted and self.info is None:
+            text = f'The app was updated and restarted. You have version {VERSION}.'
         elif self.info is None:
             text = 'Check whether a newer version of the app is in its GitHub repository.'
         elif newer:

@@ -293,3 +293,36 @@ def test_launch_helper_hands_powershell_an_environment_without_pyinstaller_varia
     env = seen['env']
     assert not [k for k in env if k.startswith(('_PYI_', '_MEI'))]
     assert env['PYINSTALLER_RESET_ENVIRONMENT'] == '1'
+
+
+def test_the_restart_marker_is_reported_once_and_deleted(app, monkeypatch, tmp_path):
+    ctl, api = app
+    marker = tmp_path / 'restarted.txt'
+    monkeypatch.setattr(U, 'marker_path', lambda: str(marker))
+    u = ctl.parts['appupdate']
+    u.started()                                   # no marker: nothing to say
+    assert not u.restarted
+    marker.write_text('C:/x/OvertimeNHL24.exe', encoding='utf-8')
+    u.started()
+    assert u.restarted and not marker.exists()
+    assert ctl.status['text'] == f'Updated. You have version {U.VERSION}.'
+    assert u.view()['text'].startswith('The app was updated and restarted')
+    ctl.say('something else', 'info')
+    u2 = U.UpdateCtl(ctl)
+    u2.started()                                  # a second start finds nothing
+    assert not u2.restarted and ctl.status['text'] == 'something else'
+
+
+def test_the_helper_script_leaves_the_marker_after_starting_the_new_exe(tmp_path):
+    if os.name != 'nt':
+        pytest.skip('Windows PowerShell helper')
+    target, new = tmp_path / 'OvertimeNHL24.cmd', tmp_path / 'OvertimeNHL24.cmd.ot24-new'
+    marker = tmp_path / 'restarted.txt'
+    target.write_text('@echo off\r\n', encoding='ascii')
+    new.write_text('@echo off\r\n', encoding='ascii')
+    script = U.write_helper(str(tmp_path), str(target), str(new), str(tmp_path / 'update.log'), str(marker))
+    U._launch_helper(script)
+    deadline = time.time() + 15
+    while time.time() < deadline and not marker.exists():
+        time.sleep(.05)
+    assert marker.exists()
