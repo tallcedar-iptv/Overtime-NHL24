@@ -127,9 +127,9 @@ Without a hilals or Tallcedar-native build the action is refused; nothing is wri
 busy; `game\` is never touched by the texture copy itself (only the explicit Utah team-colour transaction writes game
 DBs). The result is remembered in `setup.utah` (`tag, textures, builds, when, source, exe, colours`) and
 `setup.utah_colours` (`applied, root, when, backup_dir, counts`). **Restore stock Utah files** (`setup_utah_restore`)
-removes/restores the bundled textures (only files matching the bundle or with a saved backup), undoes the `utah-colours` Suite transaction; if a newer Suite change is on top it
+removes/restores the bundled textures (only files matching the bundle or with a saved backup), undoes every `utah-colours` Suite transaction in a row (database and lighting steps alike) and records `setup.utah_restored`: no automatic path (look, start, update, install) applies Utah again until the player presses Apply Utah update, which clears it; if a newer Suite change is on top it
 refuses and says to undo in Suite → Mods & restore first. Existing BeAGM franchise saves keep their own stored colours
-until a new Franchise is created. The app edits the game's databases and the arena lighting file only; it never writes `RosterCustom*` saves for the colours (existing saves keep the Arizona colours until the player updates them).
+until a new Franchise is created. The app edits the game's databases and the arena lighting file only; it never writes `RosterCustom*` saves for the colours (existing saves keep their stored (Arizona) colours; the app has no way to update them yet).
 
 ### The pinned rebuilt hilals exe
 

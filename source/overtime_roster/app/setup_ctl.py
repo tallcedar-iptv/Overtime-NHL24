@@ -22,7 +22,21 @@ from .suite_common import SuiteError
 PERF = {'on': bool, 'fps': bool, 'view': ('off', 'compact', 'detailed')}
 BACKUP_SUFFIX = '.hilals-1.0.2.stock'     # nhl24.exe.hilals-1.0.2.stock beside hilals' exe
 STAGED_SUFFIX = '.ot24-new'
+FIX_THEN_APPLY = ' When you have fixed this, press Apply Utah update.'
 UTAH_ASSET_DIR_DEFAULT = utah_bundle.DIR
+
+
+def colour_sentence(state, counts):
+    """What the colour step changed, in plain words, true for every combination of database and lighting."""
+    dbs = sum(int(counts.get(name) or 0) for name in ('nhl_game', 'initial_experience'))
+    light = int(counts.get('stadiumlighting') or 0)
+    if state != 'applied' or not (dbs or light):
+        return 'Utah team colours were already applied; nothing was changed.'
+    if dbs and light:
+        return 'Utah team colours applied (blue #4D88C0) in the game databases and the arena lighting.'
+    if dbs:
+        return 'Utah team colours applied (blue #4D88C0) in the game databases.'
+    return 'Utah arena lighting applied (blue #4D88C0); the database colours were already Utah.'
 
 
 def bundled_utah_files():
@@ -58,9 +72,26 @@ class SetupCtl(Part):
         self._gpu = None
         self._looked = None
         self._utah_auto_tried = False
+        self._utah_colours_tried = ''  # game root the automatic colour step already tried this session
         self._digests = {}             # nhl24.exe path -> ((mtime_ns, size), sha256)
         self._versions = {}            # eboot path -> (signature, effective APP_VER)
         self._utah_need_cache = None   # (signature, need or None)
+
+    def _utah_restored(self):
+        """True after the player pressed Restore: no automatic path writes Utah files until Apply Utah update."""
+        return bool((getattr(self.ctl, 'prefs', None) or {}).get('setup', {}).get('utah_restored'))
+
+    def _set_setup(self, **changes):
+        """Change keys of prefs['setup'] (None removes a key) without replacing a newer copy."""
+        def merge(old):
+            new = dict(old or {})
+            for key, value in changes.items():
+                if value is None:
+                    new.pop(key, None)
+                else:
+                    new[key] = value
+            return new
+        self.ctl.remember_update('setup', merge)
 
     def _clear_utah_caches(self):
         self._digests.clear()
@@ -120,7 +151,9 @@ class SetupCtl(Part):
                        'textures': utah.get('textures', 0), 'where': list(utah.get('builds') or []),
                        'colours': {'applied': bool(colours.get('applied')), 'root': colours.get('root', ''),
                                    'when': colours.get('when', ''), 'backup': colours.get('backup_dir', ''),
-                                   'problem': colours.get('last_problem', '') if colours.get('state') == 'problem' else ''},
+                                   'problem': (colours['last_problem'] + FIX_THEN_APPLY)
+                                   if colours.get('state') == 'problem' and colours.get('last_problem')
+                                   and self._same_root(colours.get('problem_root')) else ''},
                        'exe': None if hilals is None else self._exe_view(hilals)}
         out['problems'] = launch.problems(now)
         out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())
@@ -172,14 +205,38 @@ class SetupCtl(Part):
         versions never fetch it). Textures are copied from Overtime's bundled assets (no network). Does nothing when the
         game is running or the app is busy, and the check is not used up then."""
         c = self.ctl
-        if self._utah_auto_tried or c.busy or running or configfile.blocked():
+        if self._utah_auto_tried or c.busy or running or configfile.blocked() or self._utah_restored():
             return
-        if self._utah_need() is None:
+        need = self._utah_need()
+        if need is None:
+            return
+        root = self._utah_game_root() if need.get('colours') else ''
+        if root and getattr(self, '_utah_colours_tried', '') == root and not (need.get('textures') or need.get('exe')):
             return
         reply = self.install_utah(auto=True)
         if isinstance(reply, dict) and reply.get('error'):
             return                      # refused before any job started: try again on a later look
         self._utah_auto_tried = True
+        if root:
+            self._utah_colours_tried = root
+
+    def _forget_colour_problem(self):
+        """Check (and a changed build) clears a stored colour problem, so the next automatic attempt can run once."""
+        state = (self.ctl.prefs.get('setup') or {}).get('utah_colours') or {}
+        if state.get('state') != 'problem':
+            return
+
+        def merge(old):
+            new = dict(old or {})
+            col = dict(new.get('utah_colours') or {})
+            for key in ('state', 'problem_root', 'last_problem'):
+                col.pop(key, None)
+            if col:
+                new['utah_colours'] = col
+            else:
+                new.pop('utah_colours', None)
+            return new
+        self.ctl.remember_update('setup', merge)
 
     def build_changed(self):
         self._utah_auto_tried = False
@@ -189,6 +246,8 @@ class SetupCtl(Part):
     def refresh(self):
         """Look for the builds again. The open roster stays as it is, also when its build is gone."""
         self._utah_auto_tried = False
+        self._utah_colours_tried = ''
+        self._forget_colour_problem()
         self._clear_utah_caches()
         self.ctl.builds.refresh()
         self.ctl.builds_changed()
@@ -302,13 +361,17 @@ class SetupCtl(Part):
     def _retry_utah_colours(self):
         """After the game is pointed at, apply Utah colours if textures are already in place."""
         c = self.ctl
-        if c.busy or configfile.blocked() or self.game.running(fresh=True):
+        if c.busy or configfile.blocked() or self._utah_restored() or self.game.running(fresh=True):
             return
         try:
             need = self._utah_need()
         except Exception:  # noqa: BLE001
             return
         if need and need.get('colours') and not need.get('textures') and not need.get('exe'):
+            root = self._utah_game_root()
+            if getattr(self, '_utah_colours_tried', '') == root:
+                return                  # one automatic attempt per game per session
+            self._utah_colours_tried = root
             reply = self.install_utah(auto=True)
             if not (isinstance(reply, dict) and reply.get('error')):
                 self._utah_auto_tried = True
@@ -650,6 +713,8 @@ class SetupCtl(Part):
         'exe': bool}. None unless there is a hilals or Tallcedar-native build and every such build has its user folder
         (the same precondition install_utah asks for). Cached by a cheap stat signature (exe, param.sfo, texture_override)."""
         c = self.ctl
+        if self._utah_restored():
+            return None
         targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
         if not targets or any(not os.path.isdir(b.user_dir) for b in targets):
             return None
@@ -833,6 +898,8 @@ class SetupCtl(Part):
         never touched (it already has the hook for 01.00 and 01.60). A failure updating the exe never undoes the
         textures: it is reported with tone 'caution'."""
         c = self.ctl
+        if auto and self._utah_restored():
+            return {'error': 'The Utah files were restored by you; press Apply Utah update to put them back.'}
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
         targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
@@ -845,6 +912,10 @@ class SetupCtl(Part):
             return self._refuse('NHL 24 is running. Close it first, then apply the Utah update.')
         title = 'Utah Mammoth textures'
         hilals = c.builds.get('hilals')
+        if not auto:
+            self._utah_colours_tried = ''
+            if self._utah_restored():
+                self._set_setup(utah_restored=None)
 
         def work():
             try:
@@ -909,8 +980,7 @@ class SetupCtl(Part):
                          'when': time.strftime('%Y-%m-%d %H:%M'),
                          'backup_dir': res_c.get('dir', '') or cpref.get('backup_dir', ''),
                          'counts': res_c.get('counts') or cpref.get('counts') or {}}
-                cnote = (' Utah team colours applied (blue #4D88C0).' if cstate == 'applied'
-                         else ' Utah team colours already applied.')
+                cnote = ' ' + colour_sentence(cstate, res_c.get('counts') or {})
                 if res_c.get('notes'):
                     cnote += ' ' + ' '.join(res_c['notes'])
             elif cstate == 'noupdate':
@@ -919,7 +989,7 @@ class SetupCtl(Part):
                 cpref['last_problem'] = colours.get('problem', '')
                 cpref['state'] = 'problem'
                 cpref['problem_root'] = colours.get('root', '')
-                cnote = f" Utah team colours were not changed: {colours.get('problem', '')}"
+                cnote = f" Utah team colours were not changed: {colours.get('problem', '')}{FIX_THEN_APPLY}"
             tone = 'caution' if (state == 'failed' or cstate == 'problem') else 'good'
             text = (f"Utah Mammoth textures applied to {', '.join(result['builds'])}: {result['textures']} textures each"
                     + ' (bundled with Overtime).'
@@ -943,10 +1013,39 @@ class SetupCtl(Part):
                     pass
 
         def failed(message):
+            if auto:
+                self._record_colour_problem(message)
             c.changed('setup')
             c.say(message, 'bad')
         c.job(f'Applying {title}...', work, done, failed, expected=(gh.ReleaseError,))
         return None
+
+    def _same_root(self, other):
+        """True when `other` is the game folder pointed at now (a problem on another game is not shown here)."""
+        try:
+            now = self._utah_game_root()
+        except Exception:  # noqa: BLE001
+            return False
+        return bool(now and other) and (os.path.normcase(os.path.abspath(str(other)))
+                                        == os.path.normcase(os.path.abspath(now)))
+
+    def _record_colour_problem(self, message):
+        """The automatic step failed: keep a plain problem for this game, so no later look starts it again."""
+        try:
+            root = self._utah_game_root()
+            if not root:
+                return
+            problem = str(message) or 'The Utah update could not be applied.'
+
+            def merge(old):
+                new = dict(old or {})
+                col = dict(new.get('utah_colours') or {})
+                col.update({'state': 'problem', 'problem_root': root, 'last_problem': problem})
+                new['utah_colours'] = col
+                return new
+            self.ctl.remember_update('setup', merge)
+        except Exception as err:  # noqa: BLE001
+            self.ctl.host.log(f'Utah colours: the problem could not be recorded: {err}')
 
     def _utah_game_root(self):
         c = self.ctl
@@ -968,7 +1067,7 @@ class SetupCtl(Part):
         An old 'skipped' pref (empty root, from before the game-root fix) or a problem recorded for another root
         is not 'applied for this root', so it retries."""
         root = self._utah_game_root()
-        if not root:
+        if not root or self._utah_restored():
             return False
         state = (self.ctl.prefs.get('setup') or {}).get('utah_colours') or {}
         if (state.get('applied') and state.get('root')
@@ -1024,6 +1123,10 @@ class SetupCtl(Part):
                                              cache_dir=cache_dir, build_roots=build_roots)
         except SuiteError as err:
             return {'state': 'problem', 'root': root, 'problem': str(err)}
+        except Exception as err:  # noqa: BLE001 (the colour half never fails the texture half)
+            c.host.log(f'Utah colours failed: {type(err).__name__}: {err}')
+            return {'state': 'problem', 'root': root,
+                    'problem': f'The team colours could not be applied ({err or type(err).__name__}).'}
         # Roster saves are never written here (only the player's Save writes one).
         if res.get('noop') or res.get('already'):
             return {'state': 'already', 'root': root, 'result': res}
@@ -1066,20 +1169,25 @@ class SetupCtl(Part):
             state = (c.prefs.get('setup') or {}).get('utah_colours') or {}
             root = state.get('root') or self._utah_game_root()
             colour_problem = ''
-            colour_done = False
+            colour_done = 0
             if state.get('applied') and root:
                 from . import suite_engine
                 try:
                     backups_dir = paths.app_path(paths.BACKUPS, 'suite')
                     cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
                     build_roots = [b.root for b in c.builds.all()]
-                    undo = suite_engine.read_undo(root, backups_dir)
-                    entries_u = list(undo.get('entries') or [])
-                    if entries_u and entries_u[-1].get('kind') == 'utah-colours':
+                    while True:
+                        undo = suite_engine.read_undo(root, backups_dir)
+                        entries_u = list(undo.get('entries') or [])
+                        if not entries_u or entries_u[-1].get('kind') != 'utah-colours':
+                            break
                         suite_engine.undo_last(root, backups_dir, cache_dir=cache_dir,
                                                build_roots=build_roots)
-                        colour_done = True
-                    else:
+                        colour_done += 1
+                    if any(e.get('kind') == 'utah-colours' for e in entries_u):
+                        colour_problem = ('A newer Suite change is in the way; undo or restore it in '
+                                          'Suite -> Mods & restore first.')
+                    elif not colour_done and entries_u:
                         colour_problem = ('A newer Suite change is in the way; undo or restore it in '
                                           'Suite -> Mods & restore first.')
                 except SuiteError as err:
@@ -1088,17 +1196,16 @@ class SetupCtl(Part):
                     'colours': {'done': colour_done, 'problem': colour_problem}}
 
         def done(result):
-            setup_old = dict(c.prefs.get('setup') or {})
-            setup_old.pop('utah', None)
-            setup_old.pop('utah_colours', None)
-            c.remember(setup=setup_old)
+            self._set_setup(utah=None, utah_colours=None, utah_restored=True)
             self._digests.clear()
             self._utah_need_cache = None
             tex = result['textures']
             col = result['colours']
             parts = [f"Utah textures removed: {len(tex['removed'])}; previous files put back: {len(tex['restored'])}."]
             if col['done']:
-                parts.append('Stock game colours restored.')
+                parts.append(f"Stock game colours restored: {col['done']} Utah colour "
+                             f"{'change' if col['done'] == 1 else 'changes'} undone in the game's databases and arena "
+                             'lighting. Nothing changes them again until you press Apply Utah update.')
             elif col['problem']:
                 parts.append('Team colours not restored: ' + col['problem'])
             if tex['skipped']:
