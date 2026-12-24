@@ -20,22 +20,66 @@
   // Center Ice Modding Suite: plays a scorebug preview movie (the ScoreClock with its images embedded). Every query
   // parameter is passed to the movie as a FlashVar; nhl24kitPreview=1 makes it draw itself with sample data, and cfg=
   // carries the settings text the game movie would read from its settings block.
+  //
+  // The page loads this frame once. The parent sends each new query with postMessage ({type:"ot24-preview", seq,
+  // query}); the frame loads it into a second hidden player (the compiled Ruffle module is reused), swaps it in when
+  // it has drawn, and answers {type:"ot24-preview-shown", seq}. {type:"ot24-preview-idle", idle} slows the player
+  // while the page is not showing. Opening preview.html?movie=... by itself still plays that one query.
   window.RufflePlayer = window.RufflePlayer || {};
   window.RufflePlayer.config = {
     autoplay: "on", unmuteOverlay: "hidden", splashScreen: false, letterbox: "off",
-    wmode: "transparent", backgroundColor: null, contextMenu: "off", logLevel: "warn", publicPath: "ruffle/"
+    wmode: "transparent", backgroundColor: null, contextMenu: "off", logLevel: "warn", publicPath: "ruffle/",
+    polyfills: false, backgroundExecutionMode: "none"
   };
-  const q = new URLSearchParams(location.search);
-  const wrap = document.getElementById("wrap");
-  if (q.get("view") === "full") wrap.className = "full";
-  else wrap.style.height = "calc(100vw * " + (parseFloat(q.get("band")) || 0.135) + ")";
-  if (q.get("bg") === "dark") document.getElementById("bg").className = "dark";
-  window.addEventListener("load", () => {
-    const player = window.RufflePlayer.newest().createPlayer();
-    wrap.appendChild(player);
+  const boot = new URLSearchParams(location.search);
+  const MV = boot.get("mv") || "1";
+  const wrap = document.getElementById("wrap"), bg = document.getElementById("bg");
+  let shown = null, busy = false, pending = null, lastQuery = null, idle = false;
+  function layout(q) {
+    wrap.className = q.get("view") === "full" ? "full" : "";
+    wrap.style.height = q.get("view") === "full" ? "" : "calc(100vw * " + (parseFloat(q.get("band")) || 0.135) + ")";
+    bg.className = q.get("bg") === "dark" ? "dark" : "";
+  }
+  function config(q) {
     const parameters = { nhl24kitPreview: "1" };
     for (const [k, v] of q) if (k !== "movie" && k !== "view" && k !== "band" && k !== "bg") parameters[k] = v;
-    player.load({ url: q.get("movie") + "?v=" + Date.now(), parameters });
+    const rate = idle ? 1 : (q.get("instant") === "0" ? 30 : 20);
+    return { url: q.get("movie") + "?v=" + encodeURIComponent(MV), parameters, frameRate: rate };
+  }
+  function nextFrame() { return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
+  function tell(type, seq) { if (window.parent !== window) window.parent.postMessage({ type, seq }, "*"); }
+  async function pump() {
+    if (busy || !pending) return;
+    const msg = pending; pending = null;
+    if (msg.query === lastQuery && !msg.force) { tell("ot24-preview-shown", msg.seq); return pump(); }
+    busy = true;
+    const q = new URLSearchParams(msg.query);
+    const next = window.RufflePlayer.newest().createPlayer();
+    next.style.opacity = "0";                       // not display:none: Ruffle needs a real size to draw
+    wrap.appendChild(next);
+    const loaded = new Promise((r) => { next.addEventListener("loadeddata", r, { once: true }); setTimeout(r, 2000); });
+    try { await next.load(config(q)); await loaded; await nextFrame(); }
+    catch (e) { console.warn("preview load failed", e); }
+    layout(q);
+    next.style.opacity = "1";
+    if (shown) shown.remove();                      // removing the element destroys its instance
+    shown = next; lastQuery = msg.query; busy = false;
+    tell("ot24-preview-shown", msg.seq);
+    pump();
+  }
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || !e.data) return;
+    if (e.data.type === "ot24-preview" && typeof e.data.query === "string") { pending = e.data; pump(); }
+    if (e.data.type === "ot24-preview-idle") {
+      const now = !!e.data.idle;
+      if (now === idle) return;
+      idle = now;
+      if (lastQuery !== null) { pending = pending || { query: lastQuery, seq: -1, force: true }; pump(); }
+    }
+  });
+  window.addEventListener("load", () => {
+    if (boot.has("movie")) { pending = { query: location.search.slice(1), seq: 0 }; pump(); }
+    tell("ot24-preview-ready", 0);
   });
 </script>
 </body>
