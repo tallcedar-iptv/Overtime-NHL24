@@ -92,3 +92,13 @@ def test_the_problem_line_says_what_to_press_and_check_lets_one_more_attempt_run
         api.setup_look()
         settle(ctl)
     assert len(calls) == 1
+
+
+@pytest.mark.colours
+def test_a_problem_on_another_game_is_not_shown_next_to_applied(fresh, monkeypatch, tmp_path):
+    home, hajdeo, ctl, api = fresh
+    root = _game(tmp_path, monkeypatch)
+    ctl.remember(setup={'utah_colours': {'applied': True, 'root': str(root), 'when': 'then', 'state': 'problem',
+                                         'problem_root': str(tmp_path / 'gameB'), 'last_problem': 'Oodle missing'}})
+    view = ctl.parts['setup'].view()
+    assert view['utah']['colours']['applied'] is True and view['utah']['colours']['problem'] == ''

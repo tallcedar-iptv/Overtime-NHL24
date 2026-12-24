@@ -152,7 +152,8 @@ class SetupCtl(Part):
                        'colours': {'applied': bool(colours.get('applied')), 'root': colours.get('root', ''),
                                    'when': colours.get('when', ''), 'backup': colours.get('backup_dir', ''),
                                    'problem': (colours['last_problem'] + FIX_THEN_APPLY)
-                                   if colours.get('state') == 'problem' and colours.get('last_problem') else ''},
+                                   if colours.get('state') == 'problem' and colours.get('last_problem')
+                                   and self._same_root(colours.get('problem_root')) else ''},
                        'exe': None if hilals is None else self._exe_view(hilals)}
         out['problems'] = launch.problems(now)
         out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())
@@ -1018,6 +1019,15 @@ class SetupCtl(Part):
             c.say(message, 'bad')
         c.job(f'Applying {title}...', work, done, failed, expected=(gh.ReleaseError,))
         return None
+
+    def _same_root(self, other):
+        """True when `other` is the game folder pointed at now (a problem on another game is not shown here)."""
+        try:
+            now = self._utah_game_root()
+        except Exception:  # noqa: BLE001
+            return False
+        return bool(now and other) and (os.path.normcase(os.path.abspath(str(other)))
+                                        == os.path.normcase(os.path.abspath(now)))
 
     def _record_colour_problem(self, message):
         """The automatic step failed: keep a plain problem for this game, so no later look starts it again."""

@@ -225,3 +225,23 @@ def test_values_that_make_no_sense_are_refused(tmp_path):
                          ('Network.p2p_port', 1)):
         with pytest.raises(E.SettingsError):
             E.save(b, {ident: value}, rev(b))
+
+
+def test_a_settings_write_retries_when_another_program_holds_the_file(tmp_path, monkeypatch):
+    from overtime_roster.app import durable, settings
+    target = tmp_path / 'settings.json'
+    real = durable.replace
+    tries = []
+
+    def held(src, dst):
+        tries.append(1)
+        if len(tries) < 3:
+            raise PermissionError(13, 'in use')
+        return real(src, dst)
+    monkeypatch.setattr(durable, 'replace', held)
+    monkeypatch.setattr(settings, 'RETRY_PAUSE', 0)
+    assert settings.save_text('{"a":1}', str(target)) is True
+    assert len(tries) == 3 and target.read_text() == '{"a":1}'
+    tries.clear()
+    monkeypatch.setattr(durable, 'replace', lambda s, d: tries.append(1) or (_ for _ in ()).throw(PermissionError(13, 'x')))
+    assert settings.save_text('{"b":2}', str(target)) is False and len(tries) == 3
