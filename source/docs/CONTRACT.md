@@ -102,7 +102,7 @@ asks about unsaved edits first, or runs `go` at once when there are none.
 
 Keys in use: `build` (the picked id), `builds` (`{id: {root}}`, folders picked by hand), `rosters` (`{build id: slot}`, the
 roster open last). Use one key per part for yours: `setup`, `patch`, `roster`, `lines`, `strategy`, `rosterupdate`, `mods`,
-`suite`, `perf`. The `rosterupdate` key also keeps `mode` (`'roster' | 'ratings'`) and per-slot rating `bases` (`{start, prior_g, written, league}`). The `suite` key keeps paths and short strings only:
+`suite`, `perf`. The `rosterupdate` key also keeps `mode` (`'roster' | 'ratings'`). The per-slot rating bases (`{start, prior_g, written, league}`) are no longer in settings.json: they are in `rosterupdate/bases.json` in the app's folder, keyed `<build>/<slot>` (a roster copied to another slot starts without anchors), and moved there from an old settings.json at start. settings.json is written compact, and `ctl.remember` writes it outside `ctl.lock` (an older snapshot never replaces a newer one); `ctl.flush_prefs()` makes sure the newest is on disk (tests that restart the controller call it). The `suite` key keeps paths and short strings only:
 `page`, `tex_mod`, `scorebug_style`, `scorebug_away`, `scorebug_home`, `oodle`, `style_dir`, `pkg_modded`,
 `pkg_stock`, `pkg_output`, `pkg_name`, `pkg_version`, `pkg_notes`, `update_source`, `update_kind`,
 `update_backup`, `update_installed` (persisted rollback state; paths/roots only, never file contents).
@@ -262,8 +262,8 @@ Save/re-plan). The model rates every NHL (clubs 1-32) and AHL (clubs 37-68) play
 junior, legacy and free-agent players are left unchanged and counted as `outside`, not as skipped rows. Missing/thin raw
 data keeps the prior rating with a low-confidence reason. `ratings.json` is calibration-only: the app never reads, imports or exposes it; there is
 no `feed` slice, no `rosterupdate_ci_*` call and no ratings-file picker. Slice `rosterupdate` carries `mode {ratings}`;
-slice `rosterupdate_ratings` carries the modal rows and metadata. Settings key `rosterupdate`: `mode`, `options`, `bases`
-(per-slot `{start, prior_g, written, league}` anchors so a re-Check after Apply is idempotent), `done` and `version` (2 = AHL clubs + new AHL players on by default). An old
+slice `rosterupdate_ratings` carries the modal rows and metadata. Settings key `rosterupdate`: `mode`, `options`, `done` and `version`; the per-slot
+`{start, prior_g, written, league}` anchors (so a re-Check after Apply is idempotent) are in `rosterupdate/bases.json` (2 = AHL clubs + new AHL players on by default). An old
 `mode: 'ci'` pref is migrated to `mode: 'ratings'` (with the `ratings` option on) and stale feed/ratings-file keys are
 dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_counts` with confidence plus scope counts
 (`nhl`, `ahl`, `modeled`/`nhl_ahl`, `outside`, `total`), and rating rows with `league`, `groups`, `confidence`, `reason`,

@@ -395,7 +395,8 @@ def test_after_a_rating_update_the_next_check_says_already_applied_up_to_date(ap
     part = ctl.parts['rosterupdate']
     assert part.applied['had_ratings'] is True
     place = part._place(ctl.session)
-    bases = (ctl.prefs.get('rosterupdate', {}).get('bases') or {}).get(place)
+    assert 'bases' not in ctl.prefs.get('rosterupdate', {})
+    bases = part._load_bases_file().get(place)
     assert bases['11']['start'] == 84 and bases['11']['written'] == 86 and bases['11']['league'] == 'NHL'
     assert bases['11']['prior_g'] == RATINGS[0]['groups']
     run(ctl, api.save)

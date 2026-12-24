@@ -11,12 +11,14 @@ at the app's start, only when the player presses Check. The download runs on a c
 ctl.lock is free and the window stays alive; the comparison with the open roster (under a second) then works from what
 was downloaded. docs/CONTRACT.md.
 """
+import json
 import re
 import threading
 import time
 
 import nhl24_core as core
 
+from . import paths, settings
 from .registry import Part
 from .shell import friendly_date
 
@@ -28,6 +30,9 @@ WORDS = {'moves': 'on the move', 'create': 'new', 'releases': 'leaving', 'number
 PLAIN = {'network': "Today's NHL rosters could not be downloaded. Check the internet connection, then try again. Nothing was "
                     'changed.',
          'format': "NHL.com changed its pages, so this version of the app cannot read today's rosters. Nothing was changed."}
+
+
+BASES_FILE = 'bases.json'      # in the app's rosterupdate folder; keyed '<build>/<slot>'
 
 
 class Stopped(Exception):
@@ -45,6 +50,7 @@ class RosterUpdateCtl(Part):
     def __init__(self, ctl):
         super().__init__(ctl)
         self._stop = threading.Event()
+        self._bases_cache = None        # {place: {player id: base}}, read from bases.json on first use
         self._facts = (None, None)      # (the roster's state, what is in it)
         self.running = ''               # '' | 'check' | 'apply'
         self._forget()
@@ -55,7 +61,16 @@ class RosterUpdateCtl(Part):
         p = self._prefs()
         if not isinstance(p, dict) or not p:
             return
-        keep = {'mode', 'options', 'bases', 'done', 'version'}
+        if 'bases' in p:                # the bases live in their own file (settings.json stayed 480 KB with them)
+            old = p.get('bases')
+            if isinstance(old, dict):
+                merged = {**old, **self._load_bases_file()}
+                if not self._save_bases_file(merged):
+                    return              # keep them in settings.json rather than lose them
+                self._bases_cache = merged
+            p = {k: v for k, v in p.items() if k != 'bases'}
+            self.ctl.remember(rosterupdate=p)
+        keep = {'mode', 'options', 'done', 'version'}
         stale = bool(set(p) - keep)
         old_version = p.get('version') or 1
         if old_version < 2:
@@ -152,13 +167,33 @@ class RosterUpdateCtl(Part):
     # --- rating bases: the rating each player had before the ratings model first wrote his new one, per slot
     def _bases(self, session):
         """{str(player id): {start, prior_g, written}} remembered for this roster. Under ctl.lock."""
-        return dict(((self._prefs().get('bases') or {}).get(self._place(session))) or {})
+        return dict(self._all_bases().get(self._place(session)) or {})
+
+    def _all_bases(self):
+        if self._bases_cache is None:
+            self._bases_cache = self._load_bases_file()
+        return self._bases_cache
+
+    @staticmethod
+    def _bases_path():
+        return paths.app_dir('rosterupdate', BASES_FILE)
+
+    def _load_bases_file(self):
+        try:
+            with open(self._bases_path(), encoding='utf-8') as f:
+                v = json.load(f)
+            return v if isinstance(v, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _save_bases_file(self, all_bases):
+        return settings.save_text(settings.dumps(all_bases), self._bases_path())
 
     def _keep_bases(self, session, rows, skip=()):
         """Remember the bases after a Ratings Model apply: start is kept across weekly re-runs while the current
         overall still equals what was written; a hand edit makes the current rating the new base. Under ctl.lock."""
         skipped = {str(x) for x in skip}
-        all_bases = dict(self._prefs().get('bases') or {})
+        all_bases = dict(self._all_bases())
         place = self._place(session)
         here = dict(all_bases.get(place) or {})
         for r in rows or ():
@@ -172,7 +207,8 @@ class RosterUpdateCtl(Part):
                        'written': r.get('new_overall'), 'league': r.get('league', '')}
         if here != (all_bases.get(place) or {}):
             all_bases[place] = here
-            self._remember(bases=all_bases)
+            self._bases_cache = all_bases
+            self._save_bases_file(all_bases)
 
     # --- looking
     def check(self):

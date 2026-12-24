@@ -21,6 +21,9 @@ class Controller:
         self.host = host
         self.lock = threading.RLock()
         self.prefs = settings.load()
+        self._prefs_n = 0           # the number of the newest snapshot of prefs (under self.lock)
+        self._prefs_done = 0        # the number of the newest snapshot on disk (under self._prefs_write)
+        self._prefs_write = threading.Lock()
         core.use_cache_dir(paths.app_dir(paths.CACHE))
         self.builds = builds.Builds(self)
         self.session = None         # the open roster (session.RosterSession), or None
@@ -121,9 +124,27 @@ class Controller:
         """Keep these settings (settings.json). Keys in use: docs/CONTRACT.md "Settings"."""
         with self.lock:
             self.prefs.update(kv)
-            ok = settings.save(self.prefs)
+            self._prefs_n += 1
+            n, text = self._prefs_n, settings.dumps(self.prefs)
+        self._write_prefs(n, text)
+
+    def _write_prefs(self, n, text):
+        """The disk write, outside ctl.lock. An older snapshot never replaces a newer one."""
+        with self._prefs_write:
+            if n <= self._prefs_done:
+                return
+            ok = settings.save_text(text)
+            if ok:
+                self._prefs_done = n
         if not ok:
             self.host.log('Settings could not be saved: settings.json cannot be written.')
+
+    def flush_prefs(self):
+        """Make sure the newest settings are on disk (writes are synchronous, so this only waits for a write in
+        another thread; for tests that restart the controller)."""
+        with self.lock:
+            n, text = self._prefs_n, settings.dumps(self.prefs)
+        self._write_prefs(n, text)
 
     # --- the builds and the open roster --------------------------------------------------------------------------------
     def pick_build(self, ident):

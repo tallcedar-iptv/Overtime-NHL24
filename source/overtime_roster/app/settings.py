@@ -16,13 +16,23 @@ def load():
         return {}
 
 
-def save(values):
-    """False when the file could not be written."""
-    path = paths.app_dir(FILE)
+def dumps(values):
+    """The file's text (compact: no indent)."""
+    return json.dumps(values, separators=(',', ':'))
+
+
+def save_text(text, path=None):
+    """Write already-serialised text whole or not at all, even on a power cut. False when it could not be written."""
+    path = path or paths.app_dir(FILE)
     try:
-        with open(path + '.tmp', 'w', encoding='utf-8') as f:     # whole or not at all, even on a power cut
-            json.dump(values, f, indent=1)
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            f.write(text)
         durable.replace(path + '.tmp', path)
         return True
     except OSError:
         return False
+
+
+def save(values):
+    """False when the file could not be written."""
+    return save_text(dumps(values))
