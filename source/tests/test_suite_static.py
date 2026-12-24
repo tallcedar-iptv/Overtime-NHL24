@@ -10,6 +10,10 @@ from overtime_roster.app.shell import TAB_LABELS, TEAM_TABS
 from overtime_roster.window import main as app_main
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+def _pyproject_version():
+    text = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
+    return re.search(r'^version = "([^"]+)"', text, re.M).group(1)
 WEB = ROOT / 'overtime_roster' / 'web'
 JS = WEB / 'js' / 'tabs'
 SUITE_JS = sorted(JS.glob('suite*.js'))
@@ -294,7 +298,7 @@ def test_about_credits_and_empty_url_link():
 
 
 def test_docs_mention_suite_update_helper_and_credits():
-    assert VERSION == '0.1.24'
+    assert VERSION == _pyproject_version()
     contract = (ROOT / 'docs' / 'CONTRACT.md').read_text(encoding='utf-8')
     assert '## Suite' in contract and 'Centre Ice Mods' in contract and 'suite_update_pick' in contract
     setup = (ROOT / 'docs' / 'SETUP.md').read_text(encoding='utf-8')
@@ -302,7 +306,7 @@ def test_docs_mention_suite_update_helper_and_credits():
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     assert 'Suite tab' in readme and 'Centre Ice Mods' in readme and 'MoneyPuck.com' in readme
     changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    assert changelog.startswith('# Changelog\n\n## 0.1.24')
+    assert changelog.startswith(f'# Changelog\n\n## {_pyproject_version()}')
     assert 'Suite' in changelog and 'US 1.60 update helper' in changelog and 'Centre Ice Mods' in changelog
 
 
@@ -371,8 +375,8 @@ def test_stage04_packaged_notice_and_root_readme_credit_and_version():
         assert 'no raw data redistributed' in text
     assert 'optional user-triggered Centre Ice ratings' not in root_notice
     readme = (root / 'README.md').read_text(encoding='utf-8')
-    assert 'Current version: **0.1.24**' in readme
-    assert "What's new in 0.1.24" in readme
+    assert f'Current version: **{_pyproject_version()}**' in readme
+    assert f"What's new in {_pyproject_version()}" in readme
     assert 'Ratings Model' in readme and 'Suite' in readme and 'MoneyPuck.com' in readme
 
 
