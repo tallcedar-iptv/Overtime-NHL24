@@ -99,6 +99,10 @@ again (`Emulator::Relaunch`): the new process is followed, its exit code is not 
 
 ## Utah Mammoth textures and the rebuilt hilals exe (`setup_utah`)
 
+**Known limitation: the Utah colours/backgrounds are not fixed.** The team-select, favourite-team and menu backgrounds
+still show red/Arizona in game. Setup still applies the reversible team-colour edits described below, but those edits
+did not resolve the red backgrounds; the working Utah changes are the naming and logos/textures.
+
 `setup_ctl.install_utah` (`setup_utah`) applies the Utah update to **all** hilals-based builds in one step (the hilals
 build and the Tallcedar-native build) with **no network for textures**:
 
@@ -109,7 +113,7 @@ build and the Tallcedar-native build) with **no network for textures**:
    hilals/Tallcedar-native build's `user\texture_override` (created if missing). Existing differing files are backed up
    under `backups/utah/<build>/` before replacement; unrelated `.dds` files are left alone. Roster saves are never
    read or written.
-2. **Utah team colours in the game database (reversible).** When the pointed game is US 01.00 + 1.60 and writable,
+2. **Utah team-colour edits in the game database (reversible; red backgrounds remain).** When the pointed game is US 01.00 + 1.60 and writable,
    `utah_colours.apply_to_game` uses `suite_t3db` + `suite_legacy.replace_legacy`/`suite_engine.write_transaction` to
    change team 22's stock red colours to `#4D88C0` / `#18181A` in `nhl_game.db` and `initial_experience.db` (one
    snapshot/undo entry, backup/readback; preflight refuses unexpected cell values from other mods), and patches existing

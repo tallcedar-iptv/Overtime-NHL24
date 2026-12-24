@@ -27,14 +27,15 @@ Current version: **0.1.18** — every version is tagged `vX.Y.Z` and listed on t
   draft-year entries (skipped players without an exact birth date are listed). Apply is one edit for Save/Undo; nothing
   runs at startup, no network is used, and nothing is written until Save. Load the saved custom roster in NHL 24 and
   start a new Franchise/Season for the 2027 draft class.
-- Everything from 0.1.16 (Utah colours retry/naming, previewer logo, Center Ice direct apply) is unchanged.
+- Everything from 0.1.16 (Utah naming/preview logo, Center Ice direct apply; note the Utah colour/background patch is still not a fix — red backgrounds remain) is unchanged.
 
 ## What's new in 0.1.16
 
-- **Utah is actually blue now:** fixed the skipped colour retry so Setup patches `nhl_game.db`, `initial_experience.db`
-  and existing `RosterCustom*` saves with `#4D88C0` / `#18181A` on startup/look/after auto Utah. This fixes the red
-  Arizona colours in team select, favourite team backgrounds, scorebug team colours and menus. Existing Franchise
-  (BeAGM) saves still need a new Franchise to pick up DB colours.
+- **Utah naming and preview logo; red backgrounds are NOT fixed:** Setup now retries and writes the `#4D88C0` /
+  `#18181A` team-colour edits to `nhl_game.db`, `initial_experience.db` and existing `RosterCustom*` saves, but the
+  **in-game team-select, favourite-team and menu backgrounds still show Arizona red/maroon**. The colour patch did not
+  fix those backgrounds; Utah logos, textures and naming remain the working parts. Existing Franchise (BeAGM) saves
+  also keep their own stored colours.
 - **Utah Mammoth naming:** removed the last "Utah Hockey Club" label from the scorebug preview team list.
 - **Scorebug previewer Utah logo:** Utah's preview logo now uses the bundled Utah Mammoth logo from
   `assets/utah/dc0c3002269e44ef.dds` (medium/t22) instead of the stock Arizona Coyotes game logo, and preview logo
@@ -69,15 +70,17 @@ Current version: **0.1.18** — every version is tagged `vX.Y.Z` and listed on t
   two-season NHLe/age/rankings/WJC rating and potential model, provenance-preserving merge/CSV import, and a headless
   game-apply engine verified on a copy of a real `RosterCustom` save (18 new, 4 updated, idempotent re-run, save CRC
   checks pass). The game-facing Patch toggle/preview UI is the next step and is not exposed yet.
-- Everything from 0.1.13 (wrapped scorebug stat labels, Utah blue textures/save colours, division-logo DDS fix) is
-  unchanged.
+- Everything from 0.1.13 (wrapped scorebug stat labels, Utah logo/texture fixes, division-logo DDS fix; the Utah
+  colour/background patch did not fix the red backgrounds) is unchanged.
 
 ## What's new in 0.1.13
 
-- **Utah fixes after 0.1.12 testing:** the colour update now retries after Setup points at the game folder, patches
-  existing `RosterCustom*` saves too (backup/readback/reversible), fixes the corrupted Division Realignment logo DDS
-  headers, and bundles **64 valid Utah textures** (adding 31 blue banners/tarps/scoreboard/entrance/locker-room/arena/
-  jersey-thumbnail/logo textures and a blue team-select background).
+- **Utah logos/textures and colour-patch retry:** Setup now retries the team-colour edit after Setup points at the game
+  folder and patches existing `RosterCustom*` saves too (backup/readback/reversible), but **this did not fix the
+  persistent red Arizona backgrounds in game** — team select, favourite team and menus still show red. The working
+  Utah changes are the naming/logos/textures: fixed the corrupted Division Realignment logo DDS headers and bundled
+  **64 valid Utah textures** (logos/jerseys/banners/arena/UI assets; including a team-select background image, but the
+  game still shows its red background).
 - **Scorebug stat labels** now wrap onto two lines inside the pop-out stat column (FACEOFFS WON no longer clips/spills);
   numbers stay in the corrected 0.1.12 positions. Ruffle verified; in-game retest still recommended.
 - Boston helmet colour observation was investigated and is not a 0.1.12 change (identical roster/equipment bytes and
@@ -91,14 +94,14 @@ Current version: **0.1.18** — every version is tagged `vX.Y.Z` and listed on t
   the game (most recent write to the game)" when the selected style+settings match; **EA default** reports "EA default
   is already in the game." Long in-game stat labels (FACEOFFS WON) now fit inside the shots column and numbers no
   longer shift upward (patched bundled ESPN+/Prime GFX movies).
-- **Utah is bundled and blue:** Setup applies **64 bundled Utah DDS textures** (no hilals download) with a pinned
-  manifest and atomic copy/repair: hilals' Utah pack plus missing Coyotes logo tiers (fixes division-realignment),
-  blue team-select background, arena banners/tarps/scoreboard/wall/entrance/locker-room logos and jersey thumbnails.
-  Setup also applies the `#4D88C0` / `#18181A` team colours to `nhl_game.db`, `initial_experience.db` and existing
-  `RosterCustom*` saves through one backed-up Suite transaction, fixing the Arizona-red menu backgrounds/pause/scorebug
-  tint/crowd light/gear swatches. **Restore stock Utah files** in Setup removes/restores the textures and undoes the
-  colour change (or use Suite → Mods & restore). Existing franchise (BeAGM) saves keep their stored colours until a new
-  Franchise is created.
+- **Utah textures are bundled (red backgrounds remain):** Setup applies **64 bundled Utah DDS textures** (no hilals
+  download) with a pinned manifest and atomic copy/repair: hilals' Utah pack plus missing Coyotes logo tiers (fixes
+  division-realignment), arena banners/tarps/scoreboard/wall/entrance/locker-room logos and jersey thumbnails. Setup
+  also attempts the `#4D88C0` / `#18181A` team-colour edits to `nhl_game.db`, `initial_experience.db` and existing
+  `RosterCustom*` saves through one backed-up Suite transaction, but **did not fix the persistent red menu/team-select
+  backgrounds in game**. The colour edit remains reversible: **Restore stock Utah files** in Setup removes/restores
+  the textures and undoes the colour change (or use Suite → Mods & restore). Existing franchise (BeAGM) saves keep their
+  stored colours until a new Franchise is created.
 - Everything from 0.1.11 (EA default/ESPN+/Prime scorebug options, saved EA stock movies, bundled scorebug GFX) is
   unchanged.
 
@@ -157,8 +160,9 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
    - **Easiest — everything in one ZIP:** on the repository page press **Code → Download ZIP**, extract it. The ZIP
      contains `OvertimeNHL24.exe`, the included emulator build (`emulator\dist\`, the Tallcedar-native build: HajDEO
      v0.9.5 + hilals v1.0.2 + Utah Mammoth + the video-memory fix) and the source. The build renames Arizona to Utah in
-     game on APP_VER 01.00 and 01.60 by itself; the 64 bundled Mammoth textures and team colours are applied by Setup
-     automatically when missing (or with **Apply Utah update to all builds**; **Restore stock Utah files** reverts them). A hilals build whose game is APP_VER 01.00 gets the
+     game on APP_VER 01.00 and 01.60 by itself; the 64 bundled Mammoth logos/textures are applied by Setup automatically
+     when missing (or with **Apply Utah update to all builds**; **Restore stock Utah files** reverts them). Setup also
+     attempts the team-colour DB/save edits, but the red Utah/Arizona backgrounds remain in game. A hilals build whose game is APP_VER 01.00 gets the
      rebuilt hilals v1.0.2 `nhl24.exe` from release `v0.1.7` (backup `nhl24.exe.hilals-1.0.2.stock` kept); on 01.60
      hilals' own exe stays. Then skip to step 3.
    - **Or just the app:** download `OvertimeNHL24.exe` from the
@@ -171,9 +175,10 @@ linked from it), and the downloaded folder somewhere you can write to (for examp
    - press **Find game…** and pick your `game\` folder (this points every build at the one game folder);
    - pick a build in the list — *Tallcedar-native* is included and picked first — or press
      **Download hilals** / **Download HajDEO** to fetch one of those builds from GitHub into this folder (needs the
-     internet). Setup applies the 64 bundled Utah textures and team colours to the Tallcedar-native build (no internet needed);
-     **Apply Utah update to all builds** re-applies them to every hilals/Tallcedar-native build (no custom roster slot,
-     your rosters untouched), and **Restore stock Utah files** reverses the textures and colour change. On a hilals
+     internet). Setup applies the 64 bundled Utah logos/textures to the Tallcedar-native build (no internet needed), and
+     attempts the team-colour DB/save edits (red backgrounds remain in game); **Apply Utah update to all builds**
+     re-applies them to every hilals/Tallcedar-native build (no custom roster slot, your rosters untouched), and
+     **Restore stock Utah files** reverses the textures and colour edits. On a hilals
      build with APP_VER 01.00 and hilals' shipped v1.0.2 `nhl24.exe`, the same update (or the automatic first Setup
      look) also replaces `nhl24.exe` with the rebuilt hilals 1.0.2 from release `v0.1.7` (about 60 MB, pinned SHA-256,
      hilals' own file kept beside it as `nhl24.exe.hilals-1.0.2.stock`; on APP_VER 01.60 hilals' own exe is kept);
@@ -208,7 +213,8 @@ updates itself, and how to rebuild it.
   the offline high-resolution previewer (`preview.html`, `espn.swf`, `prime.swf`, Ruffle) are included in
   `source\overtime_roster\assets\scorebug\` and bundled in `OvertimeNHL24.exe`.
 - The **Utah Mammoth bundle** (`source\overtime_roster\assets\utah\`: 64 DDS textures, manifest and team-colour
-  values) is included and applied to the game/build by Setup; **Restore stock Utah files** removes/restores it.
+  edit values) is included and applied by Setup; the logos/textures and naming work, while the team-colour edits do
+  **not** fix the persistent red in-game backgrounds. **Restore stock Utah files** removes/restores the bundle.
 - No NHL 24 game files, no US 1.60 update, no Oodle DLL, no `nhl_game-meta.xml`, no `.cimspkg` mod package and no
   `ratings.json` are bundled or shipped. All other game-derived/third-party inputs come from your own copy.
 
@@ -245,11 +251,12 @@ updates itself, and how to rebuild it.
    game files (so it affects Play Now/Franchise until you load a custom roster); Overtime backs it up and can revert it.
 6. **Optional `nhl_game-meta.xml`** for the Teams & DB editor's field labels — auto-discovered from your game files/cache
    or chosen from your own files; without it fields fall back to short tags.
-7. **Utah Mammoth bundle** — the 64 DDS textures and team-colour values are bundled (`assets/utah/`, owner-authorized);
-   Setup copies them into the build and patches `nhl_game.db` / `initial_experience.db` / existing `RosterCustom*` saves
-   through a backed-up Suite transaction (hilals' Utah pack plus Overtime additions, credited in `NOTICE.md`). A hilals
-   build on APP_VER 01.00 also gets the pinned rebuilt hilals 1.0.2 exe (backup kept). The Tallcedar-native `nhl24.exe`
-   already renames Arizona to Utah in game. **Restore stock Utah files** reverts the textures and colour change.
+7. **Utah Mammoth bundle** — the 64 DDS textures and team-colour edit values are bundled (`assets/utah/`, owner-authorized);
+   Setup copies the textures/logos and patches `nhl_game.db` / `initial_experience.db` / existing `RosterCustom*` saves
+   through a backed-up Suite transaction (hilals' Utah pack plus Overtime additions, credited in `NOTICE.md`). **The
+   colour edits do not fix the red team-select/menu backgrounds; they remain red in game.** A hilals build on APP_VER
+   01.00 also gets the pinned rebuilt hilals 1.0.2 exe (backup kept). The Tallcedar-native `nhl24.exe` already renames
+   Arizona to Utah in game. **Restore stock Utah files** reverts the textures and colour edits.
 
 ### Fresh slate: from only your US 01.00 game files to playing
 
@@ -258,8 +265,9 @@ updates itself, and how to rebuild it.
 2. Put your dumped US 01.00 game files in `game\` (`game\eboot.bin` and `game\Data\` must be there).
 3. Start `OvertimeNHL24.exe` (SmartScreen: **More info → Run anyway**), open **Setup**, press **Find game…**, pick `game\`,
    and pick the included **Tallcedar-native** build (or press **Download hilals** / **Download HajDEO** if you downloaded
-   only the exe). Setup applies the bundled Utah Mammoth textures and team colours automatically; use
-   **Apply Utah update to all builds** for the other builds or **Restore stock Utah files** to revert.
+   only the exe). Setup applies the bundled Utah Mammoth logos/textures automatically and attempts the team-colour
+   edits (the red Utah/Arizona backgrounds remain in game); use **Apply Utah update to all builds** for the other builds
+   or **Restore stock Utah files** to revert.
 4. Bring your own US 1.60 update and apply it with **Suite → Game → US 1.60 update** (`Choose PKG…` or
    `Choose game-UPDATE folder…` → `Check update` → `Install update`, game closed, ~6 GB free). This is required for
    Mods and Suite writes; `game\` is never changed.
@@ -269,7 +277,7 @@ updates itself, and how to rebuild it.
    **Check** → **Apply** → **Save**. Then in NHL 24 go to **Customize Rosters → Load Custom Roster**, pick the saved
    custom roster, and start a new Play Now, Season or Franchise. A Franchise already in progress keeps the roster it was
    created with; Overtime only edits the custom roster save, not the game's base database or existing Franchise saves.
-7. Optional: put your own `oo2core_9_win64.dll` beside the exe for Suite texture tools and the Utah colour patch;
+7. Optional: put your own `oo2core_9_win64.dll` beside the exe for Suite texture tools and the Utah colour DB/save edits;
    install your own `.cimspkg` on the **Mods** tab; use **Suite** for textures/scorebug/DB/package/US 1.60 tools — the
    Scorebug page offers **EA default** (restores the game's original scorebug), **ESPN+** and **NHL on Prime Video**
    (bundled style movies), so it works without `CenterIceModdingSuite.exe` or the mod package. **What changes with the Centre Ice mod?**
@@ -429,23 +437,28 @@ written to disk only when you press **Save**. Your rosters are never touched whi
 
 ### Utah Mammoth textures and rename (all builds)
 
-Overtime bundles the Utah Mammoth textures and team colours in `source/overtime_roster/assets/utah/` (64 DDS textures,
-manifest, colours; hilals' Utah pack plus Overtime additions, credited in `NOTICE.md`, bundled with repository owner
-authorization). Setup copies them into the build's `user\texture_override`, patches the team colours in `nhl_game.db`,
-`initial_experience.db` and existing `RosterCustom*` saves through a backed-up Suite transaction, and for a hilals build on
-APP_VER 01.00 also installs our rebuilt hilals v1.0.2 `nhl24.exe` from release `v0.1.7`:
+**Known limitation — Utah colours are not fixed.** The game still shows red/Arizona backgrounds in team select,
+favourite team and menus. Setup still applies the reversible team-colour edits to `nhl_game.db`,
+`initial_experience.db` and existing `RosterCustom*` saves, but those edits did not resolve the red backgrounds. The
+working Utah changes are the naming and logos/textures.
+
+Overtime bundles the Utah Mammoth textures and team-colour edit values in `source/overtime_roster/assets/utah/` (64 DDS
+textures, manifest, colours; hilals' Utah pack plus Overtime additions, credited in `NOTICE.md`, bundled with repository
+owner authorization). Setup copies the textures into the build's `user\texture_override`, applies the team-colour edits
+through a backed-up Suite transaction, and for a hilals build on APP_VER 01.00 also installs our rebuilt hilals v1.0.2
+`nhl24.exe` from release `v0.1.7`:
 
 - **Automatic on a fresh install:** the first time Setup looks at a hilals/Tallcedar-native build whose
   `user\texture_override` has no `.dds` files, the app copies the bundled textures into every hilals/Tallcedar-native
-  build and applies the blue team colours. It also runs automatically when a hilals build has hilals' shipped v1.0.2
+  build and applies the team-colour edits (red backgrounds still remain in game). It also runs automatically when a hilals build has hilals' shipped v1.0.2
   `nhl24.exe` and the game's effective APP_VER (the update overlay in `game-UPDATE` wins) is **01.00**: it downloads the
   rebuilt exe (about 60 MB; progress in the Help bar), checks its pinned SHA-256 and size, keeps hilals' own file as
   `nhl24.exe.hilals-1.0.2.stock` beside it and replaces `nhl24.exe` atomically. Skipped while the game runs or a job is
   busy; **no custom roster is involved**.
 - **Apply Utah update to all builds** does the same by hand (or retries after Setup points at the game folder): it
-  copies/repairs the bundled textures and applies the colours; no texture download is needed. Close NHL 24 first: the
-  app refuses while it is running.
-- **Restore stock Utah files** removes/restores the Utah textures and reverses the colour patch.
+  copies/repairs the bundled textures and applies the colour edits (red backgrounds still remain); no texture download
+  is needed. Close NHL 24 first: the app refuses while it is running.
+- **Restore stock Utah files** removes/restores the Utah textures and reverses the colour edits.
 - Which `nhl24.exe` the hilals build keeps:
 
   | hilals build's exe | Game APP_VER | What the app does |
@@ -468,8 +481,9 @@ APP_VER 01.00 also installs our rebuilt hilals v1.0.2 `nhl24.exe` from release `
   the copied textures stay. Nothing is ever left half-written.
 - Textures: **no roster file or custom roster slot is installed or changed**. Your own rosters are left alone.
 - The **Tallcedar-native** `nhl24.exe` (unchanged, bundled in `emulator\dist`) renames the team in game (Arizona →
-  Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA, arena → Delta Center) and hides the leftover Coyotes crest on the Utah
-  jerseys. This works on **APP_VER 01.00 and 01.60**, needs no Utah roster file, and no roster steps: just keep
+  Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA, arena → Delta Center; the red background colours still remain unfixed)
+  and hides the leftover Coyotes crest on the Utah jerseys. This works on **APP_VER 01.00 and 01.60**, needs no Utah
+  roster file, and no roster steps: just keep
   updating your own roster with **Patch → Roster update**.
 - The Setup card shows the release (or that local textures were used), how many textures and which builds were updated,
   and the hilals `nhl24.exe` state.
