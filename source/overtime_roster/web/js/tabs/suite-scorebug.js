@@ -96,15 +96,38 @@ export default function SuiteScorebug({ go, active }) {
   const expRef = useRef('');
   const base = String((meta && meta.preview_base) || '/scorebug-preview/');
   const previewer = (u && u.previewer) || {};
-  const rawSrc = u && previewer.available && previewer.path
-    ? (base.endsWith('/') ? base : base + '/') + previewer.path
+  // One iframe for the whole visit: it boots Ruffle once and the page sends each new query with postMessage.
+  const frameRef = useRef(null);
+  const [frameReady, setFrameReady] = useState(false);
+  const [shownView, setShownView] = useState(previewer.view || 'band');
+  const seqRef = useRef(0);
+  const pendingView = useRef(previewer.view || 'band');
+  const root = base.endsWith('/') ? base : base + '/';
+  const frameSrc = u && previewer.available
+    ? root + 'preview.html?mv=' + encodeURIComponent(String((meta && meta.version) || '1'))
     : '';
-  const [frameSrc, setFrameSrc] = useState('');
   useEffect(() => {
-    if (!rawSrc) { setFrameSrc(''); return undefined; }
-    const timer = setTimeout(() => setFrameSrc(rawSrc), 280);
-    return () => clearTimeout(timer);
-  }, [rawSrc]);
+    const onMsg = (e) => {
+      const win = frameRef.current && frameRef.current.contentWindow;
+      if (!win || e.source !== win || !e.data) return;
+      if (e.data.type === 'ot24-preview-ready') setFrameReady(true);
+      if (e.data.type === 'ot24-preview-shown' && e.data.seq === seqRef.current) setShownView(pendingView.current);
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+  useEffect(() => { setFrameReady(false); }, [frameSrc]);
+  useEffect(() => {
+    const win = frameRef.current && frameRef.current.contentWindow;
+    if (!frameReady || !win || !previewer.query) return;
+    seqRef.current += 1;
+    pendingView.current = previewer.view || 'band';
+    win.postMessage({ type: 'ot24-preview', seq: seqRef.current, query: previewer.query }, '*');
+  }, [frameReady, previewer.query]);
+  useEffect(() => {
+    const win = frameRef.current && frameRef.current.contentWindow;
+    if (frameReady && win) win.postMessage({ type: 'ot24-preview-idle', idle: !active }, '*');
+  }, [frameReady, active]);
   if (!u) return null;
   const busy = !!u.busy;
   const styleOptions = (u.styles || []).map((s) => ({ value: s.id, label: s.name }));
@@ -177,10 +200,9 @@ export default function SuiteScorebug({ go, active }) {
     <${Card} n="2" title="Live preview" aside=${!isDefault && previewer.available ? html`<${Tag} tone="good">Ruffle preview<//>` : null}>
       <div class="card-body cm-body">
         ${previewer.available ? html`
-          <div class=${cls('cm-bugbox', previewer.view === 'full' ? 'cm-bug-full' : 'cm-bug-band')}>
-            ${frameSrc
-              ? html`<iframe class="cm-bugframe" title="Scorebug preview" src=${frameSrc} tabIndex=${-1}></iframe>`
-              : html`<div class="cm-bugplaceholder">Loading preview…</div>`}
+          <div class=${cls('cm-bugbox', shownView === 'full' ? 'cm-bug-full' : 'cm-bug-band')}>
+            <iframe ref=${frameRef} class="cm-bugframe" title="Scorebug preview" src=${frameSrc} tabIndex=${-1}></iframe>
+            ${!frameReady && html`<div class="cm-bugplaceholder">Loading preview…</div>`}
           </div>` : (u.preview && u.preview.url
           ? html`<img class="cm-preview cm-band" alt="Rough scorebug preview" src=${u.preview.url}/>`
           : html`<${Empty} small>${isDefault ? 'No preview for EA default.' : (previewer.note || 'No preview yet.')}<//>`)}
