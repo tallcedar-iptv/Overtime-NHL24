@@ -14,12 +14,15 @@ WEIGHTS_PATH = pathlib.Path(__file__).with_name('overall_weights.json')
 
 
 def _load(path=WEIGHTS_PATH):
+    """The fitted numbers as they are: a few weights are slightly negative (endurance, pokeCheck) and clipping them
+    moves every raw value, which shifts where the rounding falls (87.5% exact instead of 95.4%)."""
     data = json.loads(pathlib.Path(path).read_text(encoding='utf-8'))
-    # the few tiny negative fitted weights are clipped to 0 so the formula is monotone
-    return {k: (data[k]['intercept'], {a: max(0.0, w) for a, w in data[k]['weights'].items()}) for k in 'FDG'}
+    return {k: (data[k]['intercept'], dict(data[k]['weights'])) for k in 'FDG'}
 
 
 WEIGHTS = _load()
+# solve() only moves attributes that raise the overall, so raw(make(x)) stays non-decreasing in x
+POSITIVE = {k: {a: w for a, w in WEIGHTS[k][1].items() if w > 0} for k in 'FDG'}
 
 
 def kind_of(group):
@@ -50,10 +53,11 @@ def solve(kind, base, target, movable=None, profile=None):
     every key with weight > 0) so value() == target, preferring a raw value within CENTRE of the integer."""
     target = _clamp(int(target))
     w = WEIGHTS[kind][1]
+    up = POSITIVE[kind]
     if movable is not None:
-        keys = [k for k in movable if k in base]
+        keys = [k for k in movable if k in base and k in up]
     else:
-        keys = [k for k in base if w.get(k, 0) > 0]
+        keys = [k for k in base if k in up]
     share = {k: (profile or {}).get(k, 1.0) for k in keys}
 
     def make(x):
@@ -85,7 +89,7 @@ def solve(kind, base, target, movable=None, profile=None):
             break
         step = 1 if r < target else -1
         options = [(abs(r + step * w[k] - target), k, attrs[k] + step) for k in keys
-                   if w.get(k, 0) > 0 and 1 <= attrs[k] + step <= 99]
+                   if 1 <= attrs[k] + step <= 99]
         if not options:
             break
         _d, k, n = min(options)
