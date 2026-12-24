@@ -98,8 +98,15 @@ def closing_guard(ctl, destroy):
     pywebview's `closing` event (False keeps the window open)."""
     state = {'go': False}
 
+    def flush():
+        try:
+            getattr(ctl, 'flush_prefs', lambda: None)()    # the newest settings are on disk before the window goes
+        except Exception:  # noqa: BLE001 (closing never fails on this)
+            pass
+
     def go():
         state['go'] = True
+        flush()
         threading.Thread(target=destroy, daemon=True, name='close').start()   # not inside the closing event
 
     def closing():
@@ -112,6 +119,7 @@ def closing_guard(ctl, destroy):
                           tone='caution')
             return False
         if not unsaved_edits(ctl):
+            flush()
             return True
         ctl.shell.ask_unsaved('close the program', go=go)
         return False

@@ -220,3 +220,13 @@ def test_preview_server_and_app_server_serve_the_preview_route():
         preview.server_close()
         app.shutdown()
         app.server_close()
+
+
+def test_closing_the_window_flushes_the_settings():
+    import threading
+    ctl = Ctl()
+    flushed = []
+    ctl.flush_prefs = lambda: flushed.append(1)
+    gone = threading.Event()
+    closing = app_main.closing_guard(ctl, gone.set)
+    assert closing() is True and flushed == [1]

@@ -262,8 +262,8 @@ Save/re-plan). The model rates every NHL (clubs 1-32) and AHL (clubs 37-68) play
 junior, legacy and free-agent players are left unchanged and counted as `outside`, not as skipped rows. Missing/thin raw
 data keeps the prior rating with a low-confidence reason. `ratings.json` is calibration-only: the app never reads, imports or exposes it; there is
 no `feed` slice, no `rosterupdate_ci_*` call and no ratings-file picker. Slice `rosterupdate` carries `mode {ratings}`;
-slice `rosterupdate_ratings` carries the modal rows and metadata. Settings key `rosterupdate`: `mode`, `options`, `done` and `version`; the per-slot
-`{start, prior_g, written, league}` anchors (so a re-Check after Apply is idempotent) are in `rosterupdate/bases.json` (2 = AHL clubs + new AHL players on by default). An old
+slice `rosterupdate_ratings` carries the modal rows and metadata. Settings key `rosterupdate`: `mode`, `options`, `done` and `version` (2 = AHL clubs + new AHL players on by default); the per-slot
+`{start, prior_g, written, league}` anchors (so a re-Check after Apply is idempotent) are in `rosterupdate/bases.json`. If that file cannot be written, the anchors stay in settings.json (key `bases`) and are read from there. An old
 `mode: 'ci'` pref is migrated to `mode: 'ratings'` (with the `ratings` option on) and stale feed/ratings-file keys are
 dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_counts` with confidence plus scope counts
 (`nhl`, `ahl`, `modeled`/`nhl_ahl`, `outside`, `total`), and rating rows with `league`, `groups`, `confidence`, `reason`,
