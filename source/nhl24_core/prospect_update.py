@@ -334,17 +334,14 @@ def _bio_matches(world, w, desired):
     return True
 
 
-def _group(result):
-    return 'G' if result.get('group') == 'G' else ('D' if result.get('group') == 'D' else 'F')
-
-
 def _solved(world, w, result):
     """(attributes, overall) to write: the model's attribute shape, shifted so NHL 24's formula (which Franchise
     uses) gives the projected current overall. Only the model's own attributes move, so it is repeatable."""
-    known = players.tags(_group(result))
+    group = world.group(w)       # Franchise decides from the player's own position, not the model's
+    known = players.tags(group)
     targets = {k: v for k, v in (result.get('attribute_targets') or {}).items() if k in known}
     base = {**players.attrs_of(world, w), **targets}
-    return overall.solve(_group(result), base, int(result['projected_current_ovr']), movable=list(targets))
+    return overall.solve(overall.kind_of(group), base, int(result['projected_current_ovr']), movable=list(targets))
 
 
 def _rating_matches(world, w, result):
@@ -360,7 +357,7 @@ def _rating_matches(world, w, result):
     style = (result.get('player_type') or {}).get('raw_field_value')
     if style is not None and world.rating(w, 'QgFs') != style:
         return False
-    for key, tag in players.tags(_group(result)).items():
+    for key, tag in players.tags(world.group(w)).items():
         if key in attrs and world.rating(w, tag) != attrs[key]:
             return False
     return True
@@ -388,10 +385,10 @@ def _write_prospect(world, w, prospect, result, desired, created=False):
     world.set_rating(w, 'wZsE', 3)
     if result.get('attribute_targets'):
         attrs, achieved = _solved(world, w, result)
-        players.set_attributes(world, w, {k: v for k, v in attrs.items() if v != world.rating(w, players.tags(group)[k])})
+        players.set_attributes(world, w, {k: v for k, v in attrs.items() if v != world.rating(w, players.tags(world.group(w))[k])})
+        world.set_rating(w, 'hFLF', achieved)
     else:
-        achieved = int(result['projected_current_ovr'])
-    world.set_rating(w, 'hFLF', achieved)
+        players.write_overall(world, w, int(result['projected_current_ovr']))
     world.set_bio(w, 'dXSB', world.club(w))
     world.set_bio(w, 'dbBW', 0)
 

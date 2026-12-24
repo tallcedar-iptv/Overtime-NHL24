@@ -146,3 +146,34 @@ def test_franchise_fix_fixes_the_flagged_once_and_leaves_the_rest():
     w.set_rating(2, 'hFLF', 99)
     r.franchise_fix(keep='attributes')
     assert w.overall(2) == players.franchise_overall(w, 2)
+
+
+# --- prospect_update uses the player's own group -----------------------------------------------------------------
+def _result(group, targets=None, ovr=60):
+    return {'group': group, 'projected_current_ovr': ovr, 'attribute_targets': targets,
+            'potential_tier': {'code': 3}, 'potential_letter': {'raw_field_value': 4, 'value': 'B'},
+            'player_type': {'raw_field_value': 1, 'code': 1}}
+
+
+def test_a_winger_the_model_calls_a_defenceman_gets_the_forward_formula():
+    from nhl24_core import prospect_update as pu
+    w = world_with('LW')
+    result = _result('D', {'defensiveAwareness': 80, 'offensiveAwareness': 55, 'puckControl': 50}, ovr=66)
+    attrs, achieved = pu._solved(w, 1, result)
+    assert achieved == 66 and overall.value('F', attrs) == 66          # what Franchise works out for a forward
+
+
+def test_a_goalie_with_a_skater_result_does_not_raise():
+    from nhl24_core import prospect_update as pu
+    w = world_with('G')
+    before = players.attrs_of(w, 1)
+    attrs, achieved = pu._solved(w, 1, _result('F', {'offensiveAwareness': 70, 'faceoffs': 70}))
+    assert attrs == before and achieved == overall.value('G', before)    # skater-only keys are dropped
+
+
+def test_a_prospect_without_attribute_targets_is_written_through_write_overall():
+    from nhl24_core import prospect_update as pu
+    w = world_with('RW')
+    w.fields = {'ubPc': ()}
+    pu._write_prospect(w, 1, {}, _result('F', None, ovr=64), {})
+    assert w.overall(1) == 64 == players.franchise_overall(w, 1)
