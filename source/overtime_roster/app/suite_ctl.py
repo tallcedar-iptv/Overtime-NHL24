@@ -1060,7 +1060,9 @@ class SuiteCtl(Part):
         the controller's own: it takes the newest ctl.prefs, so a change made meanwhile is never lost."""
         c = self.ctl
         with c.lock:
-            self._pref_timer = None
+            t, self._pref_timer = self._pref_timer, None
+        if t is not None and t is not threading.current_thread():
+            t.cancel()                 # a pending timer would only write the same prefs again
         c.flush_prefs()
 
     def shutdown(self):

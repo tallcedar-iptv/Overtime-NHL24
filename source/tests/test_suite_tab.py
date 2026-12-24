@@ -1493,6 +1493,11 @@ class FakeTimer:
     def start(self):
         pass
 
+    def cancel(self):
+        self.cancelled = True
+
+    cancelled = False
+
     def fire(self):
         self.fn(*self.args, **self.kwargs)
 
@@ -1506,14 +1511,24 @@ def test_scorebug_preview_prefs_are_debounced(tmp_path, make_app, monkeypatch):
     root = plain_root(tmp_path, 'preview-debounce')
     app = make_app(root)
     part, ctl = app['part'], app['ctl']
+    import threading as real_threading
+
+    class Threading:                       # only suite_ctl sees the fake Timer; no real timer is ever started
+        Timer = FakeTimer
+
+        def __getattr__(self, name):
+            return getattr(real_threading, name)
+    FakeTimer.made = []
+    monkeypatch.setattr(suite_ctl, 'threading', Threading())
     assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
     part.flush_prefs()
+    assert FakeTimer.made[0].cancelled                         # the flush cancels the timer it replaces
+    assert settings_on_disk()['suite']['scorebug_style'] == 'espn'
     from overtime_roster.app import settings as settings_mod
     saves = []
     real = settings_mod.save_text
     monkeypatch.setattr(settings_mod, 'save_text', lambda text: saves.append(1) or real(text))
     FakeTimer.made = []
-    monkeypatch.setattr(suite_ctl.threading, 'Timer', FakeTimer)
     for i in range(10):
         assert call(app, 'suite_scorebug_preview', 'clock', f'0{i}:00') == {'ok': True}
         assert 'clock=0%d:00' % i in ctl.prefs['suite']['scorebug_preview']
