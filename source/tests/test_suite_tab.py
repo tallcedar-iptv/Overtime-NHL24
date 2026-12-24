@@ -1559,6 +1559,13 @@ def test_ordinary_pref_write_does_not_replace_a_newer_delayed_change(tmp_path, m
     assert 'clock=02:00' in disk['scorebug_preview'] and disk['page'] == 'scorebug'
 
 
+def test_controller_shutdown_writes_delayed_prefs(tmp_path, make_app):
+    app = make_app(plain_root(tmp_path, 'preview-shutdown'))
+    assert call(app, 'suite_scorebug_preview', 'clock', '04:00') == {'ok': True}
+    app['ctl'].shutdown()
+    assert 'clock=04:00' in settings_on_disk()['suite']['scorebug_preview']
+
+
 def test_controller_flush_prefs_writes_delayed_prefs(tmp_path, make_app):
     root = plain_root(tmp_path, 'preview-ctl-flush')
     app = make_app(root)

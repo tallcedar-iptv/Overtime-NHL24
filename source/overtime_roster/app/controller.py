@@ -163,6 +163,18 @@ class Controller:
             n, text = self._prefs_n, settings.dumps(self.prefs)
         self._write_prefs(n, text)
 
+    def shutdown(self):
+        """The app is closing (any way out, also before os._exit): every part writes what it still holds, then the
+        settings. Safe to call more than once."""
+        for part in list(self.parts.values()):
+            fn = getattr(part, 'shutdown', None)
+            if fn:
+                try:
+                    fn()
+                except Exception:  # noqa: BLE001 (closing must go on)
+                    pass
+        self.flush_prefs()
+
     # --- the builds and the open roster --------------------------------------------------------------------------------
     def pick_build(self, ident):
         """Make another build the current one. Its saves are its own, so the open roster closes: unsaved edits are

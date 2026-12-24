@@ -220,3 +220,78 @@ def test_preview_server_and_app_server_serve_the_preview_route():
         preview.server_close()
         app.shutdown()
         app.server_close()
+
+
+# --- the exit flush (browser mode closes with os._exit, which runs no atexit handlers) ---------------------------------
+class _Ctl:
+    def __init__(self):
+        self.calls = 0
+        self.close_app = None
+
+    def shutdown(self):
+        self.calls += 1
+
+
+class _Api:
+    def __init__(self, ctl):
+        self._c = ctl
+
+
+class _FakeServer:
+    url = 'http://127.0.0.1:1/'
+
+    def __init__(self, *a, **k):
+        pass
+
+    def serve_forever(self):
+        raise KeyboardInterrupt
+
+    def server_close(self):
+        pass
+
+
+def _browser(monkeypatch, ctl, quit):
+    from overtime_roster.window import server as server_mod
+    monkeypatch.setattr(server_mod, 'AppServer', _FakeServer)
+    monkeypatch.setattr(app_main.startup, 'close_splash', lambda: None)
+    monkeypatch.setattr(app_main, 'HEADLESS', False)
+
+    class Host:
+        meta = {}
+    return app_main.run_browser(Host(), _Api(ctl), open_browser=False, quit=quit)
+
+
+def test_browser_mode_flushes_settings_when_the_console_stops_it(monkeypatch):
+    ctl = _Ctl()
+    assert _browser(monkeypatch, ctl, app_main.Quit()) == 0       # Ctrl+C
+    assert ctl.calls == 1
+
+
+def test_browser_mode_close_path_flushes_before_os_exit(monkeypatch):
+    ctl, order = _Ctl(), []
+    quit = app_main.Quit()
+    _browser(monkeypatch, ctl, quit)
+    ctl.calls = 0
+    monkeypatch.setattr(app_main.os, '_exit', lambda code: order.append(('exit', ctl.calls)))
+    quit()                                                          # the app's own close, and the update path
+    assert order == [('exit', 1)]                                   # shutdown ran first
+    assert ctl.close_app is quit
+
+
+def test_controller_shutdown_flushes_every_part_then_the_settings_even_if_one_fails():
+    from overtime_roster.app.controller import Controller
+    seen = []
+
+    class Part:
+        def __init__(self, fail):
+            self.fail = fail
+
+        def shutdown(self):
+            seen.append('part')
+            if self.fail:
+                raise RuntimeError('boom')
+    ctl = Controller.__new__(Controller)
+    ctl.parts = {'a': Part(True), 'b': Part(False), 'c': object()}
+    ctl.flush_prefs = lambda: seen.append('prefs')
+    ctl.shutdown()
+    assert seen == ['part', 'part', 'prefs']

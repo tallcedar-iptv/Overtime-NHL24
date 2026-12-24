@@ -12,6 +12,7 @@ import os
 import re
 import threading
 import time
+import weakref
 
 from nhl24_core import codec
 
@@ -289,7 +290,8 @@ class SuiteCtl(Part):
         self.scorebug = suite_scorebug.Settings('espn')
         self._scorebug_serial = threading.RLock()
         self._pref_timer = None
-        atexit.register(self.flush_prefs)
+        ref = weakref.WeakMethod(self.shutdown)      # a backstop only: the app calls ctl.shutdown() itself
+        atexit.register(lambda: ref() and ref()())
         self.scorebug_pack_mods = []
         self.scorebug_pack_name = ''
         self.scorebug_pack_author = ''
@@ -1060,6 +1062,9 @@ class SuiteCtl(Part):
         with c.lock:
             self._pref_timer = None
         c.flush_prefs()
+
+    def shutdown(self):
+        self.flush_prefs()
 
     def _pref(self, key, default=''):
         with self.ctl.lock:
