@@ -104,7 +104,11 @@ def test_solve_respects_movable():
 
 
 def test_solve_clamps():
-    attrs, achieved = overall.solve('F', flat('F', 99), 99)
-    assert achieved <= 99
-    attrs, achieved = overall.solve('F', flat('F', 1), 40)
-    assert achieved >= 40 or achieved == overall.value('F', attrs)
+    attrs, achieved = overall.solve('F', flat('F', 99), 120)       # a target above the top is the top
+    assert achieved == 99 == overall.value('F', attrs) and all(1 <= v <= 99 for v in attrs.values())
+    attrs, achieved = overall.solve('F', flat('F', 80), 99)
+    assert achieved == 99 == overall.value('F', attrs)
+    attrs, achieved = overall.solve('F', flat('F', 30), 40)         # the bottom: no attribute leaves 1..99
+    assert achieved == 40 == overall.value('F', attrs) and all(1 <= v <= 99 for v in attrs.values())
+    attrs, achieved = overall.solve('F', flat('F', 70), 10)         # a target below the bottom is the bottom
+    assert achieved == 40 == overall.value('F', attrs)

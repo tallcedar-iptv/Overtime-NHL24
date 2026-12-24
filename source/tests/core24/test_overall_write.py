@@ -79,3 +79,70 @@ def test_legend_cards_at_the_clamp_are_not_flagged():
     assert [r['id'] for r in players.franchise_check(w)] == [1]
     low = world_with('C', overall_=60)
     assert [r['id'] for r in players.franchise_check(low)] == [1]    # not at the clamp: flagged as before
+
+
+# --- players.edit -----------------------------------------------------------------------------------------------
+def test_edit_attributes_only_writes_the_overall_they_give():
+    w = world_with('LW')
+    said = players.edit(w, 1, {'speed': 40})
+    assert w.overall(1) == players.franchise_overall(w, 1) and w.overall(1) < 70
+    assert any(s.startswith('Overall 70 -> ') for s in said)
+
+
+def test_edit_overall_only_moves_the_attributes():
+    w = world_with('LW')
+    before = players.attrs_of(w, 1)
+    bio = dict(w._bio)
+    said = players.edit(w, 1, {'overall': 80})
+    assert w.overall(1) == 80 == players.franchise_overall(w, 1)
+    assert players.attrs_of(w, 1) != before and w._bio == bio
+    assert 'Attributes moved to back the overall' in said
+
+
+def test_edit_both_writes_what_the_attributes_give_and_says_so():
+    w = world_with('LW')
+    said = players.edit(w, 1, {'speed': 40, 'overall': 95})
+    got = players.franchise_overall(w, 1)
+    assert got != 95 and w.overall(1) == got
+    assert any('Overall 95 would not hold in Franchise' in s for s in said)
+
+
+def test_edit_nothing_changes_nothing():
+    w = world_with('D')
+    before = (players.attrs_of(w, 1), w.overall(1))
+    assert players.edit(w, 1, {'overall': 70}) == []
+    assert (players.attrs_of(w, 1), w.overall(1)) == before
+
+
+def test_write_overall_for_every_group_hits_the_target():
+    for pos in ('C', 'RW', 'LD', 'G'):
+        for target in (50, 72, 90):
+            w = world_with(pos, rnd=3)
+            assert players.write_overall(w, 1, target) == target
+            assert w.overall(1) == players.franchise_overall(w, 1) == target
+
+
+# --- Roster.franchise_fix, on a made-up world ------------------------------------------------------------------
+def test_franchise_fix_fixes_the_flagged_once_and_leaves_the_rest():
+    from nhl24_core.roster import Roster
+    spec = [{'id': i, 'pos': 'LW' if i % 2 else 'D', 'overall': 70} for i in range(1, 7)]
+    w = CardWorld(spec)
+    for i in range(1, 7):
+        for tag in players.tags(w.group(i)).values():
+            w.set_rating(i, tag, 60 + i)
+        w.set_rating(i, 'hFLF', players.franchise_overall(w, i))
+    w.set_rating(2, 'hFLF', w.overall(2) + 8)                      # two cards that no longer match their attributes
+    w.set_rating(5, 'hFLF', w.overall(5) - 6)
+    stored = {2: w.overall(2), 5: w.overall(5)}
+    rest = {i: (w.overall(i), players.attrs_of(w, i)) for i in (1, 3, 4, 6)}
+    r = Roster.__new__(Roster)
+    r._world, r._who = w, lambda i: i
+    r._edit = lambda kind, work: dict(zip(('message', 'changes', 'players'), work(w)))
+    first = r.franchise_fix()
+    assert first['players'] == [2, 5] and not players.franchise_check(w)
+    assert {i: w.overall(i) for i in stored} == stored
+    assert all((w.overall(i), players.attrs_of(w, i)) == v for i, v in rest.items())
+    assert r.franchise_fix()['players'] == []                      # a second call finds nothing to do
+    w.set_rating(2, 'hFLF', 99)
+    r.franchise_fix(keep='attributes')
+    assert w.overall(2) == players.franchise_overall(w, 2)
