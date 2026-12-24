@@ -1575,10 +1575,13 @@ def test_controller_flush_prefs_writes_delayed_prefs(tmp_path, make_app):
     assert 'clock=03:00' in settings_on_disk()['suite']['scorebug_preview']
 
 
-def test_scorebug_preview_set_concurrent_calls_keep_every_change(tmp_path, make_app):
+def test_scorebug_preview_set_concurrent_calls_keep_every_change(tmp_path, make_app, monkeypatch):
     root = plain_root(tmp_path, 'preview-race')
     app = make_app(root)
     part = app['part']
+    real = suite_scorebug.update_preview_option
+    # widen the read-modify-write gap: without the serial lock the calls overwrite each other's change
+    monkeypatch.setattr(suite_scorebug, 'update_preview_option', lambda *a, **k: (real(*a, **k), time.sleep(0.02))[0])
     assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
     keys = list(suite_scorebug.PREVIEW_SHOW_KEYS) + ['animate', 'dark']
     keys.remove('pk')                      # starts on; toggling it would switch it off
