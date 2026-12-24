@@ -236,14 +236,19 @@ def overall_check(world, w, overall=None, new=None):
     return derived, off
 
 
+LEGEND = 95            # a stored overall from here up, with the formula at its 99 clamp, is not touched
+
+
 def franchise_check(world, ids=None):
-    """Rated players whose stored overall is 2 or more from what Franchise works out from their attributes."""
+    """Rated players whose stored overall is 2 or more from what Franchise works out from their attributes. Left out:
+    a card the formula clamps at 99 while the stored overall is 95 or more (EA's legend cards, e.g. Lemieux and
+    Gretzky): the formula was not fitted up there and nothing shows Franchise disagrees with EA. Needs an in-game check."""
     out = []
     for w in (sorted(world.rated) if ids is None else ids):
         if w not in world.rated:
             continue
         stored, franchise = world.overall(w), franchise_overall(world, w)
-        if abs(stored - franchise) >= 2:
+        if abs(stored - franchise) >= 2 and not (franchise >= O.MAX_OVR and stored >= LEGEND):
             out.append({'id': w, 'name': world.name(w), 'team': world.team_name(world.club(w)), 'stored': stored,
                         'franchise': franchise})
     return out

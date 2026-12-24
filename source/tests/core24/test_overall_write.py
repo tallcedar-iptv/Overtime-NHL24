@@ -67,3 +67,15 @@ def test_a_centre_may_move_faceoffs_only_by_weight_and_goalies_keep_small_traits
     after = players.attrs_of(w, 1)
     assert w.overall(1) == 82 and after['pokeCheck'] == before['pokeCheck']
     assert after['puckplayingFrequency'] == before['puckplayingFrequency']
+
+
+def test_legend_cards_at_the_clamp_are_not_flagged():
+    w = world_with('C', overall_=96)
+    for tag in players.tags('F').values():
+        w.set_rating(1, tag, 99)
+    assert players.franchise_overall(w, 1) == 99 and w.overall(1) == 96
+    assert players.franchise_check(w) == []
+    w.set_rating(1, 'hFLF', 90)                                      # a hand-edited 90 on those attributes is still flagged
+    assert [r['id'] for r in players.franchise_check(w)] == [1]
+    low = world_with('C', overall_=60)
+    assert [r['id'] for r in players.franchise_check(low)] == [1]    # not at the clamp: flagged as before
