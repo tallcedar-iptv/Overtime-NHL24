@@ -165,3 +165,45 @@ def test_bad_layout_is_a_problem_not_a_silent_skip(tmp_path, monkeypatch):
     assert res['state'] == 'problem'
     assert res['root'] and res['problem']
     assert stub.logged
+
+
+# ---- arena lighting (stadium 22) ------------------------------------------------------------------------
+
+def _lighting(n=3):
+    stock = utah_colours.STADIUM_STOCK
+    return b'{"stadium": 1, "c": {"red":0.1}}\n' + b'\n'.join(b'  ' + stock + b',' for _ in range(n)) + b'\n'
+
+
+def test_stadium_patch_changes_exactly_three_same_length_and_reverses():
+    stock = _lighting()
+    assert len(utah_colours.STADIUM_STOCK) == len(utah_colours.STADIUM_UTAH) == 44
+    new, changed = utah_colours.plan_stadium(stock)
+    assert changed == 3 and len(new) == len(stock)
+    assert new.count(utah_colours.STADIUM_UTAH) == 3 and utah_colours.STADIUM_STOCK not in new
+    again, none = utah_colours.plan_stadium(new)          # already patched: nothing to do
+    assert none == 0 and again == new
+    back, n = utah_colours.plan_stadium(new, reverse=True)
+    assert n == 3 and back == stock
+    assert hashlib.sha256(back).hexdigest() == hashlib.sha256(stock).hexdigest()
+
+
+@pytest.mark.parametrize('count', [0, 2, 4])
+def test_stadium_patch_refuses_other_counts(count):
+    with pytest.raises(SuiteError):
+        utah_colours.plan_stadium(_lighting(count))
+
+
+def test_apply_to_game_writes_dbs_and_lighting_in_one_transaction(tmp_path, monkeypatch):
+    from overtime_roster.app import suite_legacy, suite_t3db
+    seen = {}
+    monkeypatch.setattr(suite_t3db, 'read_game_db', lambda *a, **k: b'DB')
+    monkeypatch.setattr(utah_colours, 'plan_db', lambda raw, edits, **k: (b'patched-db', 5, ['kOtt']))
+    monkeypatch.setattr(suite_legacy, 'read_legacy', lambda *a, **k: _lighting())
+    monkeypatch.setattr(suite_legacy, 'replace_legacy',
+                        lambda root, idx, files, **k: seen.update(files=files, kind=k.get('kind')) or {'changed': 1})
+    res = utah_colours.apply_to_game(str(tmp_path), {}, backups_dir=str(tmp_path))
+    assert seen['kind'] == 'utah-colours'
+    assert set(seen['files']) == {'gamemodes/database/t3db/nhl_game.db', 'gamemodes/roster/initial_experience.db',
+                                  utah_colours.STADIUM_LEGACY}
+    assert seen['files'][utah_colours.STADIUM_LEGACY].count(utah_colours.STADIUM_UTAH) == 3
+    assert res['counts']['stadiumlighting'] == 3

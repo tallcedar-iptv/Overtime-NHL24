@@ -16,6 +16,14 @@ from .suite_common import SuiteError
 PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATCH_PATH = os.path.join(PACKAGE_DIR, 'assets', 'utah', 'colours.json')
 GAME_DBS = ('nhl_game', 'initial_experience')
+# Arena lighting: stadium 22 (Arizona) has three lights at Arizona red, which tint the ice and arena in Utah home games.
+# Same-length swap, so the file size does not change.
+STADIUM_LEGACY = 'gamedata/stadiumlighting.json'
+STADIUM_STOCK = b'"red":1.0, "green":0.2, "blue": 0.2588235294'
+STADIUM_UTAH = b'"red":0.302, "green":0.533, "blue": 0.753   '   # #4D88C0, padded to the same 44 bytes
+STADIUM_COUNT = 3
+MSG_STADIUM = ('Utah arena lighting: the stadium lighting file is not the stock one Overtime expects '
+               '(it should hold the Arizona red exactly 3 times). Nothing was changed.')
 MSG_MISSING = ("Overtime's bundled Utah colour data is missing or damaged. Reinstall Overtime. "
                'Nothing was changed.')
 
@@ -114,6 +122,20 @@ def plan_db(raw, edits, *, reverse=False):
     return bytes(saved) + trailer, changed, list(touched)
 
 
+def plan_stadium(raw, *, reverse=False):
+    """(new_bytes, changed). Needs exactly STADIUM_COUNT stock lights; an already patched file is a no-op."""
+    raw = bytes(raw)
+    src, dst = (STADIUM_UTAH, STADIUM_STOCK) if reverse else (STADIUM_STOCK, STADIUM_UTAH)
+    if raw.count(src) == STADIUM_COUNT and raw.count(dst) == 0:
+        out = raw.replace(src, dst)
+        if len(out) != len(raw):
+            raise SuiteError(MSG_STADIUM, 'utah_stadium')
+        return out, STADIUM_COUNT
+    if raw.count(dst) == STADIUM_COUNT and raw.count(src) == 0:
+        return raw, 0
+    raise SuiteError(MSG_STADIUM, 'utah_stadium')
+
+
 def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, cancelled=None, **tx):
     """Read both DBs, apply the bundled colour edits, and write them in one Suite transaction."""
     from . import suite_legacy, suite_t3db
@@ -134,13 +156,20 @@ def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, c
         counts[db_name] = changed
         touched.extend(tags)
     changed_total = sum(counts.values())
+    stadium_raw = suite_legacy.read_legacy(root, index, STADIUM_LEGACY, oodle=oodle)
+    stadium_new, stadium_changed = plan_stadium(stadium_raw)
+    counts['stadiumlighting'] = stadium_changed
+    changed_total += stadium_changed
     if not changed_total:
         return {'changed': 0, 'noop': True, 'already': True, 'style': 'utah-colours',
                 'counts': counts, 'touched': sorted(set(touched))}
     files = {}
     for db_name in GAME_DBS:
-        rel = patch[db_name]['legacy_path'] or suite_t3db.legacy_db_name(db_name)
-        files[rel] = patched[db_name]
+        if counts[db_name]:
+            rel = patch[db_name]['legacy_path'] or suite_t3db.legacy_db_name(db_name)
+            files[rel] = patched[db_name]
+    if stadium_changed:
+        files[STADIUM_LEGACY] = stadium_new
     if backups_dir is None:
         backups_dir = paths.app_path(paths.BACKUPS, 'suite')
     res = suite_legacy.replace_legacy(
