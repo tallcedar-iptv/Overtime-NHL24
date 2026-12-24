@@ -1,6 +1,6 @@
 [project]
 name = "overtime-nhl24"
-version = "0.1.24"
+version = "0.1.25"
 description = "Overtime NHL 24: plays NHL 24 on PC and edits its rosters, lines and strategies"
 requires-python = ">=3.12"
 dependencies = ["pywebview==6.2.1", "certifi", "lz4", "xxhash"]

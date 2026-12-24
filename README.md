@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.24**. Every version is on the
+Current version: **0.1.25**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first. The screenshots use made-up
 players and a made-up game folder.
 
@@ -193,7 +193,7 @@ so revert them in the app first if you want stock files.
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
 
-## What's new in 0.1.24
+## What's new in 0.1.25
 
 - The in-app updater restarts the app correctly after replacing the exe. 0.1.24 cleans the PyInstaller environment so
   an app on 0.1.23 can update to it and reopen by itself.
