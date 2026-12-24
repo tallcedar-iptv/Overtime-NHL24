@@ -322,6 +322,15 @@ nothing is downloaded. `suite_scorebug.capture_default` saves the game's origina
 `suite_scorebug.restore_default` writes them back through the normal replace/backup/undo transaction (and can recover
 them from the oldest active Suite snapshot if the stock copy is missing).
 
+The Scorebug preview iframe loads once; the page sends each new `previewer.query` with `postMessage` (`ot24-preview`,
+`ot24-preview-idle`; the frame answers `ot24-preview-ready` and `ot24-preview-shown`) and the frame swaps in a second
+Ruffle player when it has drawn, so there is no reload and no flash. `preview.url` is empty while the Ruffle previewer is
+available (the rough PNG is only the fallback). The scorebug mutators run one at a time (`_scorebug_serial`, taken
+before `ctl.lock`, never inside it); the preview, team and style prefs are written to settings.json at most once per
+`PREF_SAVE_DELAY` and at exit (`SuiteCtl.flush_prefs`), and a preview edit pushes only the `suite_scorebug` slice. The
+preview route (`window/server.py` `preview_reply`) sends hashed Ruffle files as `immutable`, keeps asset bytes in memory
+and answers logo requests with an `ETag` and a 304.
+
 Settings key `suite` keeps paths and short strings only (see "Settings" above). Folders: `backups/suite` (snapshots and
 undo JSON), `mods/suite` (mod JSON + history), `cache/suite` (index/slots/legacy caches), `backups/scorebug-stock/<rootkey>/`
 (original EA default scoreclock movies per root + `stock.json` hashes), `suite/scorebug` (per-style settings JSON and
