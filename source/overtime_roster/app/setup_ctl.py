@@ -86,7 +86,7 @@ class SetupCtl(Part):
 
     def _button_targets(self):
         """The builds Apply Utah update to all builds works on: every hilals, HajDEO and Tallcedar-native build found."""
-        return [b for b in self.ctl.builds.all() if b.id in ('hilals', builds.VRAM)]
+        return [b for b in self.ctl.builds.all() if b.id in builds.IDS]
 
     def _auto_root(self):
         """The game folder the automatic colour step uses: the one the Tallcedar-native build plays."""
@@ -157,7 +157,7 @@ class SetupCtl(Part):
             {'key': '', 'label': 'Settings and controls', 'path': now.user_dir if os.path.isdir(now.user_dir) else ''},
             {'key': '', 'label': 'Rosters', 'path': now.save_dir if os.path.isdir(now.save_dir) else ''},
             {'key': '', 'label': "Overtime's backups", 'path': paths.app_dir(paths.BACKUPS)}]}
-        targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
+        targets = self._button_targets()
         setup_prefs = c.prefs.get('setup') or {}
         utah = setup_prefs.get('utah') or {}
         colours = setup_prefs.get('utah_colours') or {}
@@ -900,13 +900,15 @@ class SetupCtl(Part):
             return {'state': 'failed', 'version': version, 'why': str(err) or type(err).__name__}
 
     def install_utah(self, auto=False):
-        """Apply the Utah Mammoth update to every hilals-based build: copy Overtime's bundled Utah jersey/logo/UI
-        textures (assets/utah, no network) into their user\texture_override, then, for the hilals build only, replace
-        hilals' shipped v1.0.2 nhl24.exe with the pinned rebuilt hilals 1.0.2 (Utah rename on APP_VER 01.00 and 01.60)
-        when the game's effective APP_VER is 01.00 and the exe is the shipped file. On APP_VER 01.60, unknown versions or
-        another exe the hilals exe is left as it is. Roster saves are never touched. The Tallcedar-native nhl24.exe is
-        never touched (it already has the hook for 01.00 and 01.60). A failure updating the exe never undoes the
-        textures: it is reported with tone 'caution'."""
+        """Apply the Utah Mammoth update. The button (auto=False) works on every hilals, HajDEO and Tallcedar-native build
+        found: it copies Overtime's bundled Utah jersey/logo/UI textures (assets/utah, no network) into each build's
+        user\texture_override (with that build's own backups), applies the Utah team colours to the game each build plays
+        (once per game folder) and, for the hilals build only, replaces hilals' shipped v1.0.2 nhl24.exe with the pinned
+        rebuilt hilals 1.0.2 when the game's effective APP_VER is 01.00 and the exe is the shipped file. A build with no user
+        folder, no game, a game that is not laid out right or has no 01.60 update gets its own plain line; the other builds
+        are still done. The automatic call (auto=True, decision D8) does the textures and colours of the Tallcedar-native
+        build only. Roster saves are never touched. The Tallcedar-native nhl24.exe is never touched. A failure updating the
+        exe never undoes the textures: it is reported with tone 'caution'."""
         c = self.ctl
         if auto and self._utah_restored():
             return {'error': 'The Utah files were restored by you; press Apply Utah update to put them back.'}
@@ -914,18 +916,24 @@ class SetupCtl(Part):
             return self._refuse(f'Wait for this to finish first: {c.busy}')
         targets = self._auto_targets() if auto else self._button_targets()
         if not targets:
-            return self._refuse('No hilals or Tallcedar-native build is here yet. Get one first, then apply the Utah update.')
-        for b in targets:
-            if not os.path.isdir(b.user_dir):
-                return self._refuse(f'{b.name} has no user folder yet. Start it once, press Check again, then try.')
+            return self._refuse('No hilals, HajDEO or Tallcedar-native build is here yet. Get one first, then apply the Utah update.')
+        ready = [b for b in targets if os.path.isdir(b.user_dir)]
+        missing = [b for b in targets if b not in ready]
+        if not ready or (auto and missing):
+            return self._refuse(f'{missing[0].name} has no user folder yet. Start it once, press Check again, then try.')
         if configfile.blocked():
             return self._refuse('NHL 24 is running. Close it first, then apply the Utah update.')
         title = 'Utah Mammoth textures'
-        hilals = None if auto else c.builds.get('hilals')      # the exe swap is the button's alone
-        if not auto:
+        hilals = next((b for b in ready if b.id == 'hilals'), None)     # the exe swap is the button's alone
+        if auto:
+            hilals = None
+        else:
             self._utah_colours_tried = ''
+            self._forget_colour_problem()
             if self._utah_restored():
                 self._set_setup(utah_restored=None)
+        lines = [f'{b.name} has no user folder yet, so it was left out. Start it once, press Check again, then press '
+                 'Apply Utah update again.' for b in targets if b not in ready]
 
         def work():
             try:
@@ -934,7 +942,7 @@ class SetupCtl(Part):
                 raise gh.ReleaseError(str(err)) from err
             applied = []
             added, repaired, unchanged, backed_up, extra = [], [], [], [], []
-            for b in targets:
+            for b in ready:
                 dest = os.path.join(b.user_dir, 'texture_override')
                 backup_dir = paths.app_path(paths.BACKUPS, 'utah', b.id or 'build')
                 try:
@@ -950,10 +958,30 @@ class SetupCtl(Part):
                 extra += stats['extra']
                 applied.append(b.name)
             exe = self._update_hilals_exe_safe(hilals) if hilals is not None else None
-            colours = self._apply_utah_colours(self._auto_root() if auto else None)
+            # the colours live in the game's files: once per game folder, named after the builds that play it
+            runs, nogame = [], []
+            for b in ready:
+                root = self._auto_root() if auto else self._utah_game_root(b)
+                if not root:
+                    nogame.append(b.name)
+                    continue
+                key = os.path.normcase(os.path.abspath(root))
+                run = next((r for r in runs if r['key'] == key), None)
+                if run is None:
+                    run = {'key': key, 'root': root, 'builds': []}
+                    runs.append(run)
+                run['builds'].append(b.name)
+            for run in runs:
+                try:
+                    run.update(self._apply_utah_colours(run['root']))
+                except Exception as err:  # noqa: BLE001 (one game never fails the others)
+                    run.update({'state': 'problem', 'problem': f'The team colours could not be applied ({err or type(err).__name__}).'})
+                run['root'] = run.get('root') or run['key']
+                run.pop('key', None)
+            first = runs[0] if runs else {'state': 'skipped', 'root': '', 'problem': ''}
             return {'tag': 'bundled', 'bundle': utah_bundle.BUNDLE_ID,
                     'textures': len(entries_), 'builds': applied, 'source': 'bundled', 'exe': exe,
-                    'colours': colours,
+                    'colours': {k: v for k, v in first.items() if k != 'builds'}, 'colour_runs': runs, 'no_game': nogame,
                     'added': sorted(set(added)), 'repaired': sorted(set(repaired)),
                     'unchanged': sorted(set(unchanged)), 'backed_up': sorted(set(backed_up)),
                     'extra': sorted(set(extra))}
@@ -979,32 +1007,55 @@ class SetupCtl(Part):
                 note = f"Hilals' nhl24.exe was not changed: {why}"
             else:
                 note = ''
-            tone = 'caution' if state == 'failed' else 'good'
-            colours = result.get('colours') or {}
-            cstate = colours.get('state', '')
-            cnote = ''
-            cpref = dict((c.prefs.get('setup') or {}).get('utah_colours') or {})
-            if cstate in ('applied', 'already'):
-                res_c = colours.get('result') or {}
-                cpref = {'applied': True, 'root': colours.get('root', ''),
-                         'when': time.strftime('%Y-%m-%d %H:%M'),
-                         'backup_dir': res_c.get('dir', '') or cpref.get('backup_dir', ''),
-                         'counts': res_c.get('counts') or cpref.get('counts') or {}}
-                cnote = ' ' + colour_sentence(cstate, res_c.get('counts') or {})
-                if res_c.get('notes'):
-                    cnote += ' ' + ' '.join(res_c['notes'])
-            elif cstate == 'noupdate':
-                cnote = f" {colours.get('note', '')}"
-            elif cstate == 'problem':
-                cpref['last_problem'] = colours.get('problem', '')
-                cpref['state'] = 'problem'
-                cpref['problem_root'] = colours.get('root', '')
-                cnote = f" Utah team colours were not changed: {colours.get('problem', '')}{FIX_THEN_APPLY}"
-            tone = 'caution' if (state == 'failed' or cstate == 'problem') else 'good'
+            runs = result.get('colour_runs') or []
+            many = len(runs) > 1 or len(runs) == 1 and set(runs[0]['builds']) != set(result['builds'])
+            now = time.strftime('%Y-%m-%d %H:%M')
+            old = dict((c.prefs.get('setup') or {}).get('utah_colours') or {})
+            roots = [dict(r) for r in old.get('roots') or [] if isinstance(r, dict) and r.get('root')]
+            if old.get('applied') and old.get('root') and not any(self._same_path(r['root'], old['root']) for r in roots):
+                roots.append({'root': old['root'], 'when': old.get('when', ''), 'backup_dir': old.get('backup_dir', ''),
+                              'counts': old.get('counts') or {}})
+            cnotes, problem_run, latest = [], None, None
+            for run in runs:
+                cstate = run.get('state', '')
+                lead = f"{' and '.join(run['builds'])}: " if many else ''
+                if cstate in ('applied', 'already'):
+                    res_c = run.get('result') or {}
+                    entry = next((r for r in roots if self._same_path(r['root'], run['root'])), None)
+                    if entry is None:
+                        entry = {'root': run['root']}
+                        roots.append(entry)
+                    entry.update({'when': now, 'backup_dir': res_c.get('dir', '') or entry.get('backup_dir', ''),
+                                  'counts': res_c.get('counts') or entry.get('counts') or {}})
+                    latest = entry
+                    text_c = lead + colour_sentence(cstate, res_c.get('counts') or {})
+                    if res_c.get('notes'):
+                        text_c += ' ' + ' '.join(res_c['notes'])
+                    cnotes.append(text_c)
+                elif cstate == 'noupdate':
+                    cnotes.append(lead + run.get('note', ''))
+                elif cstate == 'problem':
+                    cnotes.append(f"{lead}Utah team colours were not changed: {run.get('problem', '')}")
+                    if problem_run is None or self._same_root(run['root']):
+                        problem_run = run
+            for name in result.get('no_game') or []:
+                cnotes.append(f'{name}: no game folder was found, so its team colours were not changed.')
+            cpref = old
+            if roots:
+                top = latest or next((r for r in roots if self._same_path(r['root'], old.get('root', ''))), roots[-1])
+                cpref.update({'applied': True, 'root': top['root'], 'when': top.get('when', now),
+                              'backup_dir': top.get('backup_dir', ''), 'counts': top.get('counts') or {},
+                              'roots': roots})
+            if problem_run is not None:
+                cpref.update({'last_problem': problem_run.get('problem', ''), 'state': 'problem',
+                              'problem_root': problem_run['root']})
+            problem = problem_run is not None
+            tone = 'caution' if (state == 'failed' or problem or lines) else 'good'
             text = (f"Utah Mammoth textures applied to {', '.join(result['builds'])}: {result['textures']} textures each"
                     + ' (bundled with Overtime).'
-                    + (f' {note}' if note else '') + cnote)
-            state_obj = {**result, 'when': time.strftime('%Y-%m-%d %H:%M')}
+                    + ''.join(f' {x}' for x in lines) + (f' {note}' if note else '')
+                    + ''.join(f' {x}' for x in cnotes) + (FIX_THEN_APPLY if problem else ''))
+            state_obj = {**result, 'when': now}
             setup_new = {**(c.prefs.get('setup') or {}), 'utah': state_obj}
             if cpref:
                 setup_new['utah_colours'] = cpref
@@ -1016,7 +1067,7 @@ class SetupCtl(Part):
             c.host.log(text)
             # If colours were skipped because the game was not pointed at yet, try now that
             # textures are in place and the build/game paths are known.
-            if colours.get('state') == 'skipped':
+            if (result.get('colours') or {}).get('state') == 'skipped':
                 try:
                     self._retry_utah_colours()
                 except Exception:  # noqa: BLE001
@@ -1029,6 +1080,10 @@ class SetupCtl(Part):
             c.say(message, 'bad')
         c.job(f'Applying {title}...', work, done, failed, expected=(gh.ReleaseError,))
         return None
+
+    @staticmethod
+    def _same_path(a, b):
+        return bool(a and b) and os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b)))
 
     def _same_root(self, other):
         """True when `other` is the game folder pointed at now (a problem on another game is not shown here)."""

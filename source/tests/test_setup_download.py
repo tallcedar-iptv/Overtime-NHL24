@@ -219,7 +219,7 @@ def test_the_utah_update_copies_local_textures_to_all_builds(fresh, web):
     ctl.builds.refresh()
     api.setup_download('hilals')
     settle(ctl)
-    hilals, vram = ctl.builds.get('hilals'), ctl.builds.get(B.VRAM)
+    hilals, vram, hajdeo_b = ctl.builds.get('hilals'), ctl.builds.get(B.VRAM), ctl.builds.get('hajdeo')
     tex = pathlib.Path(vram.user_dir) / 'texture_override'
     shutil.rmtree(tex, ignore_errors=True)
     tex.mkdir(parents=True, exist_ok=True)
@@ -227,19 +227,19 @@ def test_the_utah_update_copies_local_textures_to_all_builds(fresh, web):
     (tex / 'b.dds').write_bytes(b'dds b')
     asked = len(web.asked)
     view = ctl.parts['setup'].view()['utah']
-    assert view['have'] and set(view['builds']) == {hilals.name, vram.name}
+    assert view['have'] and set(view['builds']) == {hilals.name, vram.name, hajdeo_b.name}
     api.setup_utah()
     settle(ctl)
     assert ctl.status['tone'] == 'good', ctl.status
     assert len(web.asked) == asked                       # local textures: no download
-    for b in (hilals, vram):
+    for b in (hilals, vram, hajdeo_b):
         p = pathlib.Path(b.user_dir) / 'texture_override'
         assert sorted(x.name for x in p.glob('*.dds')) == ['a.dds', 'b.dds']
         assert (p / 'a.dds').read_bytes() == b'dds a'
     # textures only: no roster slots are created or touched
     assert not pathlib.Path(hilals.save_dir).exists() or not list(pathlib.Path(hilals.save_dir).glob('RosterCustom*'))
     v = ctl.parts['setup'].view()['utah']
-    assert v['installed'] and v['textures'] == 2 and v['where'] == [hilals.name, vram.name]
+    assert v['installed'] and v['textures'] == 2 and set(v['where']) == {hilals.name, vram.name, hajdeo_b.name}
 
 
 def test_the_utah_update_fills_a_build_that_is_missing_its_textures(fresh, web):
@@ -286,11 +286,13 @@ def test_the_utah_update_uses_bundled_textures_when_no_textures_are_here(fresh, 
     assert not pathlib.Path(hilals.save_dir).exists() or not list(pathlib.Path(hilals.save_dir).glob('RosterCustom*'))
 
 
-def test_the_utah_update_needs_a_hilals_or_tallcedar_build(fresh):
+def test_the_utah_update_works_on_hajdeo_alone_and_refuses_without_any_build(fresh, monkeypatch):
     home, hajdeo, ctl, api = fresh
-    assert ctl.parts['setup'].view()['utah']['have'] is False
+    view = ctl.parts['setup'].view()['utah']
+    assert view['have'] is True and view['builds'] == [ctl.builds.get('hajdeo').name]
+    monkeypatch.setattr(ctl.builds, 'all', lambda: [])
     reply = api.setup_utah()
-    assert 'No hilals or Tallcedar-native build' in reply['error'] and not ctl.busy
+    assert 'No hilals, HajDEO or Tallcedar-native build' in reply['error'] and not ctl.busy
 
 
 def test_the_utah_update_is_refused_while_nhl24_runs(fresh, web, monkeypatch):
@@ -898,11 +900,10 @@ def test_no_auto_utah_while_game_runs_or_app_busy(fresh, web, monkeypatch):
     assert part._utah_auto_tried is True
 
 
-def test_auto_utah_skips_a_hilals_build_without_a_user_folder(fresh, web, monkeypatch):
+def test_a_hilals_build_without_a_user_folder_gets_its_own_line_and_the_rest_are_done(fresh, web, monkeypatch):
     home, hajdeo, ctl, api = fresh
     stock_hash(monkeypatch)
     pin_exe(monkeypatch, web)
-    add_utah(web, make_zip(UTAH_FILES))
     hilals, root = add_hilals(home, ctl, textures=False)
     shutil.rmtree(root / 'user')
     ctl.builds.refresh()
@@ -915,8 +916,13 @@ def test_auto_utah_skips_a_hilals_build_without_a_user_folder(fresh, web, monkey
     assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
     assert ctl.parts['setup']._utah_auto_tried is False
     reply = api.setup_utah()
-    assert 'user folder' in reply['error']
+    assert 'error' not in reply
+    settle(ctl)
+    assert ctl.status['tone'] == 'caution'
+    assert 'Hilals has no user folder yet, so it was left out' in ctl.status['text']
+    assert dds_names(ctl.builds.get('hajdeo')) == ['a.dds', 'b.dds']
     assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE and web.asked.count(PIN_URL) == 0
+    assert ctl.prefs['setup']['utah']['builds'] == [ctl.builds.get('hajdeo').name]
 
 
 def test_utah_restore_removes_bundle_and_restores_previous_files(fresh, web):
@@ -966,7 +972,7 @@ def _bad_layout_root(tmp_path, monkeypatch, name='gameA'):
     root = tmp_path / name
     (root / 'game').mkdir(parents=True)
     (root / 'game' / 'eboot.bin').write_bytes(b'')          # no Data folder: not a game layout
-    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self: str(root))
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self, build=None: str(root))
     return root
 
 
@@ -1020,7 +1026,7 @@ def test_a_game_without_the_update_gets_a_plain_note_not_a_warning(fresh, web, m
     game = tmp_path / 'baseonly'
     (game / 'game' / 'Data').mkdir(parents=True)
     (game / 'game' / 'eboot.bin').write_bytes(b'')          # a real layout with no game-UPDATE folder
-    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self: str(game))
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self, build=None: str(game))
     api.setup_utah()
     settle(ctl)
     assert ctl.status['tone'] == 'good', ctl.status

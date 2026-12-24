@@ -3,7 +3,7 @@ import pathlib
 
 import pytest
 
-from overtime_roster.app import builds as B, setup_ctl, suite_engine
+from overtime_roster.app import builds as B, paths, setup_ctl, suite_engine
 from test_setup_download import (STOCK_EXE, add_hilals, add_vram, dds_names, fresh, pin_exe, set_textures, settle,  # noqa: F401
                                  stock_hash, web)
 
@@ -63,15 +63,105 @@ def test_a_hilals_only_pc_is_never_updated_by_a_look(fresh, web, monkeypatch):
 
 def test_the_result_keeps_added_repaired_and_unchanged_apart(fresh, web, monkeypatch):
     home, hajdeo, ctl, api = fresh
+    set_textures(ctl.builds.get('hajdeo'), ('a.dds', 'b.dds'))           # both right
     hilals, hroot = add_hilals(home, ctl, textures=False)
     set_textures(hilals, ('a.dds',))                       # a is right, b is missing
     vram, vroot = add_vram(home, ctl)
-    set_textures(vram, ('a.dds', 'b.dds'))                 # both right
-    pathlib.Path(vram.user_dir, 'texture_override', 'b.dds').write_bytes(b'someone else')   # b differs: repaired
+    set_textures(vram, ('a.dds', 'b.dds'))
+    pathlib.Path(vram.user_dir, 'texture_override', 'a.dds').write_bytes(b'someone else')   # a differs: repaired
     api.setup_utah()
     settle(ctl)
     state = ctl.prefs['setup']['utah']
     assert state['added'] == ['b.dds']
-    assert state['repaired'] == ['b.dds']
-    assert state['unchanged'] == ['a.dds']
+    assert state['repaired'] == ['a.dds']
+    assert state['unchanged'] == ['a.dds', 'b.dds']
     assert state['backed_up'] and all(isinstance(x, str) for x in state['backed_up'])
+
+
+def _games(monkeypatch, plan):
+    """plan: build id -> game folder name ('' for no game). The colour step answers by folder name."""
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root',
+                        lambda self, build=None: (lambda n: '/games/' + n if n else '')(plan.get((build or self.ctl.builds.current).id, '')))
+    calls = []
+
+    def fake(self, root=None):
+        calls.append(root)
+        if root.endswith('wrong'):
+            return {'state': 'problem', 'root': root, 'problem': f'The game folder layout was not recognised in {root}.'}
+        if root.endswith('old'):
+            return {'state': 'noupdate', 'root': root,
+                    'note': 'Utah team colours need the 01.60 update (game-UPDATE folder), which this game does not have.'}
+        return {'state': 'applied', 'root': root, 'result': {'counts': {'nhl_game': 2, 'stadiumlighting': 3}, 'dir': 'bk-' + root[-4:]}}
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_apply_utah_colours', fake)
+    return calls
+
+
+def _all_three(home, ctl):
+    hilals, hroot = add_hilals(home, ctl, app_ver='01.60', textures=False)
+    vram, vroot = add_vram(home, ctl)
+    hajdeo = ctl.builds.get('hajdeo')
+    for b in (hilals, vram, hajdeo):
+        set_textures(b, ())
+    return hilals, vram, hajdeo
+
+
+@pytest.mark.colours
+def test_the_button_does_textures_and_colours_for_every_build_with_its_own_backups(fresh, web, monkeypatch):
+    home, hajdeo_root, ctl, api = fresh
+    hilals, vram, hajdeo = _all_three(home, ctl)
+    set_textures(hajdeo, ('a.dds',)).joinpath('a.dds').write_bytes(b'mine')   # a file the update must back up
+    calls = _games(monkeypatch, {'hilals': 'one', 'hajdeo': 'one', B.VRAM: 'two'})
+    ctl.remember(setup={'utah_restored': True,
+                        'utah_colours': {'state': 'problem', 'problem_root': '/games/one', 'last_problem': 'old trouble'}})
+    api.setup_utah()
+    settle(ctl)
+    for b in (hilals, vram, hajdeo):
+        assert dds_names(b) == ['a.dds', 'b.dds']
+    assert sorted(calls) == ['/games/one', '/games/two']            # once per game folder, not per build
+    setup = ctl.prefs['setup']
+    assert 'utah_restored' not in setup
+    col = setup['utah_colours']
+    assert 'state' not in col and 'problem_root' not in col and 'last_problem' not in col
+    assert col['applied'] is True
+    assert {r['root'] for r in col['roots']} == {'/games/one', '/games/two'}
+    assert setup['utah']['builds'] and set(setup['utah']['builds']) == {hilals.name, vram.name, hajdeo.name}
+    backups = pathlib.Path(paths.app_dir(paths.BACKUPS)) / 'utah'
+    assert list((backups / 'hajdeo').rglob('*a.dds*'))              # the build's own backup folder
+    assert not (backups / 'hilals').exists() or not list((backups / 'hilals').rglob('*a.dds*'))
+    text = ctl.status['text']
+    assert ctl.status['tone'] == 'good', text
+    assert f'{hajdeo.name} and {hilals.name}: Utah team colours applied' in text or f'{hilals.name} and {hajdeo.name}: Utah team colours applied' in text
+    assert f'{vram.name}: Utah team colours applied' in text
+    assert 'in the game databases and the arena lighting' in text
+
+
+@pytest.mark.colours
+def test_a_wrong_game_root_or_a_game_without_the_update_is_a_line_not_a_failed_run(fresh, web, monkeypatch):
+    home, hajdeo_root, ctl, api = fresh
+    hilals, vram, hajdeo = _all_three(home, ctl)
+    _games(monkeypatch, {'hilals': 'wrong', 'hajdeo': 'old', B.VRAM: 'good'})
+    api.setup_utah()
+    settle(ctl)
+    for b in (hilals, vram, hajdeo):
+        assert dds_names(b) == ['a.dds', 'b.dds']                    # textures are everywhere
+    text = ctl.status['text']
+    assert ctl.status['tone'] == 'caution'
+    assert f'{hilals.name}: Utah team colours were not changed: The game folder layout was not recognised in /games/wrong.' in text
+    assert f'{hajdeo.name}: Utah team colours need the 01.60 update' in text
+    assert f'{vram.name}: Utah team colours applied' in text
+    assert text.count('press Apply Utah update') == 1
+    col = ctl.prefs['setup']['utah_colours']
+    assert col['applied'] is True and col['root'] == '/games/good'
+    assert col['state'] == 'problem' and col['problem_root'] == '/games/wrong'
+
+
+@pytest.mark.colours
+def test_a_build_with_no_game_folder_says_so(fresh, web, monkeypatch):
+    home, hajdeo_root, ctl, api = fresh
+    hilals, vram, hajdeo = _all_three(home, ctl)
+    calls = _games(monkeypatch, {'hilals': '', 'hajdeo': 'g', B.VRAM: 'g'})
+    api.setup_utah()
+    settle(ctl)
+    assert calls == ['/games/g']
+    assert f'{hilals.name}: no game folder was found, so its team colours were not changed.' in ctl.status['text']
+    assert dds_names(hilals) == ['a.dds', 'b.dds']

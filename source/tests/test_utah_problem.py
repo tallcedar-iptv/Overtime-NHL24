@@ -35,7 +35,7 @@ def test_a_colour_step_that_raises_is_tried_once_over_four_looks(fresh, monkeypa
     pref = ctl.prefs['setup']['utah_colours']
     assert pref['state'] == 'problem' and pref['problem_root'] == str(root)
     assert 'disk exploded' in pref['last_problem']
-    assert ctl.status['tone'] == 'bad'
+    assert ctl.status['tone'] == 'caution'              # the textures were applied; only the colours were not
 
 
 @pytest.mark.colours
