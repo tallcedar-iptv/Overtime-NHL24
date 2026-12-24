@@ -22,6 +22,7 @@ from .suite_common import SuiteError
 PERF = {'on': bool, 'fps': bool, 'view': ('off', 'compact', 'detailed')}
 BACKUP_SUFFIX = '.hilals-1.0.2.stock'     # nhl24.exe.hilals-1.0.2.stock beside hilals' exe
 STAGED_SUFFIX = '.ot24-new'
+FIX_THEN_APPLY = ' When you have fixed this, press Apply Utah update.'
 UTAH_ASSET_DIR_DEFAULT = utah_bundle.DIR
 
 
@@ -137,7 +138,8 @@ class SetupCtl(Part):
                        'textures': utah.get('textures', 0), 'where': list(utah.get('builds') or []),
                        'colours': {'applied': bool(colours.get('applied')), 'root': colours.get('root', ''),
                                    'when': colours.get('when', ''), 'backup': colours.get('backup_dir', ''),
-                                   'problem': colours.get('last_problem', '') if colours.get('state') == 'problem' else ''},
+                                   'problem': (colours['last_problem'] + FIX_THEN_APPLY)
+                                   if colours.get('state') == 'problem' and colours.get('last_problem') else ''},
                        'exe': None if hilals is None else self._exe_view(hilals)}
         out['problems'] = launch.problems(now)
         out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())
@@ -974,7 +976,7 @@ class SetupCtl(Part):
                 cpref['last_problem'] = colours.get('problem', '')
                 cpref['state'] = 'problem'
                 cpref['problem_root'] = colours.get('root', '')
-                cnote = f" Utah team colours were not changed: {colours.get('problem', '')}"
+                cnote = f" Utah team colours were not changed: {colours.get('problem', '')}{FIX_THEN_APPLY}"
             tone = 'caution' if (state == 'failed' or cstate == 'problem') else 'good'
             text = (f"Utah Mammoth textures applied to {', '.join(result['builds'])}: {result['textures']} textures each"
                     + ' (bundled with Overtime).'

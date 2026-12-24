@@ -60,3 +60,35 @@ def test_an_unexpected_error_inside_the_colour_half_is_a_plain_problem_and_textu
     assert ctl.prefs['setup']['utah']['textures'] == 2                  # the textures half still finished
     assert 'Access is denied' in ctl.parts['setup'].view()['utah']['colours']['problem']
     assert ctl.status['tone'] == 'caution'
+
+
+@pytest.mark.colours
+def test_the_problem_line_says_what_to_press_and_check_lets_one_more_attempt_run(fresh, monkeypatch, tmp_path):
+    home, hajdeo, ctl, api = fresh
+    root = _game(tmp_path, monkeypatch)
+    vram, _ = add_vram(home, ctl)
+    set_textures(vram, ('a.dds', 'b.dds'))
+    monkeypatch.setattr(suite_oodle, 'available', lambda: False)
+    monkeypatch.setattr(suite_oodle, 'discover', lambda *a, **k: None)
+    monkeypatch.setattr(suite_oodle, 'status', lambda: {'problem': 'The Oodle library is needed.'})
+    for _ in range(3):
+        api.setup_look()
+        settle(ctl)
+    line = ctl.parts['setup'].view()['utah']['colours']['problem']
+    assert line.startswith('The Oodle library is needed.')
+    assert line.endswith('When you have fixed this, press Apply Utah update.')
+    assert 'press Apply Utah update' in ctl.status['text']
+    # the player adds the DLL and presses Check: the stored problem is gone and one more attempt runs
+    monkeypatch.setattr(suite_oodle, 'available', lambda: True)
+    calls = []
+
+    def boom(*a, **k):
+        calls.append(1)
+        raise OSError(13, 'Access is denied')
+    monkeypatch.setattr(suite_gen4b, 'load_or_build_index', boom)
+    api.setup_refresh()
+    assert ctl.parts['setup'].view()['utah']['colours']['problem'] == ''
+    for _ in range(3):
+        api.setup_look()
+        settle(ctl)
+    assert len(calls) == 1
