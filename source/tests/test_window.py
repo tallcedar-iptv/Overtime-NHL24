@@ -295,3 +295,36 @@ def test_controller_shutdown_flushes_every_part_then_the_settings_even_if_one_fa
     ctl.flush_prefs = lambda: seen.append('prefs')
     ctl.shutdown()
     assert seen == ['part', 'part', 'prefs']
+
+
+# --- the preview byte cache ---------------------------------------------------------------------------------------
+def test_preview_byte_cache_rereads_a_changed_file_and_stays_under_its_byte_limit(tmp_path, monkeypatch):
+    from overtime_roster.window import server
+    monkeypatch.setattr(server, '_BYTES', {})
+    monkeypatch.setattr(server, '_BYTES_LIMIT', 100)
+    one = tmp_path / 'a.swf'
+    one.write_bytes(b'x' * 40)
+    assert server._asset_bytes(str(one)) == b'x' * 40
+    assert server._asset_bytes(str(one)) is server._asset_bytes(str(one))      # served from memory
+    one.write_bytes(b'y' * 41)                                                  # another size: another key
+    assert server._asset_bytes(str(one)) == b'y' * 41
+    two = tmp_path / 'b.swf'
+    two.write_bytes(b'z' * 60)
+    server._asset_bytes(str(two))
+    assert sum(len(b) for b in server._BYTES.values()) <= 100
+    big = tmp_path / 'big.wasm'
+    big.write_bytes(b'w' * 101)
+    assert server._asset_bytes(str(big)) == b'w' * 101
+    assert all(key[0] != str(big) for key in server._BYTES)                    # too large to keep
+    for i in range(20):
+        (tmp_path / f'{i}.png').write_bytes(b'p')
+        server._asset_bytes(str(tmp_path / f'{i}.png'))
+    assert len(server._BYTES) <= server._BYTES_MAX
+
+
+def test_preview_cache_is_immutable_only_for_hashed_ruffle_files():
+    from overtime_roster.window import server
+    assert 'immutable' in server.preview_cache('ruffle/0123456789abcdef0123.wasm', '.wasm')
+    assert 'immutable' in server.preview_cache('ruffle/core.ruffle.0123456789abcdef0123.js', '.js')
+    for rel, ext in (('ruffle/ruffle.js', '.js'), ('espn.swf', '.swf'), ('preview.html', '.html')):
+        assert 'immutable' not in server.preview_cache(rel, ext)

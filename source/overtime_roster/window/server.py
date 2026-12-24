@@ -63,6 +63,7 @@ def logo_bytes(name):
 
 _BYTES = {}          # (path, mtime_ns, size) -> bytes of one preview asset; at most _BYTES_MAX entries
 _BYTES_MAX = 8
+_BYTES_LIMIT = 24 * 1024 * 1024     # ... and at most this many bytes together (the oldest go first)
 _BYTES_LOCK = threading.Lock()
 
 
@@ -75,8 +76,10 @@ def _asset_bytes(path):
         return body
     with open(path, 'rb') as f:
         body = f.read()
+    if len(body) > _BYTES_LIMIT:
+        return body
     with _BYTES_LOCK:
-        if len(_BYTES) >= _BYTES_MAX:
+        while _BYTES and (len(_BYTES) >= _BYTES_MAX or sum(map(len, _BYTES.values())) + len(body) > _BYTES_LIMIT):
             _BYTES.pop(next(iter(_BYTES)), None)
         _BYTES[key] = body
     return body
