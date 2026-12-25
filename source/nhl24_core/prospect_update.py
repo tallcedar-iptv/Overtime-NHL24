@@ -41,15 +41,27 @@ PROSPECT_TAGS = ('YKzW', 'vgWu', 'ccjU', 'tTfW', 'VrPQ', 'dbBW', 'AEHM', 'QOur',
 POSITION_MAP = {'C': 'C', 'LW': 'LW', 'RW': 'RW', 'LD': 'LD', 'RD': 'RD', 'D': 'LD', 'F': 'C', 'G': 'G'}
 
 
-def load_plan(dataset=None, dataset_path=None, as_of=None):
+def load_dataset_with_csv(dataset=None, dataset_path=None, csv_folder=None):
+    """The canonical dataset (bundled seed by default) with a hand-filled CSV folder upserted over it, if given.
+
+    CSV rows win over the seed for the cells they fill; blank cells keep the seed's facts (see
+    docs/PROSPECT_CSV_IMPORT.md).  Raises prospect_data.CsvImportError listing every bad cell.
+    """
+    if dataset is None:
+        dataset = prospect_data.load_dataset(dataset_path)
+    if csv_folder:
+        dataset = prospect_data.import_csv_folder(csv_folder, base_dataset=dataset)
+    return dataset
+
+
+def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None):
     """Load/enrich the canonical dataset and evaluate every default-pool prospect.
 
     Returns {'dataset_id','as_of','entries','skipped'} where each entry has the canonical
     prospect and the full prospect_model result.  Prospects outside the default pool
     (e.g. a non-target 2028 context player) are skipped with a reason.
     """
-    if dataset is None:
-        dataset = prospect_data.load_dataset(dataset_path)
+    dataset = load_dataset_with_csv(dataset, dataset_path, csv_folder)
     enriched = prospect_data.enrich_dataset(dataset)
     date = as_of or enriched.get('as_of_date') or enriched.get('generated_at_utc', '')[:10]
     entries, skipped = [], []
@@ -534,9 +546,9 @@ def _plan_entry(world, preview, prospect, result, lookup, existing, planned=None
             'desired': desired, 'result': result, 'prospect': prospect}
 
 
-def preview(world, dataset=None, dataset_path=None, as_of=None):
-    """Plan the prospects update against `world` without changing it."""
-    loaded = load_plan(dataset=dataset, dataset_path=dataset_path, as_of=as_of)
+def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None):
+    """Plan the prospects update against `world` without changing it (`csv_folder`: your own CSV prospects)."""
+    loaded = load_plan(dataset=dataset, dataset_path=dataset_path, as_of=as_of, csv_folder=csv_folder)
     lookup = _team_lookup(world)
     by_birth = {}
     existing = _existing_index(world, by_birth)
@@ -564,7 +576,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None):
     classes = sorted({_game_draft_year(_draft_class_year(entry['prospect'], meta), meta)
                       for entry in loaded['entries']})
     return {'dataset_id': loaded.get('dataset_id'), 'dataset_hash': loaded.get('dataset_hash'),
-            'as_of': loaded.get('as_of'), 'source': SOURCE_LABEL,
+            'as_of': loaded.get('as_of'), 'source': SOURCE_LABEL + (' + your CSV folder' if csv_folder else ''),
             'target_year': target_year, 'game_target_year': GAME_TARGET_DRAFT_YEAR,
             'draft_classes': classes,
             'counts': counts, 'changes': changes, 'skipped': skipped,
