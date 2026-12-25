@@ -11,7 +11,7 @@ import json
 import os
 import time
 
-from . import codec, lineups, players, slots, sources, strategy, update
+from . import codec, lineups, players, slots, sources, strategy, timeshift, update
 from .errors import EditError, SaveError, SlotError, SyncError
 from .vendor.rostertool import eaattr, leagues
 from .world import CODES, NUMBERS, ROW_LIMIT, ROWS, World
@@ -677,8 +677,11 @@ class Roster:
 
     def _plan(self, world, skip=(), take=()):
         data, on, clubs = self._update
-        return update.Run(world, data, on, clubs, self._hand_now(), skip, take, bases=self._bases,
-                          rating_model=getattr(self, '_rating_model', 'centre_ice')).run()
+        hand = self._hand_now()
+        # a time-shifted roster is matched to the real NHL on real dates and put back on its calendar after
+        return timeshift.on_real_dates(world, lambda w: update.Run(
+            w, data, on, clubs, hand, skip, take, bases=self._bases,
+            rating_model=getattr(self, '_rating_model', 'centre_ice')).run())
 
     def apply_update(self, skip=(), take=(), progress=None):
         if self._update is None:

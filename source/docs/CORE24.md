@@ -190,7 +190,7 @@ id, first and last name match the open roster.
 ## Update to today's NHL
 
 One pair of calls brings the open roster up to today's real rosters: `preview_update` downloads, works everything out and
-changes nothing; `apply_update` does it as one undo step. On the default path nobody's ratings are changed; the
+changes nothing; `apply_update` does it as one undo step. On a time-shifted roster (docs/TIMESHIFT.md) both match players on real dates and put the roster back on its calendar afterwards. On the default path nobody's ratings are changed; the
 `ratings` switch (off by default) is the one exception. The app presents exactly two modes: **Roster update** and
 **Roster + ratings**. Roster + ratings runs today's roster/line update and the calibrated Raw-stat Ratings
 model for every NHL and AHL player in the same preview/apply/undo step (MoneyPuck.com public `seasonSummary` CSVs +
