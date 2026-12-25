@@ -251,8 +251,34 @@ def distribution(rows):
 
 
 # --- the in-game probe ------------------------------------------------------------------------------------------------
-PROBE_PLAYERS = ('Landon DuPont', 'Michael Hage', 'Dean Letourneau', 'Jayden Perron', 'William Whitelaw',
-                 'Danny Nelson', 'Logan Sawyer', 'Joshua Ravensbergen', 'Will Zellers', 'Julius Sumpf', 'Tarin Smith')
+PROBE_ANCHORS = ('Landon DuPont', 'Michael Hage', 'Dean Letourneau')
+
+
+def probe_players(rows, k=12, within=80):
+    """Names worth looking up on the board: the anchors, then (greedily) the players that add the most pairs the two
+    BOARD_KEYS put in opposite order (then the ones the keys place furthest apart), among those either key puts in
+    its first `within`. Players tied with one already
+    chosen under either key are skipped, since a tie tells nothing."""
+    ranks = [expected_ranks(rows, h) for h in KEY_OF_HYPOTHESIS]
+    names = [r['name'] for r in rows]
+    chosen = [names.index(n) for n in PROBE_ANCHORS if n in names]
+    pool = [i for i in range(len(rows)) if min(r[i] for r in ranks) <= within and i not in chosen]
+
+    def gain(i):
+        n = 0
+        for j in chosen:
+            a, b = (r[i] - r[j] for r in ranks)
+            if a == 0 or b == 0:
+                return -1
+            n += (a > 0) != (b > 0)
+        return n
+    while len(chosen) < k and pool:
+        best = max(pool, key=lambda i: (gain(i), abs(ranks[0][i] - ranks[1][i]), -min(r[i] for r in ranks)))
+        if gain(best) < 0:
+            break
+        chosen.append(best)
+        pool.remove(best)
+    return [names[i] for i in chosen]
 
 
 def probe(rows, observed):
@@ -272,18 +298,37 @@ def probe(rows, observed):
     return sorted(out, key=lambda t: -(t[1] if t[1] == t[1] else -9))
 
 
-def verdict(scores, margin=0.2):
-    """The BOARD_KEY the probe supports, or None. `scores` from `probe`. Only H1 and H2 map to a key; the best must be
-    one of them, at least 0.5, and `margin` ahead of the other of the two (otherwise the board did not tell them
-    apart)."""
-    scores = dict(scores)
-    best = max(KEY_OF_HYPOTHESIS, key=lambda h: scores.get(h, float('nan')) if scores.get(h) == scores.get(h) else -9)
-    other = next(h for h in KEY_OF_HYPOTHESIS if h != best)
-    top, second = scores.get(best), scores.get(other)
-    if top != top or top < 0.5:
+def decisive_pairs(rows, observed):
+    """Pairs of seen players that the two BOARD_KEYS put in opposite order, and which key the board agreed with:
+    {'tier': n, 'overall': n}. Ties on either side are left out (the game's tie-break is unknown)."""
+    by_name = {r['name']: i for i, r in enumerate(rows)}
+    names = [n for n in observed if n in by_name]
+    ranks = {k: expected_ranks(rows, h) for h, k in KEY_OF_HYPOTHESIS.items()}
+    votes = {k: 0 for k in ranks}
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            seen = observed[a] - observed[b]
+            pred = {k: r[by_name[a]] - r[by_name[b]] for k, r in ranks.items()}
+            if seen == 0 or any(v == 0 for v in pred.values()) or (pred['tier'] > 0) == (pred['overall'] > 0):
+                continue
+            for k, v in pred.items():
+                votes[k] += (v > 0) == (seen > 0)
+    return votes
+
+
+def verdict(rows, observed, need=3, share=0.75):
+    """The BOARD_KEY the board supports, or None when it did not tell them apart: at least `need` decisive pairs, and
+    `share` of them for one key. None as well when the age-discounted hypothesis fits the whole order better than both
+    keys (then reordering would not help; see docs/PROSPECTS.md)."""
+    votes = decisive_pairs(rows, observed)
+    total = sum(votes.values())
+    if total < need:
         return None
-    if any(s == s and s > top for h, s in scores.items() if h not in KEY_OF_HYPOTHESIS):
+    key = max(votes, key=votes.get)
+    if votes[key] < share * total:
         return None
-    if second == second and top - second < margin:
+    scores = dict(probe(rows, observed))
+    age = scores.get('H4 age-discounted', float('nan'))
+    if age == age and all(age > scores[h] for h in KEY_OF_HYPOTHESIS):
         return None
-    return KEY_OF_HYPOTHESIS[best]
+    return key

@@ -3,12 +3,13 @@
 Off by default. Check previews the bundled credited draft-class seed against the open roster (no network, no writes);
 Apply creates/updates the default-pool prospects in the open roster as one edit for Save/Undo; nothing is saved here.
 The dataset/model and headless game-apply engine live in nhl24_core (prospect_data.py, prospect_model.py,
-prospect_update.py); this part only exposes them in Patch.
+prospect_update.py); this part only exposes them in Patch. The draft-board options (off by default) reorder each class's
+own ratings by public rankings (prospect_board.py); they only change what the next Check plans.
 """
 import os
 
 import nhl24_core as core
-from nhl24_core import prospect_data, prospect_update, timeshift
+from nhl24_core import prospect_board, prospect_data, prospect_update, timeshift
 
 from .registry import Part
 from .shell import friendly_date
@@ -40,7 +41,8 @@ class ProspectUpdateCtl(Part):
     SLICES = {'prospectupdate': 'view'}
     CALLS = {'prospectupdate_toggle': 'set_enabled', 'prospectupdate_check': 'check',
              'prospectupdate_apply': 'apply', 'prospectupdate_undo': 'undo',
-             'prospectupdate_csv': 'set_csv_folder', 'prospectupdate_templates': 'save_templates'}
+             'prospectupdate_csv': 'set_csv_folder', 'prospectupdate_templates': 'save_templates',
+             'prospectupdate_board': 'set_board'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -84,6 +86,33 @@ class ProspectUpdateCtl(Part):
         if not on:
             self.plan = None
             self.problem = ''
+        self._push()
+        return None
+
+    def board(self):
+        """The draft-board options the player picked: {'order': bool, 'certainty': bool}, both off by default."""
+        prefs = self._prefs()
+        return {'order': bool(prefs.get('board_order', False)), 'certainty': bool(prefs.get('board_certainty', False))}
+
+    def board_option(self):
+        """`prospect_update.load_plan`'s `board` for the options picked, or None when the order is off (then the plan is
+        made exactly as without these options)."""
+        b = self.board()
+        if not b['order']:
+            return None
+        return {'certainty': prospect_board.CERTAINTY if b['certainty'] else 0}
+
+    def set_board(self, name, on):
+        """Order real prospects by public rankings ('order'), and make the strongest first-rounders one likelihood step
+        surer ('certainty', only used with the order). The next Check uses them; nothing is changed until Apply."""
+        if self.ctl.busy:
+            return self._refuse(f'Wait for this to finish first: {self.ctl.busy}')
+        if name not in ('order', 'certainty'):
+            return self._refuse('There is no such option.')
+        self._remember(**{f'board_{name}': bool(on)})
+        self.plan = None
+        self.plan_state = None
+        self.problem = ''
         self._push()
         return None
 
@@ -140,6 +169,7 @@ class ProspectUpdateCtl(Part):
         if not self.enabled():
             return self._refuse('Switch on the prospects update first.')
         folder = self.csv_folder()
+        board = self.board_option()
         if folder and not os.path.isdir(folder):
             return self._refuse(f'Your prospects CSV folder is not there any more: {folder}')
         self.running = 'check'
@@ -148,7 +178,8 @@ class ProspectUpdateCtl(Part):
         def work():
             with c.lock:
                 # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
-                plan = timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None)
+                plan = timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None,
+                                                       **({'board': board} if board else {}))
             for row in prospect_data.template_example_rows(folder) if folder else []:
                 where, name = row.split(' (', 1)
                 plan['skipped'] = list(plan.get('skipped') or []) + [{
@@ -305,9 +336,9 @@ class ProspectUpdateCtl(Part):
                                 'text': item.get('reason', ''), 'reason': item.get('reason', '')})
             meta = {'dataset_id': plan.get('dataset_id', ''), 'as_of': plan.get('as_of', ''),
                     'source': plan.get('source', ''), 'target_year': plan.get('target_year', 2027),
-                    'draft_classes': plan.get('draft_classes', [])}
+                    'draft_classes': plan.get('draft_classes', []), 'board': plan.get('board')}
         return {'enabled': enabled, 'roster': roster_name if roster_open else '', 'roster_open': roster_open,
-                'csv_folder': self.csv_folder(),
+                'csv_folder': self.csv_folder(), 'board': self.board(),
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,
                 'counts': counts, 'changes': changes, 'skipped': skipped,
                 'classes': (plan or {}).get('classes') or [],

@@ -231,6 +231,23 @@ async function saveProspectsTemplates() {
   if (path && path.trim()) await call('prospectupdate_templates', path.trim());
 }
 
+const BOARD_HELP = "Reorders each draft class's own ratings so the players the public rankings put first get the best of them. It adds no potential: the class has the same ratings as before, on other players.";
+const SURER_HELP = 'Up to 32 players per class with strong public rankings get one likelihood step. It never changes a role or an overall.';
+
+function BoardOptions({ u, busy }) {
+  const b = u.board || {};
+  return html`<div class="gp-prospects-board">
+    <div class="gp-prospects-opt">
+      <${Checkbox} on=${!!b.order} disabled=${busy} onChange=${(on) => call('prospectupdate_board', 'order', on)}>Order real prospects by public rankings<//>
+      <${Info} text=${BOARD_HELP} label="What ordering by public rankings does"/>
+    </div>
+    <div class="gp-prospects-opt">
+      <${Checkbox} on=${!!b.certainty} disabled=${busy || !b.order} onChange=${(on) => call('prospectupdate_board', 'certainty', on)}>Make the strongest first-rounders surer<//>
+      <${Info} text=${SURER_HELP} label="What making first-rounders surer does"/>
+    </div>
+  </div>`;
+}
+
 const PROSPECTS = [
   { head: 'What it adds', items: [
     "Adds the bundled, credited draft prospects to the open roster in the game's fixed calendar: each real draft class is written as the game's draft class three years earlier (2027 as 2024, 2028 as 2025, up to 2030 as 2027), and unsigned drafted amateurs join the 2027 class.",
@@ -241,6 +258,11 @@ const PROSPECTS = [
     'No network. Check only compares, Apply makes one edit you can undo, and nothing is written until Save.',
     'Then load this custom roster in NHL 24 under Customize Rosters and start a new Franchise or Season. Existing Franchise saves keep their old draft class.',
     "Run it again on an older prospects save: it moves prospects written under their real year into the game's years and adds team rows to players that were team-0 only.",
+  ] },
+  { head: 'Draft-board order', items: [
+    "Off by default. On, each draft class keeps exactly the ratings the model gave it, but they are handed out again so the players the public rankings put first get the best of them (forwards, defence and goalies each among themselves). Nobody's potential goes up; a player can get a lower overall or role than before.",
+    'Surer first-rounders (needs the order): up to 32 players per class whom two or more public lists rank, or whom an NHL club drafted in the first two rounds, get one likelihood step. It never changes a role or an overall, and it is the only part that can raise a peak (by one or two).',
+    "Both change only what the next Check plans. Turn them off and press Check again to go back to the model's own ratings.",
   ] },
   { head: 'Your own prospects', items: [
     'A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, put your own players in place of the example rows (the examples are never added), then add the folder and press Check.',
@@ -271,6 +293,7 @@ function ProspectsCard({ u }) {
             Apply ${(counts.add || 0) + (counts.update || 0)} ${((counts.add || 0) + (counts.update || 0)) === 1 ? 'change' : 'changes'}<//>
           <${Button} kind="gold-line" disabled=${!u.can.undo} onClick=${() => call('prospectupdate_undo')}>Undo prospects edit<//>
         </div>
+        <${BoardOptions} u=${u} busy=${busy}/>
         <div class="gp-prospects-csv">
           <span class="small-note">Your own prospects: ${u.csv_folder ? html`<b>${u.csv_folder}</b>` : 'none (bundled prospects only)'}</span>
           <${Button} kind="gold-line" disabled=${busy} onClick=${pickProspectsCsv}>${u.csv_folder ? 'Change CSV folder' : 'Add a CSV folder'}<//>
@@ -285,6 +308,8 @@ function ProspectsCard({ u }) {
           <${Tag}>${counts.update || 0} updated<//>
           <${Tag}>${counts.same || 0} already up to date<//>
           <${Tag} tone=${counts.skip ? 'caution' : ''}>${counts.skip || 0} skipped<//>
+          ${meta.board && html`<${Tag} title="Players who carry another player's ratings from their own class">${meta.board.reordered} ordered by public rankings<//>`}
+          ${meta.board && meta.board.certainty > 0 && html`<${Tag}>${meta.board.surer} surer first-rounders<//>`}
           ${meta.dataset_id && html`<span class="small-note">${meta.dataset_id}${meta.as_of ? ` · as of ${meta.as_of}` : ''}</span>`}
         </div>`}
         ${u.checked && (u.classes || []).length > 0 && html`<div class="gp-prospects-classes">
