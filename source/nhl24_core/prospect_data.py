@@ -315,14 +315,78 @@ def _weight_lb(kg):
     return int(round(value * 2.20462)) if value else None
 
 
+_SUMMED = ('gp', 'goals', 'assists', 'points', 'pim', 'shots_against', 'goals_against', 'saves', 'minutes', 'wins',
+           'losses', 'ot_losses', 'shutouts')
+_SCORING = ('goals', 'assists', 'points')
+
+
+def _row_league(row):
+    return canonical_league_id(row.get('league_id'), row.get('league_name')) or str(row.get('league_id') or '').lower()
+
+
+def _games(row):
+    return int(row.get('gp') or 0)
+
+
+def _total(rows):
+    """The sum of several stints in one league; rates are averaged by games."""
+    main = max(rows, key=_games)
+    if len(rows) == 1:
+        return main
+    out = dict(main)
+    for key in _SUMMED:
+        values = [r.get(key) for r in rows]
+        if any(v is not None for v in values):
+            out[key] = sum(v or 0 for v in values)
+    for key in ('sv_pct', 'gaa'):
+        known = [(r[key], _games(r)) for r in rows if r.get(key) is not None]
+        if known:
+            out[key] = round(sum(v * gp for v, gp in known) / sum(gp for _v, gp in known), 4)
+    return out
+
+
+def season_totals(prospect):
+    """One regular-season row per season with games, newest first: what the model and the derived features read.
+
+    The same stats listed twice (one league under two spellings, one team) count once; stints with two teams of a
+    league add up; a season split between leagues is put on the scale of the one with the most games, so its NHL
+    equivalency is the games-weighted one (a goalie keeps that league's games only).
+    """
+    listed = {}
+    for row in prospect.get('seasons', []):
+        if row.get('season_type') != 'regular_season' or _games(row) <= 0:
+            continue
+        row = dict(row)
+        if row.get('points') is None and (row.get('goals') is not None or row.get('assists') is not None):
+            row['points'] = (row.get('goals') or 0) + (row.get('assists') or 0)
+        key = (str(row.get('season') or ''), _row_league(row), _norm_team_name(row.get('team')))
+        if key not in listed or _games(row) > _games(listed[key]):
+            listed[key] = row
+    seasons = {}
+    for (season, league, _team), row in listed.items():
+        seasons.setdefault(season, {}).setdefault(league, []).append(row)
+    goalie = str((prospect.get('identity') or {}).get('position_group')) == 'G'
+
+    def factor(row):
+        return LEAGUE_FACTORS.get(_model_league(row.get('league_id'), row.get('league_name')),
+                                  LEAGUE_FACTORS['UNKNOWN'])
+    out = []
+    for season in sorted(seasons, reverse=True):
+        leagues = sorted((_total(rows) for rows in seasons[season].values()), key=_games, reverse=True)
+        main = leagues[0]
+        if len(leagues) > 1 and not goalie:
+            main = dict(main)
+            for key in _SCORING:
+                main[key] = sum((r.get(key) or 0) * factor(r) for r in leagues) / factor(leagues[0])
+            main['gp'] = sum(_games(r) for r in leagues)
+        out.append(main)
+    return out
+
+
 def _model_seasons(prospect):
     out = []
-    for row in prospect.get('seasons', []):
-        if row.get('season_type') != 'regular_season':
-            continue
-        gp = int(row.get('gp') or 0)
-        if gp <= 0:
-            continue
+    for row in season_totals(prospect):
+        gp = _games(row)
         goals, assists = row.get('goals'), row.get('assists')
         out.append({
             'season': row.get('season'),
@@ -503,6 +567,10 @@ def same_person_names(first_a, last_a, first_b, last_b):
     return same_first(fa, fb)
 
 
+def _norm_team_name(text):
+    return re.sub(r'[^a-z0-9]', '', _plain(text))
+
+
 def _record_weight(p):
     rows = [r for r in p.get('seasons', []) if r.get('season_type') == 'regular_season']
     latest = max((str(r.get('season') or '') for r in rows), default='')
@@ -555,13 +623,6 @@ def _age_decimal(born, on_year, on_month=9, on_day=15):
     except (TypeError, ValueError):
         return None
     return round((on - b).days / 365.2425, 2)
-
-
-def _season_rows(prospect):
-    rows = [r for r in prospect.get('seasons', []) if r.get('season_type') == 'regular_season'
-            and int(r.get('gp') or 0) > 0]
-    rows.sort(key=lambda r: (str(r.get('season') or ''), int(r.get('gp') or 0)), reverse=True)
-    return rows
 
 
 def _season_nhle(row, group):
@@ -617,7 +678,7 @@ def derive_features(dataset, computed_at=None):
     as_of = out.get('as_of_date') or stamp[:10]
     primary_nhle_by_league = {}
     for p in out.get('prospects', []):
-        rows = _season_rows(p)
+        rows = season_totals(p)
         if rows:
             nhle, _factor = _season_nhle(rows[0], (p.get('identity') or {}).get('position_group'))
             if nhle is not None:
@@ -631,7 +692,7 @@ def _derive_one(prospect, as_of, stamp, cohorts):
     ident = prospect.get('identity') or {}
     status = prospect.get('status') or {}
     group = ident.get('position_group') or 'F'
-    rows = _season_rows(prospect)
+    rows = season_totals(prospect)
     current = rows[0] if rows else None
     prior = None
     if current:
@@ -642,7 +703,8 @@ def _derive_one(prospect, as_of, stamp, cohorts):
     flags = []
     if ident.get('birth_date') is None:
         flags.append('missing_birth_date')
-    if current and sum(1 for r in rows if r.get('season') == current.get('season')) > 1:
+    if current and sum(1 for r in prospect.get('seasons', []) if r.get('season_type') == 'regular_season'
+                       and r.get('season') == current.get('season')) > 1:
         flags.append('multiple_rows_primary_season')
     if current is None:
         flags.append('no_regular_season_stats')
@@ -1180,10 +1242,6 @@ def template_example_rows(folder):
             for line, row in rows if _is_example_row(row)]
 
 
-def _norm_team_name(text):
-    return re.sub(r'[^a-z0-9]', '', _plain(text))
-
-
 def _same_row(rows, item, fields):
     """The one row of `rows` that `item` corrects, or None. Every field the item fills must agree; a team may be
     written shorter or longer ('Kitchener' / 'Kitchener Rangers' / 'KIT')."""
@@ -1415,7 +1473,8 @@ def import_csv_folder(folder, base_dataset=None):
         same = [r for r in p.get('seasons', []) if r.get('season') == season and r.get('season_type') == season_type
                 and (canonical_league_id(r.get('league_id'), r.get('league_name'))
                      or str(r.get('league_id')).lower()) == league]
-        old = _same_row(same, {'team': team}, ())
+        copies = [r for r in same if team and _norm_team_name(r.get('team')) == _norm_team_name(team)]
+        old = max(copies, key=_games) if copies else _same_row(same, {'team': team}, ())
         if old is None:
             for column, value in (('team', team), ('gp', item['gp'])):
                 if value is None and not _clean(row.get(column)):
@@ -1439,7 +1498,8 @@ def import_csv_folder(folder, base_dataset=None):
                     break
         if merged.get('sv_pct') is not None and not 0 <= merged['sv_pct'] <= 1:
             check.bad(where, 'shots_against', row.get('shots_against'), 'is smaller than the saves or goals against')
-        p['seasons'] = sorted([r for r in p.get('seasons', []) if r is not old] + [merged], key=lambda r: tuple(
+        gone = copies + [old]
+        p['seasons'] = sorted([r for r in p.get('seasons', []) if all(r is not x for x in gone)] + [merged], key=lambda r: tuple(
             str(r.get(k) or '') for k in ('season', 'season_type', 'league_id', 'team')))
         credit(item.get('source_id'))
 
