@@ -227,6 +227,24 @@ def test_the_local_build_is_only_shown(app, web, tmp_path, monkeypatch):
     assert 'error' in api.patch_update('hajdeo-vram') and 'error' in api.patch_rollback('hajdeo-vram')
 
 
+
+def test_the_local_build_says_a_newer_hajdeo_whatever_its_own_version(app, web, tmp_path, monkeypatch):
+    """The Tallcedar-native nhl24.exe carries its own version (1.1.1 in emulator/dist), not HajDEO's: a newer HajDEO
+    on GitHub is compared with the HajDEO it was built from."""
+    from fake_builds import make_build
+    _root, _ctl, _api = app
+    vram = make_build(tmp_path / 'dist', 'hajdeo')
+    monkeypatch.setenv('OT24_VRAM_ROOT', str(vram))
+    real = patch_ctl.product_version
+    monkeypatch.setattr(patch_ctl, 'product_version',
+                        lambda path: '1.1.1' if os.path.dirname(os.path.abspath(path)) == str(vram) else real(path))
+    _host, ctl, api = app_main.build(reopen=False)
+    checked(ctl, api)
+    r = row(ctl, 'hajdeo-vram')
+    assert r['installed'] == '1.1.1'
+    assert 'HajDEO 0.9.6 is out' in r['state'], r['state']
+
+
 # --- update and roll back
 def test_update_changes_program_files_only_and_roll_back_restores_them(app, web):
     root, ctl, api = app
