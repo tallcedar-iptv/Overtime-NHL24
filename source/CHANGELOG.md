@@ -17,7 +17,7 @@
 - AHL players get a rough rating on a new scale, always marked low confidence. The old scale rated call-ups about 5
   points too low.
 - Players with no usable numbers keep their rating. The written overall still equals the overall NHL 24 works out from
-  the attributes. `ratings.json` is calibration-only: the app never reads it.
+  the attributes.
 - On a test against a published rating list that was kept out of the fit, the average miss is about 1 point and 97% of
   players are within 3. Goalies are less close than skaters.
 
