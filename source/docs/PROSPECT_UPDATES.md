@@ -235,6 +235,10 @@ Update tests/docs when counts change:
 - `docs/PROSPECTS.md`, this file's snapshot counts, `README.md`/`CHANGELOG.md` for the release version.
 - `NOTICE.md` and `source/NOTICE.md` credits.
 
+After a refresh, also run `python tools/draft_board_probe.py --sheet tools/draft_board_probe_sheet.csv` so the
+draft-board probe sheet names players of the new data (`tests/core24/test_prospect_board.py` checks it is current), and
+keep `test_prospect_board.py` passing: the board order must stay a permutation of each class's own ratings.
+
 ## Step 7 — build and release (only when the owner asks)
 
 - Bump version in `source/overtime_roster/__init__.py`, `source/pyproject.toml`, static tests, README/CHANGELOG.

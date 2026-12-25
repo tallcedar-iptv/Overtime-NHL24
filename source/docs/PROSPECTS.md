@@ -121,6 +121,49 @@ Every player has a published birth date and a source. The sources are listed in 
 On a copy of a real roster save the update adds 639 players and updates 38 who were there already. All of them go to CHL
 and European clubs, no other player's overall changes, and a second Check finds nothing to do.
 
+## Draft-board order (option, off by default)
+
+`nhl24_core/prospect_board.py`, on the Patch tab's Prospects card as **Order real prospects by public rankings** and
+**Make the strongest first-rounders surer**. Both are off by default; off, the plan is made exactly as before
+(`load_plan(board=None)`; the same plan, byte for byte, as 0.1.29 on the bundled seed).
+
+What it fixes. The model derives role (`QoMA`), likelihood (`mBef`) and current overall from one number, the player's
+place, plus a few hand-set extras that are not monotone in it (+1 overall a year past 19, +1 likelihood for thin
+stats). Two players of one class can then sit on the game's board in the opposite order to the public lists; real
+players rated high on scoring alone can be pushed under the 2027 class's ranked players, or the other way round.
+
+What it does. `calibrate(entries, certainty=0)`: per real draft class and position group (F, D, G) the class's own
+(role, likelihood, overall) triples are sorted best first by `board_key` and handed out in real-board order: the
+public consensus rank where the player is on public lists, else the model's place (both on the scale of an NHL draft
+position). It is a permutation, so each class's distribution of overall, role, likelihood and peak is unchanged:
+nobody's potential goes up; some players get a lower overall or role than the model gave them. Peak, group ratings and
+attribute targets are made again from the new triple with the model's own rules, so a card stays one the game takes.
+
+The surer step (`certainty=32`, only with the order): the first 32 of each class's real board who have strong public
+evidence (two or more public lists, or an NHL first- or second-round pick whose stats the model could read) get one
+likelihood step; never a role or an overall. It is the only part that can raise a peak, by one or two (31 players on
+the bundled seed).
+
+What the player sees. The Check list says, for each reordered player, what the model gave him; the summary counts the
+reordered and surer players, and a note says that no rating was added. Apply, Undo and Save are the usual ones: the
+option changes only what the plan holds.
+
+**The one assumption.** How NHL 24 sorts its draft board is not published. `prospect_board.BOARD_KEY` is the key the
+order is built for: `'tier'` (role, then likelihood, then overall; the comment in `prospect_model.py`) or `'overall'`
+(CHANGELOG 0.1.23). It is `'tier'` until the in-game check says otherwise; changing it is that one line.
+
+The in-game check (`tools/draft_board_probe.py`, sheet `tools/draft_board_probe_sheet.csv`): apply the update with the
+option off, save, start a new Franchise and write each named player's position on the first draft's board in the sheet's
+`seen_position`. The sheet's players are picked (`probe_players`) so the two keys disagree on as many pairs as possible
+(8 on the bundled seed; `if_tier` / `if_overall` give each key's prediction among real players). Then
+`python tools/draft_board_probe.py tools/draft_board_probe_sheet.csv` counts which way each of those pairs went and names
+the key, or says the board did not tell them apart. If every 20+ year old sits far down whatever his ratings, the board
+has an age discount that reordering cannot fix (the H4 hypothesis); keep the option off then.
+
+Not in it: writing drafted-but-unsigned players as their NHL club's prospects ("rights mode") instead of putting them
+into the game's 2024 draft. That needs its own in-game check (that Franchise keeps an unsigned prospect with a past
+`YKzW` and `dbBW` = an NHL club, and lets that club sign him) and is only a proposal.
+
 ## Next steps
 
 1. Keep the bundled seed credited and facts-only. The 2030 class can grow once those players reach junior leagues.
