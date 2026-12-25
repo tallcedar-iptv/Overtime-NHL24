@@ -649,3 +649,29 @@ def test_a_slot_whose_stored_entries_say_current_keeps_growth_off_for_the_rest()
     bases = {str(i): {'start': 70, 'grow': False} for i in range(1, M.ROSTER_MIN + 1)}
     assert ci._slot_is_current(bases) and not ci._slot_is_current({str(i): {'start': 70} for i in range(1, 300)})
     assert not ci._slot_is_current({k: v for k, v in list(bases.items())[:M.ROSTER_MIN - 1]})
+
+
+# --- a player held up by the drop floor --------------------------------------------------------------------------------
+def test_a_capped_player_has_groups_that_give_the_written_overall():
+    """The floor holds the overall up, so the groups are lifted with it (the card must not be worth less than hFLF)."""
+    bad = dict(I_F_goals=0, I_F_xGoals=1, I_F_shotsOnGoal=20, I_F_primaryAssists=0, I_F_secondaryAssists=1,
+               OnIce_F_xGoals=8, OnIce_A_xGoals=45)
+    for pos, role in (('C', 'F'), ('D', 'D')):
+        free = M.rate(skater(pos=pos, role=role, **bad), REF)
+        rating = M.rate(skater(pos=pos, role=role, **bad), REF, S=95.0)
+        assert free.ovr < 95 - K.DROP_CAP == rating.ovr
+        assert M.ci_overall(role, rating.groups) == rating.ovr
+
+
+def test_the_written_overall_of_a_capped_player_is_the_one_his_attributes_give():
+    world, placed, data = fake_world_and_data()
+    season = ci.plan_estimated(world, placed, data, today=REF)['rows'][0]['season']
+    bases = {str(w): {'start': world.overall(w), 'written': world.overall(w), 'S': 95.0, 'season': season}
+             for w in (1, 2, 3, 4, 5, 6)}
+    rows = {r['id']: r for r in ci.plan_estimated(world, placed, data, bases=bases, today=REF)['rows']}
+    for w in (1, 2, 3, 4, 5, 6):
+        row = rows[w]
+        kind = overall.kind_of(world.group(w))
+        attrs = {**players.attrs_of(world, w), **{a['key']: a['new'] for a in row['attrs']}}
+        assert row['new_overall'] == 95 - K.DROP_CAP
+        assert ci.overall_of(kind, row['groups']) == row['new_overall'] == overall.value(kind, attrs)
