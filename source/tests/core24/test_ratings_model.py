@@ -276,6 +276,19 @@ def test_goalie_without_games_uses_the_roster_rating_and_age_and_has_no_groups()
     assert few.confidence == 'low' and few.reasons
 
 
+def test_a_goalie_with_one_to_three_games_is_rated_from_earlier_seasons_and_age_not_the_few_new_games():
+    for start in (65, 70, 75):
+        one = M.rate(goalie(gp=1, goals=0, ongoal=22, xg=2, start=start, seasons=1), REF)       # one shutout, no history
+        assert one.tier == 'prior' and one.confidence == 'low' and one.groups is None
+        assert abs(one.ovr - start) <= 5 and 'few games played (1)' in one.reasons[0]
+    backed = M.rate(goalie(gp=2, goals=4, ongoal=60, xg=5, start=70), REF)                      # two seasons of history
+    assert backed.tier == 'prior' and set(backed.groups) == set(M.GOALIE_GROUPS)
+    assert ci.overall_of('G', backed.groups) == backed.ovr
+    four = M.rate(goalie(gp=4, goals=0, ongoal=100, xg=10, start=70), REF)
+    assert four.tier == 'model'                                                                 # from four games on: the model
+    assert M.rate(goalie(gp=0, start=70, seasons=2), REF).tier == 'model'                      # no games this season: unchanged
+
+
 # --- plan_estimated on a made-up world ------------------------------------------------------------------------------------
 def fake_world_and_data():
     specs = [

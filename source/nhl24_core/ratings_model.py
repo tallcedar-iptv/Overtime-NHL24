@@ -434,11 +434,11 @@ def goalie_season(mp_row, club_row):
             'gs': _f(c['gamesStarted']) if c.get('gamesStarted') is not None else gp, 'w': _f(c.get('wins'))}
 
 
-def goalie_features(rec, ref):
-    """The goalie feature dict (see the constants for the names)."""
+def goalie_features(rec, ref, w=None):
+    """The goalie feature dict (see the constants for the names).  `w`: season weights (default the fitted ones)."""
     t = {k: 0.0 for k in ('gp', 'sa', 'ga', 'xg', 'reb', 'xreb', 'hdx', 'hdg', 'gs', 'w')}
     gp3 = 0.0
-    for m, c, wi in zip(_three(rec.get('mp')), _three(rec.get('club')), K.GOALIE['season_w']):
+    for m, c, wi in zip(_three(rec.get('mp')), _three(rec.get('club')), w or K.GOALIE['season_w']):
         s = goalie_season(m, c)
         if s:
             for k in t:
@@ -478,6 +478,20 @@ def _rate_goalie(rec, ref, S):
                                if rec.get('mp_down') else
                                'no goalie games in the last three seasons: rating from the roster rating and age'])
     const = K.GOALIE
+    if 0 < gp <= K.LOW_GP and sg is not None:
+        # one to three games this season say nothing: like a skater, the goalie is rated from his earlier seasons and
+        # his roster rating and age (a 70 backup with one shutout must not become a 79)
+        later = dict(rec, mp=[None] + _three(rec.get('mp'))[1:], club=[None] + _three(rec.get('club'))[1:])
+        pf, pgp, _a, _age = goalie_features(later, ref, w=(0.0, 0.7, 0.3))
+        groups, prior = None, sg
+        if pgp > 0:
+            groups = dict(zip(GOALIE_GROUPS, groups_from(pf, const)))
+            prior = (sg + ci_overall('G', groups)) / 2
+        S_used = S if S is not None else prior
+        ovr = max(40, min(99, _round(_damp(prior, S_used))))
+        return Rating(ovr=ovr, groups=shift_groups('G', groups, ovr) if groups else None, tier='prior',
+                      confidence='low', prior=prior, S=round(S_used, 2),
+                      reasons=[f'few games played ({int(gp)}): rating from earlier seasons and age'])
     g = dict(zip(GOALIE_GROUPS, groups_from(feats, const)))
     model = float(ci_overall('G', g))
     value, tier = model, 'model'

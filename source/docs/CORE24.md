@@ -294,7 +294,9 @@ roster rating was changed by hand. A rise over `S` counts in full, a fall counts
 6 below `S`. Every run is worked out again from the raw numbers, so the same input always gives the same result.
 **Goalies.** MoneyPuck.com goals saved above expected per shot, shrunk save percentage, high-danger and rebound control,
 games, start share and wins from NHL.com, AHL save percentage and games, age: ridge (lambda 15) to reflex, control and
-athletics. A goalie with no games in three seasons gets the prior (roster rating plus growth), no groups.
+athletics. A goalie with no games in three seasons gets the prior (roster rating plus growth), no groups. A goalie with one to three games
+this season is rated like a thin skater: the mean of his earlier seasons' model number and the roster rating plus growth
+(only the roster rating when there are no earlier seasons), low confidence.
 **Confidence.** high: 20+ games and 15+ ice hours (goalies 10+ games); medium: more than 3 games and 5+ hours, or the
 club-stats fallback; low: the prior path, any AHL player, a thin sample. `groups` is empty when only an overall could be
 worked out; the player's own attributes are then moved to it and keep their shape.
