@@ -631,3 +631,16 @@ def test_the_patch_tab_keeps_its_notes_short():
     assert len(notes) >= 8
     for _props, text in notes:
         assert len(re.sub(r'<[^>]+>|\$\{[^}]*\}', '', text)) <= 90, text
+
+
+def test_up_to_date_is_not_said_of_a_comparison_the_roster_has_moved_past(app, web):
+    """An edit made while the Patch tab is open (Franchise ages, prospects, Undo) leaves the last comparison behind:
+    the card no longer says in green that the update is already applied."""
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_run)
+    assert view(ctl)['state']['tone'] == 'good'
+    ctl.edit(lambda r: r.add(1))
+    s = view(ctl)
+    assert s['plan']['old'] and s['done'] == ''
+    assert s['state']['tone'] != 'good' and 'already applied' not in s['state']['text'], s['state']
+    assert 'Check' in s['state']['text']

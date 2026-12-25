@@ -749,6 +749,8 @@ class RosterUpdateCtl(Part):
                                             'Looking changes nothing.'}
             return {'tone': '', 'text': f"Press Check to compare {s.name} with today's NHL. Looking changes nothing."}
         n = len(p['changes']) + len(p['conflicts'])
+        if not n and p['state'] != self._state():      # an edit since: the comparison says nothing about it
+            return {'tone': '', 'text': f'{s.name} was changed after the last comparison. Press Check again.'}
         if not n:
             return {'tone': 'good', 'text': f'{s.name} is up to date: already applied, no need to run it again.'}
         return {'tone': 'caution', 'text': f"{s.name}: {_count(n, 'difference')} from today's NHL. Apply makes the ticked ones."}
