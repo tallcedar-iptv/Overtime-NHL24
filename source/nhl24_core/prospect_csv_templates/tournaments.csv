@@ -1,2 +1,2 @@
-prospect_id,event_id,season,team,status,gp,goals,assists,points,ppg,role,source_id,as_of_date
+﻿prospect_id,event_id,season,team,status,gp,goals,assists,points,ppg,role,source_id,as_of_date
 example-forward-2009,wjc-20-2027,2026-27,CAN,played,7,3,4,7,,,hand_entry,2027-01-05

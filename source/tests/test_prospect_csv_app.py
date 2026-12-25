@@ -35,8 +35,7 @@ def test_bad_csv_cells_show_on_the_card(app, tmp_path):
     api.prospectupdate_toggle(True)
     bad = tmp_path / 'bad'
     bad.mkdir()
-    (bad / 'prospects.csv').write_text((TEMPLATES / 'prospects.csv').read_text(encoding='utf-8')
-                                       .replace('2009-03-14', '2009-14-03'), encoding='utf-8')
+    (bad / 'prospects.csv').write_text(_mine('prospects.csv').replace('2009-03-14', '2009-14-03'), encoding='utf-8')
     assert api.prospectupdate_csv(str(bad)) == {'ok': True}
     assert api.prospectupdate_check() == {'ok': True}
     settle(ctl)
@@ -45,12 +44,19 @@ def test_bad_csv_cells_show_on_the_card(app, tmp_path):
     assert view['checked'] is False
 
 
-def test_csv_prospects_join_the_seed_in_the_plan():
+def _mine(name):
+    """A shipped template with the example rows turned into a player's own rows."""
+    return (TEMPLATES / name).read_text(encoding='utf-8').replace('example-', 'my-').replace('Example ', 'My ')
+
+
+def test_csv_prospects_join_the_seed_in_the_plan(tmp_path):
     from nhl24_core import prospect_update as pu
+    for name in ('prospects.csv', 'season_stats.csv', 'rankings.csv', 'tournaments.csv'):
+        (tmp_path / name).write_text(_mine(name), encoding='utf-8')
     plain = pu.load_plan()
-    mine = pu.load_plan(csv_folder=TEMPLATES)
+    mine = pu.load_plan(csv_folder=tmp_path)
     ids = {e['prospect']['prospect_id'] for e in mine['entries']}
-    assert {'example-forward-2009', 'example-goalie-2009'} <= ids
+    assert {'my-forward-2009', 'my-goalie-2009'} <= ids
     assert len(mine['entries']) == len(plain['entries']) + 2
 
 
@@ -69,3 +75,28 @@ def test_save_templates_copies_all_four_and_never_replaces_a_file(app, tmp_path)
     assert [p.name for p in half.iterdir()] == ['rankings.csv']
     assert (half / 'rankings.csv').read_text(encoding='utf-8') == 'my own numbers'
     assert 'not there' in api.prospectupdate_templates(str(tmp_path / 'nope'))['error']
+
+
+def test_the_card_lists_left_out_example_rows_and_keeps_the_help_bar_short(app, monkeypatch, tmp_path):
+    from overtime_roster.app import prospectupdate_ctl
+    ctl, api, _fake = app
+    api.prospectupdate_toggle(True)
+    assert api.prospectupdate_templates(str(tmp_path)) == {'ok': True}
+    assert api.prospectupdate_csv(str(tmp_path)) == {'ok': True}
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None: {
+        'counts': {'add': 0, 'update': 0, 'same': 0, 'skip': 0}, 'changes': [], 'skipped': []})
+    assert api.prospectupdate_check() == {'ok': True}
+    settle(ctl)
+    skipped = ctl.host.sources['prospectupdate']()['skipped']
+    assert [(x['name'], x['reason']) for x in skipped] == [
+        (f'Example {who}', f'prospects.csv:{line} is still the template\'s example row, so it was left out.')
+        for who, line in (('Forward', 2), ('Goalie', 3))]
+    monkeypatch.undo()
+
+    def fail(world, csv_folder=None):
+        raise ValueError('3 problem(s) in mine:\nfirst\nsecond\nthird')
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', fail)
+    assert api.prospectupdate_check() == {'ok': True}
+    settle(ctl)
+    assert ctl.status['text'] == '3 problem(s) in mine: first The card lists the rest.'
+    assert ctl.host.sources['prospectupdate']()['problem'].endswith('third')

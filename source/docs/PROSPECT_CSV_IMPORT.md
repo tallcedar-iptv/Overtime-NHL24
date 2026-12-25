@@ -4,7 +4,18 @@ Use this when you want prospects the bundled seed does not have, or newer number
 hand from public pages (Elite Prospects, NHL Central Scouting, team sites, rankings) into four CSV files, and
 `prospect_data.import_csv_folder(folder, base_dataset=None)` turns them into a canonical dataset. No network is
 used. **Save CSV templates** on the Patch tab's prospects card puts the four files into a folder you pick (they live in
-`nhl24_core/prospect_csv_templates/`); delete their example rows first.
+`nhl24_core/prospect_csv_templates/`). Put your own rows in place of the example ones; an untouched example row
+(an `example-` id with the name `Example Forward` or `Example Goalie`) and the stats under its id are never imported, and
+the Patch card lists it as left out. A row that keeps the example id or the example name but not both is refused.
+
+## What the importer reads
+
+- CSV as Excel saves it: "CSV UTF-8", plain "CSV" (Windows-1252) or "Unicode Text"; comma, semicolon or tab
+  between cells. With semicolons or tabs a decimal comma (`183,5`) is a decimal point.
+- Dates as `YYYY-MM-DD`, `14.03.2009`, `3/14/2009` or `14/3/2009`. A date such as `3/4/2009` is read the way the
+  other slash dates in the same file are written, and refused when there is none to go by.
+- Extra columns of your own are ignored; a column name that is almost one of the template's is reported.
+- At most 5 MB and 20,000 rows a file.
 
 ## The four files
 
@@ -30,6 +41,8 @@ Every row in the last three files names a `prospect_id` that is in `prospects.cs
   (`true`/`false`), draft columns when drafted.
 - `current_team`, `current_league_id`, `current_team_level` (`junior`, `euro_junior`, `euro_pro`, `ncaa`, ...).
 - `source_ids`: `;`-separated ids of where the facts came from. Each one becomes a credit and a provenance entry.
+  A new player with none gets `hand_entry`.
+- A new player needs `name`; an id is used on one row only.
 
 ### season_stats.csv
 
@@ -44,6 +57,9 @@ Every row in the last three files names a `prospect_id` that is in `prospects.cs
   have no NHL-equivalency factor (they are rated with the cautious UNKNOWN factor).
 
 ## Rules the importer keeps
+
+- **A row for a season the player already has corrects it.** Same season, season type and league, and the same team
+  (written shorter or longer). Only the filled cells change. A different team is a second row, as after a trade.
 
 - **Re-importing is safe.** Importing the same folder over its own result changes nothing; provenance is not
   duplicated.

@@ -94,7 +94,7 @@ class ProspectUpdateCtl(Part):
             return self._refuse(f'{os.path.basename(str(err))} is already in that folder. Pick an empty folder.')
         except OSError as err:
             return self._refuse(f'The templates could not be saved there: {err.strerror or err}')
-        self.ctl.say(f'The CSV templates are in {folder}. Delete the example rows, fill in yours, then press '
+        self.ctl.say(f'The CSV templates are in {folder}. Put your own rows in place of the example ones, then press '
                      'Add a CSV folder.', 'good')
         return None
 
@@ -126,7 +126,13 @@ class ProspectUpdateCtl(Part):
         def work():
             with c.lock:
                 # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
-                return timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None)
+                plan = timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None)
+            for row in prospect_data.template_example_rows(folder) if folder else []:
+                where, name = row.split(' (', 1)
+                plan['skipped'] = list(plan.get('skipped') or []) + [{
+                    'prospect_id': where, 'name': name.rstrip(')'),
+                    'reason': f"{where} is still the template's example row, so it was left out."}]
+            return plan
 
         def done(plan):
             self.running = ''
@@ -146,7 +152,8 @@ class ProspectUpdateCtl(Part):
             self.problem = str(message)
             self.plan = None
             self._push()
-            c.say(message, 'bad')
+            lines = str(message).split('\n')
+            c.say(f'{lines[0]} {lines[1]} The card lists the rest.' if len(lines) > 2 else ' '.join(lines), 'bad')
 
         try:
             c.job('Checking the prospects...', work, done, failed, expected=(core.CoreError, ValueError))

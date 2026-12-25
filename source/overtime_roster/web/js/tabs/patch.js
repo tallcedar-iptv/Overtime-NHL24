@@ -252,7 +252,7 @@ function ProspectsCard({ u }) {
           ${u.csv_folder && html`<${Button} kind="gold-line" disabled=${busy} onClick=${() => call('prospectupdate_csv', '')}>Stop using it<//>`}
           <${Button} kind="gold-line" disabled=${busy} onClick=${saveProspectsTemplates}>Save CSV templates<//>
         </div>
-        <div class="gp-note">A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, delete the example rows, fill in what you know, then add the folder and press Check. A blank cell keeps the bundled value, and every bad cell is listed with its file, line and column.</div>
+        <div class="gp-note">A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, put your own players in place of the example rows (the examples are never added), then add the folder and press Check. A blank cell keeps the bundled value, and every problem is listed with its file, line and column.</div>
         ${!u.roster_open && html`<div class="gp-note">Open a roster in Setup, then enable and Check the prospects update.</div>`}
         ${u.problem && html`<${Why} text=${u.problem}/>`}
         ${busy && html`<div class="gp-note" role="status">${u.running === 'apply' ? 'Applying prospects…' : 'Checking prospects…'}</div>`}

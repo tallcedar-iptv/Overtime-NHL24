@@ -205,3 +205,4 @@
 .gp-prospect-row { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 12px; border-bottom: 1px solid #ffffff0a; }
 .gp-prospect-row.skipped { opacity: .72; }
 .gp-prospect-row .gp-rnote { flex: 1; color: #a8a8ad; }
+.gp-prospects .why p { white-space: pre-line; max-height: 260px; overflow: auto; }
