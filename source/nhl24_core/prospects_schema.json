@@ -139,6 +139,10 @@
           "description": "Optional family name as the game should show it, generational suffix included (Daley Jr.).",
           "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
         },
+        "birth_year": {
+          "description": "Set when only the birth year is published; birth_date stays null. No day is made up in the record.",
+          "anyOf": [{"type": "integer", "minimum": 1980, "maximum": 2020}, {"type": "null"}]
+        },
         "birth_date": {
           "anyOf": [
             { "type": "string", "format": "date" },

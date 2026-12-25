@@ -1,4 +1,4 @@
-prospect_id,season,season_type,league_id,league_name,team,team_abbrev,gp,goals,assists,points,pim,plus_minus,shots,age,source_id,as_of_date,sv_pct,shots_against,goals_against,saves,gaa,minutes,wins,losses,ot_losses,shutouts
+﻿prospect_id,season,season_type,league_id,league_name,team,team_abbrev,gp,goals,assists,points,pim,plus_minus,shots,age,source_id,as_of_date,sv_pct,shots_against,goals_against,saves,gaa,minutes,wins,losses,ot_losses,shutouts
 example-forward-2009,2026-27,regular_season,ohl,OHL,Kitchener Rangers,KIT,30,14,19,,,,,,hand_entry,2026-12-23,,,,,,,,,,
 example-forward-2009,2025-26,regular_season,ohl,OHL,Kitchener Rangers,KIT,62,18,24,42,,,,,hand_entry,2026-05-01,,,,,,,,,,
 example-goalie-2009,2026-27,regular_season,j20_nationell,J20 Nationell,Frolunda J20,FRO,18,0,1,1,,,,,hand_entry,2026-12-23,91.8,540,,,,,,,,

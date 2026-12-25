@@ -209,3 +209,4 @@
 .gp-ages-table { border-collapse: collapse; margin: 8px 0; font-size: 12px; }
 .gp-ages-table th { text-align: left; color: #a8a8ad; font-weight: 600; }
 .gp-ages-table th, .gp-ages-table td { padding: 2px 16px 2px 0; border-bottom: 1px solid #ffffff0a; }
+.gp-prospects .why p { white-space: pre-line; max-height: 260px; overflow: auto; }

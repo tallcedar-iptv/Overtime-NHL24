@@ -230,10 +230,9 @@ function ProspectsCard({ u }) {
   const busy = !!u.busy;
   const meta = u.meta || {};
   const counts = u.counts || {};
-  const classes = (meta.draft_classes && meta.draft_classes.length ? meta.draft_classes : [meta.target_year || 2027]);
   return html`<${Card} title="Prospects update (experimental)" className="gp-prospects">
     <div class="card-body gp-layers">
-      <div class="gp-note">Off by default. Adds the bundled, credited draft-class seed to the open roster in the game's fixed calendar: the real 2027 class (undrafted 2027 prospects plus unsigned drafted amateurs folded into it) is written as the game's <b>2024</b> draft class, and the 2028 class as <b>2025</b>. Every prospect gets a visible team row (matching club when known, otherwise national junior/worlds/senior team or Top Prospects) so Franchise and the draft rankings include him. No network; Check only compares, Apply makes one edit you can Undo/Save, and nothing is written to disk until Save. Prospects with no exact birth date in the seed are skipped rather than guessed.</div>
+      <div class="gp-note">Off by default. Adds the bundled, credited draft prospects to the open roster in the game's fixed calendar: each real draft class is written as the game's draft class three years earlier (2027 as <b>2024</b>, 2028 as <b>2025</b>, and so on), and unsigned drafted amateurs join the 2027 class. Every prospect gets a visible team row (matching club when known, otherwise national junior/worlds/senior team or Top Prospects) so Franchise and the draft rankings include him. No network; Check only compares, Apply makes one edit you can Undo/Save, and nothing is written to disk until Save. Prospects with no exact birth date in the seed are skipped rather than guessed.</div>
       <div class="gp-prospects-head">
         <${Switch} on=${!!u.enabled} disabled=${busy}
           onChange=${(on) => call('prospectupdate_toggle', on)}>Enable prospects update<//>
@@ -252,7 +251,7 @@ function ProspectsCard({ u }) {
           ${u.csv_folder && html`<${Button} kind="gold-line" disabled=${busy} onClick=${() => call('prospectupdate_csv', '')}>Stop using it<//>`}
           <${Button} kind="gold-line" disabled=${busy} onClick=${saveProspectsTemplates}>Save CSV templates<//>
         </div>
-        <div class="gp-note">A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, delete the example rows, fill in what you know, then add the folder and press Check. A blank cell keeps the bundled value, and every bad cell is listed with its file, line and column.</div>
+        <div class="gp-note">A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, put your own players in place of the example rows (the examples are never added), then add the folder and press Check. A blank cell keeps the bundled value, and every problem is listed with its file, line and column.</div>
         ${!u.roster_open && html`<div class="gp-note">Open a roster in Setup, then enable and Check the prospects update.</div>`}
         ${u.problem && html`<${Why} text=${u.problem}/>`}
         ${busy && html`<div class="gp-note" role="status">${u.running === 'apply' ? 'Applying prospects…' : 'Checking prospects…'}</div>`}
@@ -261,7 +260,10 @@ function ProspectsCard({ u }) {
           <${Tag}>${counts.update || 0} updated<//>
           <${Tag}>${counts.same || 0} already up to date<//>
           <${Tag} tone=${counts.skip ? 'caution' : ''}>${counts.skip || 0} skipped<//>
-          ${meta.dataset_id && html`<span class="small-note">${meta.dataset_id}${meta.as_of ? ` · as of ${meta.as_of}` : ''} · classes ${classes.join(' + ')}</span>`}
+          ${meta.dataset_id && html`<span class="small-note">${meta.dataset_id}${meta.as_of ? ` · as of ${meta.as_of}` : ''}</span>`}
+        </div>`}
+        ${u.checked && (u.classes || []).length > 0 && html`<div class="gp-prospects-classes">
+          ${u.classes.map((x) => html`<div key=${x.year} class="small-note"><b>${x.year} draft</b> (game ${x.game_year}): ${x.add} new, ${x.update} updated, ${x.same} already up to date, ${x.skip} skipped</div>`)}
         </div>`}
         ${(u.changes || []).length > 0 && html`<details class="gp-prospect-fold" open>
           <summary>Prospects to ${counts.add ? 'add' : 'update'} (${u.changes.length})</summary>
@@ -277,7 +279,7 @@ function ProspectsCard({ u }) {
             <span class="gp-rname">${x.name || '(unknown)'}</span><span class="gp-rnote">${x.reason || x.text || ''}</span>
           </div>`)}</div>
         </details>`}
-        <div class="gp-note">After Apply press <b>Save</b> (the Save bar under the team tabs), then in NHL 24 load this custom roster under <b>Customize Rosters</b> and start a new Franchise/Season for the draft pool. Existing Franchise saves keep their old draft class. Run the update again on an older prospects save: it moves previous 2027/2028 entries into the 2024/2025 classes and adds team rows to players that were team-0 only.</div>
+        <div class="gp-note">After Apply press <b>Save</b> (the Save bar under the team tabs), then in NHL 24 load this custom roster under <b>Customize Rosters</b> and start a new Franchise/Season for the draft pool. Existing Franchise saves keep their old draft class. Run the update again on an older prospects save: it moves prospects written under their real year into the game's years and adds team rows to players that were team-0 only.</div>
       `}
     </div>
   <//>`;
