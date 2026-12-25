@@ -306,6 +306,9 @@ def _text(path):
 
 
 # --- the tab -------------------------------------------------------------------------------------------------------------------
+GOT = .8        # how much of an update's bar the download is; putting the files in is the rest
+
+
 class PatchCtl(Part):
     SLICES = {'patch': 'view', 'patch_notes': 'notes_view', 'patch_versions': 'versions_view'}
     CALLS = {'patch_check': 'check', 'patch_auto': 'set_auto', 'patch_update': 'update', 'patch_cancel': 'cancel',
@@ -541,7 +544,7 @@ class PatchCtl(Part):
         self.ctl.say(why, 'caution')
         return {'error': why}
 
-    def _job(self, ident, text, work, done, can_cancel=False):
+    def _job(self, ident, text, work, done, can_cancel=False, progress=-1):
         """A job that changes a build. The card shows which; Cancel ends it without a word of error."""
         c = self.ctl
 
@@ -616,11 +619,11 @@ class PatchCtl(Part):
                     os.mkdir(where)
 
                     def progress(got, _size, before=before):
-                        c.say(f'Downloading {name}...', 'info', (before + got) / whole,
+                        c.say(f'Downloading {name}...', 'info', GOT * (before + got) / whole,
                               f'{(before + got) >> 20} of {whole >> 20} MB')
                     path = gh.download(asset, where, progress, self._stop.is_set)
                     before += asset['size']
-                    c.say(f'Checking {name}...', 'info', -1)
+                    c.say(f'Checking {name}...', 'info', GOT * before / whole)
                     if asset['name'].lower().endswith('.zip'):
                         new = gh.unpack(path, os.path.join(folder, 'files'))
                     else:
@@ -673,7 +676,7 @@ class PatchCtl(Part):
             try:
                 self._clear(b)
                 made = swap(b.id, b.root, files, before=have, after=release['version'], check=lambda: self._clear(b),
-                            progress=lambda done, text: c.say(text, 'info', done))
+                            progress=lambda done, text: c.say(text, 'info', GOT + (1 - GOT) * done))
                 for old, _entry in [x for x in entries(b.id, b.root) if x[1]['state'] == 'done'][KEEP:]:
                     _drop(old)
                 return made
@@ -683,7 +686,7 @@ class PatchCtl(Part):
         def done(made):
             self._changed(b, release['version'], made)
             c.say(f'{name} is in. {REBUILD}', 'good')
-        return self._job(b.id, f'Putting {name} in...', work, done)
+        return self._job(b.id, f'Putting {name} in...', work, done, progress=GOT)
 
     def _changed(self, b, version, made):
         """The program files are others now: remember which release they are and tell every part."""

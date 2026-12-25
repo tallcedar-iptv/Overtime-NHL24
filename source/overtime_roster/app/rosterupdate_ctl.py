@@ -35,6 +35,9 @@ PLAIN = {'network': "Today's NHL rosters could not be downloaded. Check the inte
 BASES_FILE = 'bases.json'      # in the app's rosterupdate folder; keyed '<build>/<slot>'
 
 
+DOWNLOAD = .9       # how much of the bar the download is; comparing, changing and saving are the rest
+
+
 class Stopped(Exception):
     """The player pressed Cancel."""
 
@@ -331,7 +334,7 @@ class RosterUpdateCtl(Part):
         def progress(text, done, total):
             if self._stop.is_set():
                 raise Stopped
-            c.say(f'{text}...', 'info', done / total if total else -1)
+            c.say(f'{text}...', 'info', DOWNLOAD * done / total if total else -1)
 
         def work():
             try:
@@ -339,6 +342,7 @@ class RosterUpdateCtl(Part):
                 if fresh:
                     sources = core.open_folder(folder).preview_update(
                         options, refresh=True, progress=progress, bases=bases)['sources']
+                    c.say('Comparing the roster...', 'info', DOWNLOAD)
                 with c.lock:
                     self._compare(session, options, sources)
                 return True
@@ -541,12 +545,13 @@ class RosterUpdateCtl(Part):
         def progress(text, done, total):
             if self._stop.is_set():
                 raise Stopped
-            c.say(f'{text}...', 'info', done / total if total else -1)
+            c.say(f'{text}...', 'info', DOWNLOAD * done / total if total else -1)
 
         def work():
             try:
                 sources = core.open_folder(session.folder).preview_update(
                     options, refresh=True, progress=progress, bases=bases)['sources']
+                c.say('Comparing the roster...', 'info', DOWNLOAD)
                 with c.lock:
                     self._compare(session, options, sources)
                     plan = self.plan
@@ -556,8 +561,10 @@ class RosterUpdateCtl(Part):
                         return self._save_run(session, self.applied['count'], conflicts, len(self.applied['failed']))
                     if not chosen:
                         return {'chosen': 0, 'conflicts': conflicts, 'saved': False}
+                    c.say('Changing the roster...', 'info', .94)
                     made = c.edit(lambda r: r.apply_update(skip=sorted(self.skip), take=sorted(self.take)),
                                   tab='patch', in_job=True)
+                    c.say('Saving the roster...', 'info', .97)
                     if 'error' in made:
                         raise core.CoreError(made['error'])
                     if made['changed']:
@@ -715,18 +722,18 @@ class RosterUpdateCtl(Part):
         if self.running or self.problem or not p or p['changes'] or self._chosen() or p['state'] != self._state():
             return ''
         if waiting:
-            return 'Nothing left to change. Press Save to keep the update.'
+            return 'Press Save to keep the update.'
         if self.applied and self.applied['saved']:
-            text = f"Roster updated at {_clock(self.applied['when'])}. Nothing left to change."
+            text = f"Roster updated at {_clock(self.applied['when'])}."
         else:
-            text = f"Checked at {_clock(p['when'])}. Nothing left to change."
+            text = f"Checked at {_clock(p['when'])}."
         if p['conflicts']:
             text += f" {_count(len(p['conflicts']), 'change')} of yours left as you made {'it' if len(p['conflicts']) == 1 else 'them'}."
         return text
 
     def _words(self, s, waiting):
         if self.running == 'check':
-            text = ('Getting today\'s NHL rosters and stats (MoneyPuck.com, NHL Edge, NHL.com, AHL). Nothing is changed.'
+            text = ("Getting today's NHL rosters and stats. Nothing is changed."
                     if self.mode() == 'ratings' else "Getting today's NHL rosters. Nothing is changed.")
             return {'tone': 'info', 'text': text}
         if self.running in ('apply', 'run'):
@@ -738,13 +745,12 @@ class RosterUpdateCtl(Part):
         p = self.plan
         if not p:
             if self.mode() == 'ratings':
-                return {'tone': '', 'text': f'Press Check to get ratings for {s.name} from '
-                                            'MoneyPuck.com, NHL Edge, NHL.com and the AHL feed, together with the roster '
-                                            'update. Only pressing Check downloads anything; looking changes nothing.'}
+                return {'tone': '', 'text': f"Press Check to compare {s.name} with today's NHL rosters and ratings. "
+                                            'Looking changes nothing.'}
             return {'tone': '', 'text': f"Press Check to compare {s.name} with today's NHL. Looking changes nothing."}
         n = len(p['changes']) + len(p['conflicts'])
         if not n:
-            return {'tone': 'good', 'text': f'{s.name} is up to date — changes already applied.'}
+            return {'tone': 'good', 'text': f'{s.name} is up to date: already applied, no need to run it again.'}
         return {'tone': 'caution', 'text': f"{s.name}: {_count(n, 'difference')} from today's NHL. Apply makes the ticked ones."}
 
     def _plan_view(self):

@@ -640,3 +640,19 @@ def test_any_version_on_github_can_be_installed_from_the_list(app, web):
     nothing_left(root)
     api.patch_versions('')
     assert view(ctl, 'patch_versions') == {'open': False}
+
+
+def test_an_update_is_one_bar_from_the_download_to_the_files_put_in(app, web, monkeypatch):
+    _root, ctl, api = app
+    checked(ctl, api)
+    shown, say = [], ctl.say
+
+    def record(text, tone='info', progress=None, amount=None):
+        if progress is not None and progress >= 0:
+            shown.append(progress)
+        say(text, tone, progress, amount)
+    monkeypatch.setattr(ctl, 'say', record)
+    api.patch_update('hajdeo')
+    settle(ctl)
+    assert ctl.status['tone'] == 'good' and shown == sorted(shown) and max(shown) <= 1
+    assert shown[0] <= patch_ctl.GOT < shown[-1]

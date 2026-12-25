@@ -99,8 +99,11 @@
   box-shadow: inset 3px 0 0 var(--caution); }
 .tab-patch .gp-save-name { flex: 0 1 210px; min-width: 120px; }
 .tab-patch .gp-save-go { min-width: 92px; }
-.tab-patch .gp-note { padding: 6px 12px 6px 14px; background: rgba(248, 191, 0, .07); box-shadow: inset 3px 0 0 var(--caution);
-  font-size: 13px; line-height: 1.4; color: var(--text-soft); }
+.tab-patch .gp-note { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.tab-patch .gp-note b { color: var(--text-soft); }
+.tab-patch .gp-note.off, .tab-patch .gp-note.off b { color: var(--text-off); }
+.tab-patch .gp-note.warn { padding: 6px 12px 6px 14px; background: rgba(248, 191, 0, .07); box-shadow: inset 3px 0 0 var(--caution);
+  color: var(--text-soft); }
 .tab-patch .gp-notes { margin: 0; padding: 2px 12px 8px 34px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
 
 /* the changes by club */

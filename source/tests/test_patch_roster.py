@@ -531,7 +531,7 @@ def test_after_an_update_the_one_step_button_has_nothing_to_do(app, web):
     assert view(ctl)['done'] == ''
     run(ctl, api.rosterupdate_run)
     text = view(ctl)['done']
-    assert re.fullmatch(r'Roster updated at \d\d:\d\d\. Nothing left to change\.', text), text
+    assert re.fullmatch(r'Roster updated at \d\d:\d\d\.', text), text
     run(ctl, api.rosterupdate_check)                            # still nothing: it stays off
     assert view(ctl)['done'] == text
     ctl.edit(lambda r: r.add(1))                                # an edit opens it again
@@ -555,7 +555,7 @@ def test_the_button_says_what_it_waits_for(app, web):
     run(ctl, api.rosterupdate_check)
     assert view(ctl)['done'] == ''
     run(ctl, api.rosterupdate_apply)
-    assert view(ctl)['done'] == 'Nothing left to change. Press Save to keep the update.'
+    assert view(ctl)['done'] == 'Press Save to keep the update.'
     run(ctl, api.rosterupdate_undo)
     assert view(ctl)['done'] == ''
     api.rosterupdate_club('ANA', False)
@@ -600,3 +600,34 @@ def test_rating_anchors_are_kept_only_for_an_update_that_is_saved(app, web):
     assert part._all_bases()[place]['11']['written'] == 86
     part._bases_cache = None
     assert part._all_bases()[place]['11']['start'] == 84       # in the file
+
+
+def bar(ctl, monkeypatch):
+    """Every share the Help bar shows from now on."""
+    shown, say = [], ctl.say
+
+    def record(text, tone='info', progress=None, amount=None):
+        if progress is not None and progress >= 0:
+            shown.append(progress)
+        say(text, tone, progress, amount)
+    monkeypatch.setattr(ctl, 'say', record)
+    return shown
+
+
+def test_the_bar_of_check_and_of_update_and_save_only_moves_forward(app, web, monkeypatch):
+    ctl, api, _fake = app
+    shown = bar(ctl, monkeypatch)
+    run(ctl, api.rosterupdate_check)
+    assert shown[0] == 0 and shown == sorted(shown) and shown[-1] >= .9
+    shown.clear()
+    run(ctl, api.rosterupdate_run)
+    assert shown[0] == 0 and shown == sorted(shown) and .95 < shown[-1] <= 1
+
+
+def test_the_patch_tab_keeps_its_notes_short():
+    """Yellow is for problems only, and no line under a button is a paragraph (those are behind the ? buttons)."""
+    js = (pathlib.Path(__file__).parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'patch.js').read_text('utf-8')
+    notes = re.findall(r'<\$\{Note\}([^>]*)>(.*?)<//>', js)
+    assert len(notes) >= 8
+    for _props, text in notes:
+        assert len(re.sub(r'<[^>]+>|\$\{[^}]*\}', '', text)) <= 90, text

@@ -727,6 +727,9 @@ NAMES = {'nhl': 'NHL.com rosters', 'stats': 'NHL.com season numbers', 'letters':
          'moneypuck': 'MoneyPuck.com', 'ahl_stats': 'AHL stats'}
 
 
+SKATERS = 32 * 22       # about how many NHL Edge is asked about, until today's rosters say it
+
+
 def _ask(web, url, parse, tag=''):
     return lambda: web.read(url, parse, tag=tag)
 
@@ -734,13 +737,14 @@ def _ask(web, url, parse, tag=''):
 def gather(parts, clubs, refresh=True, progress=None):
     """{'nhl': {club: [player]}, 'stats': {NHL.com id: [...]}, 'letters': {club: [[number, NAME, letter]]}, 'lines': {club: page},
     'ahl': {club name in the game: [player]}, 'sources': [...]} for the wanted `parts` ('nhl' always) and `clubs` (all 32
-    rosters are read whatever the clubs: a player may come from any). Raises SyncError without the NHL rosters."""
+    rosters are read whatever the clubs: a player may come from any). Raises SyncError without the NHL rosters.
+    progress(text, done, total): done / total only ever grows, from 0 to 1, whatever turns out to be needed on the way."""
     progress = progress or (lambda text, done, total: None)
     need_stats = any(p in parts for p in ('stats', 'ratings', 'moneypuck'))
     total = [32 + 32 * need_stats + len(clubs) * (2 * ('letters' in parts) + ('lines' in parts))
-             + 33 * ('ahl' in parts) + 64 * ('ratings' in parts) + 6 * ('moneypuck' in parts)
+             + 33 * ('ahl' in parts) + (64 + SKATERS) * ('ratings' in parts) + 6 * ('moneypuck' in parts)
              + 7 * ('ahl_stats' in parts)]
-    count = [0]
+    count, share = [0], [0.0]
     data = {'nhl': {}, 'stats': {}, 'letters': {}, 'lines': {}, 'ahl': {}, 'sources': []}
 
     def run(key, jobs):
@@ -748,8 +752,10 @@ def gather(parts, clubs, refresh=True, progress=None):
         web = webs.setdefault(key, Web(refresh))
 
         def step():
+            # each answer takes its part of what is left, so a total that changes never moves the bar back
+            share[0] = min(1.0, share[0] + (1 - share[0]) / max(1, total[0] - count[0]))
             count[0] += 1
-            progress(NAMES[key], min(count[0], total[0]), total[0])
+            progress(NAMES[key], share[0], 1)
         got = web.each({k: j(web) for k, j in jobs.items()}, step)
         bad = {k: v for k, v in got.items() if isinstance(v, Exception)}
         return {k: v for k, v in got.items() if k not in bad}, bad
@@ -764,13 +770,16 @@ def gather(parts, clubs, refresh=True, progress=None):
         data['sources'].append({'key': key, 'name': NAMES[key], 'as_of': slots.when(web.oldest) if web.oldest else '',
                                 'saved': web.saved or not refresh, 'problem': problem, 'detail': _detail(error)})
     webs = {}
-    progress(NAMES['nhl'], 0, total[0])
+    progress(NAMES['nhl'], 0, 1)
     got, bad = run('nhl', {c: lambda w, c=c: _ask(w, f'{NHL}/roster/{c}/current', parse_roster) for c in CLUBS})
     if bad:
         e = next(iter(bad.values()))
         raise SyncError(f"Today's NHL rosters could not be read. {_why(e)} Nothing was changed.",
                         'format' if isinstance(e, FormatError) else 'network', detail=_detail(e))
     data['nhl'] = got
+    skaters = sorted({str(p['nhl']) for club in got.values() for p in club if p['position'] != 'G'})
+    if 'ratings' in parts:
+        total[0] += len(skaters) - SKATERS
     note('nhl', {})
     detail = {}                           # 'skaters'/'goalies' -> NHL id -> {season: row of one club}
     if need_stats:
@@ -835,9 +844,7 @@ def gather(parts, clubs, refresh=True, progress=None):
                 for pid, by in detail.get(kind, {}).items():
                     merged.setdefault(pid, {}).update(by)
             data['ratings'] = {'seasons': [cur, *old], 'players': merged, 'edge': {}}
-            skaters = sorted({str(p['nhl']) for club in data['nhl'].values() for p in club if p['position'] != 'G'})
             if skaters:
-                total[0] += len(skaters)
                 edge, bad = run('edge', {i: (lambda w, i=i: _ask(w, f'{NHL}/edge/skater-comparison/{i}/{cur}/2', parse_edge))
                                         for i in skaters})
                 data['ratings']['edge'] = edge
@@ -894,7 +901,7 @@ def gather(parts, clubs, refresh=True, progress=None):
             note('ahl_stats', all_bad)
         else:
             note('ahl_stats', bad)
-    progress('Working out the changes', total[0], total[0])
+    progress('Working out the changes', 1, 1)
     return data
 
 

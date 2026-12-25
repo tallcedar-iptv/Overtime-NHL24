@@ -830,7 +830,9 @@ def test_roster_plus_ratings_previews_writes_attributes_and_undo(roster, web, ba
     assert nhl_ids
     web.no_edge.add(nhl_ids[0])
     web.thin[nhl_ids[1]] = [2, 40, 40]
-    u = r.preview_update(rating_options())
+    steps = []
+    u = r.preview_update(rating_options(), progress=lambda _text, done, total: steps.append(done / total))
+    assert steps[0] == 0 and steps[-1] == 1 and steps == sorted(steps)
     assert bytes(r._db) == before
     rated = {x['id']: x for x in u['ratings']}
     assert rated and any(x['league'] == 'NHL' for x in rated.values())
@@ -882,3 +884,44 @@ def test_roster_plus_ratings_previews_writes_attributes_and_undo(roster, web, ba
     r.save(backups=backups)
     assert core.open_slot(r.savedata, r.slot).player(other)['overall'] == rated[other]['new_overall']
     sound(r.folder)
+
+
+@pytest.mark.parametrize('skaters', [5, 700, 2000])
+def test_the_progress_never_goes_back_when_more_has_to_be_asked(monkeypatch, skaters):
+    """NHL Edge is asked about every skater, and how many there are is known only after the rosters came in."""
+    each = skaters // 32 + 1
+    season = {'season': 20262027, 'skaters': {}, 'goalies': {}}
+
+    class Quick:
+        saved, oldest, error = False, None, None
+
+        def __init__(self, refresh):
+            pass
+
+        def each(self, jobs, step):
+            out = {}
+            for key in jobs:
+                if key in sources.CLUBS and self is webs['nhl']:
+                    n = list(sources.CLUBS).index(key) * each
+                    out[key] = [{'nhl': n + k, 'position': 'C'} for k in range(each)]
+                else:
+                    out[key] = {**season}
+                step()
+            return out
+
+        def read(self, url, parse, tag=''):
+            return None
+    webs = {}
+
+    def web(refresh):
+        made = Quick(refresh)
+        webs.setdefault('nhl', made)            # the rosters are the first thing asked for
+        return made
+    monkeypatch.setattr(sources, 'Web', web)
+    steps = []
+    sources.gather({'nhl', 'stats', 'ratings'}, list(sources.CLUBS), progress=lambda *a: steps.append(a))
+    shares = [done / total for _text, done, total in steps]
+    assert shares[0] == 0 and shares[-1] == 1 and shares == sorted(shares)
+    assert 'NHL Edge' in {text for text, _done, _total in steps}
+    edge = [done for text, done, _total in steps if text == 'NHL Edge']
+    assert edge[0] < .97 and len(set(edge)) > len(edge) * .9            # it still moves while Edge is read
