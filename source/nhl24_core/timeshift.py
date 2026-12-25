@@ -53,10 +53,11 @@ DRAFT_YEAR = 'YKzW'
 AGE_YEAR = 'GKKz'                   # free-agency year - 1900
 SIGNED_YEAR = 'oENT'                # first signed - 1900
 DRAFTED_BY = ('vgWu', 'ccjU', 'tTfW')   # draft team / round / pick: all 0 on an undrafted prospect
-YEAR_FIELD = (1950, 2100)           # a year field is only moved when it holds a plausible year
+YEAR_FIELD = (1920, 2100)           # a year field is only moved when it holds a plausible year
 # Born before this: a historical player (the all-time teams go back to 1900, the first year the save can hold). Never
 # moved, either way. The stock roster has nobody born 1922-1924, so a shift of 3 never carries anyone across.
 HISTORIC_BEFORE = '1922-01-01'
+MADE_IDS = 40000                    # a new player's id is above this (World.clone); the stock juniors' are not
 
 # Well-known NHL players and their birth dates: enough references to measure a roster's offset even with no
 # prospects in it. A wrong date here cannot move anybody: a reference counts only where name and month/day agree,
@@ -183,6 +184,7 @@ def detect(world, refs):
     votes = collections.Counter(rows[w] for w in voters)
     matched = len(voters)
     out = {'rows': rows, 'births': births, 'votes': dict(votes), 'matched': matched, 'prospect_rows': prospect_rows,
+           'anchor_rows': anchor_rows,
            'offset': None, 'agreement': 0.0, 'odd': [], 'reason': ''}
     if matched < MIN_REFERENCES:
         out['reason'] = (f'only {matched} player{"s" if matched != 1 else ""} with a known real birth date '
@@ -221,6 +223,22 @@ def _undrafted(world, w):
     return all(not (tag in world.fields['ubPc'] and world.bio(w, tag)) for tag in DRAFTED_BY)
 
 
+def _added_shifted(world, w, born):
+    """A player the prospects update made, born on the game's calendar already (the draft class says how old he should
+    be): one nobody has a real birth date for, from a CSV file that is not at hand now. He looks like this: an id of a
+    made player, undrafted, a class the game has not drafted, the flags and generic head the update writes, and no year
+    first signed. Such a player is never moved."""
+    fields = world.fields['ubPc']
+    tags = ('AEHM', 'QOur', 'dCnv', 'ywRO', 'BQVU', 'kKYN')
+    if not all(tag in fields for tag in (*tags, 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
+        return False
+    draft = world.bio(w, DRAFT_YEAR)
+    return (w > MADE_IDS and prospect_update.GAME_TARGET_DRAFT_YEAR - 1900 <= draft < UNDRAFTED
+            and _undrafted(world, w)
+            and all(world.bio(w, tag) == 1 for tag in tags) and world.bio(w, SIGNED_YEAR) == 0
+            and world.bio(w, 'pPaD') in players.HEADS.values() and 1900 + draft - int(born[:4]) >= 17)
+
+
 def _move(world, w, delta, det):
     """What moving player `w` back `delta` years (forward when negative) writes: None when his birth date cannot be
     read or he is a historical player, else {'bio', 'before', 'born', 'new_born', 'draft_before', 'blocked'}."""
@@ -230,6 +248,8 @@ def _move(world, w, delta, det):
         return None
     if born < HISTORIC_BEFORE:
         return None
+    if w not in det['rows'] and _added_shifted(world, w, born):
+        return None                               # already where he should be
     name = f'{world.first(w)} {world.last(w)}'.strip()
     out = {'born': born, 'new_born': None, 'bio': {}, 'before': {}, 'draft_before': None, 'blocked': []}
 
@@ -387,14 +407,13 @@ def undo_plan(world, **kw):
 def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current=None):
     """Run `work(world)` (a roster update, an old-style prospects update) on real dates and put the roster back on its
     calendar afterwards. A player `work` did not change gets back exactly the values he had; one it changed or added
-    with real dates is shifted like everybody else, as is one who already stood on real dates on the shifted roster."""
+    with real dates is shifted like everybody else, as is one who already stood on real dates on the shifted roster.
+    The anchors are never moved that last way: they are on every roster, so a real date on one was typed by hand."""
     refs = references(dataset) if refs is None else refs
     det = detect(world, refs)
     current = det['offset'] if det['offset'] is not None else assume_current
     if current is None:
         raise _mixed(world, det, 'try again')
-    if not current:
-        return work(world)
     before, moved = set(world.named()), {}
     for w in sorted(before):
         own = det['rows'].get(w)
@@ -414,7 +433,7 @@ def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current
                     world.set_bio(w, tag, value)
                 continue
         elif w in before:
-            if det['rows'].get(w) != 0:
+            if not current or det['rows'].get(w) != 0 or w in det['anchor_rows']:
                 continue
             repaired += 1
         move = _move(world, w, current, det)
@@ -454,7 +473,8 @@ def on_real_dates(world, work, refs=None):
     det = detect(world, refs)
     if det['offset'] is None and det['matched'] >= MIN_REFERENCES:
         raise _mixed(world, det, 'check for the update again')
-    if not det['offset']:
+    # on a roster with real dates the prospects the update added still stand on the game's calendar
+    if det['offset'] is None or (det['offset'] == 0 and not any(det['rows'].values())):
         return work(world)
     return run_on_real_calendar(world, work, refs=refs)
 
@@ -513,8 +533,8 @@ def app_prospects_preview(world, csv_folder=None, refs=None):
         out = prospect_update.preview(world, dataset=dataset)
         if det['offset'] == 0:
             years = draft_offset(dataset)
-            out['notes'].append(f'This roster has real birth dates, so in the game everybody is {years} years young. '
-                                'Run the time shift to give players their real ages.')
+            out['notes'].append(f'This roster has real birth dates, so in the game everybody but these prospects is '
+                                f'{years} years young. Run the time shift to give players their real ages.')
         return out
     if dataset is None:
         from . import prospect_data
@@ -584,8 +604,9 @@ def apply_all(world, offset=None, *, dataset=None, prospects=True, refs=None, as
     return {'shift': shift, 'prospects': pros}
 
 
-def apply_to_roster(roster, offset=None, **kw):
-    """`apply_all` as one undo step of an open Roster (the app's undo/redo and save backups apply)."""
+def apply_to_roster(roster, offset=None, *, message=None, **kw):
+    """`apply_all` as one undo step of an open Roster (the app's undo/redo and save backups apply). `message`: the
+    step's wording, a string or a function of the `apply_all` result."""
     seen = {}
 
     def work(world):
@@ -595,6 +616,8 @@ def apply_to_roster(roster, offset=None, **kw):
         added = len((out['prospects'] or {}).get('added') or ())
         updated = len((out['prospects'] or {}).get('updated') or ())
         ids = out['shift']['ids'] + list((out['prospects'] or {}).get('ids') or ())
+        if message is not None:
+            return (message(out) if callable(message) else message), [], ids
         return (f'Time shift: {moved} player{"s" if moved != 1 else ""} moved, {added} prospect'
                 f'{"s" if added != 1 else ""} added, {updated} updated.', [], ids)
     edit = roster._edit('timeshift', work)

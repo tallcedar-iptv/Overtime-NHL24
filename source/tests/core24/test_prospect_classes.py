@@ -47,14 +47,13 @@ def test_five_classes_land_on_game_2024_to_2028():
 def test_a_class_outside_the_five_is_skipped_by_name():
     loaded = pu.load_plan(made_up(2, classes=(2027, 2032)))
     assert len(loaded['entries']) == 1
-    assert 'draft class 2032 is outside 2027 to 2031' in loaded['skipped'][0]['reason']
+    assert 'draft class 2032 is after 2031' in loaded['skipped'][0]['reason']
 
 
 class Crowded:
-    """Stand-in for the placement: every team full except those named."""
+    """Stand-in for the placement: every club full except those named."""
     team_names = {}
-    names = {99: 'Barrie Colts', 100: 'Erie Otters', 159: 'Top Prospects Red', 343: 'Canada - Mens Juniors',
-             349: 'Sweden - Mens Juniors'}
+    names = {99: 'Barrie Colts', 100: 'Erie Otters', 177: 'MODO Hockey', 343: 'Canada - Mens Juniors'}
 
     def __init__(self, sizes):
         self.teams = {n: [None] * sizes.get(n, 40) for n in self.names}
@@ -66,21 +65,37 @@ class Crowded:
         return self.names[number]
 
 
-def _junior(team='Barrie Colts', nation='CAN'):
-    return {'identity': {'nationality': nation},
+def _junior(born='2008-05-05', team='Barrie Colts'):
+    return {'identity': {'nationality': 'CAN', 'birth_date': born},
             'status': {'current_team': team, 'current_team_level': 'junior', 'current_league_id': 'ohl'}}
 
 
-@pytest.mark.parametrize('sizes, expected', [
-    ({99: 10, 100: 5}, 99),                        # his own club
-    ({100: 30, 343: 5}, 100),                      # it is full: another of his league
-    ({343: 39, 159: 1}, 343),                      # the league is full: his country's national team
-    ({159: 39, 349: 1}, 159),                      # then Top Prospects, never another country's team
-    ({349: 1}, 0),                                 # nothing that fits: no team, and the caller lists him
+@pytest.mark.parametrize('sizes, born, expected', [
+    ({99: 10, 100: 5}, '2008-05-05', 99),                    # his own club
+    ({99: 32, 100: 20}, '2008-05-05', 100),                  # it has 32: the emptiest CHL club
+    ({99: 35, 100: 36, 177: 10}, '2008-05-05', 177),         # the CHL has 32 everywhere: Europe
+    ({99: 35, 100: 36, 177: 10}, '2003-05-05', 99),          # born before 2004: never Europe, his club up to 40
+    ({343: 1}, '2008-05-05', 0),                             # never a national team, never a free agent
 ])
-def test_placement_when_clubs_are_full(sizes, expected):
+def test_placement_when_clubs_are_full(sizes, born, expected):
     places = pu._Places(Crowded(sizes))
-    assert pu._team_for(places, _junior())[0] == expected
+    assert pu._team_for(places, _junior(born))[0] == expected
+
+
+def test_births_move_by_the_draft_mapping():
+    entry = pu.load_plan(made_up(1))['entries'][0]
+    real = entry['prospect']['identity']['birth_date']
+    moved = pu._shifted_entry(entry, -3)['prospect']['identity']['birth_date']
+    assert int(moved[:4]) == int(real[:4]) - 3
+
+
+def test_older_unsigned_and_undrafted_players_are_in_the_2024_draft():
+    data = made_up(2, classes=(2025, 2026))
+    loaded = pu.load_plan(data)
+    assert len(loaded['entries']) == 2, loaded['skipped']
+    meta = {'target_year': 2027}
+    assert [pu._game_draft_year(pu._draft_class_year(e['prospect'], meta), meta)
+            for e in loaded['entries']] == [2024, 2024]
 
 
 def test_700_prospects_on_a_real_slot(real_slot, savedata):
@@ -105,22 +120,45 @@ def test_700_prospects_on_a_real_slot(real_slot, savedata):
     assert not seen['failed'] and not seen['unplaced'] and len(seen['added']) == 700
     assert len(w.named()) == before + 700
     assert max(len(rows) for rows in w.teams.values()) <= 40
+    assert max(len(w.teams[w.club(i)]) for i in seen['added']) <= 32      # room for all 700 without filling to 40
     assert collections.Counter(1900 + w.bio(i, 'YKzW') for i in seen['added']) == {y: 140 for y in range(2024, 2029)}
-    assert all(w.club(i) and w.club_row(i) is not None for i in seen['added'])
+    # only clubs Franchise keeps a prospect on (CHL 99-158, Europe 163-262), each 18 in the year of his draft
+    for i in seen['added']:
+        assert (99 <= w.club(i) <= 158 or 163 <= w.club(i) <= 262) and w.club_row(i) is not None
+        assert 1900 + w.bio(i, 'YKzW') - int(players.birth(w, i)[:4]) == 18
     again = pu.preview(w, dataset=data)
     assert again['counts'] == {'add': 0, 'update': 0, 'same': 700, 'skip': 0}, [
         c['text'] for c in again['changes'] if c['action'] != 'same'][:5]
-    # on the shifted calendar the same 700 are recognised, not added twice, and arrive at their draft age
-    ts.apply_to_roster(r, 3, dataset=data)
+    # the time shift leaves them alone, also without the dataset they came from (a CSV file not at hand)
+    born = {i: players.birth(w, i) for i in seen['added']}
+    ts.apply_to_roster(r, 3, prospects=False, message='Ages.')
     w = r._world
-    ages = collections.defaultdict(list)
-    for i in seen['added']:
-        born = datetime.date.fromisoformat(players.birth(w, i))
-        ages[1900 + w.bio(i, 'YKzW')].append(1900 + w.bio(i, 'YKzW') - born.year)
-    assert all(set(v) == {18 + 0} for v in ages.values()), ages
+    assert {i: players.birth(w, i) for i in seen['added']} == born
+    assert collections.Counter(1900 + w.bio(i, 'YKzW') for i in seen['added']) == {y: 140 for y in range(2024, 2029)}
     assert ts.prospects_preview(w, data, refs=ts.references(data))['counts']['add'] == 0
     r.undo()
     r.undo()
     assert bytes(r._db) == original
-    path = str(dst / 'DATA')
-    assert os.path.isfile(path)
+
+
+def test_a_prospect_on_a_lost_team_is_moved_on_the_next_update(real_slot, savedata):
+    from nhl24_core import open_slot
+    dst = savedata / os.path.basename(real_slot)
+    shutil.copytree(real_slot, dst)
+    r = open_slot(str(savedata), dst.name)
+    data = made_up(5)
+    out = pu.apply(r._world, pu.preview(r._world, dataset=data))
+    w = r._world
+    lost = out['added'][:3]
+    for i, team in zip(lost, (343, 265, 0)):        # a national team, a 264-268 club, the free agents
+        w._drop_row(w.club_row(i))
+        w.set_bio(i, 'dXSB', 0)
+        if team:
+            w.join(i, team)
+    plan = pu.preview(w, dataset=data)
+    assert plan['counts'] == {'add': 0, 'update': 3, 'same': 2, 'skip': 0}
+    assert not pu.apply(w, plan)['failed']
+    for i in lost:
+        assert (99 <= w.club(i) <= 158 or 163 <= w.club(i) <= 262) and w.club_row(i) is not None
+    for team in (343, 265):
+        assert not set(lost) & set(w.members(team))

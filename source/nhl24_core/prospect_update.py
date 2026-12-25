@@ -3,11 +3,13 @@
 Works on an open roster `World` (in practice a RosterCustom save copy) using the bundled
 credited seed or a caller-supplied canonical dataset.  Every prospect in the default
 draft pool is created as a normal undrafted prospect row (drafteam/round/pick/proteam = 0)
-on a visible team row (matching CHL/European club when known, otherwise a team of the same
-league, his country's national teams or leagues, or Top Prospects) so the game's
-Franchise/draft roster includes him; one that no team has room for is listed by name.  The
-game calendar is fixed at 2024 (Franchise starts 2023-24), so the real classes 2027 to 2031
-are written into the game's 2024 to 2028 draft years.  Existing matching players
+on a club Franchise keeps (his CHL or European club when the game has it, else a CHL or
+European club with room), never a national team or a free agent, so the game's draft includes
+him; one that no such club has room for is not added and is listed by name.  The game
+calendar is fixed at 2024 (Franchise starts 2023-24), so the real classes 2027 to 2031 are
+written into the game's 2024 to 2028 draft years and birth dates are moved by the same three
+years.  Unsigned and undrafted players of earlier classes are in the 2024 draft.  Existing
+matching players
 outside NHL/AHL clubs are updated in place (idempotent re-runs); NHL/AHL roster players
 are never touched.  No network, no I/O except loading the requested dataset.  Callers
 own saving/undo/backups.
@@ -26,27 +28,23 @@ SOURCE_LABEL = 'Prospects seed (CHL/NCAA/Hockey Canada/rankings; credited in NOT
 # is the game's 2024 draft, and every later class follows at the same distance (2028 -> 2025 ... 2031 -> 2028).
 GAME_TARGET_DRAFT_YEAR = 2024
 DRAFT_CLASSES = 5                   # the target class and the four after it
-COUNTRY_TOKENS = {
-    'CAN': 'canada', 'USA': 'usa', 'RUS': 'russia', 'SWE': 'sweden', 'CZE': 'czech',
-    'FIN': 'finland', 'SUI': 'switzerland', 'SVK': 'slovakia', 'GER': 'germany',
-    'AUT': 'austria', 'ITA': 'italy', 'KAZ': 'kazak', 'FRA': 'france', 'LVA': 'latvia',
-}
 TEAM_ALIASES = {
     'soogreyhounds': 116,
     'bramptonsteelheads': 107,
 }
-# where the game keeps each league's clubs (team numbers, first and one past the last)
-LEAGUE_TEAMS = {'ohl': (99, 119), 'qmjhl': (119, 137), 'whl': (137, 159), 'top': (159, 161),
+# Where the game keeps each league's clubs (team numbers, first and one past the last). Franchise keeps a prospect only
+# on these: it drops those on national teams, teams 264-268 and free agents (and 159/160 are untested).
+LEAGUE_TEAMS = {'ohl': (99, 119), 'qmjhl': (119, 137), 'whl': (137, 159),
                 'allsvenskan': (163, 177), 'shl': (177, 191), 'liiga': (191, 206), 'del': (207, 221),
-                'czech': (221, 235), 'nl': (235, 249), 'other_europe': (250, 269)}
+                'czech': (221, 235), 'nl': (235, 249), 'other_europe': (250, 263)}
 CHL = ('ohl', 'qmjhl', 'whl')
+EUROPE = ('allsvenskan', 'shl', 'liiga', 'del', 'czech', 'nl', 'other_europe')
+EUROPE_BORN = 2004      # on a European club Franchise drops an undrafted player born before this
+SOFT_CAP = 32           # the biggest CHL club seen to lose nobody; up to ROW_LIMIT once every club has that many
 # the game's leagues a dataset league's clubs can be in (a junior side shares its name with the senior club)
 CLUB_LEAGUES = {**{k: (k,) for k in CHL}, 'shl': ('shl', 'allsvenskan'), 'allsvenskan': ('allsvenskan', 'shl'),
                 'j20_nationell': ('shl', 'allsvenskan'), 'liiga': ('liiga',), 'u20_sm_sarja': ('liiga',),
                 'czech': ('czech',), 'czech_u20': ('czech',), 'nl': ('nl',), 'del': ('del',)}
-COUNTRY_LEAGUES = {'CAN': CHL, 'SWE': ('shl', 'allsvenskan'), 'FIN': ('liiga',), 'CZE': ('czech',),
-                   'SVK': ('czech',), 'GER': ('del',), 'SUI': ('nl',), 'AUT': ('other_europe',),
-                   'ITA': ('other_europe',), 'FRA': ('other_europe',)}
 PROSPECT_TAGS = ('YKzW', 'vgWu', 'ccjU', 'tTfW', 'VrPQ', 'dbBW', 'AEHM', 'QOur', 'dCnv', 'ywRO',
                  'BQVU', 'kKYN', 'Uyza', 'GKKz', 'oENT', 'kKhd', 'IhDG', 'GowQ', 'LoVD', 'tmHg', 'tUvy',
                  'DECd', 'BXgY', 'SvcL', 'rhhC', 'pPaD', 'CbNl')
@@ -71,7 +69,7 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None):
 
     Returns {'dataset_id','as_of','entries','skipped'} where each entry has the canonical
     prospect and the full prospect_model result.  Prospects the dataset leaves out of the draft
-    pool, on NHL/AHL rosters, or of a class outside the five from the target year are skipped
+    pool, on NHL/AHL rosters, or of a class after the five from the target year are skipped
     with a reason.
     """
     dataset = load_dataset_with_csv(dataset, dataset_path, csv_folder)
@@ -99,9 +97,9 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None):
                             'reason': 'on an NHL/AHL roster (centre_ice scope)'})
             continue
         year = _draft_class_year(prospect, {'target_year': first_class})
-        if not first_class <= year <= last_class:
+        if year > last_class:
             skipped.append({'prospect_id': prospect.get('prospect_id'), 'name': name,
-                            'reason': f'draft class {year} is outside {first_class} to {last_class}'})
+                            'reason': f'draft class {year} is after {last_class}'})
             continue
         if not ident.get('birth_date'):
             skipped.append({'prospect_id': prospect.get('prospect_id'), 'name': name,
@@ -134,12 +132,12 @@ def _norm_team(text):
 
 
 class _Places:
-    """Which teams the game has, their league and how many roster rows each will have once the plan is applied."""
+    """The clubs Franchise keeps a prospect on, and how many roster rows each will have once the plan is applied."""
 
     def __init__(self, world):
         self.world = world
-        self.keys, self.rows, self.names = {}, {}, {}
-        for number in range(1, 400):
+        self.keys, self.rows = {}, {}
+        for number in (n for first, end in LEAGUE_TEAMS.values() for n in range(first, end)):
             try:
                 full, short, _colors = world.look(number)
             except Exception:
@@ -153,30 +151,21 @@ class _Places:
                 if len(key) >= 4 and key not in keys:
                     keys.append(key)
             self.keys[number] = keys
-            self.names[number] = _norm_team(full) + ' ' + _norm_team(name)
             self.rows[number] = len(world.teams.get(number, ()))
-        self._countries = {}
-
-    def open(self, number):
-        return number in self.rows and self.rows[number] < ROW_LIMIT
 
     def league(self, *leagues):
         return [n for key in leagues for n in range(*LEAGUE_TEAMS[key]) if n in self.rows]
 
-    def emptiest(self, numbers):
-        open_ = [n for n in numbers if self.open(n)]
+    def emptiest(self, numbers, cap):
+        open_ = [n for n in numbers if self.rows[n] < cap]
         return min(open_, key=lambda n: (self.rows[n], n)) if open_ else None
 
-    def country(self, code):
-        """National teams of a country, juniors first then worlds then senior (women's teams excluded)."""
-        if code not in self._countries:
-            token, ranked = COUNTRY_TOKENS.get(code), []
-            for number in range(318, 368):
-                keys = self.names.get(number, '')
-                if token and token in keys and 'women' not in keys:
-                    ranked.append((0 if 'mensjuniors' in keys else 1 if 'mensworlds' in keys else 2, number))
-            self._countries[code] = [number for _priority, number in sorted(ranked)]
-        return self._countries[code]
+
+def _keeps(club, born):
+    """Whether Franchise keeps a player born on `born` on this team."""
+    if any(club in range(*LEAGUE_TEAMS[key]) for key in CHL):
+        return True
+    return int(born[:4]) >= EUROPE_BORN and any(club in range(*LEAGUE_TEAMS[key]) for key in EUROPE)
 
 
 def _match_team(places, text, numbers, exact=False):
@@ -195,52 +184,35 @@ def _match_team(places, text, numbers, exact=False):
     return best[1] if best else None
 
 
-def _country_code(prospect):
-    ident = prospect.get('identity') or {}
-    code = str(ident.get('nationality') or '').upper().strip()
-    if code in COUNTRY_TOKENS:
-        return code
-    status = prospect.get('status') or {}
-    league = prospect_data.canonical_league_id(status.get('current_league_id')) or str(status.get('current_league_id') or '').lower()
-    team = str(status.get('current_team') or '').lower()
-    if 'ushl' in league or 'ntdp' in team or 'usa' in team:
-        return 'USA'
-    return ''
-
-
 def _team_for(places, prospect):
-    """A visible team for a prospect and take its roster row: (team number, name), (0, '') when no team fits.
+    """A club for a prospect and take its roster row: (team number, name), (0, '') when none fits.
 
-    His own club when the game has it and it has room; else the emptiest club of his league; then his country's
-    national teams and leagues, Top Prospects, the Canadian junior leagues and the other European leagues. He is never
-    put on another country's national team.
+    His own CHL or European club when the game has it; else (NCAA, USHL, Russia, unmatched) the emptiest CHL club,
+    else the emptiest European one. Clubs are filled to SOFT_CAP first, and to ROW_LIMIT only when all have that many.
     """
     status = prospect.get('status') or {}
     level = str(status.get('current_team_level') or '').lower()
     if level in ('nhl', 'ahl'):
         return 0, ''
+    born = (prospect.get('identity') or {}).get('birth_date') or ''
+    europe = not born or int(born[:4]) >= EUROPE_BORN
     league = prospect_data.canonical_league_id(status.get('current_league_id')) or ''
-    own = CLUB_LEAGUES.get(league, ())
-    number = None
-    if own:
-        number = _match_team(places, status.get('current_team'), places.league(*own))
+    allowed = CHL + (EUROPE if europe else ())
+    own = None
+    if league in CLUB_LEAGUES:
+        leagues = [k for k in CLUB_LEAGUES[league] if k in allowed]
+        own = _match_team(places, status.get('current_team'), places.league(*leagues))
     elif not league and level in ('junior', 'euro_junior', 'euro_pro'):
-        number = _match_team(places, status.get('current_team'), places.league(*LEAGUE_TEAMS), exact=True)
-    if number is not None and not places.open(number):
-        number = None
-    code = _country_code(prospect)
-    if number is None and own:
-        number = places.emptiest(places.league(own[0]))
-    if number is None:
-        number = next((n for n in places.country(code) if places.open(n)), None)
-    for leagues in (COUNTRY_LEAGUES.get(code, ()), ('top',), CHL,
-                    ('allsvenskan', 'shl', 'liiga', 'del', 'czech', 'nl', 'other_europe')):
-        if number is None and leagues:
-            number = places.emptiest(places.league(*leagues))
-    if number is None:
-        return 0, ''
-    places.rows[number] += 1
-    return number, places.world.team_name(number)
+        own = _match_team(places, status.get('current_team'), places.league(*allowed), exact=True)
+    for cap in (SOFT_CAP, ROW_LIMIT):
+        number = own if own is not None and places.rows[own] < cap else None
+        number = number or places.emptiest(places.league(*CHL), cap)
+        if number is None and europe:
+            number = places.emptiest(places.league(*EUROPE), cap)
+        if number is not None:
+            places.rows[number] += 1
+            return number, places.world.team_name(number)
+    return 0, ''
 
 
 def _game_position(prospect):
@@ -294,8 +266,8 @@ def _match_existing(world, existing, by_birth, first, last, birth):
 
 
 def _draft_class_year(prospect, meta):
-    """Canonical draft class for a prospect: unsigned drafted amateurs are folded into the target pool year;
-    undrafted amateurs keep their own class (2027, 2028, ...)."""
+    """Canonical draft class for a prospect: unsigned drafted amateurs, and undrafted ones of an earlier class, are
+    folded into the target pool year; the others keep their own class (2027, 2028, ...)."""
     status = prospect.get('status') or {}
     if status.get('roster_status') == 'drafted_amateur':
         return int(meta.get('target_year') or 2027)
@@ -303,7 +275,7 @@ def _draft_class_year(prospect, meta):
         year = int(prospect.get('draft_class_year') or 0)
     except (TypeError, ValueError):
         year = 0
-    return year or int(meta.get('target_year') or 2027)
+    return max(year, int(meta.get('target_year') or 2027))
 
 
 def _game_draft_year(canonical_year, meta):
@@ -493,7 +465,7 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
             prospect, result, _plan_meta(preview)), **moved}
         same_bio = not moved and _bio_matches(world, w, {k: v for k, v in desired.items() if k not in ('first', 'last')})
         same_rating = _rating_matches(world, w, result)
-        needs_team = world.club(w) == 0 or world.club_row(w) is None
+        needs_team = not _keeps(club, birth) or world.club_row(w) is None
         team_no, team_name = _team_for(places, prospect) if needs_team else (0, '')
         unplaced = needs_team and not team_no
         needs_team = bool(team_no)
@@ -522,22 +494,31 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
                     'text': 'No player template is available in this roster.', 'reason': 'no templates',
                     'prospect_id': prospect.get('prospect_id')}
     team, team_name = _team_for(places, prospect)
-    return {'unplaced': not team, 'key': f"prospect:{prospect.get('prospect_id')}", 'action': 'add', 'id': None,
+    if not team:
+        reason = 'no club the game keeps has room for him'
+        return {'key': f"prospect:{prospect.get('prospect_id')}", 'action': 'skip', 'id': None, 'name': name,
+                'position': _game_position(prospect), 'team': '', 'text': f'Not added: {reason}.', 'reason': reason,
+                'prospect_id': prospect.get('prospect_id'), 'unplaced': True}
+    return {'unplaced': False, 'key': f"prospect:{prospect.get('prospect_id')}", 'action': 'add', 'id': None,
             'name': name, 'position': _game_position(prospect), 'team': team_name,
             'text': f"New: {result['group']} overall {result['projected_current_ovr']}, "
                     f"{result['potential_tier']['name']} potential ({result['confidence']} confidence)"
-                    + (f" on {team_name}" if team_name else ', no team has room: free agent')
+                    + f" on {team_name}"
                     + f", draft class {1900 + desired['YKzW']}",
             'reason': '', 'prospect_id': prospect.get('prospect_id'), 'team_no': team,
             'desired': desired, 'result': result, 'prospect': prospect}
 
 
-def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None, birth_shift=0):
+def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None, birth_shift=None):
     """Plan the prospects update against `world` without changing it (`csv_folder`: your own CSV prospects).
 
-    `birth_shift`: years to move every birth date by after the model has rated the prospect on his real one, for a
-    roster on the time-shifted calendar (`timeshift`); matching and new players then use the shifted date."""
+    `birth_shift`: years every birth date is moved by after the model has rated the prospect on his real one; matching
+    and new players then use the moved date (one already in the game on his real date is found and moved). The default
+    moves them as far as the draft classes are moved, so each is as old at the game's draft as at the real one; 0
+    writes real dates."""
     loaded = load_plan(dataset=dataset, dataset_path=dataset_path, as_of=as_of, csv_folder=csv_folder)
+    if birth_shift is None:
+        birth_shift = GAME_TARGET_DRAFT_YEAR - int((loaded.get('scope') or {}).get('target_draft_year') or 2027)
     if birth_shift:
         loaded = {**loaded, 'entries': [_shifted_entry(e, birth_shift) for e in loaded['entries']]}
     places = _Places(world)
@@ -577,7 +558,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     per_class = [{'real': real, 'game': _game_draft_year(real, meta), 'count': n}
                  for real, n in sorted(per_class.items())]
     classes = [c['game'] for c in per_class]
-    unplaced = [c['name'] for c in changes if c.get('unplaced') and c['action'] != 'skip']
+    unplaced = [c['name'] for c in changes if c.get('unplaced')]
     notes = [f"Prospects dataset: {len(loaded['entries'])} evaluated, "
              f"{counts['add']} new, {counts['update']} updated, {counts['same']} already up to date, "
              f"{counts['skip']} skipped. Game draft classes: {', '.join(str(c) for c in classes)}."]
@@ -585,7 +566,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         notes.append('Real class, game draft, players: '
                      + '; '.join(f"{c['real']} -> {c['game']}: {c['count']}" for c in per_class) + '.')
     if unplaced:
-        notes.append(f'No team has room for {len(unplaced)}, who are free agents without a team: '
+        notes.append(f'No club the game keeps has room for {len(unplaced)}, so Franchise would not have them: '
                      + ', '.join(unplaced) + '.')
     return {'dataset_id': loaded.get('dataset_id'), 'dataset_hash': loaded.get('dataset_hash'),
             'as_of': loaded.get('as_of'), 'source': SOURCE_LABEL + (' + your CSV folder' if csv_folder else ''),
@@ -630,18 +611,17 @@ def apply(world, plan_or_dataset, *, skip=(), take=()):
             continue
         try:
             team = change.get('team_no') or 0
-            wants = change['action'] == 'add' or change.get('move_team')
-            if wants and team and len(world.teams.get(team, ())) >= ROW_LIMIT:     # filled since the preview
+            if team and len(world.teams.get(team, ())) >= ROW_LIMIT:     # filled since the preview
                 places = places or _Places(world)
                 places.rows.update({n: len(world.teams.get(n, ())) for n in places.rows})
                 team = _team_for(places, prospect)[0]
             if change['action'] == 'add':
+                if not team:
+                    unplaced.append(change.get('name'))
+                    continue
                 w = _create(world, prospect, result, desired, team)
                 added.append(w)
-                if team:
-                    touched_teams.add(team)
-                else:
-                    unplaced.append(change.get('name'))
+                touched_teams.add(team)
                 change['id'] = w
             else:
                 w = change.get('id')
@@ -650,7 +630,12 @@ def apply(world, plan_or_dataset, *, skip=(), take=()):
                     continue
                 if change.get('move_team') and not team:
                     unplaced.append(change.get('name'))
-                if change.get('move_team') and team and (world.club(w) == 0 or world.club_row(w) is None):
+                if change.get('move_team') and team:
+                    row = world.club_row(w)
+                    if row is not None:                 # off a team Franchise would drop him from
+                        touched_teams.add(world.club(w))
+                        world._drop_row(row)
+                        world.set_bio(w, 'dXSB', 0)
                     world.join(w, team)
                     world.set_bio(w, 'dbBW', 0)
                     number = world.free_number(team, w)
@@ -675,7 +660,7 @@ def apply(world, plan_or_dataset, *, skip=(), take=()):
             failed.append(f"{world.team_name(team)} lines: {exc}")
     notes = list(plan.get('notes') or [])
     if unplaced and unplaced != plan.get('unplaced'):
-        notes.append('Without a team: ' + ', '.join(unplaced) + '.')
+        notes.append('No club had room for: ' + ', '.join(unplaced) + '.')
     if failed:
         notes.append(f'{len(failed)} not written: ' + '; '.join(failed))
     return {'changed': bool(added or updated), 'ids': added + updated, 'added': added, 'updated': updated,

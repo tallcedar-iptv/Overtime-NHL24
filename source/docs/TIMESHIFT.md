@@ -26,7 +26,7 @@ For every named player (`world.named()`), by `delta` = target offset − the off
 |---|---|---|
 | `qFnd`, `JKLp`, `Kswi` | birth date | moved back `delta` years; 29 February becomes the 28th in a year without one, and comes back when the real birth date is known |
 | `YKzW` | draft year | moved with the birth date for drafted players and for stock undrafted classes, so years since the draft stay real; **255 (undrafted)** stays; a prospect from the prospects dataset who is still undrafted keeps his class (the prospects update owns it: 2027 → 2024 ... 2031 → 2028) |
-| `GKKz` | year the player can leave as a free agent (stock: birth year + 27 born January to June, + 28 else, or sooner after seven seasons) | moved with the birth date, only when it holds a plausible year (1950–2100) |
+| `GKKz` | year the player can leave as a free agent (stock: birth year + 27 born January to June, + 28 else, or sooner after seven seasons) | moved with the birth date, only when it holds a plausible year (1920–2100) |
 | `oENT` | year the player first signed (stock: draft year + 1 or 2) | the same rule |
 
 No contract-year or rookie-flag field is named in this roster format (`players.BLANK` clears the template's career
@@ -54,6 +54,19 @@ block anything, and players added later cannot outvote the established ones.
   birth date, the plan lists them under `duplicates`.
 - A wrong anchor cannot move anybody: a reference counts only where name and month/day agree, and the roster's offset
   is the agreed value.
+
+## Players who are never moved
+
+- Born before 1922: historical players on the all-time teams, some born in 1900, the first year the save can hold.
+- A player the prospects update made whose real birth date is not at hand (a CSV file): he is on the game's calendar
+  from the start. He is known by his new-player id, undrafted, a class the game has not drafted, the update's flags.
+
+## Prospects are always on the game's calendar
+
+`prospect_update.preview` moves every birth date by the same three years as the draft classes, also on a roster whose
+other players still have real dates. Franchise keeps a prospect only on a CHL club (teams 99-158) or a European one
+(163-262, born 2004 or later), so he is never put on a national team, teams 264-268 or among the free agents; one
+already there is moved by the next update. Clubs are filled to 32 before any goes to 40.
 
 ## Fail closed
 
@@ -94,7 +107,7 @@ block anything, and players added later cannot outvote the established ones.
   `on_real_dates(world, work, refs=None)`
 - `prospects_preview(world, dataset=None, ..., offset=None, ...)`, `import_prospects(world, plan_or_dataset=None, **kw)`
 - `dry_run(world, offset=None, *, dataset=None, prospects=True, ...)` → `{shift, prospects}` on a copy;
-  `apply_all(...)`; `apply_to_roster(roster, offset=None, **kw)` = `apply_all` as one undo step (`kind` `timeshift`).
+  `apply_all(...)`; `apply_to_roster(roster, offset=None, *, message=None, **kw)` = `apply_all` as one undo step (`kind` `timeshift`).
 
 ## Command line
 

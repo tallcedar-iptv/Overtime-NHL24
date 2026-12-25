@@ -307,7 +307,7 @@ def test_prospects_preview_matches_shifted_rows_and_never_duplicates():
     assert hage[0]['result']['projected_current_ovr'] == real['result']['projected_current_ovr']
     assert hage[0]['result']['projected_peak_ovr'] == real['result']['projected_peak_ovr']
     # without the shift the planner would not recognise him (and would add a second Hage on a roster with templates)
-    unshifted = pu.preview(w, dataset=seed)
+    unshifted = pu.preview(w, dataset=seed, birth_shift=0)
     assert not any(c['name'] == 'Michael Hage' and c['id'] == 50 for c in unshifted['changes'])
 
 
@@ -320,7 +320,7 @@ def test_prospects_preview_refuses_wrong_calendar():
         ts.prospects_preview(roster(4), seed, offset=4, refs=refs)
 
 
-def test_birth_shift_keeps_preview_unchanged_at_zero():
+def test_birth_shift_zero_matches_the_default_keys():
     seed = prospect_data.load_dataset()
     w = roster(0)
     a = pu.preview(w, dataset=seed)
@@ -558,7 +558,8 @@ def test_app_check_on_a_shifted_roster_matches_and_never_duplicates():
     new = [c for c in plan['changes'] if c['action'] == 'add']
     assert all(c['prospect']['identity']['birth_date'][:4] <= '2006' for c in new if c['prospect']['identity'].get('birth_date'))
     # what the card did before: the plain preview misses him on the shifted roster
-    assert not any(c['id'] == 50 for c in pu.preview(w, dataset=seed)['changes'] if c['name'] == 'Michael Hage')
+    assert not any(c['id'] == 50 for c in pu.preview(w, dataset=seed, birth_shift=0)['changes']
+                   if c['name'] == 'Michael Hage')
 
 
 def test_app_check_on_real_dates_is_the_plain_preview():
@@ -577,6 +578,15 @@ def test_app_check_refuses_a_partly_shifted_roster():
         w.add(i, w.first(i), w.last(i), ts.shift_date(born, -3), club=w.club(i), draft=110, drafted=True)
     with pytest.raises(EditError, match='partly time-shifted'):
         ts.app_prospects_preview(w, refs=REFS)
+
+
+# --- hand edits of well-known players ------------------------------------------------------------------------------
+@pytest.mark.parametrize('typed', ['1997-01-13', '1990-01-13', '1993-01-13'])
+def test_a_roster_update_keeps_a_hand_changed_birth_year_of_an_anchor(typed):
+    w = roster(3)
+    players.set_birth(w, 1, typed)
+    ts.on_real_dates(w, lambda world: 'ran', refs=REFS)
+    assert players.birth(w, 1) == typed
 
 
 # --- historical players ----------------------------------------------------------------------------------------------
@@ -716,3 +726,55 @@ def test_prospect_free_agency_year_follows_the_birth_month(born, expected):
     prospect = copy.deepcopy(HAGE)
     prospect['identity']['birth_date'] = born
     assert pu._desired_bio(prospect, {'group': 'F'}, {'target_year': 2027})['GKKz'] == expected - 1900
+
+
+def test_real_slot_there_and_back(real_slot, savedata):
+    """Shift and go back with the engine (not the app's undo): historical players are never touched, and the only rows
+    that differ afterwards are 29 February births nobody has a real date for."""
+    import os
+    import shutil
+    from nhl24_core import open_slot
+    dst = savedata / os.path.basename(real_slot)
+    shutil.copytree(real_slot, dst)
+    r = open_slot(str(savedata), dst.name)
+    tags = ('qFnd', 'JKLp', 'Kswi', 'YKzW', 'GKKz', 'oENT')
+
+    def rows(world):
+        return {w: tuple(world.bio(w, t) for t in tags) for w in world.named()}
+    start = rows(r._world)
+    born = {w: players.birth(r._world, w) for w in start}
+    held = [w for w in start if born[w] < ts.HISTORIC_BEFORE]
+    ts.apply_to_roster(r, 3, prospects=False, assume_current=0, message=lambda out: 'Ages.')
+    shifted = rows(r._world)
+    assert held and all(shifted[w] == start[w] for w in held)
+    ts.apply_to_roster(r, 0, assume_current=3)
+    back = rows(r._world)
+    differ = [w for w in start if back[w] != start[w]]
+    assert all(born[w][5:] == '02-29' for w in differ), [(born[w], start[w], back[w]) for w in differ[:5]]
+
+
+def test_real_slot_ratings_are_untouched_and_the_model_sees_real_ages(real_slot, savedata):
+    """The shift writes no rating, and a roster update on the shifted roster hands the ratings model the same birth
+    dates (so the same ages) as on the unshifted one."""
+    import os
+    import shutil
+    from nhl24_core import centre_ice, open_slot, ratings_model
+    dst = savedata / os.path.basename(real_slot)
+    shutil.copytree(real_slot, dst)
+    r = open_slot(str(savedata), dst.name)
+
+    def ratings(world):
+        out = []
+        for table in ('dSvy', 'mHuy'):
+            t = world.tabs[table]
+            out.append(bytes(world.db[t.rec0:t.rec0 + t.rec_cnt * t.rs]))
+        return out
+
+    def ages(world):
+        return {w: ratings_model.age_on(centre_ice._bio_of(world, w, None)['birth'], datetime.date(2026, 12, 25))
+                for w in world.named() if 1 <= world.club(w) <= 32}
+    plain, rated = ages(r._world), ratings(r._world)
+    ts.apply_to_roster(r, 3, prospects=False, assume_current=0)
+    assert ratings(r._world) == rated
+    assert ages(r._world) != plain
+    assert ts.on_real_dates(r._world, ages) == plain
