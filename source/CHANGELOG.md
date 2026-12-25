@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.28
+
+### Textures
+- **Browse the game's pictures by type and team,** with small previews and readable names. There are 12 types, such as team
+  logos, jerseys, and arenas and ice, and every NHL team plus over 300 others. No file names needed.
+- Search works inside the type and team you picked, and finds a team by its nickname. **Load more** replaces the limit of
+  400 results.
+- Technical layers (shine, bumps, masks) are hidden until you turn on **Show technical maps**.
+- Crests that the game colours itself show their shape instead of a black square.
+- When you click through pictures quickly, the last one you click is the one selected.
+- After you change the game folder or build, the page no longer shows the old list.
+
+### Tallcedar-native emulator 1.1.1
+This is in the ZIP. The update button in the app replaces only the app.
+- **Faster start.** The game's code is prepared on several processor cores, and saved shaders are read ahead.
+- **Controller sticks and triggers go straight to the game.** They were smoothed over 33 ms before.
+- Steadier frame pacing, and fewer waits when new textures load.
+- Less processor use while the controller is read.
+- The shader cache survives a crash and no longer keeps a processor core busy.
+- Video memory is cleaned up more often when it is nearly full.
+- Utah: a few more leftover Coyotes texts are renamed, and Phoenix-era names are kept.
+- Fixes from shadPS4 for thread and memory handling.
+- A game folder with accented letters in its path is found.
+
 ## 0.1.27
 
 - **Scorebug preview logos are centred again.** The preview drew team logos smaller than the game does, which left them off

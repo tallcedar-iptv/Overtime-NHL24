@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.27**. Every version is on the
+Current version: **0.1.28**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -204,6 +204,10 @@ asset, **Update to X** downloads it, checks its size and hash, closes the app, r
 updated. If the update could not finish, the next start says so. Builds, the game folder, saves, rosters, settings and backups are not touched. When you run from source, the button
 only tells you that a newer version exists.
 
+The update button replaces only the app. To get a newer emulator, download the ZIP, close the game, and copy
+`emulator\dist\nhl24.exe` from it over the one in your Overtime folder. Leave the `user` folder next to it as it is: it
+holds your saves and settings.
+
 Each release also has `Overtime-NHL24-X.Y.Z.zip`, the full snapshot. To roll back, extract an older ZIP to a clean folder
 and copy your `game\` folder into it. Game changes made with the Suite or Mods live in the game folders, not the exe,
 so revert them in the app first if you want stock files.
@@ -228,7 +232,14 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
 
-## What's new in 0.1.27
+## What's new in 0.1.28
+
+- **Textures** can be browsed by type and team, with small pictures and readable names. You no longer need to know a file
+  name.
+- **Emulator 1.1.1** is in the ZIP: a faster start, controller sticks without smoothing, steadier frame pacing and video
+  memory clean-up in long games. The update button in the app does not replace the emulator. See Updating.
+
+From 0.1.27:
 
 - **Scorebug preview:** team logos are centred and the same size as in the game, and the logo size settings show in the
   preview again.
