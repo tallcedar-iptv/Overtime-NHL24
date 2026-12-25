@@ -199,10 +199,18 @@ def test_a_plain_file_that_the_game_paints_shows_its_shape(tmp_path):
 def test_a_flat_sheet_with_a_shape_in_its_alpha_uses_it(tmp_path):
     game = Game(tmp_path)
     clear, solid = _solid_bc3(31, 0), _solid_bc3(31, 255)
-    row = game.texture('content/worlds/rink/textures/hotspot/ice_hotspot_1_161_color', 'bc3', 16, 16,
-                       (clear + solid) * 32)
+    row = game.texture('content/worlds/mark_color', 'bc3', 16, 16, (clear + solid) * 32)
     alpha = _pixels(thumbs.thumb_png(game.root, game.index, row))[2][3::4]
     assert set(alpha) == {0, 255}
+
+
+def test_an_ice_marking_is_cut_out_and_a_model_sheet_is_not(tmp_path):
+    game = Game(tmp_path)
+    data = (_solid_bc3(31, 0) + _solid_bc3(0, 255)) * 32                 # two colours, so neither is a flat sheet
+    mark = game.texture('content/worlds/rink/textures/hotspot/ice_hotspot_0_2_color', 'bc3', 16, 16, data)
+    sheet = game.texture('content/worlds/mascot_color', 'bc3', 16, 16, data, key='5' * 16)
+    assert set(_pixels(thumbs.thumb_png(game.root, game.index, mark))[2][3::4]) == {0, 255}
+    assert set(_pixels(thumbs.thumb_png(game.root, game.index, sheet))[2][3::4]) == {255}
 
 
 def test_a_very_tall_strip_shows_its_top(tmp_path):

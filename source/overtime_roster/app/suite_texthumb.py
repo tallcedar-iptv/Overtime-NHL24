@@ -39,9 +39,10 @@ _G, _B, _A = 1 << 32, 1 << 64, 1 << 96
 # the shades for the game's colours: layer 1 red, green, blue, then layer 2 ... Neighbours are far apart.
 PAINT = (232, 128, 184, 88, 208, 152, 104, 240, 168, 120, 200, 72, 220, 140, 176)
 DAMAGED = 'This texture cannot be shown as a small picture.'
-# Where alpha means "see through": menu pictures, logos, lettering and other decals. On the colour sheets of 3D models
-# (mascots, gear, faces) the game keeps other data in it, and using it would leave most of the sheet empty.
-SEE_THROUGH = re.compile(r'^ui/|logo|font|branding|decal|crest|centerice', re.IGNORECASE)
+# Where alpha means "see through": menu pictures, logos, lettering, ice markings and other decals. On the colour
+# sheets of 3D models (mascots, gear, faces) the game keeps other data in it, and using it would leave most of the sheet
+# empty.
+SEE_THROUGH = re.compile(r'^ui/|logo|font|branding|decal|crest|centerice|hotspot', re.IGNORECASE)
 
 
 # --- reading one mip ---------------------------------------------------------------------------------------------------
