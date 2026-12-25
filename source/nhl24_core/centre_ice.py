@@ -139,6 +139,14 @@ def _mp_years(data):
     return out[:3]
 
 
+def _years_between(first, now):
+    """Whole seasons from the label `first` ('2026-27') to the label `now`; 0 when either is missing."""
+    try:
+        return max(0, int(str(now)[:4]) - int(str(first)[:4]))
+    except (TypeError, ValueError):
+        return 0
+
+
 def base_tag(nhl_id, name):
     """A short stable tag of who a stored base belongs to (NHL.com id and name): a world id the roster update freed
     and gave to another player must not hand him the first player's start.  Six characters, no personal data."""
@@ -509,7 +517,8 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
             rec = {'role': grp, 'pos': pos, 'gp': gp, 'mp': mp_rows, 'club': club_rows, 'edge': edge, 'bio': bio,
                    'ahl': _ahl_rows(world, w, player_name, grp, pos, club_number, ahl_seasons, ahl_by_season,
                                     ahl_club_codes)[0] if grp == 'G' else [],
-                   'start': start_known, 'start_grow': start_grow, 'mp_down': mp_down,
+                   'start': start_known, 'start_grow': start_grow, 'start_shift': _years_between(start_since, season),
+                   'mp_down': mp_down,
                    'hold': overall_now if (not own_start and not start_grow) else None}
             rating = ratings_model.rate(rec, ref, S=frozen_S)
             if grp != 'G' and not own_start and gp >= 20 and rating.model_ovr is not None and start_known is not None:

@@ -279,7 +279,8 @@ the overall.
 **Prior and thin data.** `prior` is the mean of the roster's first-seen rating plus a growth term (`+2.08`, `+2.18` per
 year under 25, `-0.50` per year over 31) and the same model run on the two earlier seasons only (a league-average player
 when there are none). Growth is added once, to the first-seen (original) rating: `bases.json` keeps that `start`, the
-season it was first seen in (`since`) and `grow` (False when growth was not added). A player the bases do not vouch for
+season it was first seen in (`since`) and `grow` (False when growth was not added). The age terms of the growth use
+his age in that season, so the prior does not fall every year he gets older (what he does later is in the statistics). A player the bases do not vouch for
 (no entry, or `written` no longer equals his overall: a copied slot, a lost file, Franchise progression) has his
 current rating as the start; growth is added to it only when the whole roster still looks old, meaning the model's own
 numbers for the NHL skaters with 20+ games run at least 1.5 above their ratings at the median (30 players at least:

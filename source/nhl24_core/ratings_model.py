@@ -278,14 +278,16 @@ def roster_is_old(diffs):
     return mid >= ROSTER_OLD_GAP
 
 
-def stock_growth(start, age, grow=True):
+def stock_growth(start, age, grow=True, shift=0.0):
     """The prior from the first roster rating: ratings today run a little above a 2023 roster, young players more.
-    `grow` False: the rating is already a current one and is the prior as it is."""
+    `grow` False: the rating is already a current one and is the prior as it is.  `shift`: the years since the
+    rating was first seen; the age terms use his age when it was first seen, so the prior does not fall every year
+    he gets older (what he has done since is in the statistics)."""
     if start is None:
         return None
     if not grow:
         return float(start)
-    a = 25.0 if age is None else age
+    a = 25.0 if age is None else age - max(0.0, shift)
     c0, c1, c2 = K.GROWTH
     return start + c0 + c1 * max(0.0, 25 - a) - c2 * max(0.0, a - 31)
 
@@ -352,6 +354,7 @@ def _rate(rec, ref, S=None):
     'club': [cur, prev, prev2 NHL.com club rows or None], 'edge': Edge dict or None, 'bio': {birth, height, weight},
     'ahl': [AHL season rows, newest first], 'start': the roster's own first-seen overall or None,
     'start_grow': False when `start` is already a current rating (no growth is added; default True),
+    'start_shift': years since `start` was first seen (the growth ages count from then; default 0),
     'mp_down': True when MoneyPuck.com could not be read at all}.
     `ref`: the date to count ages from.  `S`: the season's frozen reference from an earlier run, or None.
     The thin-data rule: three or fewer games this season, or under 5 hours of NHL ice time in three seasons, rates
@@ -366,7 +369,8 @@ def _rate(rec, ref, S=None):
     const, use_edge = skater_const(rec, kind)
     main = skater_features(rec, ref, kind=kind, const=const, use_edge=use_edge)
     if main is None:
-        sg = stock_growth(rec.get('start'), _bio_features(rec.get('bio'), ref)[1], rec.get('start_grow', True))
+        sg = stock_growth(rec.get('start'), _bio_features(rec.get('bio'), ref)[1], rec.get('start_grow', True),
+                          rec.get('start_shift', 0.0))
         if sg is None or (rec.get('mp_down') and not any(rec.get('club') or ())):
             return Rating(reasons=['no NHL statistics for this player' if sg is not None else
                                    'no NHL statistics for this player and no roster rating to start from'])
@@ -385,7 +389,7 @@ def _rate(rec, ref, S=None):
     if pf is not None:
         prior_groups = dict(zip(SKATER_GROUPS, groups_from(pf[0], const)))
         prior_season = float(ci_overall(role, prior_groups))
-    sg = stock_growth(rec.get('start'), age, rec.get('start_grow', True))
+    sg = stock_growth(rec.get('start'), age, rec.get('start_grow', True), rec.get('start_shift', 0.0))
     if prior_season is None and sg is not None:
         # no earlier seasons (a rookie): the other half of the prior is a league-average player
         prior_season = float(ci_overall(role, dict(zip(SKATER_GROUPS, groups_from(dict(zip(const['features'],
@@ -467,7 +471,7 @@ def goalie_features(rec, ref, w=None):
 def _rate_goalie(rec, ref, S):
     feats, gp3, ahl_gp, age = goalie_features(rec, ref)
     gp = _f(rec.get('gp'))
-    sg = stock_growth(rec.get('start'), age, rec.get('start_grow', True))
+    sg = stock_growth(rec.get('start'), age, rec.get('start_grow', True), rec.get('start_shift', 0.0))
     if (gp3 <= 0 and ahl_gp <= 0) or (rec.get('mp_down') and gp3 <= 0):
         if sg is None:
             return Rating(reasons=['no goalie statistics for this player'])

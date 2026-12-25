@@ -498,6 +498,30 @@ def test_a_world_id_reused_for_another_player_does_not_inherit_the_stored_start(
     assert ci.base_tag(1, 'Ünï Çode') == ci.base_tag(1, 'unicode') and ci.base_tag(1, 'a b') != ci.base_tag(2, 'a b')
 
 
+def test_the_prior_does_not_fall_every_year_a_player_gets_older():
+    young = dict(skater(gp=2, start=70), bio={'birth': '2004-01-01', 'height': 73, 'weight': 200})
+    now = M.rate(young, REF).prior
+    later = datetime.date(REF.year + 3, REF.month, REF.day)
+    older = M.rate(young, later).prior
+    assert older < now - 1.5                                             # three years older, growth counted from today
+    assert M.rate(dict(young, start_shift=3), later).prior > older + 1.5          # counted from the season first seen
+    assert M.stock_growth(70, 25, shift=3) == M.stock_growth(70, 22)
+
+
+def test_the_plan_counts_growth_from_the_season_the_start_was_first_seen():
+    world, placed, data = stock_world()
+    first = ci.plan_estimated(world, placed, data, today=REF)
+    bases = apply_rows(world, first)
+    for b in bases.values():
+        b.pop('S')
+    base_plan = ci.plan_estimated(world, placed, data, bases=bases, today=REF)
+    for b in bases.values():
+        b['since'] = '2024-25'                                           # first seen two seasons ago
+    older = ci.plan_estimated(world, placed, data, bases=bases, today=REF)
+    pairs = [(a['S'], b['S']) for a, b in zip(base_plan['rows'], older['rows']) if a['tier'] == 'prior']
+    assert pairs and all(b >= a for a, b in pairs) and any(b > a for a, b in pairs)
+
+
 def test_the_bases_remember_the_first_seen_rating_and_the_season_and_stay_small():
     world, placed, data = stock_world()
     first = ci.plan_estimated(world, placed, data, today=REF)
