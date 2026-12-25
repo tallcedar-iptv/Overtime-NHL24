@@ -11,9 +11,9 @@ Usage:
                              [--allow-baseline-drift]
 
 Prediction JSON accepted forms (id = Centre Ice / NHL player id):
-  [{"id": 8478402, "ovr": 98, "groups": {...}, "picked": false}, ...]
+  [{"id": 1, "ovr": 80, "groups": {...}, "picked": false}, ...]
   {"rows": [...]}
-  {"8478402": {"ovr": 98, "groups": {...}}, ...}
+  {"1": {"ovr": 80, "groups": {...}}, ...}
 Optional per-row keys: "status" ("estimated"/"fallback"/"skipped"/"preserved"),
 "start" (prior overall), "gp", "role", "reason".
 
@@ -44,7 +44,7 @@ import statistics
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_BASE = r"C:/Apps/PC Gaming/Centre Ice Mods/ratings.json"
+DEFAULT_BASE = ""      # dev only: give --baseline or CI_BASELINE_RATINGS a COPY of the external ratings.json
 BASELINE_SHA = "8745e6226fd52f9a1aee760e395a5693eb1bfa09af0810f3264bd300dc3ac457"
 BASELINE_BYTES = 166109
 
@@ -446,6 +446,9 @@ def main():
     if not args.predictions:
         ap.print_usage()
         print("error: --predictions PATH or --self-test is required", file=sys.stderr)
+        return 2
+    if not args.baseline:
+        print("error: give --baseline or set CI_BASELINE_RATINGS to a COPY of the external ratings.json", file=sys.stderr)
         return 2
     if not os.path.exists(args.baseline):
         print(f"error: baseline not found: {args.baseline}", file=sys.stderr)

@@ -7,6 +7,8 @@ import datetime
 import json
 import os
 import pathlib
+import re
+import subprocess
 
 import pytest
 
@@ -532,14 +534,39 @@ def test_the_bases_remember_the_first_seen_rating_and_the_season_and_stay_small(
 
 
 # --- the app never reads or ships a ratings list --------------------------------------------------------------------------
+def repo_files():
+    """The tracked files (git, when it is there), else every file under the repository folder except the working notes
+    (claude_corrections/), the git folder, caches and the build environment."""
+    repo = ROOT.parent
+    try:
+        out = subprocess.run(['git', 'ls-files', '-z'], cwd=repo, capture_output=True, timeout=60, check=True).stdout
+        found = [repo / p for p in out.decode('utf-8').split('\0') if p]
+        if found:
+            return [p for p in found if p.is_file()]
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        pass
+    skip = {'.git', '__pycache__', 'node_modules', 'claude_corrections', '.venv-build', '.pytest_cache'}
+    return [pathlib.Path(folder) / f for folder, dirs, files in os.walk(repo)
+            if not dirs.__setitem__(slice(None), [d for d in dirs if d not in skip]) for f in files]
+
+
 def test_no_rating_list_or_per_player_rating_is_in_the_repository_or_the_build():
     names = {'ratings.json', 'weeks.json', 'rows_DEV_ONLY.json'}
-    repo = ROOT.parent
-    for folder, dirs, files in os.walk(repo):
-        dirs[:] = [d for d in dirs if d not in ('.git', '__pycache__', 'node_modules')]
-        assert not names & set(files), folder
+    files = repo_files()
+    assert len(files) > 100 and not [p for p in files if p.name in names]
+    # no NHL id next to a rating, in any tracked text file (code, tests, docs)
+    pair = re.compile(r"""["']?id["']?\s*[:=]\s*8[0-9]{6}\b[^\n]{0,20}\bovr\b|["']8[0-9]{6}["']\s*:\s*\{\s*["']ovr["']""", re.I)
+    for p in files:
+        if p.suffix.lower() in ('.py', '.md', '.js', '.json', '.txt', '.ps1', '.css', '.html'):
+            text = p.read_text(encoding='utf-8', errors='ignore')
+            if p.suffix.lower() == '.json' and len(text) > 2_000_000:
+                continue
+            assert not pair.search(text), p
+    # the build packs the web page, the assets and the package: not the developer tools, never a rating list
     build = (ROOT / 'packaging' / 'build.ps1').read_text(encoding='utf-8')
-    assert 'ratings.json' not in build and 'tools' not in build
+    packed = [ln for ln in build.splitlines() if '--add-data' in ln or '--collect' in ln]
+    assert packed and not any('tools' in ln or 'ratings.json' in ln for ln in packed)
+    assert 'ratings.json' not in build
     runtime = ''.join(p.read_text(encoding='utf-8') for p in (ROOT / 'nhl24_core').glob('*.py'))
     assert 'ratings.json' not in runtime and 'OT24_CI' not in runtime
     text = (ROOT / 'nhl24_core' / 'ratings_constants.py').read_text(encoding='utf-8')

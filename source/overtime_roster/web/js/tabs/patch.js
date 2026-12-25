@@ -194,7 +194,7 @@ function RosterCard({ u, save, go }) {
           count=${`${p.total.toLocaleString('en')} in ${p.clubs.filter((c) => c.total && c.code).length} NHL clubs`}
           sub="Untick a club to leave it as it is; press its name to see each change."
           open=${open === 'changes'} onOpen=${(v) => set('changes', v)}><${Clubs} p=${p} busy=${busy}/><//>`}
-      ${p && p.rating_counts && (p.rating_counts.total > 0 || p.rating_counts.high + p.rating_counts.low + p.rating_counts.skipped > 0) && html`<${Group} id="ratingrefresh"
+      ${p && p.rating_counts && (p.rating_counts.total > 0 || p.rating_counts.high + p.rating_counts.medium + p.rating_counts.low + p.rating_counts.skipped > 0) && html`<${Group} id="ratingrefresh"
           title="Ratings Model" on=${p.rating_counts.changed > 0}
           count=${p.rating_counts.changed > 0 ? `${p.rating_counts.changed} would change` : 'already applied — up to date'}
           sub=${`${scopeText(p.rating_counts)} · ${p.rating_counts.changed > 0 ? `${p.rating_counts.high} high confidence, ${p.rating_counts.medium} medium confidence, ${p.rating_counts.low} low confidence, ${p.rating_counts.skipped} left unchanged for too little data` : 'no rating changes to make: this roster already has these ratings'}`}

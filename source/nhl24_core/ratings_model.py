@@ -309,7 +309,7 @@ def shift_groups(role, groups, target):
 
 
 def _confidence(gp, hours, tier, role):
-    if tier in ('prior', 'ahl', 'club_prior'):
+    if tier in ('prior', 'ahl'):
         return 'low'
     if role == 'G':
         return 'high' if gp >= 10 else 'medium' if gp >= 3 else 'low'
@@ -410,8 +410,6 @@ def _rate(rec, ref, S=None):
         value, tier, groups = model, 'model', model_groups
         if thin:
             reasons.append('little NHL data and no earlier rating to lean on')
-    if tier == 'prior' and kind == 'club':
-        tier = 'prior'
     S_used = S if S is not None else prior
     value = _damp(value, S_used)
     ovr = max(40, min(99, _round(value)))
