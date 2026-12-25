@@ -17,6 +17,8 @@ import uuid
 
 import pytest
 
+import jobwait
+
 import fake_gen4b
 from overtime_roster.app import (about, paths, patch_ctl, procs, suite_bc, suite_common, suite_ctl,
                                  suite_engine, suite_gen4b, suite_image, suite_legacy, suite_modlib,
@@ -291,9 +293,10 @@ def call(app, name, *args):
 
 
 def settle(ctl):
-    end, calm = time.monotonic() + 8, 0
+    end, calm = time.monotonic() + 30, 0
     part = getattr(ctl, 'parts', {}).get('suite')
     while calm < 4 and time.monotonic() < end:
+        jobwait.wait_jobs(max(0.0, end - time.monotonic()))
         time.sleep(.005)
         running = bool(ctl.busy or (part is not None and getattr(part, 'run', '')))
         calm = 0 if running else calm + 1

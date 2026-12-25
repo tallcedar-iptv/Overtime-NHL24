@@ -19,14 +19,7 @@ def app(two_builds, fake):
     return ctl, api
 
 
-def settle(ctl):
-    """Wait until no job runs, also one started by the end of another."""
-    end = time.monotonic() + 5
-    calm = 0
-    while calm < 4 and time.monotonic() < end:
-        time.sleep(.005)
-        calm = 0 if ctl.busy else calm + 1
-    assert not ctl.busy
+from jobwait import settle  # noqa: E402,F401  (waits for the job threads, not only for busy)
 
 
 def opened(ctl, api, slot='RosterCustom0'):
