@@ -334,7 +334,7 @@ def _damp(value, S):
 
 
 # --- the entry point ----------------------------------------------------------------------------------------------
-HOLD = 2    # a player whose rating is a current one (no base to compare with) is not moved by this much or less
+HOLD = 1    # a player whose rating is a current one (no base to compare with) is not moved by this much or less
 
 
 def rate(rec, ref, S=None):
