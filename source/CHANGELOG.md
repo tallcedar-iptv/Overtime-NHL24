@@ -2,51 +2,71 @@
 
 ## 0.1.25
 
-### Utah colours
-- Utah team colours are now written to the game. Before, the colour step checked the wrong folder and skipped itself
-  every time. It now sets Utah blue in the game's databases and in the Utah arena lights, in one change that can be
-  undone. These colours need the US 1.60 update and the Oodle DLL.
-- Roster saves are not edited for Utah, neither by Apply nor by Restore.
-- **Restore stock Utah files** undoes every Utah change, says what it restored, and stays off until you press
-  **Apply Utah update to all builds** again. Looking at Setup, starting the app and the automatic update no longer put
-  the Utah files back.
-- A colour step that cannot work (for example the Oodle DLL is missing) shows a plain problem on Setup and is not
-  retried every few seconds. Press **Apply Utah update** to try again. **Check again** clears the stored problem.
-- A game without the 1.60 update gets a plain note instead of a warning. A missing or changed arena lighting file no
-  longer stops the database colours.
-- Installing a Centre Ice package replaces the roster databases, so press **Apply Utah update to all builds** again
-  afterwards.
+### Ratings Model
+- **Roster + ratings** now rates every NHL and AHL player from raw stats: MoneyPuck.com, NHL Edge, NHL.com and the AHL
+  feed. This includes players with no rating anywhere else. The rating your roster had when you first used the app is
+  only an ageing starting point. The model is built on the Centre Ice rating model ideas (see NOTICE.md).
+- The numbers are fetched only when you press **Check**. Other leagues (ECHL, Europe, junior, free agents) are left as
+  they are.
+- A slump counts for 80% of the drop, and nobody falls more than 6 below the season's starting overall.
+- A player with 3 or fewer games this season, or very little ice time in the last three seasons, is rated from earlier
+  seasons and age, and is marked low confidence with the reason.
+- Confidence is now high, medium or low in the Ratings Model list.
+- If MoneyPuck.com is down, skaters are rated from NHL.com stats alone and marked medium at most. Goalies keep their
+  roster rating then.
+- AHL players get a rough rating on a new scale, always marked low confidence. The old scale rated call-ups about 5
+  points too low.
+- Players with no usable numbers keep their rating. The written overall still equals the overall NHL 24 works out from
+  the attributes. `ratings.json` is calibration-only: the app never reads it.
+- On a test against a published rating list that was kept out of the fit, the average miss is about 1 point and 97% of
+  players are within 3. Goalies are less close than skaters.
+
+### Utah
+- Utah team colours are now written to the game. The colour step used to check the wrong folder and skip itself. It now
+  sets Utah blue in the game's databases and the Utah arena lights, in one change that can be undone. It needs the US
+  1.60 update and the Oodle DLL.
+- Only the Tallcedar-native build gets the Utah textures and colours automatically. **Apply Utah update to all builds**
+  covers hilals, HajDEO and Tallcedar-native, with one line per build. A build with a problem gets its own line and the
+  others are still done.
+- Colours are applied to the game each build plays and remembered per game folder.
+- **Restore stock Utah files** undoes every game folder the button changed, says what it restored, and keeps the Utah
+  files off until you press Apply again. If a folder cannot be restored, it names that folder and keeps the record.
+- Roster saves are never edited for Utah.
+- A colour step that cannot work shows one plain problem on Setup and is not retried every few seconds. A game without
+  the 1.60 update gets a note, not a warning.
+- Installing a Centre Ice package replaces the roster databases, so press Apply again afterwards.
 
 ### Franchise-ready overalls
-- NHL 24 Franchise works out every overall from the attributes. Overtime now writes an overall only together with
-  attributes that give it, for card edits, new players, prospects and the Ratings Model. Typing an overall on a card
-  moves the attributes to match.
-- **Check roster...** has a **Make Franchise-ready** button that fixes players whose overall would change in Franchise,
-  as one Undo step. Rosters saved by older versions need it once. The button shows "Working..." and is disabled while
-  it runs.
-- The Ratings Model and the prospects update leave fighting, discipline, aggression and faceoffs as they are on an
-  existing player's card.
-- **My edits** lists the overall that was written, not the one you typed.
+- NHL 24 Franchise works out every overall from the attributes. Overtime writes an overall only together with attributes
+  that give it: card edits, new players, prospects and the Ratings Model. Typing an overall on a card moves the
+  attributes to match.
+- **Check roster...** has a **Make Franchise-ready** button for players whose overall would change in Franchise, as one
+  Undo step. Rosters saved by older versions need it once.
+- The Ratings Model and the prospects update leave fighting, discipline, aggression and faceoffs alone on existing
+  players. **My edits** lists the overall that was written.
 
 ### Scorebug preview
-- The live preview loads once. Each change is sent to the open preview and swapped in without a reload or flash. Show
-  boxes, Animate, Whole screen, Dark background and the score, period and clock boxes respond at once.
-- The preview pauses while another tab is showing and carries on when you come back.
-- Scorebug edits are handled one at a time, so two quick clicks no longer lose one. Typing in a box no longer sends the
-  same value twice.
-- If the live preview cannot start, the box says so in words. The rough picture is no longer drawn while the live
-  preview is available.
-- Preview and team choices are saved at most every 0.6 seconds, and when you close the app.
+- The live preview loads once and each change is swapped in without a reload. Show boxes, Animate, Whole screen, Dark
+  background and the score, period and clock boxes respond at once.
+- The preview pauses while another tab is showing. Quick clicks are handled one at a time, so none is lost.
+- If the live preview cannot start, the box says so in words.
 
 ### Speed
-- Applying a texture, Center Ice image, scorebug or team database change no longer reloads the large game index from
-  disk first. This saves several seconds per change, and texture changes start quicker.
-- The moving light band in the background stays still unless the window uses the graphics card, which lowers CPU use.
-- The settings file write is retried 3 times when another program holds the file, and settings are written when the
-  window closes. If the rating anchors file cannot be written, the anchors stay readable from settings.
+- Applying a texture, Center Ice image, scorebug or team database change no longer reloads the game index first. This
+  saves several seconds per change.
+- The game index cache saves faster, with a checksum file. Texture previews are smaller and are served by address, not
+  sent inside every update, so the texture and Center Ice pages are lighter. Table of contents checksums are cached.
+- The moving light band stays still unless the window uses the graphics card, which lowers CPU use.
+- The status line goes back to the usual tip after a texture preview, instead of staying on "Decoding texture...".
 
-### Ratings
-- The Ratings Model is unchanged, apart from removing two unused constants.
+### Updating
+- The in-app update restarts into a clean environment, so the new version opens without a "Failed to load Python DLL"
+  box. After the restart the app says once that it was updated. If the update could not finish or the new version could
+  not start, the message says so, and a leftover `OvertimeNHL24.exe.ot24-new` file is removed.
+- If you started on 0.1.22 or older and the error box appears, click OK and start OvertimeNHL24.exe again. You are
+  already updated and your rosters, saves and settings are untouched.
+- Settings writes are retried 3 times when another program holds the file, and settings are written when you close the
+  window.
 
 ## 0.1.24
 
