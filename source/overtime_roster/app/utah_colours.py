@@ -136,6 +136,32 @@ def plan_stadium(raw, *, reverse=False):
     raise SuiteError(MSG_STADIUM, 'utah_stadium')
 
 
+def check_game(root, index, *, oodle=None):
+    """Read-only: are the Utah colours really in this game? Reads both databases and the arena lighting and asks the same
+    planner Apply uses what is left to change -> {'state': 'applied' | 'partly' | 'missing' | 'other', 'left', 'total',
+    'lighting': 'applied' | 'missing' | 'other', 'problem'}. 'other': a cell holds neither the stock nor the Utah value."""
+    from . import suite_legacy, suite_t3db
+    patch = load_patch()
+    left = total = 0
+    problem = ''
+    for db_name in GAME_DBS:
+        edits = patch[db_name]['edits']
+        total += len(edits)
+        raw = suite_t3db.read_game_db(root, index, db_name, oodle=oodle)
+        try:
+            left += plan_db(raw, edits)[1]
+        except SuiteError as exc:
+            if getattr(exc, 'code', '') != 'utah_colours_conflict':
+                raise
+            problem = problem or str(exc)
+    try:
+        lighting = 'missing' if plan_stadium(suite_legacy.read_legacy(root, index, STADIUM_LEGACY, oodle=oodle))[1] else 'applied'
+    except SuiteError:
+        lighting = 'other'
+    state = 'other' if problem else 'applied' if not left else 'missing' if left == total else 'partly'
+    return {'state': state, 'left': left, 'total': total, 'lighting': lighting, 'problem': problem}
+
+
 def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, cancelled=None, **tx):
     """Read both DBs, apply the bundled colour edits, and write them in one Suite transaction."""
     from . import suite_legacy, suite_t3db
