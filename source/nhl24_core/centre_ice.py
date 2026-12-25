@@ -303,13 +303,17 @@ def _sk_z(feature, value, expo, role_const, gconst):
     return _clip_float((value - st['std_mean']) / st['std_sd'], -gconst['z_clip'], gconst['z_clip'])
 
 
-def card_groups(group, current):
+def card_groups(group, current, pos=None):
     """Group ratings read back from a player's card ({key: value}): the mean of each group's attributes with the
-    mapping offsets removed (the inverse of attribute_targets).  Groups with no readable attribute are left out."""
+    mapping offsets removed (the inverse of attribute_targets).  Groups with no readable attribute are left out.
+    Face-offs count toward defense only for a centre (`pos` 'C'), as in attribute_targets: wingers and defencemen
+    carry low face-off values on EA cards that would otherwise pull their defense group down by several points."""
     offsets, group_of = (GOALIE_ATTR_OFFSET, _GOALIE_ATTR_GROUP) if group == 'G' else (
         SKATER_ATTR_OFFSET, _SKATER_ATTR_GROUP)
     sums = {}
     for key, name in group_of.items():
+        if key == 'faceoffs' and pos != 'C':
+            continue
         value = (current or {}).get(key)
         if _whole(value, 1, 99):
             sums.setdefault(name, []).append(value - offsets[key])
@@ -1049,7 +1053,7 @@ def plan_estimated(world, placed, data, bases=None, edited=None):
                 card = {key: world.rating(w, tag) for key, tag in players.tags(full_group).items()}
                 groups, ovr, _formula = _predict_skater(
                     {'role': grp, 'gp': gp, 'start': start, 'cur': cur_feat, 'prev': prev_feat, 'prev2': prev2_feat,
-                     'card_skate': card_groups(full_group, card).get('skate')})
+                     'card_skate': card_groups(full_group, card, pos).get('skate')})
                 missing_edge = not isinstance(edge, dict) or edge.get('speed') is None
                 confidence = 'low' if (gp <= SKATER_PRIOR_GP or missing_edge or cur_mp is None) else 'high'
                 if gp <= SKATER_PRIOR_GP:

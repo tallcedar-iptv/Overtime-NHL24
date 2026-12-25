@@ -109,11 +109,14 @@ REALISTIC = {
             'defense': [[22, -0.05], [31, 0.0], [99, -0.10]],
         },
     },
-    # minutes at which the stat rating and the card count equally, by group and position
+    # minutes at which the stat rating and the card count equally, by group and position.  Halved from the first
+    # guesses (700/800/900/250/500/1800 F, 900/900/1000/250/500/2400 D) after tools/evaluate_presets.py: on the
+    # simulated league two to three seasons of stats outweigh a card with EA-sized errors at about half those minutes;
+    # every group and the overall rank closer to the truth, on the tuning seeds and on held-out seeds.
     'prior': {
         'K': {
-            'F': {'shoot': 700, 'puck': 800, 'sense': 900, 'skate': 250, 'physical': 500, 'defense': 1800},
-            'D': {'shoot': 900, 'puck': 900, 'sense': 1000, 'skate': 250, 'physical': 500, 'defense': 2400},
+            'F': {'shoot': 350, 'puck': 400, 'sense': 450, 'skate': 125, 'physical': 250, 'defense': 900},
+            'D': {'shoot': 450, 'puck': 450, 'sense': 500, 'skate': 125, 'physical': 250, 'defense': 1200},
         },
     },
     'scale': {'soft_cap': 2.2, 'soft_k': 0.5, 'min_peers': 20, 'fallback_sd': 4.5},
@@ -329,22 +332,28 @@ def plan(world, placed, data, bases=None, edited=None, preset=DEFAULT_PRESET, co
                 tsd = cfg['scale']['fallback_sd']
             scale[(role, group)] = (sm, ssd, tm, tsd)
 
-    # 4. ratings, credibility blend with the card, caps, card attributes
+    # 4. the card as the prior: each player's groups read back from his card
+    for x in work:
+        full_group = 'D' if x['role'] == 'D' else 'F'
+        tags = players.tags(full_group)
+        x['card'] = {key: world.rating(x['row']['id'], tag) for key, tag in tags.items()}
+        prior = ci.card_groups(full_group, x['card'], x['row'].get('position'))
+        x['card_groups'] = {g: prior.get(g, x['row']['groups'][g]) for g in ci.SKATER_GROUPS}
+
+    # 5. ratings, credibility blend with the card, caps, card attributes
     changed_ids = 0
     for x in work:
         row = x['row']
         w = row['id']
         role, kind = x['role'], ('D' if x['role'] == 'D' else 'F')
         full_group = 'D' if kind == 'D' else 'F'
-        tags = players.tags(full_group)
-        card = {key: world.rating(w, tag) for key, tag in tags.items()}
-        prior = ci.card_groups(full_group, card)
+        card = x['card']
         age = _player_age(world, w)
         groups = {}
         for group in ci.SKATER_GROUPS:
             sm, ssd, tm, tsd = scale[(role, group)]
             score = x['scores'][group]
-            p = prior.get(group, row['groups'][group])
+            p = x['card_groups'][group]
             if score is None:
                 groups[group] = p
                 continue
