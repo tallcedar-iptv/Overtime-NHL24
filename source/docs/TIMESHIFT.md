@@ -14,12 +14,9 @@ draft years and draft classes line up with the real season.
 
 ## The offset
 
-`default_offset(today)` = the calendar year the real season started in (it turns over in July, after the draft) − 2023.
-
-- 2026-12-25 → 2026 − 2023 = **3**. It becomes **4** on 2027-07-01, when the real 2027-28 season starts.
-- It must equal the prospects update's draft mapping (real 2027 class → game 2024 draft = 3). `prospects_preview`
-  refuses any other offset, because a mismatch would make every draftee one or more years too old or too young.
-- "About four years" is right from July 2027; today it is three.
+`default_offset()` = `draft_offset()` = the prospects dataset's target draft class (2027) - the game draft it is written
+into (2024) = **3**. There is one source, so birth dates and draft classes cannot disagree. It does not change with
+today's date; it changes when a later dataset targets a later class.
 
 ## What moves
 
@@ -27,9 +24,10 @@ For every named player (`world.named()`), by `delta` = target offset − the off
 
 | field | what | rule |
 |---|---|---|
-| `qFnd`, `JKLp`, `Kswi` | birth date | moved back `delta` years; 29 February lands on the 28th |
+| `qFnd`, `JKLp`, `Kswi` | birth date | moved back `delta` years; 29 February becomes the 28th in a year without one, and comes back when the real birth date is known |
 | `YKzW` | draft year | moved with the birth date for drafted players and for stock undrafted classes, so years since the draft stay real; **255 (undrafted)** stays; a prospect from the prospects dataset who is still undrafted keeps his class (the prospects update owns it: 2027 → 2024, 2028 → 2025) |
-| `GKKz` | year field the prospects update writes as birth year + 28 | moved with the birth date, only when it holds a plausible year (1950–2100) |
+| `GKKz` | year the player can leave as a free agent (stock: birth year + 27 born January to June, + 28 else, or sooner after seven seasons) | moved with the birth date, only when it holds a plausible year (1950–2100) |
+| `oENT` | year the player first signed (stock: draft year + 1 or 2) | the same rule |
 
 No contract-year or rookie-flag field is named in this roster format (`players.BLANK` clears the template's career
 and contract bytes on a new player, and Franchise generates contracts itself), so none is touched. The prospects
@@ -43,8 +41,10 @@ their draft has happened too.
 
 The roster's calendar is **measured**: real players whose birth dates are known — 32 well-known NHL players
 (`ANCHORS`) and every prospect in the dataset with an exact birth date — are found in the roster by surname, first name
-(`update.same_first`) and month/day; the year difference is how far that row is shifted. The roster's offset is the
-value at least 80% of at least 3 references agree on.
+(`update.same_first`) and month/day; the year difference is how far that row is shifted. The roster update also measures
+against the NHL and AHL lists it has read. The roster's offset is the value at least two thirds of the voting references
+agree on: the anchors when at least 3 are found, else every reference. A few hand-typed birth years therefore do not
+block anything, and players added later cannot outvote the established ones.
 
 - A plan moves each player from where he is to where he should be, so running it twice plans nothing.
 - The app's undo restores bytes; nothing else needs undoing. `undo_plan(world)` (= `plan(world, 0)`) takes a roster
@@ -67,9 +67,11 @@ value at least 80% of at least 3 references agree on.
 
 - **Roster update** (`Roster.preview_update` / `apply_update`): `update.Run` pairs the game's players with the real NHL
   by birth date with one year of slack; on shifted dates it would make a second copy of every player. `Roster._plan`
-  now runs it through `timeshift.on_real_dates`: on a shifted roster it moves the roster to real dates, runs the update,
-  and moves everybody (players it created too) back. An unshifted or unmeasurable roster runs exactly as before; a
-  partly shifted one is refused with a message to run the time shift first.
+  runs it through `timeshift.on_real_dates`: on a shifted roster it moves the roster to real dates, runs the update
+  (matching and ratings see real ages), and puts it back. A player the update did not change gets back exactly the bytes
+  he had; players it created are shifted; a player who already stood on real dates is shifted and named in the notes. An
+  unshifted or unmeasurable roster runs exactly as before; a partly shifted one is refused, naming the players that do
+  not match.
 - **Prospects update**: `prospect_update.preview(..., birth_shift=-offset)` rates every prospect on his **real** birth
   date (the model's ages, season ages and growth curves are unchanged) and then plans with the shifted date, so
   existing prospects are matched and new ones are created at their real age. `timeshift.prospects_preview` /

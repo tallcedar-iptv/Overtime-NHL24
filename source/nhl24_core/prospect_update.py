@@ -340,14 +340,15 @@ def _desired_bio(prospect, result, meta):
     ident = prospect.get('identity') or {}
     first, last = _ident_names(ident)
     birth = ident.get('birth_date')
-    birth_year = int(birth[:4])
+    birth_year, birth_month = int(birth[:4]), int(birth[5:7])
+    free_agent = birth_year + (27 if birth_month <= 6 else 28)     # as on the stock roster
     draft_year = _game_draft_year(_draft_class_year(prospect, meta), meta)
     return {
         'first': first, 'last': last,
         'YKzW': max(0, min(255, draft_year - 1900)),
         'vgWu': 0, 'ccjU': 0, 'tTfW': 0, 'VrPQ': 0, 'dbBW': 0,
         'AEHM': 1, 'QOur': 1, 'dCnv': 1, 'ywRO': 1, 'BQVU': 1, 'kKYN': 1, 'Uyza': 0,
-        'rhhC': 0, 'GKKz': max(0, min(255, birth_year + 28 - 1900)),
+        'rhhC': 0, 'GKKz': max(0, min(255, free_agent - 1900)),
         'oENT': 0, 'kKhd': 0, 'IhDG': 0, 'GowQ': 0, 'LoVD': 0, 'tmHg': 0, 'tUvy': 0,
         'DECd': 0, 'BXgY': 0, 'SvcL': 0,
         'pPaD': players.HEADS['G' if result.get('group') == 'G' else 'S'],
@@ -357,7 +358,7 @@ def _desired_bio(prospect, result, meta):
 
 def _bio_matches(world, w, desired):
     for tag, value in desired.items():
-        if tag in ('first', 'last'):
+        if tag in ('first', 'last', 'birth'):
             continue
         if tag not in world.fields['ubPc']:
             continue
@@ -425,6 +426,8 @@ def _write_prospect(world, w, prospect, result, desired, created=False):
         world.set_rating(w, 'hFLF', achieved)
     else:
         players.write_overall(world, w, int(result['projected_current_ovr']))
+    if desired.get('birth'):
+        players.set_birth(world, w, desired['birth'])
     world.set_bio(w, 'dXSB', world.club(w))
     world.set_bio(w, 'dbBW', 0)
 
@@ -490,13 +493,18 @@ def _plan_meta(preview):
             'game_target_year': preview.get('game_target_year') or GAME_TARGET_DRAFT_YEAR}
 
 
-def _plan_entry(world, preview, prospect, result, lookup, existing, planned=None, by_birth=None):
+def _plan_entry(world, preview, prospect, result, lookup, existing, planned=None, by_birth=None, real_birth=None):
     ident = prospect.get('identity') or {}
     status = prospect.get('status') or {}
     name = ident.get('name') or prospect.get('prospect_id')
     first, last = _ident_names(ident)
     birth = ident.get('birth_date')
     matches = _match_existing(world, existing, by_birth, first, last, birth)
+    moved = {}
+    if not matches and real_birth and real_birth != birth:
+        # on a time-shifted roster, one added with his real birth date: update him and move him with the rest
+        matches = _match_existing(world, existing, by_birth, first, last, real_birth)
+        moved = {'birth': birth} if matches else {}
     if matches:
         w = matches[0]
         club = world.club(w)
@@ -506,8 +514,8 @@ def _plan_entry(world, preview, prospect, result, lookup, existing, planned=None
                     'text': f'Already in the game on {world.where(club)}; NHL/AHL player left alone.',
                     'reason': 'NHL/AHL roster player', 'prospect_id': prospect.get('prospect_id')}
         desired = {'first': first, 'last': last, **_desired_bio(
-            prospect, result, _plan_meta(preview))}
-        same_bio = _bio_matches(world, w, {k: v for k, v in desired.items() if k not in ('first', 'last')})
+            prospect, result, _plan_meta(preview)), **moved}
+        same_bio = not moved and _bio_matches(world, w, {k: v for k, v in desired.items() if k not in ('first', 'last')})
         same_rating = _rating_matches(world, w, result)
         needs_team = world.club(w) == 0 or world.club_row(w) is None
         if same_bio and same_rating and not needs_team:
@@ -565,7 +573,8 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         try:
             row = _plan_entry(world, {'scope': loaded.get('scope'), 'target_year': target_year,
                                       'game_target_year': GAME_TARGET_DRAFT_YEAR},
-                              entry['prospect'], entry['result'], lookup, existing, planned, by_birth)
+                              entry['prospect'], entry['result'], lookup, existing, planned, by_birth,
+                              entry.get('real_birth'))
         except EditError as exc:
             row = {'key': f"prospect:{entry['prospect'].get('prospect_id')}", 'action': 'skip', 'id': None,
                    'name': (entry['prospect'].get('identity') or {}).get('name'), 'position': '',
@@ -591,14 +600,11 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
 
 
 def _shifted_entry(entry, years):
+    from . import timeshift           # it imports this module
     ident = dict((entry['prospect'].get('identity') or {}))
-    d = _dt.date.fromisoformat(ident['birth_date'])
-    try:
-        d = d.replace(year=d.year + years)
-    except ValueError:
-        d = d.replace(year=d.year + years, day=28)
-    ident['birth_date'] = d.isoformat()
-    return {**entry, 'prospect': {**entry['prospect'], 'identity': ident}}
+    real = ident['birth_date']
+    ident['birth_date'] = timeshift.shift_date(real, years)
+    return {**entry, 'real_birth': real, 'prospect': {**entry['prospect'], 'identity': ident}}
 
 
 def apply(world, plan_or_dataset, *, skip=(), take=()):

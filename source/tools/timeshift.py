@@ -2,12 +2,12 @@
 
 Dry run by default: nothing is written, the report lists every change.
 
-  python tools/timeshift.py SAVEDATA RosterCustom0                     # report, offset from today's date (3)
+  python tools/timeshift.py SAVEDATA RosterCustom0                     # report, offset from the draft mapping (3)
   python tools/timeshift.py SAVEDATA RosterCustom0 --json report.json  # full report as JSON
   python tools/timeshift.py SAVEDATA RosterCustom0 --apply             # shift, add/update prospects, save (+backup)
   python tools/timeshift.py SAVEDATA RosterCustom0 --undo --apply      # back to real dates, save (+backup)
 
-  --years N          target offset (default: real season start - 2023, i.e. 3 until July 2027)
+  --years N          target offset (default: the draft mapping, real 2027 class -> game 2024 = 3)
   --assume-current N the roster's current offset when it cannot be measured (0 = real dates)
   --no-prospects     shift only
   --dataset PATH     a canonical prospects dataset instead of the bundled seed
