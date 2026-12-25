@@ -153,7 +153,7 @@ def _country_code(prospect):
     if code in COUNTRY_TOKENS:
         return code
     status = prospect.get('status') or {}
-    league = str(status.get('current_league_id') or '').lower()
+    league = prospect_data.canonical_league_id(status.get('current_league_id')) or str(status.get('current_league_id') or '').lower()
     team = str(status.get('current_team') or '').lower()
     if 'ushl' in league or 'ntdp' in team or 'usa' in team:
         return 'USA'
@@ -206,7 +206,7 @@ def _team_for(world, prospect, lookup=None, planned=None):
     if level in ('junior', 'euro_junior', 'euro_pro'):
         lo, hi = TEAM_SPORT_RANGES['chl'] if level == 'junior' else TEAM_SPORT_RANGES['europe']
         if level == 'junior':
-            league = str(status.get('current_league_id') or '').lower()
+            league = prospect_data.canonical_league_id(status.get('current_league_id')) or str(status.get('current_league_id') or '').lower()
             team_l = str(team_text or '').lower()
             # USHL/NTDP/BCHL have no game clubs; let the national-team fallback handle them.
             is_chl = league in ('ohl', 'whl', 'qmjhl') or any(

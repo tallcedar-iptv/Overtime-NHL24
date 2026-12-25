@@ -36,6 +36,8 @@ CURRENT_OVR_CALIBRATION = 6
 # the public calculator does not list; they are not validated and must be replaced by hockeystats/frozenpool data or a
 # versioned calibration table before production.
 LEAGUE_FACTORS = {
+    # By definition: an NHL point rate is its own NHL equivalent (it used to fall to UNKNOWN 0.30).
+    "NHL": 1.0,
     # Public Frozen Tools table (observed 2026-12-23)
     "AHL": 0.486,
     "NCAA_BIG10": 0.333,
@@ -65,6 +67,17 @@ LEAGUE_FACTORS = {
     "MESTIS": 0.35,
     "ECHL": 0.40,
     "USPORTS": 0.35,
+    # ESTIMATE fallbacks from the canonical data module's league_strength seed (they used to live only in
+    # prospect_data.LEAGUE_FACTORS, so the model rated these leagues at UNKNOWN 0.30 while the derived NHLe
+    # features used the values below).
+    "MHL": 0.22,
+    "VHL": 0.36,
+    "SLOVAK": 0.35,
+    "ICEHL": 0.38,
+    # ESTIMATE: Atlantic Hockey America is the weakest NCAA D-I conference in the public table's family
+    # (ECAC 0.280, CCHA 0.319), and Czech U20 sits below Sweden J20 / Finland U20 (0.25 estimates).
+    "NCAA_ATLANTIC": 0.24,
+    "CZECH_U20": 0.22,
     "UNKNOWN": 0.30,
 }
 LEAGUE_FACTOR_SOURCE = {
@@ -251,7 +264,7 @@ def _season_ppg(season):
 def _factor(league: str):
     key = str(league or "UNKNOWN").upper()
     if key in LEAGUE_FACTORS:
-        return LEAGUE_FACTORS[key], key in LEAGUE_FACTOR_SOURCE["public"]
+        return LEAGUE_FACTORS[key], key == "NHL" or key in LEAGUE_FACTOR_SOURCE["public"]
     return LEAGUE_FACTORS["UNKNOWN"], False
 
 
