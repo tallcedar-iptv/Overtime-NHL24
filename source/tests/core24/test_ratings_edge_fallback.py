@@ -19,3 +19,10 @@ def test_skate_group_comes_from_the_card_when_edge_has_no_numbers():
     card, _ = ci.attribute_targets('F', 'C', {'shoot': 80, 'puck': 81, 'sense': 82, 'skate': 93,
                                               'physical': 84, 'defense': 85})
     assert ci.card_groups('F', card)['skate'] == 93
+
+
+def test_card_groups_count_faceoffs_only_for_a_centre():
+    card, _ = ci.attribute_targets('F', 'C', {g: 84 for g in ci.SKATER_GROUPS})
+    card = dict(card, faceoffs=40)      # EA gives wingers and defencemen low face-off values
+    assert ci.card_groups('F', card, 'LW')['defense'] == 84
+    assert ci.card_groups('F', card, 'C')['defense'] < 84
