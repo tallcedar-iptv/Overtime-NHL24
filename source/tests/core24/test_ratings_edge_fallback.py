@@ -64,3 +64,18 @@ def test_card_groups_count_faceoffs_only_for_a_centre():
     card = dict(card, faceoffs=40)
     assert ci.card_groups('F', card, 'LW')['defense'] == 84
     assert ci.card_groups('F', card, 'C')['defense'] < 84
+
+
+def test_edge_coming_and_going_between_checks_does_not_pile_up():
+    """NHL Edge answering on one Check and not on the next may move the card back and forth, never further each time."""
+    for skate in (60, 94):
+        world = _world(skate)
+        cards = []
+        for i in range(12):
+            row = _plan(world, EDGE if i % 2 == 0 else None)
+            _write(world, row)
+            cards.append(players.attrs_of(world, 1))
+            assert overall.value('F', cards[-1]) == row['new_overall'] == world.overall(1)
+        for k in cards[0]:
+            early, late = [c[k] for c in cards[2:6]], [c[k] for c in cards[8:12]]
+            assert min(late) >= min(early) - 1 and max(late) <= max(early) + 1, (skate, k, early, late)
