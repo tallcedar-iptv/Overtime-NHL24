@@ -546,9 +546,14 @@ def _plan_entry(world, preview, prospect, result, lookup, existing, planned=None
             'desired': desired, 'result': result, 'prospect': prospect}
 
 
-def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None):
-    """Plan the prospects update against `world` without changing it (`csv_folder`: your own CSV prospects)."""
+def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None, birth_shift=0):
+    """Plan the prospects update against `world` without changing it (`csv_folder`: your own CSV prospects).
+
+    `birth_shift`: years to move every birth date by after the model has rated the prospect on his real one, for a
+    roster on the time-shifted calendar (`timeshift`); matching and new players then use the shifted date."""
     loaded = load_plan(dataset=dataset, dataset_path=dataset_path, as_of=as_of, csv_folder=csv_folder)
+    if birth_shift:
+        loaded = {**loaded, 'entries': [_shifted_entry(e, birth_shift) for e in loaded['entries']]}
     lookup = _team_lookup(world)
     by_birth = {}
     existing = _existing_index(world, by_birth)
@@ -583,6 +588,17 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None)
             'notes': [f"Prospects dataset: {len(loaded['entries'])} evaluated, "
                       f"{counts['add']} new, {counts['update']} updated, {counts['same']} already up to date, "
                       f"{counts['skip']} skipped. Game draft classes: {', '.join(str(c) for c in classes)}."]}
+
+
+def _shifted_entry(entry, years):
+    ident = dict((entry['prospect'].get('identity') or {}))
+    d = _dt.date.fromisoformat(ident['birth_date'])
+    try:
+        d = d.replace(year=d.year + years)
+    except ValueError:
+        d = d.replace(year=d.year + years, day=28)
+    ident['birth_date'] = d.isoformat()
+    return {**entry, 'prospect': {**entry['prospect'], 'identity': ident}}
 
 
 def apply(world, plan_or_dataset, *, skip=(), take=()):
