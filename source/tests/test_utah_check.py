@@ -68,3 +68,21 @@ def test_the_button_reports_each_game_folder_and_changes_no_settings(fresh, web,
     assert f'{vram.name}: the Utah team colours are in the game databases and the arena lighting.' in text
     assert 'the Utah team colours are not in the game databases. The arena lights are still Arizona red. Press Apply' in text
     assert ctl.status['tone'] == 'caution' and repr(ctl.prefs) == before
+
+
+def test_counting_reads_the_same_as_planning_the_write():
+    """On a copy of a real save: check_game's count-only pass agrees with what Apply would change."""
+    import os
+    import pathlib
+    from nhl24_core import slots
+    folder = pathlib.Path(os.environ.get('OT24_TEST_SAVES') or 'none') / 'RosterCustom0'
+    if not folder.is_dir():
+        pytest.skip('set OT24_TEST_SAVES to a copy of real saves')
+    db, edits = slots.read(folder).db, utah_colours.load_savedata_patch()
+    saved, changed, _tags = utah_colours.plan_db(db, edits)
+    assert changed and utah_colours.plan_db(db, edits, count_only=True)[1] == changed
+    assert utah_colours.plan_db(saved, edits, count_only=True)[1] == 0
+    assert utah_colours.plan_db(saved, edits, reverse=True, count_only=True)[1] == changed
+    with pytest.raises(SuiteError) as err:
+        utah_colours.plan_db(db, [dict(edits[0], was=1, value=2)], count_only=True)
+    assert err.value.code == 'utah_colours_conflict'

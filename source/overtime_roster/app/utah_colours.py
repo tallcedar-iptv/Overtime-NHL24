@@ -78,16 +78,35 @@ def _split_db(raw):
     return raw, b''
 
 
-def plan_db(raw, edits, *, reverse=False):
+def _cell_reader(db):
+    """read(tag, row, field) -> a number field, with the table list parsed once (get_cell parses it for every cell,
+    which made the check of 1177 cells take most of its time there)."""
+    from . import suite_t3db
+    tables = suite_t3db._table_map(db)
+
+    def read(tag, row, field):
+        table = tables.get(tag)
+        info = suite_t3db._resolve_field(table, field, None) if table is not None else None
+        if info is None or info['type'] != 3:
+            raise SuiteError(f'Field {field} of table {tag} was not found.', 'field')
+        _at, record = suite_t3db._record_bytes(db, table, row)
+        suite_t3db._check_bit_span(table, info['offset'], info['bits'])
+        return suite_t3db._read_bits(record, info['offset'], info['bits']) + info['rangelow']
+    return read
+
+
+def plan_db(raw, edits, *, reverse=False, count_only=False):
     """Apply edits to one DB's bytes in memory; returns (new_bytes, changed_count, touched_tags).
 
     `reverse=True` puts the stock (`was`) values back where the current value equals the patched one. Save slots
-    carrying their 18-byte trailer are handled transparently."""
+    carrying their 18-byte trailer are handled transparently. `count_only=True` only reads: new_bytes is the input and
+    changed_count what would be changed."""
     from . import suite_t3db
     original, trailer = _split_db(raw)
     suite_t3db.open_db(original)
     buf = bytearray(original)
     changed = 0
+    read = _cell_reader(original) if count_only else lambda *cell: suite_t3db.get_cell(buf, *cell)
     for item in edits:
         tag = item.get('tag')
         row = item.get('row')
@@ -99,7 +118,7 @@ def plan_db(raw, edits, *, reverse=False):
         if not isinstance(tag, str) or not isinstance(row, int) or not isinstance(field, str):
             raise SuiteError(MSG_MISSING, 'utah_colours_asset')
         try:
-            current = int(str(suite_t3db.get_cell(buf, tag, row, field)).strip())
+            current = int(str(read(tag, row, field)).strip())
         except (SuiteError, ValueError) as exc:
             raise SuiteError(f"Utah team colours: {item.get('table', tag)} row {row} field {field} "
                              f'could not be read. Nothing was changed.', 'utah_colours_conflict') from exc
@@ -110,8 +129,11 @@ def plan_db(raw, edits, *, reverse=False):
                 f"Utah team colours: {item.get('table', tag)} row {row} field {item.get('name', field)} "
                 f'has a value Overtime does not expect ({current}). Restore stock game files or undo the '
                 'other change first; nothing was changed.', 'utah_colours_conflict')
-        suite_t3db.set_cell(buf, tag, row, field, target_value)
+        if not count_only:
+            suite_t3db.set_cell(buf, tag, row, field, target_value)
         changed += 1
+    if count_only:
+        return original + trailer, changed, []
     if not changed:
         return original + trailer, 0, []
     try:
@@ -136,24 +158,29 @@ def plan_stadium(raw, *, reverse=False):
     raise SuiteError(MSG_STADIUM, 'utah_stadium')
 
 
-def check_game(root, index, *, oodle=None):
+def check_game(root, index, *, oodle=None, step=None):
     """Read-only: are the Utah colours really in this game? Reads both databases and the arena lighting and asks the same
     planner Apply uses what is left to change -> {'state': 'applied' | 'partly' | 'missing' | 'other', 'left', 'total',
-    'lighting': 'applied' | 'missing' | 'other', 'problem'}. 'other': a cell holds neither the stock nor the Utah value."""
+    'lighting': 'applied' | 'missing' | 'other', 'problem'}. 'other': a cell holds neither the stock nor the Utah value.
+    `step(done, of)` is called before each of the three files is read."""
     from . import suite_legacy, suite_t3db
     patch = load_patch()
     left = total = 0
     problem = ''
-    for db_name in GAME_DBS:
+    for number, db_name in enumerate(GAME_DBS):
+        if step:
+            step(number, len(GAME_DBS) + 1)
         edits = patch[db_name]['edits']
         total += sum(e['was'] != e['value'] for e in edits)      # one bundled cell is the same in both
         raw = suite_t3db.read_game_db(root, index, db_name, oodle=oodle)
         try:
-            left += plan_db(raw, edits)[1]
+            left += plan_db(raw, edits, count_only=True)[1]
         except SuiteError as exc:
             if getattr(exc, 'code', '') != 'utah_colours_conflict':
                 raise
             problem = problem or str(exc)
+    if step:
+        step(len(GAME_DBS), len(GAME_DBS) + 1)
     try:
         lighting = 'missing' if plan_stadium(suite_legacy.read_legacy(root, index, STADIUM_LEGACY, oodle=oodle))[1] else 'applied'
     except SuiteError:
