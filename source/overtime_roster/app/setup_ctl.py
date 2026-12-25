@@ -1015,7 +1015,7 @@ class SetupCtl(Part):
             if old.get('applied') and old.get('root') and not any(self._same_path(r['root'], old['root']) for r in roots):
                 roots.append({'root': old['root'], 'when': old.get('when', ''), 'backup_dir': old.get('backup_dir', ''),
                               'counts': old.get('counts') or {}})
-            cnotes, problem_run, latest = [], None, None
+            cnotes, problem_run, latest, applied_roots = [], None, None, []
             for run in runs:
                 cstate = run.get('state', '')
                 lead = f"{' and '.join(run['builds'])}: " if many else ''
@@ -1028,6 +1028,7 @@ class SetupCtl(Part):
                     entry.update({'when': now, 'backup_dir': res_c.get('dir', '') or entry.get('backup_dir', ''),
                                   'counts': res_c.get('counts') or entry.get('counts') or {}})
                     latest = entry
+                    applied_roots.append(run['root'])
                     text_c = lead + colour_sentence(cstate, res_c.get('counts') or {})
                     if res_c.get('notes'):
                         text_c += ' ' + ' '.join(res_c['notes'])
@@ -1041,6 +1042,10 @@ class SetupCtl(Part):
             for name in result.get('no_game') or []:
                 cnotes.append(f'{name}: no game folder was found, so its team colours were not changed.')
             cpref = old
+            # a successful colour step for the game that had a problem clears that problem (the button path does too)
+            if any(self._same_path(r, old.get('problem_root', '')) for r in applied_roots):
+                for key in ('state', 'problem_root', 'last_problem'):
+                    cpref.pop(key, None)
             if roots:
                 top = latest or next((r for r in roots if self._same_path(r['root'], old.get('root', ''))), roots[-1])
                 cpref.update({'applied': True, 'root': top['root'], 'when': top.get('when', now),
@@ -1214,6 +1219,27 @@ class SetupCtl(Part):
             {'restore': lambda: self._run_utah_restore(), 'go': lambda: self._run_utah_restore()}, tone='danger')
         return {'asked': ident}
 
+    def _colours_still_held(self, col):
+        """The colour record after a Restore: only the game folders that still hold a Utah change (None: none left)."""
+        old = dict((self.ctl.prefs.get('setup') or {}).get('utah_colours') or {})
+        if col.get('unrecorded'):
+            return old or None
+        held = col.get('held') or []
+        if not held:
+            return None
+        roots = [dict(r) for r in old.get('roots') or [] if isinstance(r, dict) and r.get('root')]
+        if old.get('root') and not any(self._same_path(r['root'], old['root']) for r in roots):
+            roots.append({'root': old['root'], 'when': old.get('when', ''), 'backup_dir': old.get('backup_dir', ''),
+                          'counts': old.get('counts') or {}})
+        roots = [r for r in roots if any(self._same_path(r['root'], h) for h in held)]
+        if not roots:
+            return None
+        top = roots[0]
+        new = {k: v for k, v in old.items() if k not in ('state', 'problem_root', 'last_problem')}
+        new.update({'applied': True, 'root': top['root'], 'when': top.get('when', old.get('when', '')),
+                    'backup_dir': top.get('backup_dir', ''), 'counts': top.get('counts') or {}, 'roots': roots})
+        return new
+
     def _run_utah_restore(self):
         c = self.ctl
         recheck = self._recheck_busy() if hasattr(self, '_recheck_busy') else None
@@ -1240,6 +1266,7 @@ class SetupCtl(Part):
                 if root and not any(self._same_path(root, r) for r in recorded):
                     recorded.append(root)
             problems, colour_done = [], 0
+            held = []       # game folders where a Utah colour change is still in place
             if state.get('applied') and not recorded:
                 problems.append('Overtime did not record which game folder the colours were applied to, so they were not '
                                 'touched. Undo them in Suite -> Mods & restore.')
@@ -1259,20 +1286,24 @@ class SetupCtl(Part):
                         suite_engine.undo_last(root, backups_dir, cache_dir=cache_dir, build_roots=build_roots)
                         done_here += 1
                     colour_done += done_here
-                    if entries_u and (not done_here or any(e.get('kind') == 'utah-colours' for e in entries_u)):
+                    if any(e.get('kind') == 'utah-colours' for e in entries_u):
+                        held.append(root)
                         problems.append(lead + 'A newer Suite change is in the way; undo or restore it in '
                                         'Suite -> Mods & restore first.')
                 except SuiteError as err:
+                    held.append(root)
                     problems.append(lead + str(err))
             return {'textures': {k: sorted(set(v)) for k, v in tex.items()},
-                    'colours': {'done': colour_done, 'problem': ' '.join(problems)}}
+                    'colours': {'done': colour_done, 'problem': ' '.join(problems), 'held': held,
+                                'unrecorded': bool(state.get('applied') and not recorded)}}
 
         def done(result):
             tex = result['textures']
             col = result['colours']
-            # a colour change that could not be undone stays recorded, so pressing Restore again can finish it
-            self._set_setup(utah=None, utah_colours=None if not col['problem'] else dict(
-                (c.prefs.get('setup') or {}).get('utah_colours') or {}), utah_restored=True)
+            # a colour change that could not be undone stays recorded, so pressing Restore again can finish it; the
+            # game folders that are undone are dropped, so a later press does not report them and the card does not
+            # say "applied" for them
+            self._set_setup(utah=None, utah_colours=self._colours_still_held(col), utah_restored=True)
             self._digests.clear()
             self._utah_need_cache = None
             parts = [f"Utah textures removed: {len(tex['removed'])}; previous files put back: {len(tex['restored'])}."]
