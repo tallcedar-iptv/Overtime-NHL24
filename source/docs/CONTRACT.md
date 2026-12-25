@@ -259,18 +259,23 @@ roster/line update and `update.Run(..., rating_model='centre_ice')` together in 
 Check calls `roster.preview_update(options, refresh=True, bases=...)` -> `sources.gather({'nhl','stats','ratings',
 'moneypuck','ahl_stats'}, ...)` -> `centre_ice.plan_estimated`; only Check may fetch (never at start/tab show/Apply/Undo/
 Save/re-plan). The model rates every NHL (clubs 1-32) and AHL (clubs 37-68) player in the open roster; ECHL, European,
-junior, legacy and free-agent players are left unchanged and counted as `outside`, not as skipped rows. Missing/thin raw
-data keeps the prior rating with a low-confidence reason. `ratings.json` is calibration-only: the app never reads, imports or exposes it; there is
-no `feed` slice, no `rosterupdate_ci_*` call and no ratings-file picker. Slice `rosterupdate` carries `mode {ratings}`;
+junior, legacy and free-agent players are left unchanged and counted as `outside`, not as skipped rows. The ratings come from `nhl24_core/ratings_model.py`, a model of raw
+statistics whose fitted constants (aggregate coefficients only) are in `ratings_constants.py`; a player with few games is
+rated from earlier seasons and age (low confidence, with the reason) and a player with no usable numbers keeps his rating.
+The model is a dev-time fit against an external ratings list: the app never reads, imports, bundles or exposes any
+ratings list (`ratings.json` is calibration-only: the test target of `tools/validate_ratings.py --model` and a gated test), and no
+per-player rating from any list is in the repository; there is no `feed` slice, no `rosterupdate_ci_*` call and no
+ratings-file picker. The Franchise invariant holds: every stored `hFLF` equals `overall.value()` of the attributes
+written, and only `overall.default_movable` attributes move. Slice `rosterupdate` carries `mode {ratings}`;
 slice `rosterupdate_ratings` carries the modal rows and metadata. Settings key `rosterupdate`: `mode`, `options`, `done` and `version` (2 = AHL clubs + new AHL players on by default); the per-slot
-`{start, prior_g, written, league}` anchors (so a re-Check after Apply is idempotent) are in `rosterupdate/bases.json`. If that file cannot be written, the anchors stay in settings.json (key `bases`) and are read from there. An old
+`{start, prior_g, written, league, S, season}` anchors (so a re-Check after Apply is idempotent) are in `rosterupdate/bases.json`. If that file cannot be written, the anchors stay in settings.json (key `bases`) and are read from there. An old
 `mode: 'ci'` pref is migrated to `mode: 'ratings'` (with the `ratings` option on) and stale feed/ratings-file keys are
-dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_counts` with confidence plus scope counts
+dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_counts` with confidence (high, medium, low) plus scope counts
 (`nhl`, `ahl`, `modeled`/`nhl_ahl`, `outside`, `total`), and rating rows with `league`, `groups`, `confidence`, `reason`,
 `status` and `attrs`; the modal title is "Ratings Model (MoneyPuck.com + NHL Edge + NHL.com + AHL stats)".
 The controller passes `rating_model='centre_ice'` to `preview_update` and never fetches except on Check. MoneyPuck.com
 CSVs and AHL stats use the existing per-user web cache (listed public `seasonSummary` CSVs only, free for non-commercial
-use, no redistribution, credit MoneyPuck.com; AHL hockeytech feed credited). Credited: MoneyPuck.com, NHL Edge, NHL.com and AHL hockeytech.
+use, no redistribution, credit MoneyPuck.com; AHL hockeytech feed credited). Credited: MoneyPuck.com, NHL Edge, NHL.com, AHL hockeytech and Centre Ice (the rating idea).
 
 ## Mods
 
