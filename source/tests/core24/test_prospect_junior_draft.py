@@ -74,7 +74,7 @@ def test_the_leagues_are_put_on_one_scale():
 
 
 def test_an_earlier_pick_is_never_rated_below_a_later_one():
-    got = [_rate(_junior('WHL', n)) for n in (1, 5, 20, 60, 200)] + [_rate(_player('2011-03-01'))]
+    got = [_rate(_junior('WHL', n)) for n in (1, 5, 20, 50, 200)] + [_rate(_player('2011-03-01'))]
     for key in ('projected_current_ovr', 'projected_peak_ovr'):
         values = [g[key] for g in got]
         assert values == sorted(values, reverse=True) and values[0] > values[-1]
@@ -113,6 +113,42 @@ def test_an_unknown_league_never_gives_a_high_rating(cls, group):
     got = _rate(_player(f'{cls - 18}-03-01', [row, dict(row, season='2025-26')], cls=cls, group=group))
     assert got['projected_current_ovr'] <= 66 and got['projected_peak_ovr'] <= 78
     assert got['potential_tier']['code'] >= 4
+
+
+def _ladder(cls, places, seasons=()):
+    return [pm.evaluate_player({'name': 'x', 'position': 'C', 'birth_date': f'{cls - 18}-03-01', 'consensus_rank': n,
+                                'status': f'eligible_{cls}', 'seasons': list(seasons)}, as_of='2026-12-25')
+            for n in places]
+
+
+@pytest.mark.parametrize('cls,top,last', [(2027, 76, 58), (2028, 71, 55), (2029, 68, 54), (2030, 63, 53)])
+def test_a_class_has_the_spread_of_the_games_own(cls, top, last):
+    got = _ladder(cls, range(1, 251))
+    overall = [g['projected_current_ovr'] for g in got]
+    assert overall == sorted(overall, reverse=True) and (overall[0], overall[99]) == (top, last)
+    roles = [(g['potential_tier']['code'], g['potential_letter']['raw_field_value']) for g in got]
+    assert roles == sorted(roles)
+    assert sum(r[0] == 2 for r in roles) <= 6 and roles[-1][0] == 6
+    assert all(g['projected_peak_ovr'] >= g['projected_current_ovr'] for g in got)
+
+
+def test_scoring_moves_a_ranked_player_a_little_and_never_past_the_top():
+    def rate(points):
+        return pm.evaluate_player({'name': 'x', 'position': 'C', 'birth_date': '2009-03-01', 'consensus_rank': 20,
+                                   'status': 'eligible_2027', 'seasons': [
+                                       {'season': '2026-27', 'league': 'OHL', 'gp': 30, 'g': 0, 'a': points}]},
+                                  as_of='2026-12-25')['detail']['place']
+    assert 1 <= rate(80) < rate(30) < rate(5) < 40
+
+
+def test_scoring_counts_more_the_longer_ago_the_draft_was():
+    def place(year, points):
+        p = _player('2006-03-01', [_row('ncaa_nchc', 20, 0, points)], cls=year)
+        p['status'].update(roster_status='drafted_amateur', draft={'status': 'drafted', 'year': year, 'round': 6,
+                                                                   'pick': 20, 'overall': 175, 'team': 'X'})
+        return _rate(p)['detail']['place']
+    gain = [place(year, 2) / place(year, 24) for year in (2026, 2024)]
+    assert 1 < gain[0] < gain[1]
 
 
 def test_a_class_further_away_starts_lower():

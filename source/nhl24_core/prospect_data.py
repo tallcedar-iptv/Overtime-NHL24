@@ -482,7 +482,8 @@ def canonical_to_model_player(prospect, derived=None):
         # class year for pool placement; the real round/pick and rights team stay as pedigree.
         year_out = target_year if (roster == 'drafted_amateur' and pool_default) else draft.get('year')
         draft = {'year': year_out, 'round': draft.get('round') or 0,
-                 'pick': draft.get('overall') or draft.get('pick') or 0, 'team': draft.get('team') or ''}
+                 'pick': draft.get('overall') or draft.get('pick') or 0, 'team': draft.get('team') or '',
+                 'real_year': draft.get('year')}
     flags = {'wjc_gp': 0, 'wjc_pts': 0}
     wjc = [t for t in prospect.get('tournaments', []) if t.get('event_id') == WJC_EVENT]
     if wjc:
