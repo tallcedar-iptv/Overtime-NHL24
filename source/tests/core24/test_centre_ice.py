@@ -120,3 +120,117 @@ def test_snapshot_formula_check():
         if row['role'] == 'G' or not saturated:
             assert diff == 0
     assert errors.count(0) == 791 and errors.count(1) == 8 and errors.count(-1) == 0
+
+
+# --- attribute profile kept through the group mapping ---------------------------------------------------------------
+def _sniper_card():
+    card, _ = ci.attribute_targets('F', 'C', {g: 85 for g in ci.SKATER_GROUPS}, keep=0)
+    card = dict(card)
+    card.update(wristshotAccuracy=95, wristshotPower=92, slapshotAccuracy=78, slapshotPower=80,
+                fightingSkill=40, strength=88)
+    return card
+
+
+def test_flat_mapping_without_current_card_is_unchanged():
+    groups = {'shoot': 80, 'puck': 81, 'sense': 82, 'skate': 83, 'physical': 84, 'defense': 85}
+    flat, _ = ci.attribute_targets('F', 'C', groups)
+    for key, value in flat.items():
+        assert value == ci._clip_attr(groups[ci._SKATER_ATTR_GROUP[key]] + ci.SKATER_ATTR_OFFSET[key])
+    assert ci.attribute_targets('F', 'C', groups, _sniper_card(), keep=0)[0] == flat
+
+
+def test_profile_is_kept_and_group_means_are_unchanged():
+    card = _sniper_card()
+    groups = {'shoot': 88, 'puck': 84, 'sense': 84, 'skate': 84, 'physical': 80, 'defense': 80}
+    out, _ = ci.attribute_targets('F', 'C', groups, card)
+    assert out['wristshotAccuracy'] > out['slapshotAccuracy']
+    assert out['wristshotPower'] > out['slapshotPower']
+    assert out['fightingSkill'] < out['strength']
+    for group in ci.SKATER_GROUPS:
+        keys = [k for k, g in ci._SKATER_ATTR_GROUP.items() if g == group]
+        mean = sum(out[k] - ci.SKATER_ATTR_OFFSET[k] for k in keys) / len(keys)
+        assert abs(mean - groups[group]) <= 0.5, group
+
+
+def test_profile_gaps_are_capped_and_values_stay_in_range():
+    card = _sniper_card()
+    card['fightingSkill'] = 1
+    out, _ = ci.attribute_targets('F', 'C', {g: 98 for g in ci.SKATER_GROUPS}, card)
+    assert all(1 <= v <= 99 for v in out.values())
+    flat, _ = ci.attribute_targets('F', 'C', {g: 98 for g in ci.SKATER_GROUPS})
+    assert out['fightingSkill'] >= flat['fightingSkill'] - ci.PROFILE_MAX_GAP - 1
+
+
+def test_a_second_pass_on_its_own_output_asks_for_no_change():
+    groups = {'shoot': 88, 'puck': 84, 'sense': 83, 'skate': 86, 'physical': 79, 'defense': 81}
+    once, _ = ci.attribute_targets('F', 'C', groups, _sniper_card())
+    twice, _ = ci.attribute_targets('F', 'C', groups, once)
+    assert twice == once
+
+
+def test_goalie_profile_and_vision_gap_are_kept():
+    card, _ = ci.attribute_targets('G', 'G', {'reflex': 85, 'control': 85, 'athletics': 85}, keep=0)
+    card = dict(card, glovesideHigh=95, sticksideLow=78, vision=92)
+    out, _ = ci.attribute_targets('G', 'G', {'reflex': 88, 'control': 84, 'athletics': 80}, card)
+    assert out['glovesideHigh'] > out['sticksideLow']
+    assert out['vision'] > round(ci.VISION_MIX * 88 + (1 - ci.VISION_MIX) * 84)
+    twice, _ = ci.attribute_targets('G', 'G', {'reflex': 88, 'control': 84, 'athletics': 80}, out)
+    assert twice == out
+
+
+def test_profile_survives_the_franchise_overall_solve():
+    """v0.1.25 shifts the targets with overall.solve so NHL 24's own formula gives the model's overall; the kept
+    profile must survive that shift and the written overall must still be exact."""
+    from nhl24_core import overall
+    card = _sniper_card()
+    groups = {'shoot': 88, 'puck': 84, 'sense': 84, 'skate': 84, 'physical': 80, 'defense': 80}
+    for current in (card, None):
+        targets, _ = ci.attribute_targets('F', 'C', groups, current)
+        movable = [k for k in targets if k in overall.default_movable('F')]
+        attrs, achieved = overall.solve('F', {**card, **{k: targets[k] for k in movable}}, 86, movable=movable)
+        assert achieved == 86 == overall.value('F', attrs)
+        if current is card:
+            assert attrs['wristshotAccuracy'] > attrs['slapshotAccuracy']
+            assert attrs['wristshotPower'] > attrs['slapshotPower']
+            kept = attrs
+        else:
+            flat = attrs
+    assert flat['wristshotAccuracy'] == flat['slapshotAccuracy']      # the flat mapping loses the sniper's shape
+
+
+def test_repeat_checks_are_stable_and_keep_the_profile():
+    """The plan's own steps on 400 stock-like cards: targets with the kept profile, the Franchise overall solve, and the
+    leave-alone rule. A second pass on the written card asks for no change, and the within-group shape survives."""
+    import random
+    from nhl24_core import overall
+    mv = overall.default_movable('F')
+
+    def check(card, groups, ovr):
+        cur = {k: v for k, v in card.items() if k in mv}
+        t, _ = ci.attribute_targets('F', 'C', groups, cur)
+        movable = [k for k in t if k in mv]
+        a, got = overall.solve('F', {**card, **{k: t[k] for k in movable}}, ovr, movable=movable)
+        if overall.value('F', card) == got and ci.groups_already_on_card('F', cur, {k: a[k] for k in movable}):
+            return dict(card), got
+        return a, got
+
+    def shape(a):
+        out = {}
+        for name in ci.SKATER_GROUPS:
+            ks = [k for k in mv if ci._SKATER_ATTR_GROUP[k] == name]
+            m = sum(a[k] - ci.SKATER_ATTR_OFFSET[k] for k in ks) / len(ks)
+            out.update({k: a[k] - ci.SKATER_ATTR_OFFSET[k] - m for k in ks})
+        return out
+
+    rng = random.Random(11)
+    drift = 0.0
+    for _ in range(400):
+        g0 = {x: rng.randint(65, 92) for x in ci.SKATER_GROUPS}
+        card = {k: max(1, min(99, round(g0[ci._SKATER_ATTR_GROUP[k]] + ci.SKATER_ATTR_OFFSET[k] + rng.gauss(0, 5))))
+                for k in ci.SKATER_ATTR_OFFSET}
+        groups = {x: g0[x] + rng.randint(-3, 3) for x in g0}
+        once, got = check(card, groups, overall.value('F', card) + rng.randint(-2, 2))
+        assert check(once, groups, got)[0] == once
+        before, after = shape(card), shape(once)
+        drift += sum(abs(after[k] - before[k]) for k in before) / len(before)
+    assert drift / 400 < 0.5

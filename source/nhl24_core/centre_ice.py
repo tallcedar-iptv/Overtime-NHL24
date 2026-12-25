@@ -42,6 +42,17 @@ GOALIE_ATTR_OFFSET = {
     'passing': 0, 'puckplayingFrequency': 0, 'vision': 0,
 }
 VISION_MIX = 0.5
+# How much of a player's own attribute profile is kept when his groups are written to the card. Each attribute's
+# gap from the mean of its group (offsets removed) is read from the card before the change and added back to the
+# new group value, so a sniper keeps his wrist shot above his slap shot and an enforcer keeps his fighting skill.
+# The mean of every group is unchanged by the gaps, so the overall and the group ratings are exactly as before.
+# 0 gives the flat 0.1.24 mapping (every attribute = group + fixed offset).
+PROFILE_KEEP = 1.0
+PROFILE_MAX_GAP = 15         # a kept gap is capped at this many points either way
+# A card whose overall already matches and whose group means are each within this many points of the model's is left
+# alone: the overall solve nudges single attributes by 1 to land the exact overall, which can move a 3-attribute
+# group's mean by up to 2, so a smaller tolerance would rewrite the same player on every Check.
+PROFILE_SAME_TOLERANCE = 2.0
 
 _SKATER_ATTR_GROUP = {
     'slapshotAccuracy': 'shoot', 'slapshotPower': 'shoot', 'wristshotAccuracy': 'shoot',
@@ -588,7 +599,11 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
         reason = reason_text
         tags = players.tags(full_group)
         if groups:
-            target_attrs, labels = attribute_targets(full_group, pos, groups)
+            # the player's own shape, read only from the attributes the overall solve may write (the others keep
+            # their card values anyway), so a second Check on the written card asks for no change
+            writable = overall.default_movable(overall.kind_of(full_group), world.position(w))
+            current = {k: v for k, v in players.attrs_of(world, w).items() if k in writable}
+            target_attrs, labels = attribute_targets(full_group, pos, groups, current)
         else:      # only an overall could be worked out: move the player's own attributes, keep their shape
             target_attrs = {}
             labels = {key: label for _title, names in players.card(full_group) for key, label in names}
@@ -603,6 +618,9 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
                                                int(ovr), movable=movable)
         target_attrs = {k: v for k, v in target_attrs.items() if k in labels}
         ovr = achieved
+        if (groups and PROFILE_KEEP and overall_now == int(ovr) == overall.value(kind, players.attrs_of(world, w))
+                and groups_already_on_card(full_group, current, target_attrs)):
+            target_attrs = {}      # same overall, same group levels: the difference is only his own profile
         base['new_overall'] = int(ovr)
         base['weeks'] = [int(ovr)]
         changed = []
@@ -652,21 +670,88 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
 
 
 
-def attribute_targets(group, pos, groups):
-    """{card attribute: target value} for a player of `group` at `pos` from the row's groups (ESTIMATED)."""
+def _profile_gaps(current, keys, offsets, group_of, keep):
+    """{attr: kept gap} from the card values in `current` for `keys`, each gap measured from its group's mean."""
+    if not keep or not isinstance(current, dict):
+        return {}
+    base = {}
+    for key in keys:
+        value = current.get(key)
+        if _is_int(value) and 1 <= value <= 99:
+            base[key] = value - offsets[key]
+    by_group = {}
+    for key, value in base.items():
+        by_group.setdefault(group_of[key], []).append(value)
+    gaps = {}
+    for name, values in by_group.items():
+        keys_in = [key for key in base if group_of[key] == name]
+        if len(keys_in) < 2:
+            continue
+        mean = sum(values) / len(values)
+        g = {key: base[key] - mean for key in keys_in}
+        # Cap each gap, then re-centre so the gaps still add up to zero (the group mean must not move); a few
+        # rounds settle it, and the settled gaps are inside the cap, so a second pass reads back the same gaps.
+        for _ in range(20):
+            g = {key: max(-PROFILE_MAX_GAP, min(PROFILE_MAX_GAP, v)) for key, v in g.items()}
+            shift = sum(g.values()) / len(g)
+            if abs(shift) < 1e-9:
+                break
+            g = {key: v - shift for key, v in g.items()}
+        for key, v in g.items():
+            gaps[key] = keep * v
+    return gaps
+
+
+def groups_already_on_card(group, current, target, tolerance=PROFILE_SAME_TOLERANCE):
+    """True when the card in `current` already carries the group levels of `target`: for every group, the mean of the
+    attributes both name (offsets removed) is within `tolerance`. Used with an unchanged overall to leave a card alone
+    whose only difference from the model is the player's own attribute profile, so repeat Checks are stable."""
+    offsets, group_of = ((GOALIE_ATTR_OFFSET, _GOALIE_ATTR_GROUP) if group == 'G'
+                         else (SKATER_ATTR_OFFSET, _SKATER_ATTR_GROUP))
+    sums = {}
+    for key, new in target.items():
+        old = current.get(key)
+        if key not in group_of or not (_is_int(old) and _is_int(new)):
+            continue
+        acc = sums.setdefault(group_of[key], [0.0, 0.0, 0])
+        acc[0] += old
+        acc[1] += new
+        acc[2] += 1
+    return all(abs(a - b) / n <= tolerance for a, b, n in sums.values())
+
+
+def attribute_targets(group, pos, groups, current=None, keep=None):
+    """{card attribute: target value} for a player of `group` at `pos` from the row's groups (ESTIMATED).
+
+    `current`: the player's card attributes before the change ({key: value}); with it, each attribute keeps
+    `keep` (default PROFILE_KEEP) of its gap from its group's mean, so the player's profile survives the update.
+    Without it (or with keep 0) the mapping is the flat group + offset of 0.1.24."""
+    keep = PROFILE_KEEP if keep is None else keep
     raw = {}
     if group == 'G':
-        for key in GOALIE_ATTR_OFFSET:
-            if key == 'vision':
-                continue
-            raw[key] = _clip_attr(_round_half_up(groups[_GOALIE_ATTR_GROUP[key]] + GOALIE_ATTR_OFFSET[key]))
+        keys = [key for key in GOALIE_ATTR_OFFSET if key != 'vision']
+        gaps = _profile_gaps(current, keys, GOALIE_ATTR_OFFSET, _GOALIE_ATTR_GROUP, keep)
+        for key in keys:
+            raw[key] = _clip_attr(_round_half_up(groups[_GOALIE_ATTR_GROUP[key]] + GOALIE_ATTR_OFFSET[key]
+                                                 + gaps.get(key, 0.0)))
         vision = VISION_MIX * groups['reflex'] + (1 - VISION_MIX) * groups['control']
-        raw['vision'] = _clip_attr(_round_half_up(vision))
+        vision_gap = 0.0
+        if keep and isinstance(current, dict) and _whole(current.get('vision'), 1, 99):
+            card = {}
+            for key in keys:
+                if _whole(current.get(key), 1, 99):
+                    card.setdefault(_GOALIE_ATTR_GROUP[key], []).append(current[key] - GOALIE_ATTR_OFFSET[key])
+            if card.get('reflex') and card.get('control'):
+                mix = (VISION_MIX * sum(card['reflex']) / len(card['reflex'])
+                       + (1 - VISION_MIX) * sum(card['control']) / len(card['control']))
+                vision_gap = keep * max(-PROFILE_MAX_GAP, min(PROFILE_MAX_GAP, current['vision'] - mix))
+        raw['vision'] = _clip_attr(_round_half_up(vision + vision_gap))
     else:
-        for key in SKATER_ATTR_OFFSET:
-            if key == 'faceoffs' and pos != 'C':
-                continue
-            raw[key] = _clip_attr(_round_half_up(groups[_SKATER_ATTR_GROUP[key]] + SKATER_ATTR_OFFSET[key]))
+        keys = [key for key in SKATER_ATTR_OFFSET if not (key == 'faceoffs' and pos != 'C')]
+        gaps = _profile_gaps(current, keys, SKATER_ATTR_OFFSET, _SKATER_ATTR_GROUP, keep)
+        for key in keys:
+            raw[key] = _clip_attr(_round_half_up(groups[_SKATER_ATTR_GROUP[key]] + SKATER_ATTR_OFFSET[key]
+                                                 + gaps.get(key, 0.0)))
     labels = {key: label for _title, names in players.card(group) for key, label in names}
     order = [key for _title, names in players.card(group) for key, _label in names]
     return {key: raw[key] for key in order if key in raw}, labels
