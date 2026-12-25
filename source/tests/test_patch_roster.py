@@ -389,10 +389,11 @@ def test_after_a_rating_update_the_next_check_says_already_applied_up_to_date(ap
     assert part.applied['had_ratings'] is True
     place = part._place(ctl.session)
     assert 'bases' not in ctl.prefs.get('rosterupdate', {})
+    assert part._load_bases_file() == {}                    # nothing is kept of an update that may be thrown away
+    run(ctl, api.save)
     bases = part._load_bases_file().get(place)
     assert bases['11']['start'] == 84 and bases['11']['written'] == 86 and bases['11']['league'] == 'NHL'
     assert bases['11']['prior_g'] == RATINGS[0]['groups']
-    run(ctl, api.save)
     run(ctl, api.rosterupdate_check)
     s = view(ctl)
     assert s['plan']['total'] == 0 and s['plan']['rating_counts']['changed'] == 0
@@ -510,3 +511,80 @@ def test_prospect_update_card_off_by_default_check_apply_and_undo(app, monkeypat
     settle(ctl)
     assert ctl.session.dirty is False
     assert ctl.host.sources['prospectupdate']()['can']['undo'] is False
+
+
+# --- one update is enough --------------------------------------------------------------------------
+def test_after_an_update_the_one_step_button_has_nothing_to_do(app, web):
+    ctl, api, fake = app
+    assert view(ctl)['done'] == ''
+    run(ctl, api.rosterupdate_run)
+    text = view(ctl)['done']
+    assert re.fullmatch(r'Roster updated at \d\d:\d\d\. Nothing left to change\.', text), text
+    run(ctl, api.rosterupdate_check)                            # still nothing: it stays off
+    assert view(ctl)['done'] == text
+    ctl.edit(lambda r: r.add(1))                                # an edit opens it again
+    assert view(ctl)['done'] == ''
+    run(ctl, api.edits_undo)
+    run(ctl, api.rosters_open, 'RosterCustom1')                 # and so does another roster
+    assert view(ctl)['done'] == ''
+
+
+def test_a_check_that_finds_something_new_opens_the_button_again(app, web):
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_run)
+    ctl.session.roster.value -= 1                               # the NHL moved on: one more difference
+    run(ctl, api.rosterupdate_check)
+    s = view(ctl)
+    assert s['done'] == '' and s['chosen'] == 1
+
+
+def test_the_button_says_what_it_waits_for(app, web):
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_check)
+    assert view(ctl)['done'] == ''
+    run(ctl, api.rosterupdate_apply)
+    assert view(ctl)['done'] == 'Nothing left to change. Press Save to keep the update.'
+    run(ctl, api.rosterupdate_undo)
+    assert view(ctl)['done'] == ''
+    api.rosterupdate_club('ANA', False)
+    api.rosterupdate_club('WPG', False)
+    assert view(ctl)['done'] == ''                              # unticked rows are still to do
+
+
+def test_what_an_update_left_out_stays_unticked(app, web):
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_check)
+    api.rosterupdate_club('WPG', False)
+    real = type(ctl.session.roster).apply_update
+
+    def partial(self, skip=(), take=(), progress=None):         # the made-up roster takes all: put the rest back
+        out = real(self, skip, take, progress)
+        self.value = 6
+        return out
+    type(ctl.session.roster).apply_update = partial
+    try:
+        run(ctl, api.rosterupdate_apply)
+    finally:
+        type(ctl.session.roster).apply_update = real
+    s = view(ctl)
+    assert s['plan']['total'] == 4 and s['chosen'] == 0
+
+
+def test_rating_anchors_are_kept_only_for_an_update_that_is_saved(app, web):
+    ctl, api, fake = app
+    part = ctl.parts['rosterupdate']
+    api.rosterupdate_mode('ratings')
+    run(ctl, api.rosterupdate_check)
+    run(ctl, api.rosterupdate_apply)
+    assert part._bases(ctl.session)['11']['written'] == 86 and part._all_bases() == {}
+    run(ctl, api.rosterupdate_undo)
+    assert part._bases(ctl.session) == {}                       # taken back: as if it was never written
+    fake.ratings_applied = False
+    run(ctl, api.rosterupdate_check)
+    run(ctl, api.rosterupdate_apply)
+    run(ctl, api.save)
+    view(ctl)
+    place = part._place(ctl.session)
+    assert part._all_bases()[place]['11']['written'] == 86
+    part._bases_cache = None
+    assert part._all_bases()[place]['11']['start'] == 84       # in the file

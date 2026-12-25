@@ -157,7 +157,7 @@ function RosterCard({ u, save, go }) {
             onClick=${() => call('rosterupdate_apply')}>Apply ${u.chosen.toLocaleString('en')} ${(u.chosen === 1 ? 'change' : 'changes')}<//>`
           : html`<${Button} kind=${checked ? 'ghost' : 'featured'} big className="gp-patch" disabled=${busy}
             onClick=${() => call('rosterupdate_check')}>${(p ? 'Check again' : 'Check')}<//>`}
-        <${Button} big kind="primary" className="gp-patch-run" disabled=${busy}
+        <${Button} big kind="primary" className="gp-patch-run" disabled=${busy || Boolean(u.done)}
           onClick=${() => call('rosterupdate_run')}
           title="One step: check today's NHL, apply the ticked changes and save the roster (a backup is made). Changes you made by hand stay for review.">
           Update & save<//>
@@ -168,6 +168,7 @@ function RosterCard({ u, save, go }) {
         <span class="gp-from" title=${u.roster.place}><span class="field-label">Roster</span><b>${u.roster.name}</b></span>
         <${Button} small onClick=${() => go('setup')}>Change it in Setup<//>
       </div>
+      ${u.done && html`<div class="small-note gp-done">${u.done}</div>`}
       <${SaveRow} u=${u} save=${save}/>
       <div class="gp-note gp-load-hint">After saving: in NHL 24 open <b>Customize Rosters → Load Custom Roster</b> and pick <b>${u.roster.name}</b>. Start a new Franchise or Season after loading it; existing Franchise saves keep the roster they were created with.</div>
     </div>
