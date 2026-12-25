@@ -40,7 +40,14 @@ class Bench:
         end = time.monotonic() + 20
         while not self.out.exists() and time.monotonic() < end:
             time.sleep(.02)
-        lines = self.out.read_text(encoding='utf-8').splitlines()
+        for _ in range(100):        # a virus scanner can hold the new file for a moment
+            try:
+                lines = self.out.read_text(encoding='utf-8').splitlines()
+                break
+            except PermissionError:
+                time.sleep(.05)
+        else:
+            lines = self.out.read_text(encoding='utf-8').splitlines()
         env = dict(x[4:].split('=', 1) for x in lines if x.startswith('env:') and '=' in x[5:])
         return lines[0], lines[1][4:], env
 
