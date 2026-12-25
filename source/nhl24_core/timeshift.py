@@ -392,6 +392,28 @@ def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, off
     return out
 
 
+def app_prospects_preview(world, csv_folder=None, refs=None):
+    """The Patch tab's prospects Check: the plain preview on a roster on real dates, `prospects_preview` on a
+    time-shifted one. Without this a shifted roster's prospects were matched on their real birth dates, so every
+    existing prospect was missed and a second copy planned with an unshifted birth date. A roster whose references
+    disagree is refused, as for the roster update (`on_real_dates`)."""
+    dataset = prospect_update.load_dataset_with_csv(csv_folder=csv_folder) if csv_folder else None
+    if not hasattr(world, 'named'):         # a stand-in without players' dates (tests): nothing to shift
+        return prospect_update.preview(world, dataset=dataset)
+    if refs is None:
+        refs = default_references() if dataset is None else references(dataset)
+    det = detect(world, refs)
+    if det['offset'] is None and det['matched'] >= MIN_REFERENCES:
+        raise EditError('This roster is partly time-shifted (' + det['reason'] + '). Run the time shift again to '
+                        'put every player on one calendar, then check prospects.')
+    if not det['offset']:
+        return prospect_update.preview(world, dataset=dataset)
+    if dataset is None:
+        from . import prospect_data
+        dataset = prospect_data.load_dataset()
+    return prospects_preview(world, dataset, refs=refs, assume_current=det['offset'])
+
+
 def import_prospects(world, plan_or_dataset=None, **kw):
     """Apply `prospects_preview` (or a plan from it) through the prospects update's own apply engine."""
     p = plan_or_dataset if isinstance(plan_or_dataset, dict) and 'changes' in plan_or_dataset else \

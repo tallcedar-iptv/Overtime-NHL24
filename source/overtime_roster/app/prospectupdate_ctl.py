@@ -8,7 +8,7 @@ prospect_update.py); this part only exposes them in Patch.
 import os
 
 import nhl24_core as core
-from nhl24_core import prospect_data, prospect_update
+from nhl24_core import prospect_data, prospect_update, timeshift
 
 from .registry import Part
 from .shell import friendly_date
@@ -125,9 +125,8 @@ class ProspectUpdateCtl(Part):
 
         def work():
             with c.lock:
-                if folder:
-                    return prospect_update.preview(session.roster._world, csv_folder=folder)
-                return prospect_update.preview(session.roster._world)
+                # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
+                return timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None)
 
         def done(plan):
             self.running = ''
