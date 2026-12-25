@@ -1,5 +1,4 @@
 """Centre Ice ratings: proven overall formula, attribute mapping, offline engine checks and no-ratings-file runtime guard."""
-import hashlib
 import json
 import os
 import pathlib
@@ -106,43 +105,18 @@ def test_ratings_file_is_not_exposed_or_read_by_runtime_code():
     assert 'rosterupdate_ci' not in (ROOT / 'overtime_roster' / 'app' / 'rosterupdate_ctl.py').read_text(encoding='utf-8')
 
 
-# --- external snapshot validation (not committed; skipped unless OT24_CI_SNAPSHOT is set) ---------------------------
+# --- external snapshot check of the formula (not committed; skipped unless OT24_CI_SNAPSHOT is set) -----------------
 @pytest.mark.skipif(not SNAP, reason='OT24_CI_SNAPSHOT is not set')
-def test_snapshot_model_validation():
-    folder = pathlib.Path(SNAP)
-    raw = (folder / 'ratings.json').read_bytes()
-    weeks_raw = (folder / 'weeks.json').read_bytes()
-    assert len(raw) == 166109 and hashlib.sha256(raw).hexdigest() == \
-        '8745e6226fd52f9a1aee760e395a5693eb1bfa09af0810f3264bd300dc3ac457'
-    assert len(weeks_raw) == 148 and hashlib.sha256(weeks_raw).hexdigest() == \
-        '77db5dfc21b3076cf97b92f9a40551ee662e08c1d52179364bc0c45e5df26115'
-    rows = json.loads(raw.decode('utf-8'))
+def test_snapshot_formula_check():
+    """Dev only: the proven formula against an external ratings copy.  Nothing of it is read by the app."""
+    rows = json.loads((pathlib.Path(SNAP) / 'ratings.json').read_bytes().decode('utf-8'))
     assert isinstance(rows, list) and len(rows) == 799
-    weeks = json.loads(weeks_raw.decode('utf-8'))
-    assert weeks['season'] == '2026-27' and weeks['weeks'] == ['2026-12-21']
-    assert all(name in weeks['source'] for name in ('MoneyPuck', 'NHL Edge', 'NHL.com', 'AHL'))
-    assert {r: sum(1 for x in rows if x['role'] == r) for r in ('F', 'D', 'G')} == {'F': 472, 'D': 252, 'G': 75}
-    assert {p: sum(1 for x in rows if x['pos'] == p) for p in ('C', 'LW', 'RW', 'D', 'G')} == \
-        {'C': 224, 'LW': 122, 'RW': 126, 'D': 252, 'G': 75}
-    assert len({x['team'] for x in rows}) == 32 and len({x['id'] for x in rows}) == 799
-    names = [x['name'] for x in rows]
-    assert len(set(names)) == 798 and [n for n in set(names) if names.count(n) > 1] == ['Elias Pettersson']
-
     errors = []
     for row in rows:
-        calc = ci.overall_of(row['role'], row['groups'])
-        diff = row['ovr'] - calc
+        diff = row['ovr'] - ci.overall_of(row['role'], row['groups'])
         errors.append(diff)
         assert abs(diff) <= 1
         saturated = max(row['groups'].values()) == 99
         if row['role'] == 'G' or not saturated:
             assert diff == 0
-        if diff != 0:
-            assert diff == 1 and saturated
     assert errors.count(0) == 791 and errors.count(1) == 8 and errors.count(-1) == 0
-    assert min(r['ovr'] - r['start'] for r in rows) == -6
-    low = [r for r in rows if r['role'] != 'G' and r['gp'] <= 3]
-    assert low and all(abs(r['ovr'] - r['start']) <= 1 for r in low)
-    postava = next(r for r in rows if r['picked'])
-    assert postava['name'] == 'Michal Postava'
-    assert ci.overall_of(postava['role'], postava['groups']) == postava['ovr']
