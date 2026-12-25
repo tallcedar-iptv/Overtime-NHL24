@@ -516,7 +516,7 @@ def shift_dataset(dataset, years):
 
 
 def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, offset=None, refs=None,
-                      assume_current=None, today=None):
+                      assume_current=None, today=None, board=None):
     """The prospects update planned for a roster on `offset` (default: the dataset's draft offset). The model rates
     every prospect on his real birth date; the roster gets the shifted one, so existing prospects are matched (never
     added twice) and new ones arrive at their real age. Refuses a roster that is not on `offset` yet."""
@@ -535,26 +535,27 @@ def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, off
     if current != offset:
         raise EditError(f"Shift the roster to {offset} years back before adding prospects "
                         f"(it is {'not measurable' if current is None else str(current) + ' years back'}).")
-    out = prospect_update.preview(world, dataset=dataset, as_of=as_of, birth_shift=-offset)
+    out = prospect_update.preview(world, dataset=dataset, as_of=as_of, birth_shift=-offset, board=board)
     out['time_shift'] = offset
     return out
 
 
-def app_prospects_preview(world, csv_folder=None, refs=None):
+def app_prospects_preview(world, csv_folder=None, refs=None, board=None):
     """The Patch tab's prospects Check: the plain preview on a roster on real dates, `prospects_preview` on a
     time-shifted one. Without this a shifted roster's prospects were matched on their real birth dates, so every
     existing prospect was missed and a second copy planned with an unshifted birth date. A roster whose references
-    disagree is refused, as for the roster update (`on_real_dates`)."""
+    disagree is refused, as for the roster update (`on_real_dates`). `board`: `prospect_update.load_plan`'s option
+    (None: off)."""
     dataset = prospect_update.load_dataset_with_csv(csv_folder=csv_folder) if csv_folder else None
     if not hasattr(world, 'named'):         # a stand-in without players' dates (tests): nothing to shift
-        return prospect_update.preview(world, dataset=dataset)
+        return prospect_update.preview(world, dataset=dataset, board=board)
     if refs is None:
         refs = default_references() if dataset is None else references(dataset)
     det = detect(world, refs)
     if det['offset'] is None and det['matched'] >= MIN_REFERENCES:
         raise _mixed(world, det, 'check prospects again')
     if not det['offset']:
-        out = prospect_update.preview(world, dataset=dataset)
+        out = prospect_update.preview(world, dataset=dataset, board=board)
         if det['offset'] == 0:
             years = draft_offset(dataset)
             out['notes'].append(f'This roster has real birth dates, so in the game everybody but these prospects is '
@@ -563,7 +564,7 @@ def app_prospects_preview(world, csv_folder=None, refs=None):
     if dataset is None:
         from . import prospect_data
         dataset = prospect_data.load_dataset()
-    return prospects_preview(world, dataset, refs=refs, assume_current=det['offset'])
+    return prospects_preview(world, dataset, refs=refs, assume_current=det['offset'], board=board)
 
 
 def import_prospects(world, plan_or_dataset=None, **kw):

@@ -67,13 +67,18 @@ def load_dataset_with_csv(dataset=None, dataset_path=None, csv_folder=None):
     return dataset
 
 
-def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None):
+def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, board=None):
     """Load/enrich the canonical dataset and evaluate every default-pool prospect.
 
     Returns {'dataset_id','as_of','entries','skipped'} where each entry has the canonical
     prospect and the full prospect_model result.  Prospects the dataset leaves out of the draft
     pool, on NHL/AHL rosters, or of a class after the five from the target year are skipped
     with a reason.
+
+    `board` (off when None): {'certainty': N} hands each class's own (role, likelihood, overall) values out again in
+    public-ranking order (`prospect_board.calibrate`; no value is raised), then gives up to N of each class's first
+    players with strong public evidence one likelihood step (0: none). The plan then also has 'board': the options
+    and the calibration log.
     """
     dataset = load_dataset_with_csv(dataset, dataset_path, csv_folder)
     enriched = prospect_data.enrich_dataset(dataset)
@@ -118,9 +123,15 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None):
         if estimated:           # the model was given the year; the game needs a day
             prospect = {**prospect, 'identity': {**ident, 'birth_date': born}}
         entries.append({'prospect': prospect, 'result': result, 'estimated_birth': estimated})
-    return {'dataset_id': enriched.get('dataset_id'), 'as_of': date,
-            'scope': enriched.get('scope') or {}, 'entries': entries, 'skipped': skipped,
-            'dataset_hash': prospect_data.dataset_hash(enriched)}
+    out = {'dataset_id': enriched.get('dataset_id'), 'as_of': date,
+           'scope': enriched.get('scope') or {}, 'entries': entries, 'skipped': skipped,
+           'dataset_hash': prospect_data.dataset_hash(enriched)}
+    if board is not None:
+        from . import prospect_board
+        certainty = int(board.get('certainty') or 0)
+        out['entries'], log = prospect_board.calibrate(entries, certainty=certainty, target=first_class)
+        out['board'] = {'certainty': certainty, 'key': prospect_board.BOARD_KEY, 'log': log}
+    return out
 
 
 def _norm(text):
@@ -607,14 +618,17 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
             'desired': desired, 'result': result, 'prospect': prospect}
 
 
-def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None, birth_shift=None):
+def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None, birth_shift=None, board=None):
     """Plan the prospects update against `world` without changing it (`csv_folder`: your own CSV prospects).
 
     `birth_shift`: years every birth date is moved by after the model has rated the prospect on his real one; matching
     and new players then use the moved date (one already in the game on his real date is found and moved). The default
     moves them as far as the draft classes are moved, so each is as old at the game's draft as at the real one; 0
-    writes real dates."""
-    loaded = load_plan(dataset=dataset, dataset_path=dataset_path, as_of=as_of, csv_folder=csv_folder)
+    writes real dates.
+
+    `board`: see `load_plan` (None: the model's own values, as before). With it the plan has 'board' (options and
+    counts), each reordered player's text says so, and a note counts them."""
+    loaded = load_plan(dataset=dataset, dataset_path=dataset_path, as_of=as_of, csv_folder=csv_folder, board=board)
     if birth_shift is None:
         birth_shift = GAME_TARGET_DRAFT_YEAR - int((loaded.get('scope') or {}).get('target_draft_year') or 2027)
     if birth_shift:
@@ -635,6 +649,9 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     # those whose own club is in the game are placed first, so that nobody else fills it before them
     order = sorted(range(len(loaded['entries'])),
                    key=lambda i: _own_club(places, loaded['entries'][i]['prospect'])[0] is None)
+    reordered = {}                  # prospect_id -> the model's own (role, likelihood, overall), board order on
+    for x in (loaded.get('board') or {}).get('log') or []:
+        reordered.setdefault(x['prospect_id'], tuple(x['before']))
     rows = {}
     for i in order:
         entry = loaded['entries'][i]
@@ -662,6 +679,12 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         if entry.get('estimated_birth') and row['action'] in ('add', 'update'):
             row['estimated_birth'] = True
             row['text'] += '. Birth day is an estimate (1 July): only the year is known'
+        was = reordered.get(entry['prospect'].get('prospect_id'))
+        if was and row['action'] in ('add', 'update'):
+            row['board_before'] = list(was)
+            row['text'] += (f'. Ordered by public rankings: the model gave overall {was[2]}, '
+                            f"{prospect_model.ROLE_WORDS[entry['result']['group']].get(was[0], was[0])} potential, "
+                            f'likelihood {was[1]}')
         rows[i] = row
     for i in sorted(rows):
         row = rows[i]
@@ -686,11 +709,24 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     if unplaced:
         notes.append(f'No club the game keeps has room for {len(unplaced)}, so Franchise would not have them: '
                      + ', '.join(unplaced) + '.')
-    return {'dataset_id': loaded.get('dataset_id'), 'dataset_hash': loaded.get('dataset_hash'),
-            'as_of': loaded.get('as_of'), 'source': SOURCE_LABEL + (' + your CSV folder' if csv_folder else ''),
-            'target_year': target_year, 'game_target_year': GAME_TARGET_DRAFT_YEAR,
-            'draft_classes': classes, 'per_class': per_class, 'unplaced': unplaced,
-            'counts': counts, 'changes': changes, 'skipped': skipped, 'notes': notes}
+    info = None
+    if loaded.get('board') is not None:
+        log = loaded['board']['log']
+        info = {'certainty': loaded['board']['certainty'], 'key': loaded['board']['key'],
+                'reordered': sum(x['step'] == 'order' for x in log),
+                'surer': sum(x['step'] == 'certainty' for x in log)}
+        notes.append(f"Ordered by public rankings: {info['reordered']} prospects carry the ratings of another player of "
+                     'their own class and position, so each class follows the public lists. '
+                     + (f"Apart from {info['surer']} of the first {info['certainty']} in each class being one likelihood "
+                        'step surer, no rating was added.' if info['certainty'] else 'No rating was added.'))
+    out = {'dataset_id': loaded.get('dataset_id'), 'dataset_hash': loaded.get('dataset_hash'),
+           'as_of': loaded.get('as_of'), 'source': SOURCE_LABEL + (' + your CSV folder' if csv_folder else ''),
+           'target_year': target_year, 'game_target_year': GAME_TARGET_DRAFT_YEAR,
+           'draft_classes': classes, 'per_class': per_class, 'unplaced': unplaced,
+           'counts': counts, 'changes': changes, 'skipped': skipped, 'notes': notes}
+    if info is not None:
+        out['board'] = info
+    return out
 
 
 def _room(world):
