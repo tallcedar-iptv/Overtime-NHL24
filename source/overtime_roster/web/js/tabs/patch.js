@@ -1,5 +1,5 @@
 // Patch. Left: 1 Roster update (today's NHL rosters into the open roster: Check, Apply, Save). Right: 2 What's in your
-// roster now, 3 Game builds (newer versions of the two builds from GitHub). Patch's builder owns this file.
+// roster now, then Franchise ages (ages_ctl.py, slice `ages`), 3 Game builds (newer versions of the two builds from GitHub). Patch's builder owns this file.
 // Slices: `rosterupdate`, `rosterupdate_list` (rosterupdate_ctl.py), `patch`, `patch_notes` (patch_ctl.py), and `save`
 // with its calls for where it is saved (save_ctl.py).
 import { html, cls, useState } from '../lib.js';
@@ -283,6 +283,32 @@ function ProspectsCard({ u }) {
   <//>`;
 }
 
+// birth dates moved to the calendar NHL 24's Franchise starts on
+function AgesCard({ u }) {
+  const busy = !!u.busy;
+  const r = u.report;
+  return html`<${Card} title="Franchise ages" className="gp-ages">
+    <div class="card-body gp-layers">
+      <div class=${cls('gp-now-state', u.tone)} role="status"><span class=${cls('gp-dot', u.tone)}></span><span>${u.text}</span></div>
+      <div class="gp-buttons">
+        <${Button} kind="featured" disabled=${!u.can.check} onClick=${() => call('ages_check')}>Check ages<//>
+        <${Button} kind="primary" disabled=${!u.can.apply} onClick=${() => call('ages_apply')}>Apply...<//>
+        <${Button} kind="gold-line" disabled=${!u.can.back} onClick=${() => call('ages_back')}>Back to real birth dates<//>
+      </div>
+      ${r && html`<div class="gp-prospects-summary">
+        <${Tag} tone=${r.move ? 'good' : ''}>${r.move.toLocaleString('en')} ${r.move === 1 ? 'player moves' : 'players move'}<//>
+        <${Tag}>Under 18 in a new Franchise: ${r.young_now.toLocaleString('en')} now, ${r.young_after.toLocaleString('en')} after<//>
+      </div>`}
+      ${r && r.samples.length > 0 && html`<table class="gp-ages-table">
+        <thead><tr><th>Player</th><th>Franchise now</th><th>After</th><th>Real age</th></tr></thead>
+        <tbody>${r.samples.map((x) => html`<tr key=${x.id}><td>${x.name}</td><td>${x.before}</td><td>${x.after}</td><td>${x.real}</td></tr>`)}</tbody>
+      </table>`}
+      ${r && r.warnings.map((w, i) => html`<div key=${i} class="gp-note">${w}</div>`)}
+      <div class="gp-note">Only new Franchise saves get the new dates: after Apply press <b>Save</b>, load this custom roster in NHL 24 and start a new Franchise. Nothing moves by itself.</div>
+    </div>
+  <//>`;
+}
+
 // counted from the open roster itself
 function NowCard({ u }) {
   const w = u.now;
@@ -351,6 +377,7 @@ export default function Patch({ go }) {
   const pr = useSlice('prospectupdate');
   const save = useSlice('save');
   const r = useSlice('rosters');
+  const ages = useSlice('ages');
   if (!s || !u) return null;
   return html`<div class="columns gp">
     <div class="col">${u.roster ? html`<${RosterCard} u=${u} save=${save} go=${go}/>`
@@ -365,6 +392,7 @@ export default function Patch({ go }) {
             ${(!r || !r.rows || !r.rows.length) && html`<p>${(r && r.empty) || 'No saved rosters in this build yet.'}</p>`}
             <${Button} kind="primary" onClick=${() => go('setup')}>Go to Setup<//>
           </div><//>`}
+      ${ages && ages.open && html`<${AgesCard} u=${ages}/>`}
       ${pr && html`<${ProspectsCard} u=${pr}/>`}</div>
     <div class="col gp-side">
       ${u.roster && html`<${NowCard} u=${u}/>`}
