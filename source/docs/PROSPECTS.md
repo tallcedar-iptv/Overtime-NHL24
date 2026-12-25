@@ -36,8 +36,11 @@ Apply and Undo.
   `YKzW` from the fixed game calendar: real 2027 class -> game **2024** (`YKzW=124`), real 2028 class -> game **2025**
   (`YKzW=125`), because Franchise starts in 2023-24 and the draft year cannot be changed; `vgWu=ccjU=tTfW=dbBW=0`,
   `VrPQ=0` (matches stock), generic heads, rookie/junior flags, the model attribute shape, shifted so NHL 24's formula (which Franchise uses) gives the projected current overall. Every prospect
-  gets a visible team row (matching CHL/European club when known, otherwise national junior/worlds/senior team or Top
-  Prospects) plus refilled lines; no team-0 key-only rows (Franchise/BeAGM drops them). Unsigned drafted amateurs are
+  gets a roster row on a club Franchise keeps (his own CHL or European club when the game has it, else the emptiest
+  CHL club, else the emptiest European one; European clubs only for players born 2004 or later on the game's
+  calendar), plus refilled lines. Never a national team, teams 264-268 or the free agents (Franchise drops
+  prospects there), and no team-0 key-only rows. A new prospect no such club has room for is not added; the plan
+  names him. Unsigned drafted amateurs are
   folded into the 2027 class and therefore also map to game 2024; undrafted 2028 prospects map to game 2025, and 2029, 2030 and 2031 to
   game 2026, 2027 and 2028.
   Existing matching players outside NHL/AHL are updated in place, so re-running the same dataset plans no changes;
