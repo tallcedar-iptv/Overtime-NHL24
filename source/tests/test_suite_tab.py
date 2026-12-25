@@ -508,6 +508,57 @@ def test_prefs_paths_only_and_browser_picker(tmp_path, make_app, monkeypatch):
     assert call(app, 'suite_pick_setting', 'pkg_name') == {'error': 'That setting does not exist.'}
 
 
+def test_texture_preview_clears_help_bar_after_decode(tmp_path, make_app):
+    root = _texture_root(tmp_path)
+    app = make_app(root)
+    ctl = app['ctl']
+    app['host'].keep_image = None   # the data-URL fallback
+    call(app, 'suite_tex_list')
+    settle(ctl)
+    assert call(app, 'suite_tex_pick', 'content/demo') == {'ok': True}
+    settle(ctl)
+    assert view(app, 'suite_textures')['picked']['preview']['url'].startswith('data:image/png;base64,')
+    assert ctl.status['progress'] is None and 'Decoding' not in ctl.status['text']
+    assert ctl.status['text'] == ''
+
+
+def test_texture_preview_clears_help_bar_after_failing_decode(tmp_path, make_app, monkeypatch):
+    root = _texture_root(tmp_path)
+    app = make_app(root)
+    ctl = app['ctl']
+    call(app, 'suite_tex_list')
+    settle(ctl)
+    real = suite_texture.suite_bc.decode_image
+
+    def boom(*args, **kw):
+        raise RuntimeError('broken block')
+    monkeypatch.setattr(suite_texture.suite_bc, 'decode_image', boom)
+    call(app, 'suite_tex_pick', 'content/demo')
+    settle(ctl)
+    assert view(app, 'suite_textures')['picked']['preview'] is None
+    assert ctl.status['progress'] is None and 'Decoding' not in ctl.status['text']
+    monkeypatch.setattr(suite_texture.suite_bc, 'decode_image', real)
+
+
+def test_job_clears_progress_line_when_work_ends_without_a_final_say(make_app, tmp_path):
+    app = make_app(_texture_root(tmp_path))
+    ctl = app['ctl']
+
+    def work():
+        ctl.say('Reading...', 'info', 0.5, '1 of 2')
+        return 1
+    ctl.job('Working...', work)
+    settle(ctl)
+    assert ctl.status['text'] == '' and ctl.status['progress'] is None
+
+    def bad_work():
+        ctl.say('Scanning...', 'info', 0.5)
+        raise ValueError('nope')
+    ctl.job('Working...', bad_work, failed=lambda m: None)
+    settle(ctl)
+    assert ctl.status['text'] == '' and ctl.status['progress'] is None
+
+
 def test_textures_scan_search_pick_export_and_mod(tmp_path, make_app, monkeypatch):
     root = _texture_root(tmp_path)
     app = make_app(root)

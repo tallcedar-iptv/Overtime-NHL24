@@ -87,15 +87,21 @@ class Controller:
         self._claim(text)
         self.say(text, 'info', -1)
 
+        def clear_leftover():
+            # The job said nothing final: its start line or its last progress line ("Decoding texture...") must not stay.
+            status = self.status
+            if status['text'] == text or status.get('progress') is not None:
+                self.say('')
+
         def good(result):
             self._release()
-            if self.status['text'] == text:     # the job said nothing of its own: the line must not stay
-                self.say('')
+            clear_leftover()
             if done:
                 done(result)
 
         def bad(message):
             self._release()
+            clear_leftover()
             (failed or (lambda m: self.say(m, 'bad')))(message)
         try:
             return jobs.run(work, good, bad, expected)
