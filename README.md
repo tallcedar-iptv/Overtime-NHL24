@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.28**. Every version is on the
+Current version: **0.1.29**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -232,7 +232,12 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
 
-## What's new in 0.1.28
+## What's new in 0.1.29
+
+- **Patch tab:** the progress bar runs from 0 to 100% once and never jumps back. The notes are one short line each, and a
+  green line tells you when an update is already applied.
+
+From 0.1.28:
 
 - **Textures** can be browsed by type and team, with small pictures and readable names. You no longer need to know a file
   name.

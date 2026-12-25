@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.29
+
+### Patch tab
+- **The progress bar never goes back.** It used to fall from about 80% to 15% when the NHL Edge numbers started. **Check**,
+  **Update & save** and a game build update are now one bar each, from 0 to 100%.
+- **Shorter notes.** One line each, in grey. The longer explanations are behind the **?** buttons.
+- **A green line says when something is already applied,** so you know you do not need to run it again. This covers the
+  roster update, Franchise ages and prospects.
+- The Tallcedar-native card names the right HajDEO version.
+
 ## 0.1.28
 
 ### Textures
