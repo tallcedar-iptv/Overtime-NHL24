@@ -174,7 +174,9 @@ _OTHER_TABLE = {
         |322 fribourg_gotteron Fribourg-Gotteron|323 geneve_servette Geneve-Servette|326 hc_lugano Lugano|327 kloten_flyers Kloten
         |328 rapperswill_jona_lakers Rapperswil-Jona Lakers|329 sc_bern Bern|330 sc_langnau SCL Tigers|331 zsc_lions ZSC Lions
         |333 rungsted_ishockey Rungsted|334 frisk_asker Frisk Asker|337 sonderjyske_vojens SonderjyskE|338 jkh_gks_jastrzebie JKH Jastrzebie
-        |339 hc_donbass_donetsk Donbass Donetsk|340 hc_ajoie Ajoie''',
+        |339 hc_donbass_donetsk Donbass Donetsk|340 hc_ajoie Ajoie
+        |198 bremerhaven Bremerhaven|315 hc_pojistovna_pardubice Pardubice|316 frolunda_indians Frolunda
+        |317 kalpa_hockey_oy KalPa|325 hc_davos Davos''',
     'national': '''34 austria Austria|35 belarus Belarus|36 canada Canada|37 czechrepublic Czechia|38 greatbritain Great Britain
         |39 finland Finland|40 france France|41 germany Germany|42 italy Italy|43 japan Japan|44 kazakstan Kazakhstan|45 latvia Latvia
         |46 norway Norway|47 poland Poland|48 russia Russia|49 slovakia Slovakia|50 sweden Sweden|51 switzerland Switzerland
