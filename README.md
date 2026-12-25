@@ -115,8 +115,8 @@ The Suite has eight pages along the top: Game, Settings, Textures, Center Ice, S
 - **Game** checks the game folder and installs your own US 1.60 update (**Choose PKG...** or **Choose game-UPDATE
   folder...**, then **Check update** and **Install update**).
 - **Settings** sets the Oodle library and an optional style movie folder.
-- **Textures** scans the game's textures, previews them, and exports them as PNG. You can add a replacement picture to
-  the mod list.
+- **Textures** shows the game's pictures by type (logos, jerseys, gear, arenas and more) and by team, or searches them by
+  name. Pick one to preview it, export it as PNG, or add a replacement picture to the mod list.
 
 ![Textures page](docs/screenshots/suite-textures.png)
 
