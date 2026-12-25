@@ -143,3 +143,18 @@ def test_a_hand_edit_or_a_call_up_keeps_the_first_seen_start(two_builds):
     part._keep_bases(s, [dict(row, overall=71, new_overall=73, league='NHL', nhl_id=77)])
     assert part._bases(s)['5']['start'] == 70 and part._bases(s)['5']['since'] == '2026-27'
 
+
+def test_bases_of_deleted_slots_are_dropped_only_when_the_slot_list_is_sound(two_builds, monkeypatch):
+    part = app_main.build(reopen=False)[1].parts['rosterupdate']
+    s = type('S', (), {'build_id': 'hilals', 'slot': 'RosterCustom0'})()
+    rows = [{'status': 'change', 'id': 1, 'overall': 70, 'new_overall': 72, 'groups': {}, 'league': 'NHL'}]
+    other = type('S', (), {'build_id': 'hilals', 'slot': 'RosterCustom1'})()
+    elsewhere = type('S', (), {'build_id': 'hajdeo', 'slot': 'RosterCustom7'})()
+    for sess in (s, other, elsewhere):
+        part._keep_bases(sess, rows)
+    monkeypatch.setattr(core, 'list_slots', lambda folder: [{'slot': 'RosterCustom0'}])
+    part._keep_bases(s, rows, prune=True)
+    assert set(part._all_bases()) == {'hilals/RosterCustom0', 'hajdeo/RosterCustom7'}     # slot 1 is gone, the other build stays
+    monkeypatch.setattr(core, 'list_slots', lambda folder: [])                           # an unreadable list drops nothing
+    part._keep_bases(s, rows, prune=True)
+    assert set(part._all_bases()) == {'hilals/RosterCustom0', 'hajdeo/RosterCustom7'}

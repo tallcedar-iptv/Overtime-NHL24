@@ -204,6 +204,22 @@ class RosterUpdateCtl(Part):
     def _save_bases_file(self, all_bases):
         return settings.save_text(settings.dumps(all_bases), self._bases_path())
 
+    def _drop_deleted_slots(self, session, all_bases, keep_place):
+        """Remove the bases of this build's slots that no longer exist on disk.  Only when the slot list could be read
+        and holds the open slot, so a missing folder never wipes anything.  Mutates `all_bases` (the caller saves)."""
+        try:
+            build = self.ctl.builds.get(session.build_id)
+            slots = {x['slot'] for x in core.list_slots(build.save_dir)} if build else set()
+        except Exception:
+            return False
+        if session is None or session.slot not in slots:
+            return False
+        prefix = f'{session.build_id}/'
+        gone = [k for k in all_bases if k.startswith(prefix) and k != keep_place and k[len(prefix):] not in slots]
+        for place in gone:
+            del all_bases[place]
+        return bool(gone)
+
     def _keep_bases(self, session, rows, skip=(), prune=False):
         """Remember the bases after a Ratings Model apply: a player's first-seen start is kept across weekly re-runs
         while the entry still belongs to the same player (`who`), also after a hand edit or a Franchise move.
@@ -213,9 +229,11 @@ class RosterUpdateCtl(Part):
         all_bases = dict(self._all_bases())
         place = self._place(session)
         here = dict(all_bases.get(place) or {})
+        dropped = False
         if prune and rows:
             alive = {str(r.get('id')) for r in rows}
             here = {k: v for k, v in here.items() if k in alive}
+            dropped = RosterUpdateCtl._drop_deleted_slots(self, session, all_bases, place)
         for r in rows or ():
             if r.get('status') != 'change' or r.get('id') is None or f"rating:{r['id']}" in skipped:
                 continue
@@ -235,7 +253,7 @@ class RosterUpdateCtl(Part):
                 if r.get('grow') is False:
                     here[k]['grow'] = False    # the roster was shown to be current when he was first rated: no growth
                 here[k]['since'] = r.get('season', '')   # the season the start was first seen in
-        if here != (all_bases.get(place) or {}):
+        if dropped or here != (all_bases.get(place) or {}):
             all_bases[place] = here
             self._bases_cache = all_bases
             if not self._save_bases_file(all_bases):
