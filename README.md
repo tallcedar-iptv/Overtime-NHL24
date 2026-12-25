@@ -2,7 +2,7 @@
 
 Overtime NHL 24 is a Windows app that starts NHL 24 on PC, sets its picture options, and edits the rosters, lines and
 strategies in your custom roster saves. It can update a roster to today's NHL from NHL.com, Daily Faceoff and the AHL,
-rate NHL and AHL players from real stats with an approximate Ratings Model, and install Utah Mammoth textures. A Suite
+rate NHL and AHL players from raw stats with a Ratings Model, and install Utah Mammoth textures. A Suite
 tab handles textures, the scorebug and the arena center logos.
 
 You supply your own NHL 24 game files. The repository holds none.
@@ -58,8 +58,9 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 
 - Pick the game folder, the build and the roster you work on.
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
-- **Apply Utah update to all builds** adds the Utah Mammoth textures. **Restore stock Utah files** takes them out and
-  undoes every Utah change, and the update stays off until you press Apply again.
+- **Apply Utah update to all builds** adds the Utah Mammoth textures and colours to hilals, HajDEO and Tallcedar-native,
+  with a line per build. **Restore stock Utah files** takes them out of every game folder the button changed, and the
+  update stays off until you press Apply again.
 - Press **Check again** if a warning (a missing DLL, low memory) is shown, then **Play NHL 24**.
 
 ### Patch
@@ -67,7 +68,7 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 
 - **Roster update** brings the open roster to today's NHL: moves, new players, who left, jersey numbers, captains,
   Daily Faceoff lines and AHL clubs. Each part has a switch.
-- **Roster + ratings** adds the Ratings Model for NHL and AHL players.
+- **Roster + ratings** adds the Ratings Model, which rates NHL and AHL players from raw stats.
 - Press **Check** to see what would change. Nothing is written until you press **Apply**, then **Save**.
   **Update & save** does all three.
 - Cards for the prospects update and for checking newer hilals and HajDEO builds are on the same tab.
@@ -146,19 +147,27 @@ sets all lines and strategies, with undo and a backup before every save. Never s
 **Roster update.** Pulls rosters, numbers, captains, injuries and lines from NHL.com, Daily Faceoff and theahl.com
 only when you press Check.
 
-**Ratings Model.** In **Roster + ratings** mode, every NHL and AHL player in the open roster is rated from MoneyPuck.com
-public `seasonSummary` data, NHL Edge, NHL.com club stats and the AHL feed, then written as card attributes and an
-overall. Other leagues are left unchanged. It is an estimate, not an exact copy of any other ratings set.
+**Ratings Model.** In **Roster + ratings** mode, every NHL and AHL player in the open roster is rated from raw stats:
+MoneyPuck.com public `seasonSummary` data, NHL Edge, NHL.com club stats and the AHL feed. The numbers are fetched only when
+you press **Check**. The ratings are written as card attributes and an overall that Franchise keeps. The roster's own
+rating is only a starting point that ages with the player. A slump counts for 80% of the drop, and nobody falls more than 6
+below the season's start. Each rating is marked high, medium or low confidence. Players with 3 or fewer games this season
+or very little recent ice time are rated from earlier seasons and age, and are marked low. AHL players get a rough
+rating, always low confidence. If MoneyPuck.com is down, skaters are rated from NHL.com stats alone and marked medium at
+most. Other leagues are left unchanged. The model is built on the Centre Ice rating model ideas (see
+[NOTICE.md](NOTICE.md)). It is an estimate, not an exact copy of any other ratings set.
 
 **Prospects update.** Adds about 235 credited prospects for the 2027 and 2028 classes to the game's 2024 and 2025
 draft years, on visible teams, so they appear in Franchise and the draft ranking.
 
-**Utah Mammoth.** The included build renames Arizona to Utah in game. **Apply Utah update to all builds** adds 64 bundled
-Utah logos and textures to your builds. With the US 1.60 update and the Oodle DLL it also sets Utah blue in the game's
-databases and the Utah arena lights, with a backup. Roster saves are not edited. Some menu backgrounds can still show
-Arizona red. On a hilals build at version 01.00, Apply can replace `nhl24.exe` with a rebuilt hilals 1.0.2 file and keeps
-the original as `nhl24.exe.hilals-1.0.2.stock`. Installing a Centre Ice package replaces the roster databases, so press
-Apply again afterwards.
+**Utah Mammoth.** The included build renames Arizona to Utah in game. The Tallcedar-native build gets the Utah textures
+and colours by itself. For hilals and HajDEO, press **Apply Utah update to all builds**: it adds 64 bundled Utah logos and
+textures and says what it did for each build. With the US 1.60 update and the Oodle DLL it also sets Utah blue in the
+game's databases and the Utah arena lights, with a backup. **Restore stock Utah files** undoes every game folder the button
+changed. Roster saves are never edited. Some menu backgrounds can still show Arizona red. On a hilals build at version
+01.00, Apply can replace `nhl24.exe` with a rebuilt hilals 1.0.2 file and keeps the original as
+`nhl24.exe.hilals-1.0.2.stock`. Installing a Centre Ice package replaces the roster databases, so press Apply again
+afterwards.
 
 **Suite.** Texture browser and replacements, scorebug styles with a live preview, Center Ice logos, a roster database
 editor and a `.cimspkg` builder. Overtime reads and writes the Centre Ice Modding Suite formats with its own code.
@@ -188,18 +197,22 @@ Oodle DLL, `.cimspkg` packages and any ratings data.
 ## Updating
 
 Press **Check for updates** in the bottom bar or in **About**. If a newer published release has an `OvertimeNHL24.exe`
-asset, **Update to X** downloads it, checks its size and hash, closes the app, replaces the exe and starts it again.
-Builds, the game folder, saves, rosters, settings and backups are not touched. When you run from source, the button
+asset, **Update to X** downloads it, checks its size and hash, closes the app, replaces the exe and starts it again with a clean environment. The new version tells you once that it was
+updated. If the update could not finish, the next start says so. Builds, the game folder, saves, rosters, settings and backups are not touched. When you run from source, the button
 only tells you that a newer version exists.
 
 Each release also has `Overtime-NHL24-X.Y.Z.zip`, the full snapshot. To roll back, extract an older ZIP to a clean folder
 and copy your `game\` folder into it. Game changes made with the Suite or Mods live in the game folders, not the exe,
 so revert them in the app first if you want stock files.
 
+If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears after the update, click OK and start
+`OvertimeNHL24.exe` again. You are already updated, and this happens once.
+
 ## Known limitations
 
-- The Ratings Model is an estimate. In validation against a 799-player snapshot the mean error is about 0.8 points, with
-  99% within 3. Players with thin data keep their old rating and are marked low confidence.
+- The Ratings Model is an estimate. On a test against a published rating list kept out of its fit, the average miss is
+  about 1 point and 97% of players are within 3. Goalies are less close than skaters. AHL ratings are rough and low
+  confidence.
 - NHL 24 Franchise works out each player's overall from his attributes. Overtime writes attributes that match the
   overall, but a Franchise already in progress keeps its own ratings. Start a new Franchise from the saved roster. For a
   roster saved with an older version, press **Check roster...**, then **Make Franchise-ready**.
@@ -213,20 +226,21 @@ so revert them in the app first if you want stock files.
 
 ## What's new in 0.1.25
 
-- Overalls are Franchise-ready. NHL 24 Franchise works out each overall from the attributes, so Overtime now writes
-  attributes that give the overall you set, for card edits, new players, prospects and the Ratings Model.
-- **Check roster...** has a **Make Franchise-ready** button that fixes players whose overall would change in Franchise.
-  Rosters saved with older versions need it once.
-- The Ratings Model and the prospects update leave fighting, discipline, aggression and faceoffs as they were.
-- Utah colours are written to the game's databases and the Utah arena lights. They need the US 1.60 update and the Oodle
-  DLL. **Restore stock Utah files** undoes everything and stays off until you press **Apply Utah update to all
-  builds** again.
-- The scorebug live preview updates at once without reloading, and pauses while you are on another tab.
-- Applying a texture, Center Ice logo, scorebug or team database change is several seconds faster.
+- The Ratings Model rates every NHL and AHL player from raw stats (MoneyPuck.com, NHL Edge, NHL.com, AHL). Confidence is
+  high, medium or low, and AHL ratings are always low.
+- Utah colours are written to the game's databases and the Utah arena lights, and **Restore stock Utah files** undoes
+  every game folder it changed. Only Tallcedar-native updates automatically; **Apply Utah update to all builds** covers
+  hilals and HajDEO.
+- Overalls are Franchise-ready. **Check roster...** has a **Make Franchise-ready** button for rosters saved by older
+  versions.
+- The in-app update restarts cleanly and tells you once that it worked.
+- The scorebug live preview updates at once without reloading and pauses on other tabs.
+- Texture, Center Ice, scorebug and team database changes are several seconds faster, and texture previews load lighter.
 - The window uses less CPU when the graphics card is not doing the drawing.
+- The status line no longer stays on "Decoding texture..." after a preview.
 
 Older versions are in [source/CHANGELOG.md](source/CHANGELOG.md) and on the Releases page. If you are on 0.1.22 or older,
-replace the exe by hand once. Older update helpers cannot reopen the new app.
+expect the one-time box described under Updating.
 
 ## Problems
 
