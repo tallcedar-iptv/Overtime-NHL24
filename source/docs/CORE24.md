@@ -284,7 +284,7 @@ season it was first seen in (`since`) and `grow` (False when growth was not adde
 current rating as the start; growth is added to it only when the whole roster still looks old, meaning the model's own
 numbers for the NHL skaters with 20+ games run at least 1.5 above their ratings at the median (30 players at least:
 `ratings_model.roster_is_old`), and the model's number replaces such a current rating only when it differs by more than
-2 (`HOLD`), so planning again after an Apply does not move the roster by rounding noise. AHL players of a current roster
+2 (`HOLD`), so planning again after an Apply does not move the roster by rounding noise. `who` is a six-character tag of the NHL.com id and the name: an entry that does not match the player now holding that world id is ignored, and an Apply drops the entries of players no longer in the plan. AHL players of a current roster
 are kept as they are. A player with three games or fewer this season, or under 5 hours of NHL ice time in three
 seasons, gets the prior and never the shrunk new numbers (low confidence, with the reason). Otherwise the result is
 `gp / (gp + 3)` of the model plus the rest of the prior.

@@ -472,6 +472,19 @@ def test_a_copied_slot_or_franchise_progression_does_not_add_growth_again():
     assert max(moved) <= 4 and sum(moved) / len(moved) < 1.0, moved
 
 
+def test_a_world_id_reused_for_another_player_does_not_inherit_the_stored_start():
+    world, placed, data = stock_world()
+    first = ci.plan_estimated(world, placed, data, today=REF)
+    bases = apply_rows(world, first)
+    for b in bases.values():
+        b['who'] = ci.base_tag(None, 'Somebody Else')
+    plan = ci.plan_estimated(world, placed, data, bases=bases, today=REF)
+    assert plan == ci.plan_estimated(world, placed, data, today=REF)        # the foreign entries are ignored
+    mine = {str(r['id']): dict(bases[str(r['id'])], who=ci.base_tag(r['nhl_id'], r['name'])) for r in first['rows']}
+    assert all(r['status'] != 'change' for r in ci.plan_estimated(world, placed, data, bases=mine, today=REF)['rows'])
+    assert ci.base_tag(1, 'Ünï Çode') == ci.base_tag(1, 'unicode') and ci.base_tag(1, 'a b') != ci.base_tag(2, 'a b')
+
+
 def test_the_bases_remember_the_first_seen_rating_and_the_season_and_stay_small():
     world, placed, data = stock_world()
     first = ci.plan_estimated(world, placed, data, today=REF)

@@ -8,7 +8,9 @@ SKATER_ATTR_OFFSET and VISION_MIX) and solves them so NHL 24's own overall formu
 (the Franchise invariant).  No rating list is read or imported: not Centre Ice's, not any other.  No network, no UI,
 no import-time I/O.  docs/CORE24.md.
 """
+import hashlib
 import math
+import unicodedata
 
 from . import overall, players, ratings_model, update
 from .errors import EditError
@@ -135,6 +137,14 @@ def _mp_years(data):
         except (TypeError, ValueError):
             pass
     return out[:3]
+
+
+def base_tag(nhl_id, name):
+    """A short stable tag of who a stored base belongs to (NHL.com id and name): a world id the roster update freed
+    and gave to another player must not hand him the first player's start.  Six characters, no personal data."""
+    text = unicodedata.normalize('NFKD', str(name or ''))
+    text = ''.join(ch.lower() for ch in text if ch.isalnum() and not unicodedata.combining(ch))
+    return hashlib.sha1(f'{nhl_id or ""}|{text}'.encode('utf-8')).hexdigest()[:6]
 
 
 def _season_label(year):
@@ -400,8 +410,8 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
         start_known = overall_now if isinstance(overall_now, (int, float)) and not isinstance(overall_now, bool) else None
         start_grow, start_since, own_start = grow_default, season, False
         if isinstance(base_entry, dict):
-            entry_ok = True
-            if 'written' in base_entry:
+            entry_ok = base_entry.get('who', base_tag(nhl_id, player_name)) == base_tag(nhl_id, player_name)
+            if entry_ok and 'written' in base_entry:
                 try:
                     entry_ok = int(base_entry['written']) == int(round(_num(overall_now)))
                 except (TypeError, ValueError):
