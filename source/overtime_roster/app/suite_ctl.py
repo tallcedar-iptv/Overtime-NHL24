@@ -17,7 +17,7 @@ import weakref
 from nhl24_core import codec
 
 from . import (builds as builds_mod, paths, suite_centerice, suite_engine, suite_gen4b, suite_image,
-               suite_modlib, suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texture,
+               suite_modlib, suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texcat, suite_texthumb, suite_texture,
                suite_update)
 from .controller import Busy
 from .registry import Part
@@ -83,6 +83,8 @@ _EMPTY_IN_GAME = {'state': 'unknown', 'style': '', 'changed': 0, 'settings': '',
 _EMPTY_INSPECT = {'path': '', 'name': '', 'version': '', 'created': '', 'notes': '', 'requires': '',
                   'files': 0, 'patch': 0, 'add': 0, 'put': 0, 'delete': 0, 'size': 0, 'problem': ''}
 _EMPTY_BUILD = {'state': 'idle', 'message': '', 'files': 0, 'bytes': 0, 'package_path': '', 'log': []}
+TEX_PAGE, TEX_PAGE_MAX = 60, 200         # pictures per answer on the Textures page
+TEX_ROW_FIELDS = ('slot', 'key', 'label', 'cat', 'group', 'team', 'w', 'h', 'mips', 'slices', 'fmt', 'bytes')
 _EMPTY_SCAN = {'state': 'idle', 'done': 0, 'total': 0, 'error': '', 'key': '',
                'skipped': {'not_texture': 0, 'damaged': 0, 'oodle': 0}, 'note': ''}
 
@@ -207,7 +209,7 @@ class SuiteCtl(Part):
     CALLS = {
         'suite_page': 'page', 'suite_refresh': 'refresh', 'suite_cancel': 'cancel',
         'suite_open_folder': 'open_folder', 'suite_setting': 'setting', 'suite_pick_setting': 'pick_setting',
-        'suite_tex_list': 'tex_list', 'suite_tex_search': 'tex_search', 'suite_tex_pick': 'tex_pick',
+        'suite_tex_list': 'tex_list', 'suite_tex_browse': 'tex_browse', 'suite_tex_pick': 'tex_pick',
         'suite_tex_layer': 'tex_layer', 'suite_tex_export': 'tex_export',
         'suite_tex_replace_pick': 'tex_replace_pick', 'suite_tex_replace_path': 'tex_replace_path',
         'suite_tex_clear': 'tex_clear', 'suite_tex_add_mod': 'tex_add_mod',
@@ -259,15 +261,13 @@ class SuiteCtl(Part):
         self.checked_identity = ''
         self.checked_root = ''
         # textures
-        self.query = ''
         self.slots = []
         self.slots_key = ''
         self.index_cache = None
         self._index_mem = None
         self._index_mem_key = ''
-        self.texture_rows = []
-        self.texture_count = 0
-        self.texture_truncated = False
+        self.catalog = None             # suite_texcat.Catalog over self.slots, built by the scan
+        self.texture_gen = 0            # changes with every finished scan: the page asks for its pictures again
         self.texture_scan = dict(_EMPTY_SCAN, skipped=_skipped_zero())
         self.picked = None
         self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': ''}
@@ -432,7 +432,6 @@ class SuiteCtl(Part):
             self.message = ''
 
     def _apply_prefs_to_state_locked(self, prefs):
-        self.query = ''
         self.exported = ''
 
     def shown(self):
@@ -530,9 +529,7 @@ class SuiteCtl(Part):
 
     def _clear_texture_caches_locked(self):
         self.slots = []
-        self.texture_rows = []
-        self.texture_count = 0
-        self.texture_truncated = False
+        self.catalog = None
         self.slots_key = ''
         self.index_cache = None
         self._index_mem = None
@@ -1123,9 +1120,7 @@ class SuiteCtl(Part):
                 self.oodle_status = status
                 self.oodle_problem = problem
                 self.slots = []
-                self.texture_rows = []
-                self.texture_count = 0
-                self.texture_truncated = False
+                self.catalog = None
                 self.slots_key = ''
                 self.index_cache = None
                 self._index_mem = None
@@ -1254,9 +1249,7 @@ class SuiteCtl(Part):
                 self.checked_root = os.path.normcase(os.path.abspath(root)) if root else ''
                 if self.slots and result['key'] and result['key'] != self.slots_key:
                     self.slots = []
-                    self.texture_rows = []
-                    self.texture_count = 0
-                    self.texture_truncated = False
+                    self.catalog = None
                     self.slots_key = ''
                     self.index_cache = None
                     self.picked = None
@@ -1446,21 +1439,10 @@ class SuiteCtl(Part):
                 self._index_mem_key = key
         return idx
 
-    def _apply_texture_filter(self, slots, query):
-        res = suite_texture.search_slots(slots, query, limit=400)
-        rows = []
-        for row in res['rows']:
-            rows.append({'slot': row.get('slot', ''), 'kind': row.get('kind', ''),
-                         'w': row.get('w', 0), 'h': row.get('h', 0), 'mips': row.get('mips', 0),
-                         'slices': row.get('slices', 0), 'fmt': row.get('fmt', ''),
-                         'bytes': row.get('bytes', 0)})
-        return rows, int(res['total']), bool(res['truncated'])
-
     def tex_list(self):
         c = self.ctl
         with c.lock:
             root = (self.facts or {}).get('root', '')
-            query = self.query
         if not root:
             msg = suite_engine.MSG_NO_GAME
             return self._refuse(msg)
@@ -1468,6 +1450,7 @@ class SuiteCtl(Part):
         def work():
             root_j = self._current_root()
             self._ensure_oodle_job()
+            suite_texthumb.set_source(None)     # no thumbnails from the old list while the new one is read
             with c.lock:
                 self.texture_scan = dict(_EMPTY_SCAN, state='scanning', skipped=_skipped_zero())
             c.changed('suite_textures')
@@ -1499,13 +1482,11 @@ class SuiteCtl(Part):
                                            cancelled=self._stop.is_set, cache_dir=slots_cache)
             key = suite_gen4b.index_key(root_j)
             return {'root': root_j, 'index': idx, 'rows': res['rows'], 'skipped': res['skipped'],
+                    'catalog': suite_texcat.Catalog(res['rows']),
                     'key': key, 'slots_identity': self._root_identity(root_j)}
 
         def done(result):
             rows = result['rows']
-            with c.lock:
-                query_now = self.query
-            filtered, count, truncated = self._apply_texture_filter(rows, query_now)
             skipped = {k: int((result['skipped'] or {}).get(k, 0)) for k in ('not_texture', 'damaged', 'oodle')}
             note = suite_texture.scan_note(skipped)
             slots_identity = result.get('slots_identity') or self._root_identity(result['root'])
@@ -1514,9 +1495,9 @@ class SuiteCtl(Part):
                     self.slots = rows
                     self.slots_key = result['key']
                     self.index_cache = result['index']
-                    self.texture_rows = filtered
-                    self.texture_count = count
-                    self.texture_truncated = truncated
+                    self.catalog = result['catalog']
+                    self.texture_gen += 1
+                    suite_texthumb.set_source(self.texture_thumb_source)     # not before: no thumbnails unasked
                     self.texture_scan = {'state': 'ready', 'done': len(rows), 'total': len(rows),
                                          'error': '', 'key': result['key'], 'skipped': skipped,
                                          'note': note}
@@ -1531,9 +1512,7 @@ class SuiteCtl(Part):
         def failed(message):
             with c.lock:
                 self.slots = []
-                self.texture_rows = []
-                self.texture_count = 0
-                self.texture_truncated = False
+                self.catalog = None
                 self.slots_key = ''
                 self.index_cache = None
                 self.picked = None
@@ -1546,19 +1525,39 @@ class SuiteCtl(Part):
 
         return self._job('scan', "Scanning the game's textures…", work, done, failed)
 
-    def tex_search(self, query):
-        c = self.ctl
-        query = _clean_text(query, 256)
-        with c.lock:
-            slots = self.slots
-        filtered, count, truncated = self._apply_texture_filter(slots, query)
-        with c.lock:
-            self.query = query
-            self.texture_rows = filtered
-            self.texture_count = count
-            self.texture_truncated = truncated
-        c.changed('suite_textures')
-        return None
+    def tex_browse(self, filters=None):
+        """One slice of the texture list for the page: {cat, group, team, text, maps, offset, limit} -> rows, total and
+        facets. Read only and answered directly (never a job, nothing kept), so the page can drop late answers."""
+        f = dict(filters) if isinstance(filters, dict) else {}
+
+        def number(name, default, low, high):
+            value = f.get(name)
+            return max(low, min(high, value)) if isinstance(value, int) else default
+
+        want = {name: _clean_text(str(f.get(name) or ''), 64) for name in ('cat', 'group', 'team')}
+        want['text'] = _clean_text(str(f.get('text') or ''), 256)
+        want['maps'] = bool(f.get('maps'))
+        offset = number('offset', 0, 0, 10 ** 7)
+        limit = number('limit', TEX_PAGE, 1, TEX_PAGE_MAX)
+        with self.ctl.lock:
+            catalog, gen = self.catalog, self.texture_gen
+        if catalog is None:
+            return {'gen': gen, 'ready': False, 'total': 0, 'offset': 0, 'rows': [],
+                    'facets': {'cats': [], 'groups': [], 'teams': []}}
+        found = catalog.query(**want, offset=offset, limit=limit)
+        rows = [{k: row.get(k) for k in TEX_ROW_FIELDS} for row in found['rows']]
+        return {'gen': gen, 'ready': True, 'total': int(found['total']), 'offset': offset, 'rows': rows,
+                'facets': catalog.facets(**want)}
+
+    def texture_thumb_source(self, key):
+        """(root, index, slot row) for one thumbnail key, or None: what suite_texthumb looks a key up with."""
+        with self.ctl.lock:
+            catalog, index = self.catalog, self.index_cache
+            root = (self.facts or {}).get('root', '')
+        row = catalog.by_key(str(key or '')) if catalog is not None else None
+        if row is None or index is None or not root:
+            return None
+        return root, index, row
 
     def _find_row(self, slots, slot):
         for row in slots or []:
@@ -1855,10 +1854,7 @@ class SuiteCtl(Part):
                     'skipped': {k: int((scan_src.get('skipped') or {}).get(k, 0))
                                 for k in ('not_texture', 'damaged', 'oodle')},
                     'note': scan_src.get('note', '')}
-            query = self.query
-            count = self.texture_count
-            rows = [dict(r) for r in self.texture_rows]
-            truncated = self.texture_truncated
+            gen = self.texture_gen
             picked = None
             if self.picked:
                 picked = dict(self.picked)
@@ -1879,7 +1875,7 @@ class SuiteCtl(Part):
                            and not picked.get('problem') and not busy),
             'add': bool(replacement.get('exists') and not replacement.get('problem') and not busy),
         }
-        return {'scan': scan, 'query': query, 'count': count, 'rows': rows, 'truncated': truncated,
+        return {'scan': scan, 'gen': gen,
                 'picked': picked, 'replacement': replacement, 'exported': exported,
                 'mod_name': mod_name, 'mod_names': mod_names, 'can': can, 'busy': busy}
 

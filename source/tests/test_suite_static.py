@@ -25,7 +25,7 @@ APP_DIR = ROOT / 'overtime_roster' / 'app'
 
 BASE_CALLS = {
     'suite_page', 'suite_refresh', 'suite_cancel', 'suite_open_folder', 'suite_setting',
-    'suite_pick_setting', 'suite_tex_list', 'suite_tex_search', 'suite_tex_pick', 'suite_tex_layer',
+    'suite_pick_setting', 'suite_tex_list', 'suite_tex_browse', 'suite_tex_pick', 'suite_tex_layer',
     'suite_tex_export', 'suite_tex_replace_pick', 'suite_tex_replace_path', 'suite_tex_clear',
     'suite_tex_add_mod', 'suite_scorebug_style', 'suite_scorebug_set', 'suite_scorebug_reset',
     'suite_scorebug_teams', 'suite_scorebug_colour', 'suite_scorebug_pack_pick',
@@ -66,11 +66,11 @@ def test_tab_order_labels_and_shortcuts():
 
 def test_needed_lists_all_suite_files_and_they_exist():
     needed = {pathlib.Path(p).name for p in app_main.NEEDED}
-    assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-centerice.js', 'suite-scorebug.js',
+    assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-texbrowse.js', 'suite-centerice.js', 'suite-scorebug.js',
             'suite-teams.js', 'suite-mods.js', 'suite-package.js', 'score_clock_espn.gfx',
             'score_clock_prime.gfx', 'preview.html', 'espn.swf', 'prime.swf', 'ruffle.js'} <= needed
     assert app_main.missing_files() == []
-    assert len(SUITE_JS) == 7
+    assert len(SUITE_JS) == 8
 
 
 def test_registry_part_slices_and_calls():

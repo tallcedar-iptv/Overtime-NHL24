@@ -1,16 +1,11 @@
 // Suite - Textures page. Lists the game's texture slots, previews/export them as PNG and adds replacement pictures to
-// the Suite mod list (nothing is written to the game here; apply on Mods & restore). Slice `suite_textures`.
+// the Suite mod list (nothing is written to the game here; apply on Mods & restore). Slice `suite_textures`; the
+// list itself is browsed in suite-texbrowse.js.
 import { html, cls, useState, useRef } from '../lib.js';
 import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select } from '../ui.js';
-
-function kB(n) {
-  const v = Number(n) || 0;
-  if (v >= 1024 * 1024) return `${(v / (1024 * 1024)).toFixed(1)} MB`;
-  if (v >= 1024) return `${Math.round(v / 1024)} kB`;
-  return `${v} B`;
-}
+import TextureBrowser from './suite-texbrowse.js';
 
 function fmtBytes(n) {
   const v = Number(n) || 0;
@@ -45,46 +40,36 @@ export default function SuiteTextures({ go, active }) {
   const layerValue = picked && picked.layer != null ? String(picked.layer) : '';
   const layerOptions = [{ value: '', label: 'Whole texture (layer 0)' }].concat(
     Array.from({ length: picked ? Math.max(0, picked.slices || 0) : 0 }, (_, i) => ({ value: String(i), label: `Layer ${i}` })));
-  return html`<div class="columns cm">
+  return html`<div class="columns cm cm-tex">
     <div class="col">
-      <${Card} n="1" title="Textures">
-        <div class="card-body cm-body">
-          <${Field} label="Search">
-            <${TextField} value=${u.query} placeholder="Search textures (path parts, kind:texturearray, word*)"
-              onChange=${(text) => call('suite_tex_search', text)}/>
-          <//>
-          ${scan.state === 'ready' && html`<div class="cm-note" role="status">${u.count} texture(s)${u.truncated ? ` — search: ${u.count} textures (first 400 — narrow the search)` : ''}</div>`}
-          ${(scan.state === 'idle' || scan.state === 'error' || scan.state === 'ready') && html`<div class="cm-buttons">
-            <${Button} kind=${scan.state === 'idle' ? 'primary' : 'ghost'} disabled=${!u.can.scan}
-              onClick=${() => call('suite_tex_list')}>
-              ${scan.state === 'idle' ? "Scan the game's textures" : (scan.state === 'error' ? 'Try scanning again' : 'Scan again')}<//>
+      <${Card} n="1" title="Textures" grow=${true} aside=${scan.state === 'ready' && html`<${Button} small disabled=${!u.can.scan}
+          title="Reads the list of textures from the game again." onClick=${() => call('suite_tex_list')}>Scan again<//>`}>
+        <div class="card-body cm-body cm-texbody">
+          ${scan.skipped && scan.skipped.oodle > 0 && html`<div class="cm-problem" role="status">
+            ${scan.note} <${Button} small onClick=${() => call('suite_page', 'settings')}>Open Suite settings<//>
           </div>`}
-          ${scan.state === 'scanning' && html`<div class="cm-busy" role="status">
-            <${ProgressBar} active=${true} indeterminate=${true} label="Scanning textures"/> Scanning textures…
+          ${scan.state === 'idle' && html`<div class="cm-texstart">
+            <p>Overtime reads the list of pictures in your game once. Then you can browse them by type and team.</p>
+            <${Button} kind="primary" disabled=${!u.can.scan} onClick=${() => call('suite_tex_list')}>Scan the game's textures<//>
+            <div class="cm-note">Nothing in the game is changed.</div>
           </div>`}
-          ${scan.state === 'error' && html`<${Why} text=${scan.error || 'The texture scan failed.'}/>`}
-          ${scan.skipped && scan.skipped.oodle > 0 && html`<div class="cm-note">${scan.note}</div>`}
-          <div class="cm-rows">
-            ${(u.rows || []).map((row) => html`<button key=${row.slot} type="button"
-                class=${cls('cm-row cm-row-tex', picked && picked.slot === row.slot && 'on')}
-                title=${row.slot} onClick=${() => call('suite_tex_pick', row.slot)}>
-              <span class="cm-rowname"><b>${row.slot.slice(row.slot.lastIndexOf('/') + 1)}</b><i>${row.slot.slice(0, Math.max(0, row.slot.lastIndexOf('/')))}</i></span>
-              <span class="cm-chips">
-                <${Tag}>${row.w}×${row.h}<//>
-                <${Tag}>${row.fmt}<//>
-                ${row.slices > 1 && html`<${Tag}>×${row.slices}<//>`}
-                <${Tag}>${kB(row.bytes)}<//>
-              </span>
-            </button>`)}
-          </div>
-          ${(u.rows || []).length === 0 && scan.state === 'ready' && html`<${Empty} small>No textures match.<//>`}
+          ${scan.state === 'scanning' && html`<div class="cm-texstart" role="status">
+            <p>Reading the game's textures…</p>
+            <${ProgressBar} active=${true} indeterminate=${!scan.total} value=${scan.total ? scan.done / scan.total : 0} label="Scanning textures"/>
+            <div class="cm-note">This can take a while the first time.</div>
+          </div>`}
+          ${scan.state === 'error' && html`<div class="cm-texstart">
+            <div class="cm-problem" role="status">${scan.error || 'The texture scan failed.'}</div>
+            <${Button} disabled=${!u.can.scan} onClick=${() => call('suite_tex_list')}>Try scanning again<//>
+          </div>`}
+          ${scan.state === 'ready' && html`<${TextureBrowser} u=${u} previewBase=${previewBase}/>`}
         </div>
       <//>
     </div>
     <div class="col">
       <${Card} n="2" title="Selected texture">
         <div class="card-body cm-body">
-          ${!picked && html`<${Empty} small>Pick a texture on the left.<//>`}
+          ${!picked && html`<${Empty} small>Pick a picture on the left.<//>`}
           ${picked && html`<div class="cm-detail">
             <${PathText} path=${picked.slot} unset="No texture slot."/>
             <div class="cm-chips">
