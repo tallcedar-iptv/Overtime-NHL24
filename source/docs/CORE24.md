@@ -273,7 +273,7 @@ total`; `feed.row_count` is the number of NHL/AHL rows in `plan['rows']`, with `
 penalty minutes, on-ice expected goals for and against, game score, zone starts, faceoffs), blended over the current and
 two earlier seasons with weights 0.6/0.3/0.1 (by ice time) and shrunk toward the role mean by `hours / (hours + 4)`;
 volume (log ice hours, this season and over three), TOI and points per game; NHL Edge top speed, bursts, shot speeds (a
-missing value takes the role mean and a flag); age, height, weight from the roster's own bio. The 31 features go through
+player with no Edge row is rated by a second fit without them); age, height, weight from the roster's own bio. The 31 features go through
 a ridge model on z-scores clipped at +/-3 to the six groups; each group is rounded to 1..99 and the proven formula gives
 the overall.
 **Prior and thin data.** `prior` is the mean of the roster's first-seen rating plus a growth term (`+2.08`, `+2.18` per
@@ -299,8 +299,9 @@ athletics. A goalie with no games in three seasons gets the prior (roster rating
 club-stats fallback; low: the prior path, any AHL player, a thin sample. `groups` is empty when only an overall could be
 worked out; the player's own attributes are then moved to it and keep their shape.
 **When a source is down.** MoneyPuck.com missing: skaters are rated from NHL.com club stats alone (its own fitted
-constants, confidence at most medium) and goalies keep the roster rating plus age. Edge missing: Edge terms take the role
-mean and the overall barely changes. AHL stats missing: AHL players keep their rating. Every source missing: nobody gets
+constants, confidence at most medium) and goalies keep the roster rating plus age. Edge missing: the player is rated
+with a second fit made without the Edge terms (`SKATER_NO_EDGE`; with MoneyPuck.com down, the Edge terms take the means
+of the fit), so the overall barely changes (held-out MAE 0.97 against 0.96, bias +0.10). AHL stats missing: AHL players keep their rating. Every source missing: nobody gets
 an invented number.
 **Measured accuracy** against the rating list used for the fit (one weekly snapshot, 2026-12-21; 5-fold by player, 3
 seeds; the stock NHL 24 roster rating as the prior): all 796 players MAE 0.96, within 1 79.6%, within 3 97.5%; F 0.84, D

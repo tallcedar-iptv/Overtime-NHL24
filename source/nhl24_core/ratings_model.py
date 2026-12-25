@@ -187,12 +187,30 @@ def _bio_features(bio, ref, default_age=25.0):
             'height': _f(bio.get('height')) or 73.0, 'weight': _f(bio.get('weight')) or 200.0}, age
 
 
-def skater_features(rec, ref, w=None, kind='mp', mu=None):
+def has_edge(rec):
+    e = rec.get('edge')
+    return isinstance(e, dict) and _opt(e.get('speed')) is not None
+
+
+def skater_const(rec, kind):
+    """The role's constants for this player -> (constants, uses Edge).  A player with no NHL Edge row gets the variant
+    fitted without Edge (MoneyPuck kind); the club-only kind fills the Edge terms with their means."""
+    role = rec['role']
+    if kind != 'mp':
+        return K.SKATER_CLUB_ONLY[role], True
+    if not has_edge(rec) and role in (getattr(K, 'SKATER_NO_EDGE', None) or {}):
+        return K.SKATER_NO_EDGE[role], False
+    return K.SKATER[role], True
+
+
+def skater_features(rec, ref, w=None, kind='mp', mu=None, const=None, use_edge=True):
     """The model's feature vector for a skater -> (features dict, blended hours, equal-weight hours) or None.
-    `kind` 'mp' reads MoneyPuck rows (club rows add nothing there), 'club' reads only NHL.com club rows."""
+    `kind` 'mp' reads MoneyPuck rows (club rows add nothing there), 'club' reads only NHL.com club rows.
+    `use_edge` False leaves the Edge terms out (the no-Edge variant).  With Edge missing and `const` given, the Edge
+    terms take the means of that fit, so they add nothing and do not bias the rating."""
     w = w or K.SEASON_W
     role = rec['role']
-    const = (K.SKATER if kind == 'mp' else K.SKATER_CLUB_ONLY).get(role) or {}
+    const = const or (K.SKATER if kind == 'mp' else K.SKATER_CLUB_ONLY).get(role) or {}
     mu = const['rate_mu'] if mu is None else mu
     if kind == 'mp':
         seasons = [season_rates(m) for m in _three(rec.get('mp'))]
@@ -212,12 +230,15 @@ def skater_features(rec, ref, w=None, kind='mp', mu=None):
     f['loghours3'] = math.log1p(h3)
     f['toi3'] = v3['toi']
     f['pts3'] = v3['pts']
-    e = rec.get('edge') if isinstance(rec.get('edge'), dict) else {}
-    f['e_speed'] = _opt(e.get('speed')) or 22.2
-    f['e_bursts60'] = math.log1p(_f(e.get('bursts')) / max(h if w[0] else 1, 1))
-    f['e_shot'] = _opt(e.get('shot')) or 86.0
-    f['e_avgshot'] = _opt(e.get('avgshot')) or 58.0
-    f['e_has'] = 1.0 if _opt(e.get('speed')) else 0.0
+    if use_edge:
+        e = rec.get('edge') if has_edge(rec) else {}
+        mean = dict(zip(const.get('features') or (), const.get('mu') or ()))
+        f['e_speed'] = _opt(e.get('speed')) or mean.get('e_speed', 22.2)
+        f['e_bursts60'] = (math.log1p(_f(e.get('bursts')) / max(h if w[0] else 1, 1)) if e
+                           else mean.get('e_bursts60', 1.6))
+        f['e_shot'] = _opt(e.get('shot')) or mean.get('e_shot', 86.0)
+        f['e_avgshot'] = _opt(e.get('avgshot')) or mean.get('e_avgshot', 58.0)
+        f['e_has'] = 1.0 if e else 0.0
     bf, _age = _bio_features(rec.get('bio'), ref)
     f.update(bf)
     f['is_c'] = 1.0 if rec.get('pos') == 'C' else 0.0
@@ -342,7 +363,8 @@ def _rate(rec, ref, S=None):
         return Rating(reasons=['the player kind is not known'])
     has_mp = any(isinstance(m, dict) and _f(m.get('icetime')) for m in _three(rec.get('mp')))
     kind = 'mp' if has_mp else 'club'
-    main = skater_features(rec, ref, kind=kind)
+    const, use_edge = skater_const(rec, kind)
+    main = skater_features(rec, ref, kind=kind, const=const, use_edge=use_edge)
     if main is None:
         sg = stock_growth(rec.get('start'), _bio_features(rec.get('bio'), ref)[1], rec.get('start_grow', True))
         if sg is None or (rec.get('mp_down') and not any(rec.get('club') or ())):
@@ -353,14 +375,13 @@ def _rate(rec, ref, S=None):
                       S=round(S if S is not None else sg, 2),
                       reasons=['no NHL statistics yet: rating from the roster rating and age'])
     feats, _h, hours = main
-    const = (K.SKATER if kind == 'mp' else K.SKATER_CLUB_ONLY)[role]
     gp = _f(rec.get('gp'))
     age = _bio_features(rec.get('bio'), ref)[1]
     model_groups = dict(zip(SKATER_GROUPS, groups_from(feats, const)))
     model = float(ci_overall(role, model_groups))
     # the prior: earlier seasons only, averaged with the roster rating plus growth
     prior_groups, prior_season = None, None
-    pf = skater_features(rec, ref, w=(0.0, 0.7, 0.3), kind=kind)
+    pf = skater_features(rec, ref, w=(0.0, 0.7, 0.3), kind=kind, const=const, use_edge=use_edge)
     if pf is not None:
         prior_groups = dict(zip(SKATER_GROUPS, groups_from(pf[0], const)))
         prior_season = float(ci_overall(role, prior_groups))
@@ -395,7 +416,7 @@ def _rate(rec, ref, S=None):
     conf = _confidence(gp, hours, tier, role)
     if kind == 'club' and conf == 'high':
         conf = 'medium'
-    if not (isinstance(rec.get('edge'), dict) and _opt(rec['edge'].get('speed'))):
+    if not has_edge(rec):
         reasons.append('no NHL Edge numbers')
     return Rating(ovr=ovr, groups=shift_groups(role, groups, ovr) if groups else None, tier=tier,
                   confidence=conf, reasons=reasons, S=None if S_used is None else round(S_used, 2), model_ovr=model, prior=prior)

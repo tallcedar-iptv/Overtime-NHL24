@@ -230,6 +230,34 @@ def test_an_average_player_gets_the_intercepts():
     assert M.groups_from(feats, const) == [max(1, min(99, round(x))) for x in const['intercept']]
 
 
+# --- NHL Edge missing ---------------------------------------------------------------------------------------------------
+def test_a_missing_edge_row_does_not_push_the_rating_up_or_down():
+    """The first model read a missing Edge row as 'no bursts at all' and rated 1 higher on average."""
+    avg_edge = {'speed': 22.2, 'bursts': 43, 'shot': 84.3, 'avgshot': 52.5, 'dzone': 0.4}
+    moves = []
+    for goals in (3, 8, 14, 20, 30):
+        for pos, role in (('C', 'F'), ('D', 'D')):
+            kw = dict(pos=pos, role=role, I_F_goals=goals)
+            with_edge = M.rate(skater(edge=avg_edge, **kw), REF)
+            without = M.rate(skater(edge=None, **kw), REF)
+            assert without.ovr is not None and 'no NHL Edge numbers' in without.reasons
+            assert abs(without.ovr - with_edge.ovr) <= 2
+            moves.append(without.ovr - with_edge.ovr)
+    assert abs(sum(moves) / len(moves)) <= 0.5, moves
+    assert M.rate(skater(edge={}), REF).ovr == M.rate(skater(edge=None), REF).ovr
+
+
+def test_the_no_edge_fit_has_no_edge_terms_and_the_club_only_fit_fills_them_with_means():
+    assert not any(n.startswith('e_') for n in K.SKATER_NO_EDGE['F']['features'])
+    rec = skater(edge=None)
+    feats = M.skater_features(rec, REF, kind='mp', const=K.SKATER['F'])[0]
+    mean = dict(zip(K.SKATER['F']['features'], K.SKATER['F']['mu']))
+    assert feats['e_speed'] == mean['e_speed'] and feats['e_bursts60'] == mean['e_bursts60'] and feats['e_has'] == 0.0
+    club = dict(rec, mp=[None] * 3, club=[{'gamesPlayed': 60, 'avgTimeOnIcePerGame': 1000, 'goals': 12, 'assists': 20,
+                                          'shots': 150, 'penaltyMinutes': 20, 'powerPlayGoals': 3}] * 3, mp_down=True)
+    assert M.rate(club, REF).ovr is not None
+
+
 # --- goalies ------------------------------------------------------------------------------------------------------------
 def test_goalie_path_better_saves_rate_higher_and_the_groups_give_the_overall():
     good = M.rate(goalie(goals=55, ongoal=1000, xg=75), REF)
