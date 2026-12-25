@@ -454,7 +454,7 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
         base_entry = bases.get(str(w))
         stored_groups, picked, stored_ovr, gp_override, frozen_S = None, False, None, None, None
         start_known = overall_now if isinstance(overall_now, (int, float)) and not isinstance(overall_now, bool) else None
-        start_grow, start_since, own_start, moved = grow_default, season, False, False
+        start_grow, start_since, own_start, moved, held = grow_default, season, False, False, False
         if isinstance(base_entry, dict):
             who_ok = base_entry.get('who', base_tag(nhl_id, player_name)) == base_tag(nhl_id, player_name)
             # the first-seen start and its growth decision belong to the player, not to the rating he has now
@@ -482,6 +482,7 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
                 elif isinstance(base_entry.get('groups'), dict):
                     stored_groups = base_entry['groups']
                 picked = bool(base_entry.get('picked'))
+                held = bool(base_entry.get('held'))        # the last update kept his own rating: so does the next one
                 if isinstance(base_entry.get('ovr'), (int, float)):
                     stored_ovr = int(round(base_entry['ovr']))
                 if isinstance(base_entry.get('gp'), (int, float)) and not isinstance(base_entry.get('gp'), bool):
@@ -564,8 +565,9 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
                                     ahl_club_codes)[0] if grp == 'G' else [],
                    'start': start_known, 'start_grow': start_grow, 'start_shift': _years_between(start_since, season),
                    'mp_down': mp_down,
-                   'hold': overall_now if (moved or (not own_start and not start_grow)) else None}
+                   'hold': overall_now if (moved or held or (not own_start and not start_grow)) else None}
             rating = ratings_model.rate(rec, ref, S=frozen_S)
+            base['held'] = rec['hold'] is not None and rating.groups is None and rating.ovr == overall_now
             keep_skate = grp != 'G' and bool(rating.groups) and not ratings_model.has_edge(rec)
             if grp != 'G' and not own_start and rating.model_ovr is not None and start_known is not None \
                     and (rating.hours or 0) >= ratings_model.ROSTER_MIN_HOURS:
@@ -587,6 +589,7 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
             rec = {'role': grp, 'pos': pos, 'ahl': rows, 'bio': bio, 'start': overall_now if (moved and start_known is not None) else start_known,
                    'start_grow': start_grow and not moved}
             rating = ratings_model.rate_ahl(rec, ref)
+            base['restart'] = moved and start_known is not None      # rated from the rating he has now, not from his first
         if rating.ovr is None:
             base.update(status='skipped', confidence='low',
                         reason=((rating.reasons[0] if rating.reasons else 'no usable statistics') + '; prior rating kept'))

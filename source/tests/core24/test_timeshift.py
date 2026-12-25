@@ -7,6 +7,7 @@ import datetime
 import pytest
 
 from nhl24_core import players, prospect_data, prospect_update as pu, timeshift as ts
+from nhl24_core import world as worldmod
 from nhl24_core.errors import EditError
 
 BITS = {'qFnd': 8, 'JKLp': 4, 'Kswi': 5, 'YKzW': 8, 'GKKz': 8, 'oENT': 8, 'vgWu': 6, 'ccjU': 4, 'tTfW': 8, 'dXSB': 10,
@@ -65,7 +66,10 @@ class FakeWorld:
         return {1: 'C', 4: 'LD', 6: 'G'}.get(self._bio[w]['gkKW'], 'C')
 
     def group(self, w):
-        return 'G' if self.position(w) == 'G' else 'S'
+        return worldmod.group(self.position(w))
+    def set_style(self, w, style):
+        self.set_rating(w, 'QgFs', style)
+
 
     def templates(self, position):
         return []

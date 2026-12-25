@@ -178,6 +178,7 @@ def test_a_prospect_without_attribute_targets_is_written_through_write_overall()
     from nhl24_core import prospect_update as pu
     w = world_with('RW')
     w.fields = {'ubPc': ()}
+    w.set_style = lambda i, style: w.set_rating(i, 'QgFs', style)
     pu._write_prospect(w, 1, {}, _result('F', None, ovr=64), {})
     assert w.overall(1) == 64 == players.franchise_overall(w, 1)
 

@@ -480,7 +480,7 @@ def test_plan_estimated_shapes_scope_nhl_ahl_and_counts():
     assert {r['league'] for r in plan['rows']} == {'NHL', 'AHL'}
     assert plan['feed']['row_count'] == 5 and plan['feed']['total_rows'] == 7 and plan['feed']['outside'] == 2
     by = {r['id']: r for r in plan['rows']}
-    assert set(by[1]) == {'id', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
+    assert set(by[1]) == {'id', 'held', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
                           'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes',
                           'tier', 'S', 'season', 'grow'}
     assert set(by[1]['groups']) == set(ci.SKATER_GROUPS)

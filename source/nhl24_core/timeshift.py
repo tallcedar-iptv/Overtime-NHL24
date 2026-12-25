@@ -435,6 +435,8 @@ def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current
     if current is None:
         raise _mixed(world, det, 'try again')
     before, moved = set(world.named()), {}
+    # one whose reference is already matched by a player on the roster's calendar only shares his name and birthday
+    known = {(update.norm(world.last(w)), b) for w, k in det['rows'].items() if k == current for b in det['births'][w]}
     for w in sorted(before):
         own = det['rows'].get(w)
         delta = -(current if own is None else own)
@@ -454,6 +456,8 @@ def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current
                 continue
         elif w in before:
             if not current or det['rows'].get(w) != 0 or w in det['anchor_rows']:
+                continue
+            if any((update.norm(world.last(w)), b) in known for b in det['births'][w]):
                 continue
             repaired += 1
         move = _move(world, w, current, det)

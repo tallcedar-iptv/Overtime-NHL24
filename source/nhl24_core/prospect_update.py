@@ -21,7 +21,7 @@ import unicodedata
 
 from . import lineups, overall, players, prospect_data, prospect_model, update
 from .errors import EditError
-from .world import BIO, CODES, GOALIE, ROW_LIMIT, SKATER
+from .world import BIO, CODES, GEAR, GOALIE, KEYS, ROW_LIMIT, ROWS, SKATER
 
 SOURCE_LABEL = 'Bundled prospects (junior leagues, NCAA, Europe, drafts and rankings; credited in NOTICE.md)'
 # The game's Franchise calendar is fixed at 2024 (2023-24 start). The real class of the dataset's target year (2027)
@@ -31,6 +31,7 @@ DRAFT_CLASSES = 5                   # the target class and the four after it
 TEAM_ALIASES = {
     'soogreyhounds': 116,
     'bramptonsteelheads': 107,
+    'aik': 163,                     # too short a name to be looked for
 }
 # Where the game keeps each league's clubs (team numbers, first and one past the last). Franchise keeps a prospect only
 # on these: it drops those on national teams, teams 264-268 and free agents (and 159/160 are untested).
@@ -48,6 +49,8 @@ CLUB_LEAGUES = {**{k: (k,) for k in CHL}, 'shl': ('shl', 'allsvenskan'), 'allsve
 PROSPECT_TAGS = ('YKzW', 'vgWu', 'ccjU', 'tTfW', 'VrPQ', 'dbBW', 'AEHM', 'QOur', 'dCnv', 'ywRO',
                  'BQVU', 'kKYN', 'Uyza', 'GKKz', 'oENT', 'kKhd', 'IhDG', 'GowQ', 'LoVD', 'tmHg', 'tUvy',
                  'DECd', 'BXgY', 'SvcL', 'rhhC', 'pPaD', 'CbNl')
+# datasets use the Olympic codes for some countries the game lists under others
+COUNTRY_CODES = {'SUI': 'CHE', 'DEN': 'DNK', 'GER': 'DEU', 'SLO': 'SVN', 'CRO': 'HRV', 'LAT': 'LVA', 'NED': 'NLD'}
 POSITION_MAP = {'C': 'C', 'LW': 'LW', 'RW': 'RW', 'LD': 'LD', 'RD': 'RD', 'D': 'LD', 'F': 'C', 'G': 'G'}
 
 
@@ -187,6 +190,22 @@ def _match_team(places, text, numbers, exact=False):
     return best[1] if best else None
 
 
+def _own_club(places, prospect):
+    """(the game's team number of his own CHL or European club or None, whether Franchise keeps him in Europe)."""
+    status = prospect.get('status') or {}
+    level = str(status.get('current_team_level') or '').lower()
+    born = (prospect.get('identity') or {}).get('birth_date') or ''
+    europe = not born or int(born[:4]) >= EUROPE_BORN
+    league = prospect_data.canonical_league_id(status.get('current_league_id')) or ''
+    allowed = CHL + (EUROPE if europe else ())
+    if league in CLUB_LEAGUES:
+        leagues = [k for k in CLUB_LEAGUES[league] if k in allowed]
+        return _match_team(places, status.get('current_team'), places.league(*leagues)), europe
+    if not league and level in ('junior', 'euro_junior', 'euro_pro'):
+        return _match_team(places, status.get('current_team'), places.league(*allowed), exact=True), europe
+    return None, europe
+
+
 def _team_for(places, prospect):
     """A club for a prospect and take its roster row: (team number, name), (0, '') when none fits.
 
@@ -197,16 +216,7 @@ def _team_for(places, prospect):
     level = str(status.get('current_team_level') or '').lower()
     if level in ('nhl', 'ahl'):
         return 0, ''
-    born = (prospect.get('identity') or {}).get('birth_date') or ''
-    europe = not born or int(born[:4]) >= EUROPE_BORN
-    league = prospect_data.canonical_league_id(status.get('current_league_id')) or ''
-    allowed = CHL + (EUROPE if europe else ())
-    own = None
-    if league in CLUB_LEAGUES:
-        leagues = [k for k in CLUB_LEAGUES[league] if k in allowed]
-        own = _match_team(places, status.get('current_team'), places.league(*leagues))
-    elif not league and level in ('junior', 'euro_junior', 'euro_pro'):
-        own = _match_team(places, status.get('current_team'), places.league(*allowed), exact=True)
+    own, europe = _own_club(places, prospect)
     for cap in (SOFT_CAP, ROW_LIMIT):
         number = own if own is not None and places.rows[own] < cap else None
         number = number or places.emptiest(places.league(*CHL), cap)
@@ -266,6 +276,57 @@ def _match_existing(world, existing, by_birth, first, last, birth):
         matches = [w for w in by_birth.get(birth, ())
                    if prospect_data.same_person_names(first, last, world.first(w), world.last(w))]
     return sorted(matches)
+
+
+def _name_index(world):
+    """(first name, surname key) -> game players."""
+    out = collections.defaultdict(list)
+    for w in world.named():
+        out[_norm(world.first(w)), prospect_data.surname_key(world.last(w))].append(w)
+    return out
+
+
+def _match_other_date(world, by_name, first, last, birth, group):
+    """The one game player with exactly this name and position group whose birth date differs only in its day, month or
+    year (by one), or has day and month swapped: the same player with a corrected date. None when there is no such
+    player, or a second one of that name."""
+    key = (_norm(first), prospect_data.surname_key(last))
+    if not all(key):
+        return None
+    same = by_name.get(key, ())
+    if len(same) != 1 or world.group(same[0]) != group:
+        return None
+    try:
+        y, m, d = map(int, players.birth(world, same[0]).split('-'))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    y2, m2, d2 = map(int, birth.split('-'))
+    differ = (y != y2) + (m != m2) + (d != d2)
+    close = differ == 1 and abs(y - y2) <= 1 or y == y2 and (m, d) == (d2, m2)
+    return same[0] if close else None
+
+
+def _country(prospect):
+    """His country as the game knows it; one that is not known or not in the game's list goes by where he plays."""
+    ident, status = prospect.get('identity') or {}, prospect.get('status') or {}
+    code = str(ident.get('nationality') or '').upper()
+    code = COUNTRY_CODES.get(code, code)
+    if code in players.COUNTRY:
+        return code
+    league = str(status.get('current_league_id') or '')
+    if league.startswith('swe') or league in ('shl', 'allsvenskan', 'j20_nationell', 'u18_nationell'):
+        return 'SWE'
+    return 'USA' if league.startswith(('us', 'ncaa')) else 'CAN'
+
+
+def _name_problem(first, last):
+    """Why the game cannot hold this name, or None."""
+    if not prospect_data.surname_key(last):
+        return 'write his name in Latin letters'
+    for text in (first, last):
+        if len(' '.join(text.split()).encode('utf-8')) > 24:
+            return f'"{text}" is too long: the game keeps 24 letters, an accented letter counts as two'
+    return None
 
 
 def _draft_class_year(prospect, meta):
@@ -371,7 +432,7 @@ def _write_prospect(world, w, prospect, result, desired, created=False):
     # for a newly created player players.create has already chosen the generic head.
     world.set_rating(w, 'QoMA', int(result['potential_tier']['code']))
     world.set_rating(w, 'mBef', int(result['potential_letter']['raw_field_value']))
-    world.set_rating(w, 'QgFs', int(result['player_type']['raw_field_value']))
+    world.set_style(w, int(result['player_type']['raw_field_value']))
     world.set_rating(w, 'wZsE', 3)
     if result.get('attribute_targets'):
         attrs, achieved = _solved(world, w, result)
@@ -419,9 +480,7 @@ def _create(world, prospect, result, desired, team):
         'role': int(result['potential_tier']['code']),
         'potential': result['potential_letter']['value'],
     }
-    country = ident.get('nationality')
-    if country in players.COUNTRY:
-        spec['country'] = country
+    spec['country'] = _country(prospect)
     if ident.get('hometown'):
         spec['birthplace'] = ident['hometown']
     w = players.create(world, spec)
@@ -456,12 +515,20 @@ def _plan_meta(preview):
             'game_target_year': preview.get('game_target_year') or GAME_TARGET_DRAFT_YEAR}
 
 
-def _plan_entry(world, preview, prospect, result, places, existing, by_birth=None, real_birth=None):
+def _plan_entry(world, preview, prospect, result, places, existing, by_birth=None, real_birth=None, only=True):
     ident = prospect.get('identity') or {}
     status = prospect.get('status') or {}
     name = ident.get('name') or prospect.get('prospect_id')
     first, last = _ident_names(ident)
     birth = ident.get('birth_date')
+
+    def skipped(reason, text=None, w=None):
+        return {'key': f"prospect:{prospect.get('prospect_id')}", 'action': 'skip', 'id': w, 'name': name,
+                'position': world.position(w) if w is not None else _game_position(prospect), 'team': '',
+                'text': text or f'Not added: {reason}.', 'reason': reason, 'prospect_id': prospect.get('prospect_id')}
+    problem = _name_problem(first, last)
+    if problem:
+        return skipped(problem)
     matches = _match_existing(world, existing, by_birth, first, last, birth)
     moved = {}
     if not matches and real_birth and real_birth != birth:
@@ -473,6 +540,12 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
         matches = [w for w in existing.get((prospect_data.surname_key(last), f'{birth[:4]}-{prospect_data.YEAR_ONLY_DAY}'),
                                            ()) if update.same_first(_norm(world.first(w)), _norm(first))]
         moved = {'birth': birth} if matches else {}
+    if not matches and only and preview.get('by_name'):
+        for date in dict.fromkeys((birth, real_birth or birth)):
+            w = _match_other_date(world, preview['by_name'], first, last, date, result.get('group'))
+            if w is not None and w not in preview.get('taken', ()):
+                matches, moved = [w], {'birth': birth}
+                break
     if matches:
         w = matches[0]
         club = world.club(w)
@@ -481,6 +554,11 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
                     'name': name, 'position': world.position(w), 'team': CODES.get(club, ''),
                     'text': f'Already in the game on {world.where(club)}; NHL/AHL player left alone.',
                     'reason': 'NHL/AHL roster player', 'prospect_id': prospect.get('prospect_id')}
+        if result.get('group') != world.group(w):
+            words = {'F': 'a forward', 'D': 'a defenceman', 'G': 'a goalie'}
+            reason = (f"he is {words[world.group(w)]} in the game and {words.get(result.get('group'), 'a forward')} in "
+                      'the list; change his position on the Roster tab first')
+            return skipped(reason, f'Left alone: {reason}.', w)
         desired = {'first': first, 'last': last, **_desired_bio(
             prospect, result, _plan_meta(preview)), **moved}
         same_bio = not moved and _bio_matches(world, w, {k: v for k, v in desired.items() if k not in ('first', 'last')})
@@ -548,20 +626,34 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     changes, skipped = [], list(loaded.get('skipped') or [])
     target_year = (loaded.get('scope') or {}).get('target_draft_year') or 2027
     meta = {'target_year': target_year, 'game_target_year': GAME_TARGET_DRAFT_YEAR}
+    names, taken, by_name = collections.Counter(), set(), _name_index(world)
     for entry in loaded['entries']:
+        first, last = _ident_names(entry['prospect'].get('identity') or {})
+        names[_norm(first), prospect_data.surname_key(last)] += 1
+        for date in {entry['prospect']['identity']['birth_date'], entry.get('real_birth')} - {None}:
+            taken.update(_match_existing(world, existing, by_birth, first, last, date))
+    # those whose own club is in the game are placed first, so that nobody else fills it before them
+    order = sorted(range(len(loaded['entries'])),
+                   key=lambda i: _own_club(places, loaded['entries'][i]['prospect'])[0] is None)
+    rows = {}
+    for i in order:
+        entry = loaded['entries'][i]
+        first, last = _ident_names(entry['prospect'].get('identity') or {})
         try:
             row = _plan_entry(world, {'scope': loaded.get('scope'), 'target_year': target_year,
-                                      'game_target_year': GAME_TARGET_DRAFT_YEAR},
+                                      'game_target_year': GAME_TARGET_DRAFT_YEAR, 'taken': taken,
+                                      'by_name': by_name},
                               entry['prospect'], entry['result'], places, existing, by_birth,
-                              entry.get('real_birth'))
+                              entry.get('real_birth'), names[_norm(first), prospect_data.surname_key(last)] == 1)
             if row['action'] == 'add' and room is not None:
                 table = GOALIE if row['position'] == 'G' else SKATER
-                if room[BIO] < 1 or room[table] < 1:
+                needs = (BIO, table, GEAR[table], KEYS, ROWS)
+                if any(room[t] < 1 for t in needs):
                     reason = 'the roster has no room for more players'
                     row = {**row, 'action': 'skip', 'text': reason, 'reason': reason, 'unplaced': False}
                 else:
-                    room[BIO] -= 1
-                    room[table] -= 1
+                    for t in needs:
+                        room[t] -= 1
         except EditError as exc:
             row = {'key': f"prospect:{entry['prospect'].get('prospect_id')}", 'action': 'skip', 'id': None,
                    'name': (entry['prospect'].get('identity') or {}).get('name'), 'position': '',
@@ -570,6 +662,9 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         if entry.get('estimated_birth') and row['action'] in ('add', 'update'):
             row['estimated_birth'] = True
             row['text'] += '. Birth day is an estimate (1 July): only the year is known'
+        rows[i] = row
+    for i in sorted(rows):
+        row = rows[i]
         changes.append(row)
         if row['action'] == 'skip':
             skipped.append({'prospect_id': row.get('prospect_id'), 'name': row.get('name'),
@@ -599,9 +694,28 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
 
 
 def _room(world):
-    """Free rows of the player and ratings tables; None on a stand-in without tables."""
+    """Free rows of the tables a new player needs one in; None on a stand-in without tables."""
     tabs = getattr(world, 'tabs', None)
-    return None if tabs is None else {t: tabs[t].cap - tabs[t].rec_cnt for t in (BIO, SKATER, GOALIE)}
+    if tabs is None:
+        return None
+    room = {t: tabs[t].cap - tabs[t].rec_cnt for t in (BIO, SKATER, GOALIE, GEAR[SKATER], GEAR[GOALIE])}
+    return {**room, KEYS: tabs[KEYS].cap - len(world.keys), ROWS: tabs[ROWS].cap - sum(map(len, world.teams.values()))}
+
+
+def _savepoint(world):
+    """The roster as it is now, for `_restore`; None on a stand-in without tables."""
+    if getattr(world, 'tabs', None) is None:
+        return None
+    world.flush()
+    return bytes(world.db)
+
+
+def _restore(world, point):
+    if point is not None:
+        utah = world.utah_display
+        world.db[:] = point
+        world.__init__(world.db)
+        world.utah_display = utah
 
 
 def _shifted_entry(entry, years):
@@ -615,10 +729,19 @@ def _shifted_entry(entry, years):
 def apply(world, plan_or_dataset, *, skip=(), take=()):
     """Apply a preview plan (or preview a dataset first) to `world`; returns {'changed','ids','counts','notes'}.
 
-    No save is written here; the caller wraps this in its normal backup/undo/save transaction.
+    A player who cannot be written is left exactly as he was (or out). No save is written here; the caller wraps this
+    in its normal backup/undo/save transaction.
     """
     plan = plan_or_dataset if isinstance(plan_or_dataset, dict) and 'changes' in plan_or_dataset else preview(world, plan_or_dataset)
-    skip = set(skip)
+    start = _savepoint(world)
+    out = _apply(world, plan, set(skip))
+    if out['failed'] and start is not None:      # rare: once more, with a way back before each player
+        _restore(world, start)
+        out = _apply(world, plan, set(skip), careful=True)
+    return out
+
+
+def _apply(world, plan, skip, careful=False):
     added, updated, failed, unplaced, touched_teams = [], [], [], [], set()
     places = None
     for change in plan.get('changes', []):
@@ -632,6 +755,7 @@ def apply(world, plan_or_dataset, *, skip=(), take=()):
         if not result or not prospect:
             failed.append(f"{change.get('name')}: missing model result or prospect record")
             continue
+        point = _savepoint(world) if careful else None
         try:
             team = change.get('team_no') or 0
             if team and len(world.teams.get(team, ())) >= ROW_LIMIT:     # filled since the preview
@@ -675,11 +799,14 @@ def apply(world, plan_or_dataset, *, skip=(), take=()):
                 _write_prospect(world, w, prospect, result, desired, created=False)
                 updated.append(w)
         except EditError as exc:
+            _restore(world, point)
             failed.append(f"{change.get('name')}: {exc}")
     for team in sorted(touched_teams):
+        point = _savepoint(world) if careful else None
         try:
             lineups.refill(world, team)
         except EditError as exc:
+            _restore(world, point)
             failed.append(f"{world.team_name(team)} lines: {exc}")
     notes = list(plan.get('notes') or [])
     if unplaced and unplaced != plan.get('unplaced'):

@@ -153,12 +153,12 @@ def test_an_unticked_departure_to_the_ahl_stays_on_the_nhl_club(roster, web):
 
 
 # --- many real lists at once -------------------------------------------------------------------------
-def anchors(rows, skip):
+def anchors(rows, skip, had=None):
     """The rating bases the app keeps after an update (rosterupdate_ctl._keep_bases)."""
     kept = {}
-    app = SimpleNamespace(ctl=None, _all_bases=lambda: {}, _place=lambda s: 'here', _store_bases=kept.update)
+    app = SimpleNamespace(ctl=None, _all_bases=lambda: {'here': dict(had or {})}, _place=lambda s: 'here', _store_bases=kept.update)
     RosterUpdateCtl._keep_bases(app, None, rows, skip)
-    return kept.get('here') or {}
+    return kept.get('here') or had or {}
 
 
 def shake(r, web, seed):
@@ -208,3 +208,22 @@ def test_random_lists_converge(roster, web, seed, ratings):
     assert bytes(r._db) == before                               # the same update again changes nothing
     offered = set(keys(u))
     assert {k for k in left - offered if not k.startswith(('fill:', 'number:', 'release:'))} == set()
+
+
+def test_one_update_is_enough_after_ratings_were_changed_by_hand(roster, web):
+    """A rating the update kept, or worked out from one changed since the last update, is not changed again by the next."""
+    r, on = roster, {'ratings': True}
+    farm_lists(r, web)
+    u = r.preview_update(on)
+    r.apply_update()
+    bases = anchors(u['ratings'], ())
+    rated = [x for x in u['ratings'] if x['status'] == 'change']
+    assert rated
+    for x in rated[::3]:
+        now = r.player(x['id'])['overall']
+        r.edit_player(x['id'], {'overall': now - 8 if now > 60 else now + 8})
+    u = r.preview_update(on, refresh=False, bases=bases)
+    assert any(c['kind'] == 'rating' for c in u['changes'])
+    r.apply_update()
+    bases = anchors(u['ratings'], (), bases)
+    assert [c['text'] for c in r.preview_update(on, refresh=False, bases=bases)['changes'] if c['kind'] == 'rating'] == []
