@@ -14,6 +14,7 @@ import json
 import math
 import pathlib
 import re
+import unicodedata
 
 from . import prospect_model
 
@@ -30,12 +31,30 @@ LEAGUE_ID_TO_MODEL = {
     'allsvenskan': 'ALLSVENSKAN', 'mhl': 'MHL', 'vhl': 'VHL', 'ushl': 'USHL',
     'usntdp_u18': 'NTDP', 'j20_nationell': 'SWEDEN_J20', 'u20_sm_sarja': 'FINLAND_U20',
     'del': 'DEL', 'icehl': 'ICEHL', 'slovak': 'SLOVAK', 'nahl': 'NAHL', 'bchl': 'BCHL',
-    'echl': 'ECHL', 'usports': 'USPORTS',
+    'echl': 'ECHL', 'usports': 'USPORTS', 'ncaa_atlantic': 'NCAA_ATLANTIC', 'czech_u20': 'CZECH_U20',
 }
-# extra factors not in the prototype table (seed estimates from league_strength.csv)
-LEAGUE_FACTORS = dict(prospect_model.LEAGUE_FACTORS)
-LEAGUE_FACTORS.update({'MHL': 0.22, 'VHL': 0.36, 'SLOVAK': 0.35, 'ICEHL': 0.38})
-LEAGUE_FACTORS.setdefault('USPORTS', 0.35)
+# Other spellings of a schema league_id (or a league_name) that people and sources use.  Without these a
+# hand-filled 'lhjmq' (the QMJHL's French name) or 'Liiga' fell through to the UNKNOWN NHLe factor.
+LEAGUE_ID_ALIASES = {
+    'lhjmq': 'qmjhl', 'chl_qmjhl': 'qmjhl', 'qmjhl_lhjmq': 'qmjhl',
+    'chl_ohl': 'ohl', 'chl_whl': 'whl',
+    'sm_liiga': 'liiga', 'finland_liiga': 'liiga',
+    'nla': 'nl', 'national_league': 'nl', 'swiss_nla': 'nl', 'swiss_nl': 'nl',
+    'extraliga': 'czech', 'czech_extraliga': 'czech', 'tipsport_extraliga': 'czech', 'cze': 'czech',
+    'czechia_u20': 'czech_u20', 'cze_u20': 'czech_u20', 'czech_u20_league': 'czech_u20',
+    'big_ten': 'ncaa_big_ten', 'ncaa_big10': 'ncaa_big_ten', 'ncaa_big_10': 'ncaa_big_ten',
+    'hockey_east': 'ncaa_hockey_east', 'nchc': 'ncaa_nchc', 'ecac': 'ncaa_ecac', 'ccha': 'ncaa_ccha',
+    'ncaa_atlantic_hockey': 'ncaa_atlantic', 'ncaa_atlantic_hockey_america': 'ncaa_atlantic',
+    'atlantic_hockey': 'ncaa_atlantic', 'ncaa_aha': 'ncaa_atlantic', 'ncaa_ahc': 'ncaa_atlantic',
+    'ntdp': 'usntdp_u18', 'usntdp': 'usntdp_u18', 'us_ntdp': 'usntdp_u18', 'ntdp_u18': 'usntdp_u18',
+    'j20': 'j20_nationell', 'j20_superelit': 'j20_nationell', 'sweden_j20': 'j20_nationell',
+    'u20_sm_liiga': 'u20_sm_sarja', 'finland_u20': 'u20_sm_sarja', 'u20_smsarja': 'u20_sm_sarja',
+    'hockeyallsvenskan': 'allsvenskan', 'ice_hockey_league': 'icehl', 'ebel': 'icehl', 'win2day_icehl': 'icehl',
+    'slovakia': 'slovak', 'tipos_extraliga': 'slovak',
+}
+# One NHLe table: the model's.  This used to be a copy with four extra leagues, so the derived features and the
+# model disagreed for MHL/VHL/Slovak/ICEHL players.
+LEAGUE_FACTORS = prospect_model.LEAGUE_FACTORS
 
 # age -> expected scoring growth to the next age (age_growth_curve.seed.csv provisional/cited values)
 AGE_GROWTH = {16: 0.35, 17: 0.30, 18: 0.29, 19: 0.18, 20: 0.10, 21: 0.06,
@@ -235,9 +254,52 @@ def _model_position(position):
     return 'C'
 
 
-def _model_league(league_id):
-    key = str(league_id or '').lower()
-    return LEAGUE_ID_TO_MODEL.get(key, key.upper() or 'UNKNOWN')
+def _league_key(text):
+    text = unicodedata.normalize('NFKD', str(text or '')).encode('ascii', 'ignore').decode('ascii').lower()
+    return re.sub(r'[^a-z0-9]+', '_', text).strip('_')
+
+
+_MODEL_GROUP_TO_ID = {v: k for k, v in LEAGUE_ID_TO_MODEL.items()}
+
+
+def canonical_league_id(league_id, league_name=None):
+    """The schema league_id for a league_id or league name in any spelling we know; '' when unknown.
+
+    'lhjmq' -> 'qmjhl', 'SM-liiga' -> 'liiga', 'NCAA Atlantic Hockey' -> 'ncaa_atlantic'.  When the id is unknown
+    the league_name is tried, so a row with a made-up id but league_name 'QMJHL' still rates as QMJHL.
+    """
+    for text in (league_id, league_name):
+        key = _league_key(text)
+        if not key:
+            continue
+        key = LEAGUE_ID_ALIASES.get(key, key)
+        if key in LEAGUE_ID_TO_MODEL:
+            return key
+        group = key.upper()
+        if group in _MODEL_GROUP_TO_ID:
+            return _MODEL_GROUP_TO_ID[group]
+    return ''
+
+
+def _model_league(league_id, league_name=None):
+    key = canonical_league_id(league_id, league_name)
+    if key:
+        return LEAGUE_ID_TO_MODEL[key]
+    return str(league_id or '').upper() or 'UNKNOWN'
+
+
+def unknown_leagues(dataset):
+    """Sorted (league_id, league_name, count) for regular-season rows whose league has no NHLe factor."""
+    seen = {}
+    for p in dataset.get('prospects', []):
+        for row in p.get('seasons', []):
+            if row.get('season_type') != 'regular_season':
+                continue
+            if _model_league(row.get('league_id'), row.get('league_name')) in LEAGUE_FACTORS:
+                continue
+            k = (str(row.get('league_id') or ''), str(row.get('league_name') or ''))
+            seen[k] = seen.get(k, 0) + 1
+    return sorted((a, b, n) for (a, b), n in seen.items())
 
 
 def _height_in(cm):
@@ -261,7 +323,7 @@ def _model_seasons(prospect):
         goals, assists = row.get('goals'), row.get('assists')
         out.append({
             'season': row.get('season'),
-            'league': _model_league(row.get('league_id')),
+            'league': _model_league(row.get('league_id'), row.get('league_name')),
             'team': row.get('team'),
             'gp': gp,
             'g': goals if goals is not None else (None if str(prospect.get('identity', {}).get('position_group')) == 'G' else 0),
@@ -370,7 +432,7 @@ def _season_rows(prospect):
 
 
 def _season_nhle(row, group):
-    league = _model_league(row.get('league_id'))
+    league = _model_league(row.get('league_id'), row.get('league_name'))
     factor = LEAGUE_FACTORS.get(league, LEAGUE_FACTORS['UNKNOWN'])
     gp = int(row.get('gp') or 0)
     if gp <= 0 or group == 'G':
@@ -381,11 +443,17 @@ def _season_nhle(row, group):
     return _round((points / gp) * factor, 4), factor
 
 
+def _same_league(a, b):
+    ka = canonical_league_id(a.get('league_id'), a.get('league_name')) or str(a.get('league_id') or '')
+    kb = canonical_league_id(b.get('league_id'), b.get('league_name')) or str(b.get('league_id') or '')
+    return ka == kb
+
+
 def _transition_type(prior, current):
     if not prior or not current:
         return None
     a, b = prior.get('level'), current.get('level')
-    if a == b and prior.get('league_id') == current.get('league_id'):
+    if a == b and _same_league(prior, current):
         return 'same_league'
     pair = (a, b)
     if pair == ('junior', 'ncaa'):
@@ -398,7 +466,7 @@ def _transition_type(prior, current):
         return 'euro_junior_to_euro_pro'
     if b == 'nhl' and a == 'euro_pro':
         return 'euro_pro_to_nhl'
-    return 'other' if prior.get('league_id') != current.get('league_id') else 'same_league'
+    return 'other' if not _same_league(prior, current) else 'same_league'
 
 
 def _median(values):
