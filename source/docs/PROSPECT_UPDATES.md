@@ -83,7 +83,7 @@ Resolving aliases and duplicates:
 
 ### CHL (OHL / WHL / LHJMQ) — HockeyTech feeds
 
-Public site key `f1aa699db3d81487`, base `https://cluster.leaguestat.com/feed/index.php`.
+Base `https://cluster.leaguestat.com/feed/index.php`.
 
 - Season IDs: `feed=modulekit&view=seasons&key=...&client_code=ohl|whl|lhjmq&lang=en`
   (2026-27 IDs were OHL 88, WHL 295, LHJMQ 214).
