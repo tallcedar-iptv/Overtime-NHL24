@@ -221,9 +221,10 @@ Expected checks:
 - The fixed game calendar maps canonical 2027 -> game **2024** (`YKzW=124`) and canonical 2028 -> game **2025**
   (`YKzW=125`), including unsigned drafted amateurs folded into the 2027 class; 2029, 2030 and 2031 follow as game
   2026, 2027 and 2028 (`timeshift` shifts births by the same 3 years), and a later or earlier class is skipped by name.
-  Every entry has a visible team row while a team has room: his club, else his league, his country's national teams or
-  leagues, Top Prospects, the junior and European leagues (`club > 0`, `club_row != None`); one that fits nowhere is a
-  free agent without a team and is listed in the plan's `unplaced`; `VrPQ=0` matches stock; 0 failed; `problems()['blocking'] == []`; idempotent second preview.
+  Every entry has a roster row on a club Franchise keeps while one has room: his own CHL or European club, else the
+  emptiest CHL club, else the emptiest European one (born 2004 or later on the game's calendar), never a national
+  team, teams 264-268 or the free agents (`club > 0`, `club_row != None`); a new prospect that fits nowhere is not
+  added, and the plan lists him in `unplaced`; `VrPQ=0` matches stock; 0 failed; `problems()['blocking'] == []`; idempotent second preview.
 - Model sanity (v0.1.23, `prospects-0.2`): current OVR skaters roughly 60–75 after the +6 draft-scale calibration
   (pre-NHL current cap 85), goalies roughly 64–65; peaks capped at **94**
   (mid-80s preserved, plenty 90+ defencemen); no player over 94; WJC goalie rows show `wjc_sv_pct`/`wjc_adj`.
