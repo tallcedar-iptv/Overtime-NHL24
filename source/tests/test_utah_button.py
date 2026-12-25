@@ -165,3 +165,71 @@ def test_a_build_with_no_game_folder_says_so(fresh, web, monkeypatch):
     assert calls == ['/games/g']
     assert f'{hilals.name}: no game folder was found, so its team colours were not changed.' in ctl.status['text']
     assert dds_names(hilals) == ['a.dds', 'b.dds']
+
+
+def _fake_suite(monkeypatch, stacks):
+    """stacks: game folder -> list of undo entries (kinds); records every folder read or undone."""
+    seen = []
+
+    def read_undo(root, backups):
+        seen.append(('read', root))
+        return {'entries': [{'kind': k} for k in stacks.get(root, [])]}
+
+    def undo_last(root, backups, **k):
+        seen.append(('undo', root))
+        stacks[root].pop()
+    monkeypatch.setattr(suite_engine, 'read_undo', read_undo)
+    monkeypatch.setattr(suite_engine, 'undo_last', undo_last)
+    return seen
+
+
+@pytest.mark.colours
+def test_restore_after_the_button_undoes_every_game_the_button_touched(fresh, web, monkeypatch):
+    home, hajdeo_root, ctl, api = fresh
+    hilals, vram, hajdeo = _all_three(home, ctl)
+    _games(monkeypatch, {'hilals': 'one', 'hajdeo': 'one', B.VRAM: 'two'})
+    api.setup_utah()
+    settle(ctl)
+    assert {r['root'] for r in ctl.prefs['setup']['utah_colours']['roots']} == {'/games/one', '/games/two'}
+    # the game pointed at now is a third one: Restore must not touch it
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self, build=None: '/games/third')
+    stacks = {'/games/one': ['utah-colours'], '/games/two': ['utah-colours', 'utah-colours'], '/games/third': ['utah-colours']}
+    seen = _fake_suite(monkeypatch, stacks)
+    ctl.parts['setup']._run_utah_restore()
+    settle(ctl)
+    assert stacks == {'/games/one': [], '/games/two': [], '/games/third': ['utah-colours']}
+    assert all(root != '/games/third' for _, root in seen)
+    for b in (hilals, vram, hajdeo):
+        assert dds_names(b) == []                                    # the textures of all three builds are gone
+    assert 'Stock game colours restored: 3 Utah colour changes undone' in ctl.status['text']
+    assert ctl.status['tone'] == 'good', ctl.status
+    assert 'utah_colours' not in ctl.prefs['setup'] and ctl.prefs['setup']['utah_restored'] is True
+
+
+@pytest.mark.colours
+def test_restore_names_a_game_it_could_not_undo_and_keeps_the_record(fresh, web, monkeypatch):
+    home, hajdeo_root, ctl, api = fresh
+    hilals, vram, hajdeo = _all_three(home, ctl)
+    _games(monkeypatch, {'hilals': 'one', 'hajdeo': 'one', B.VRAM: 'two'})
+    api.setup_utah()
+    settle(ctl)
+    stacks = {'/games/one': ['utah-colours'], '/games/two': ['utah-colours', 'scorebug']}
+    _fake_suite(monkeypatch, stacks)
+    ctl.parts['setup']._run_utah_restore()
+    settle(ctl)
+    assert stacks['/games/one'] == [] and stacks['/games/two'] == ['utah-colours', 'scorebug']
+    assert ctl.status['tone'] == 'caution'
+    assert '/games/two: A newer Suite change is in the way' in ctl.status['text']
+    assert '1 Utah colour change undone' in ctl.status['text']
+    assert ctl.prefs['setup']['utah_colours']['applied'] is True          # kept: Restore can be pressed again
+
+
+def test_restore_without_a_recorded_game_never_acts_on_the_current_one(fresh, web, monkeypatch):
+    home, hajdeo_root, ctl, api = fresh
+    ctl.remember(setup={'utah_colours': {'applied': True, 'when': 'then'}})      # no root recorded
+    monkeypatch.setattr(setup_ctl.SetupCtl, '_utah_game_root', lambda self, build=None: '/games/now')
+    seen = _fake_suite(monkeypatch, {'/games/now': ['utah-colours']})
+    ctl.parts['setup']._run_utah_restore()
+    settle(ctl)
+    assert seen == []
+    assert 'did not record which game folder' in ctl.status['text'] and ctl.status['tone'] == 'caution'

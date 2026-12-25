@@ -1221,7 +1221,7 @@ class SetupCtl(Part):
             return recheck
 
         def work():
-            targets = [b for b in c.builds.all() if b.id in ('hilals', builds.VRAM)]
+            targets = [b for b in self._button_targets() if os.path.isdir(b.user_dir)]
             tex = {'restored': [], 'removed': [], 'skipped': []}
             try:
                 entries_ = utah_bundle.entries(verify_hashes=False)
@@ -1233,47 +1233,54 @@ class SetupCtl(Part):
                 stats = utah_bundle.restore_folder(dest, entries_, backup_dir=backup_dir)
                 for key in ('restored', 'removed', 'skipped'):
                     tex[key] += stats.get(key) or []
+            # the colours: every game folder the Utah update recorded, never the one pointed at now
             state = (c.prefs.get('setup') or {}).get('utah_colours') or {}
-            root = state.get('root') or self._utah_game_root()
-            colour_problem = ''
-            colour_done = 0
-            if state.get('applied') and root:
-                from . import suite_engine
+            recorded = []
+            for root in [r.get('root') for r in state.get('roots') or [] if isinstance(r, dict)] + [state.get('root')]:
+                if root and not any(self._same_path(root, r) for r in recorded):
+                    recorded.append(root)
+            problems, colour_done = [], 0
+            if state.get('applied') and not recorded:
+                problems.append('Overtime did not record which game folder the colours were applied to, so they were not '
+                                'touched. Undo them in Suite -> Mods & restore.')
+            from . import suite_engine
+            backups_dir = paths.app_path(paths.BACKUPS, 'suite')
+            cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
+            build_roots = [b.root for b in c.builds.all()]
+            for root in recorded if state.get('applied') else []:
+                lead = f'{root}: ' if len(recorded) > 1 else ''
                 try:
-                    backups_dir = paths.app_path(paths.BACKUPS, 'suite')
-                    cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
-                    build_roots = [b.root for b in c.builds.all()]
+                    done_here = 0
                     while True:
                         undo = suite_engine.read_undo(root, backups_dir)
                         entries_u = list(undo.get('entries') or [])
                         if not entries_u or entries_u[-1].get('kind') != 'utah-colours':
                             break
-                        suite_engine.undo_last(root, backups_dir, cache_dir=cache_dir,
-                                               build_roots=build_roots)
-                        colour_done += 1
-                    if any(e.get('kind') == 'utah-colours' for e in entries_u):
-                        colour_problem = ('A newer Suite change is in the way; undo or restore it in '
-                                          'Suite -> Mods & restore first.')
-                    elif not colour_done and entries_u:
-                        colour_problem = ('A newer Suite change is in the way; undo or restore it in '
-                                          'Suite -> Mods & restore first.')
+                        suite_engine.undo_last(root, backups_dir, cache_dir=cache_dir, build_roots=build_roots)
+                        done_here += 1
+                    colour_done += done_here
+                    if entries_u and (not done_here or any(e.get('kind') == 'utah-colours' for e in entries_u)):
+                        problems.append(lead + 'A newer Suite change is in the way; undo or restore it in '
+                                        'Suite -> Mods & restore first.')
                 except SuiteError as err:
-                    colour_problem = str(err)
+                    problems.append(lead + str(err))
             return {'textures': {k: sorted(set(v)) for k, v in tex.items()},
-                    'colours': {'done': colour_done, 'problem': colour_problem}}
+                    'colours': {'done': colour_done, 'problem': ' '.join(problems)}}
 
         def done(result):
-            self._set_setup(utah=None, utah_colours=None, utah_restored=True)
-            self._digests.clear()
-            self._utah_need_cache = None
             tex = result['textures']
             col = result['colours']
+            # a colour change that could not be undone stays recorded, so pressing Restore again can finish it
+            self._set_setup(utah=None, utah_colours=None if not col['problem'] else dict(
+                (c.prefs.get('setup') or {}).get('utah_colours') or {}), utah_restored=True)
+            self._digests.clear()
+            self._utah_need_cache = None
             parts = [f"Utah textures removed: {len(tex['removed'])}; previous files put back: {len(tex['restored'])}."]
             if col['done']:
                 parts.append(f"Stock game colours restored: {col['done']} Utah colour "
                              f"{'change' if col['done'] == 1 else 'changes'} undone in the game's databases and arena "
                              'lighting. Nothing changes them again until you press Apply Utah update.')
-            elif col['problem']:
+            if col['problem']:
                 parts.append('Team colours not restored: ' + col['problem'])
             if tex['skipped']:
                 parts.append(f"Left alone (changed by you): {', '.join(tex['skipped'][:6])}")
