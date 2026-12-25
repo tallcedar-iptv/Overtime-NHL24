@@ -14,8 +14,11 @@
 - Confidence is now high, medium or low in the Ratings Model list.
 - If MoneyPuck.com is down, skaters are rated from NHL.com stats alone and marked medium at most. Goalies keep their
   roster rating then.
-- AHL players get a rough rating on a new scale, always marked low confidence. The old scale rated call-ups about 5
-  points too low.
+- AHL ratings are always marked low confidence. The AHL numbers move a rating by at most 3 points, and not at all for
+  players well below the call-up range, so a young AHL player is not lifted to a call-up rating.
+- Running **Check** again after Apply, after copying a slot or after Franchise moved ratings does not add the growth
+  bonus a second time. A player with no NHL Edge numbers is rated with a fit made without them. A goalie with one to
+  three games this season is rated from earlier seasons and his roster rating.
 - Players with no usable numbers keep their rating. The written overall still equals the overall NHL 24 works out from
   the attributes.
 - On a test against a published rating list that was kept out of the fit, the average miss is about 1 point and 97% of

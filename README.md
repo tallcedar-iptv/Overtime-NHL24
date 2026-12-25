@@ -153,7 +153,7 @@ you press **Check**. The ratings are written as card attributes and an overall t
 rating is only a starting point that ages with the player. A slump counts for 80% of the drop, and nobody falls more than 6
 below the season's start. Each rating is marked high, medium or low confidence. Players with 3 or fewer games this season
 or very little recent ice time are rated from earlier seasons and age, and are marked low. AHL players get a rough
-rating, always low confidence. If MoneyPuck.com is down, skaters are rated from NHL.com stats alone and marked medium at
+rating that moves by at most 3 points, always low confidence. If MoneyPuck.com is down, skaters are rated from NHL.com stats alone and marked medium at
 most. Other leagues are left unchanged. The model is built on the Centre Ice rating model ideas (see
 [NOTICE.md](NOTICE.md)). It is an estimate, not an exact copy of any other ratings set.
 
