@@ -242,10 +242,28 @@ def groups_from(features, const):
     return [max(1, min(99, _round(x))) for x in out]
 
 
-def stock_growth(start, age):
-    """The prior from the first roster rating: ratings today run a little above a 2023 roster, young players more."""
+ROSTER_OLD_GAP = 1.5     # the median "model minus roster rating" above which a roster counts as an old one
+ROSTER_OLD_MIN = 30      # ... judged on at least this many players
+
+
+def roster_is_old(diffs):
+    """True when the roster still holds old (2023) ratings: for the players with 20+ games the model's own numbers
+    (no prior) run above their roster ratings by `ROSTER_OLD_GAP` or more at the median.  A roster the model has
+    already written, or a current one, sits at about 0.  Too few players: False (no growth is invented)."""
+    d = sorted(x for x in diffs if x is not None)
+    if len(d) < ROSTER_OLD_MIN:
+        return False
+    mid = (d[(len(d) - 1) // 2] + d[len(d) // 2]) / 2.0
+    return mid >= ROSTER_OLD_GAP
+
+
+def stock_growth(start, age, grow=True):
+    """The prior from the first roster rating: ratings today run a little above a 2023 roster, young players more.
+    `grow` False: the rating is already a current one and is the prior as it is."""
     if start is None:
         return None
+    if not grow:
+        return float(start)
     a = 25.0 if age is None else age
     c0, c1, c2 = K.GROWTH
     return start + c0 + c1 * max(0.0, 25 - a) - c2 * max(0.0, a - 31)
@@ -289,13 +307,30 @@ def _damp(value, S):
 
 
 # --- the entry point ----------------------------------------------------------------------------------------------
+HOLD = 2    # a player whose rating is a current one (no base to compare with) is not moved by this much or less
+
+
 def rate(rec, ref, S=None):
+    """Rate one NHL player from raw data -> Rating (see `_rate`).  `rec['hold']`: the roster's own rating when it is
+    a current one but no stored first-seen rating vouches for it (a copied slot, a lost bases file, Franchise
+    progression): the model's number then only replaces it when it differs by more than HOLD, so a roster the model
+    already wrote does not wander by rounding noise on every run."""
+    out = _rate(rec, ref, S)
+    hold = rec.get('hold')
+    if out.ovr is not None and isinstance(hold, (int, float)) and not isinstance(hold, bool) \
+            and abs(out.ovr - hold) <= HOLD:
+        out.ovr, out.groups = int(round(hold)), None
+    return out
+
+
+def _rate(rec, ref, S=None):
     """Rate one NHL player from raw data -> Rating.  `groups` is None when only an overall could be worked out
     (the caller then moves the player's own attributes to that overall and keeps their shape).
 
     `rec`: {'role': 'F'|'D'|'G', 'pos', 'gp' (games this season), 'mp': [cur, prev, prev2 MoneyPuck rows or None],
     'club': [cur, prev, prev2 NHL.com club rows or None], 'edge': Edge dict or None, 'bio': {birth, height, weight},
     'ahl': [AHL season rows, newest first], 'start': the roster's own first-seen overall or None,
+    'start_grow': False when `start` is already a current rating (no growth is added; default True),
     'mp_down': True when MoneyPuck.com could not be read at all}.
     `ref`: the date to count ages from.  `S`: the season's frozen reference from an earlier run, or None.
     The thin-data rule: three or fewer games this season, or under 5 hours of NHL ice time in three seasons, rates
@@ -309,7 +344,7 @@ def rate(rec, ref, S=None):
     kind = 'mp' if has_mp else 'club'
     main = skater_features(rec, ref, kind=kind)
     if main is None:
-        sg = stock_growth(rec.get('start'), _bio_features(rec.get('bio'), ref)[1])
+        sg = stock_growth(rec.get('start'), _bio_features(rec.get('bio'), ref)[1], rec.get('start_grow', True))
         if sg is None or (rec.get('mp_down') and not any(rec.get('club') or ())):
             return Rating(reasons=['no NHL statistics for this player' if sg is not None else
                                    'no NHL statistics for this player and no roster rating to start from'])
@@ -329,7 +364,7 @@ def rate(rec, ref, S=None):
     if pf is not None:
         prior_groups = dict(zip(SKATER_GROUPS, groups_from(pf[0], const)))
         prior_season = float(ci_overall(role, prior_groups))
-    sg = stock_growth(rec.get('start'), age)
+    sg = stock_growth(rec.get('start'), age, rec.get('start_grow', True))
     if prior_season is None and sg is not None:
         # no earlier seasons (a rookie): the other half of the prior is a league-average player
         prior_season = float(ci_overall(role, dict(zip(SKATER_GROUPS, groups_from(dict(zip(const['features'],
@@ -411,7 +446,7 @@ def goalie_features(rec, ref):
 def _rate_goalie(rec, ref, S):
     feats, gp3, ahl_gp, age = goalie_features(rec, ref)
     gp = _f(rec.get('gp'))
-    sg = stock_growth(rec.get('start'), age)
+    sg = stock_growth(rec.get('start'), age, rec.get('start_grow', True))
     if (gp3 <= 0 and ahl_gp <= 0) or (rec.get('mp_down') and gp3 <= 0):
         if sg is None:
             return Rating(reasons=['no goalie statistics for this player'])
@@ -487,6 +522,11 @@ def rate_ahl(rec, ref, S=None):
     if not f['has_start']:
         return Rating(reasons=['no roster rating to start from'])
     start = float(rec['start'])
+    if not rec.get('start_grow', True):
+        # The roster rating is already a current one (the model wrote it earlier, or the roster is up to date): the
+        # numbers here would move it again on every run, so it stays.
+        return Rating(ovr=_round(start), groups=None, tier='ahl', confidence='low',
+                      reasons=['AHL player: the roster rating is already a current one and stays'])
     const = K.AHL['G' if role == 'G' else 'skater']
     value = 0.0     # what the AHL numbers add or take away, against the call-ups the model was fitted on
     for name, mu, sd, c in zip(const['features'], const['mu'], const['sd'], const['coef']):

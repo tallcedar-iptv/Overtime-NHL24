@@ -220,6 +220,15 @@ class RosterUpdateCtl(Part):
             here[k] = {'start': base_start, 'prior_g': dict(r.get('groups') or {}),
                        'written': r.get('new_overall'), 'league': r.get('league', ''),
                        'S': r.get('S'), 'season': r.get('season', '')}
+            valid = prev.get('written') == r.get('overall') and 'start' in prev
+            if valid:                           # the same first-seen start: its growth flag and season stay
+                for key in ('grow', 'since'):
+                    if key in prev:
+                        here[k][key] = prev[key]
+            else:
+                if r.get('grow') is False:
+                    here[k]['grow'] = False    # the start was already a current rating: no growth, ever
+                here[k]['since'] = r.get('season', '')   # the season the start was first seen in
         if here != (all_bases.get(place) or {}):
             all_bases[place] = here
             self._bases_cache = all_bases

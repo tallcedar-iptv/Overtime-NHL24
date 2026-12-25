@@ -234,7 +234,7 @@ evaluated by the model, NHL/AHL plus outside scope) and `ratings_outside` (ECHL/
 left unchanged), so the app can show total evaluated, NHL/AHL modelled and other leagues unchanged without inflating
 the skipped count; the plan's outside-scope note is included in `notes`.
 
-**Rating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status, confidence, reason, attrs, notes, tier, S, season}`. One raw-stat rating row (the same shape as **CiRating** below): `league` is `'NHL'` or `'AHL'`, `overall` the current overall, `new_overall` the model target, `groups` the six skater or three goalie groups, `status` `change`/`same`/`skipped`, `confidence` `high`/`medium`/`low`, `attrs` the changed card attributes in card order, `notes` the plain notes. A `change` row is one tickable `Change` with key `rating:<id>`.
+**Rating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status, confidence, reason, attrs, notes, tier, S, season, grow}`. One raw-stat rating row (the same shape as **CiRating** below): `league` is `'NHL'` or `'AHL'`, `overall` the current overall, `new_overall` the model target, `groups` the six skater or three goalie groups, `status` `change`/`same`/`skipped`, `confidence` `high`/`medium`/`low`, `attrs` the changed card attributes in card order, `notes` the plain notes. A `change` row is one tickable `Change` with key `rating:<id>`.
 
 **Change**: `{key, switch, kind, id, name, position, team, text, reason}`. `team` is the NHL code it concerns, `text` the
 whole change in words (`'Toronto -> Montreal'`), `id` is `None` for a player to be made. `kind`: `move create release number letter
@@ -278,7 +278,14 @@ a ridge model on z-scores clipped at +/-3 to the six groups; each group is round
 the overall.
 **Prior and thin data.** `prior` is the mean of the roster's first-seen rating plus a growth term (`+2.08`, `+2.18` per
 year under 25, `-0.50` per year over 31) and the same model run on the two earlier seasons only (a league-average player
-when there are none). A player with three games or fewer this season, or under 5 hours of NHL ice time in three
+when there are none). Growth is added once, to the first-seen (original) rating: `bases.json` keeps that `start`, the
+season it was first seen in (`since`) and `grow` (False when growth was not added). A player the bases do not vouch for
+(no entry, or `written` no longer equals his overall: a copied slot, a lost file, Franchise progression) has his
+current rating as the start; growth is added to it only when the whole roster still looks old, meaning the model's own
+numbers for the NHL skaters with 20+ games run at least 1.5 above their ratings at the median (30 players at least:
+`ratings_model.roster_is_old`), and the model's number replaces such a current rating only when it differs by more than
+2 (`HOLD`), so planning again after an Apply does not move the roster by rounding noise. AHL players of a current roster
+are kept as they are. A player with three games or fewer this season, or under 5 hours of NHL ice time in three
 seasons, gets the prior and never the shrunk new numbers (low confidence, with the reason). Otherwise the result is
 `gp / (gp + 3)` of the model plus the rest of the prior.
 **Weekly behaviour.** `S`, the season's reference, is the prior at the first run of a season; it is kept in
@@ -339,8 +346,8 @@ is `{season, weeks, source, row_count, total_rows, outside, warning_count, warni
 NHL/AHL row count (`len(rows)`), `total_rows` all rated roster players and `outside` the out-of-scope count.
 
 **CiRating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status,
-confidence, reason, attrs, notes, tier, S, season}`. `tier` is `model`, `blend`, `prior` or `ahl` (empty on a kept row);
-`S` and `season` are the season's frozen reference and its label, kept in `rosterupdate/bases.json`. `id` is the roster player id, `nhl_id` the NHL.com id for NHL rows (`None` for AHL),
+confidence, reason, attrs, notes, tier, S, season, grow}`. `tier` is `model`, `blend`, `prior` or `ahl` (empty on a kept row);
+`S` and `season` are the season's frozen reference and its label, kept in `rosterupdate/bases.json`; `grow` is False when the start was already a current rating, so no growth was added to it. `id` is the roster player id, `nhl_id` the NHL.com id for NHL rows (`None` for AHL),
 `league` `'NHL'` or `'AHL'`, `overall` the current roster overall, `new_overall` the target, `status` one of
 `change`/`same`/`skipped`/`unmatched`, `confidence` `'high'`, `'medium'` or `'low'` (`low` for few games, little ice time, the prior path and every AHL player), `groups` the six skater or three goalie groups (empty when skipped), `attrs` entries `{key, label, old, new}`
 (changed attributes only, in card order), and `notes` plain notes (low games, prior season used, no Edge, changed by
