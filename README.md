@@ -212,7 +212,8 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 
 - The Ratings Model is an estimate. On a test against a published rating list kept out of its fit, the average miss is
   about 1 point and 97% of players are within 3. Goalies are less close than skaters. AHL ratings are rough and low
-  confidence.
+  confidence. After a Franchise season moves ratings, **Check** proposes to move those players back toward the model's
+  number; untick them in the preview to keep the progression.
 - NHL 24 Franchise works out each player's overall from his attributes. Overtime writes attributes that match the
   overall, but a Franchise already in progress keeps its own ratings. Start a new Franchise from the saved roster. For a
   roster saved with an older version, press **Check roster...**, then **Make Franchise-ready**.

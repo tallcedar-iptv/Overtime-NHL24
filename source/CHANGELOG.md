@@ -5,7 +5,7 @@
 ### Ratings Model
 - **Roster + ratings** now rates every NHL and AHL player from raw stats: MoneyPuck.com, NHL Edge, NHL.com and the AHL
   feed. This includes players with no rating anywhere else. The rating your roster had when you first used the app is
-  only an ageing starting point. The model is built on the Centre Ice rating model ideas (see NOTICE.md).
+  only the starting point; it is adjusted for age. The model is built on the Centre Ice rating model ideas (see NOTICE.md).
 - The numbers are fetched only when you press **Check**. Other leagues (ECHL, Europe, junior, free agents) are left as
   they are.
 - A slump counts for 80% of the drop, and nobody falls more than 6 below the season's starting overall.
@@ -16,9 +16,16 @@
   roster rating then.
 - AHL ratings are always marked low confidence. The AHL numbers move a rating by at most 3 points, and not at all for
   players well below the call-up range, so a young AHL player is not lifted to a call-up rating.
-- Running **Check** again after Apply, after copying a slot or after Franchise moved ratings does not add the growth
-  bonus a second time. A player with no NHL Edge numbers is rated with a fit made without them. A goalie with one to
-  three games this season is rated from earlier seasons and his roster rating.
+- The age growth bonus is decided one player at a time. A player the app has already rated keeps his original starting
+  rating, so **Check** after a hand edit, a Franchise season or a restored save does not add growth again. A roster from
+  the game's stock files still gets growth in preseason and in the first weeks of the season, and when only some clubs
+  were applied.
+- A rating you changed by hand, or that moved in Franchise, is replaced by the model's number only when the two differ
+  by more than 1 point. After Franchise progression of 2 points or more, **Check** proposes to move those players back
+  toward the model's number; untick them in the preview to keep the progression.
+- A player with no NHL Edge numbers is rated with a fit made without them. A goalie with one to three games this season
+  is rated from earlier seasons and his roster rating. A call-up or demotion between the NHL and the AHL keeps the
+  player's starting rating. The saved ratings data of deleted roster slots is cleaned up.
 - Players with no usable numbers keep their rating. The written overall still equals the overall NHL 24 works out from
   the attributes.
 - On a test against a published rating list that was kept out of the fit, the average miss is about 1 point and 97% of
