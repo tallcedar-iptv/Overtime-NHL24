@@ -79,13 +79,13 @@ class Controller:
         finally:
             self._release()
 
-    def job(self, text, work, done=None, failed=None, expected=()):
+    def job(self, text, work, done=None, failed=None, expected=(), progress=-1):
         """work() in a background thread with the busy flag held and `text` on the Help bar. Then done(result), or
         failed(message); without `failed` the message goes to the Help bar in red. `expected`: exception types whose
         text is already plain words (anything else is written to error.log first). Returns the thread; raises Busy
-        when another job runs."""
+        when another job runs. `progress`: where the bar starts, for a job that goes on where another stopped."""
         self._claim(text)
-        self.say(text, 'info', -1)
+        self.say(text, 'info', progress)
 
         def clear_leftover():
             # The job said nothing final: its start line or its last progress line ("Decoding texture...") must not stay.

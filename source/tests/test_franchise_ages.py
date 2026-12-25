@@ -114,7 +114,7 @@ def test_check_is_a_dry_run(app):
     before, on_disk = app.bytes(), disk(app)
     view = check(app)
     r = view['report']
-    assert view['calendar'] == 'real' and 'Real birth dates' in view['text']
+    assert view['calendar'] == 'real' and 'Not applied yet' in view['text']
     assert r['move'] > 8000 and r['young_after'] < r['young_now'] and not r['blocked']
     mc = next(x for x in r['samples'] if x['name'] == 'Connor McDavid')
     assert (mc['before'], mc['after']) == (26, 29) and mc['real'] == players.age(MCDAVID)

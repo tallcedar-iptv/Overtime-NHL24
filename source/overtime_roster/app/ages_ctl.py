@@ -17,7 +17,7 @@ from nhl24_core import players, prospect_update, timeshift
 from .registry import Part
 
 SAMPLES = ('McDavid', 'Bedard', 'Celebrini', 'Crosby', 'Matthews', 'MacKinnon', 'Makar', 'Ovechkin')
-SHOWN = 8       # names in one warning
+SHOWN = 3       # names in one warning
 
 
 class Calendar:
@@ -359,26 +359,23 @@ class AgesCtl(Part):
             report = {k: v for k, v in report.items() if k != 'state'} if report else None
             tone = 'caution'
             if cal.state == 'unknown':
-                text = ('The app cannot tell which calendar this roster is on: it finds too few well-known players, or '
-                        'they disagree. Nothing is moved, and ages are shown as the roster stores them.')
+                text = 'The app cannot tell which birth dates this roster uses, so it leaves them alone.'
             elif cal.state == 'mixed':
                 n = sum(1 for years in cal.others.values() if years == 0)
-                text = (f"Franchise calendar, but {_count(n)} added since still {'has' if n == 1 else 'have'} real birth "
-                        'dates. Check, then Apply.')
+                text = f"{_count(n)} added since still {'has' if n == 1 else 'have'} real birth dates. Check, then Apply."
             elif cal.state == 'real':
-                text = (f"Real birth dates. A new Franchise starts in 2023, so players there are {target} years younger "
-                        'than today.')
+                text = f'Not applied yet: players are {target} years too young in a new Franchise.'
                 if cal.others:
                     text += (f" {_count(len(cal.others), 'prospect')} added by the prospects update "
                              f"{'is' if len(cal.others) == 1 else 'are'} already on Franchise's calendar.")
             elif cal.offset == target:
                 tone = 'good'
-                text = (f'Franchise calendar: birth dates are moved {target} years back, so ages in a new Franchise are '
-                        'meant to match real ages. This app still shows real ages and birth dates.')
+                text = 'Already applied: ages in a new Franchise match real life. No need to run it again.'
             else:
                 text = (f'Birth dates are moved {cal.offset} years back, but this season needs {target}. Check, then '
                         'Apply.')
             return {'open': True, 'busy': busy, 'roster': s.name, 'calendar': cal.state, 'text': text, 'tone': tone,
+                    'unsaved': any(not e['undone'] for e in s.pending()),
                     'report': report,
                     'can': {'check': not busy and cal.state != 'unknown',
                             'apply': bool(report and report['move'] and not report['blocked'] and not busy),
