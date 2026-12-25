@@ -25,7 +25,11 @@ Apply and Undo.
   - `merge_prospects(low, high)` — precedence merge preserving provenance, merging seasons/rankings/tournaments by
     their natural keys;
   - `import_csv_folder(folder, base_dataset=None)` — upserts the four flat CSV templates (`prospects.csv`,
-    `season_stats.csv`, `rankings.csv`, `tournaments.csv`) into a valid canonical dataset;
+    `season_stats.csv`, `rankings.csv`, `tournaments.csv`) into a valid canonical dataset; idempotent, blank cells
+    keep existing facts, every bad cell reported as `file:line: column` (see `docs/PROSPECT_CSV_IMPORT.md` and the
+    templates in `docs/prospect_csv_templates/`);
+  - `canonical_league_id(league_id, league_name=None)`, `unknown_leagues(dataset)`, `name_parts(...)` and
+    `find_duplicates(dataset)` — league spellings, game name split and one-player-two-records detection;
   - `dataset_summary(dataset)` and `dataset_hash(data)`.
 - `nhl24_core/prospect_update.py` — headless game apply on an open roster `World`:
   `load_plan()`, `preview(world, dataset=...)`, `apply(world, plan_or_dataset, skip=...)`. It creates
