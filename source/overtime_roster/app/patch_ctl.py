@@ -571,7 +571,7 @@ class PatchCtl(Part):
         self._stop.clear()
         self.run = {'id': ident, 'can_cancel': can_cancel}
         try:
-            c.job(text, body, after, failed, expected=(gh.ReleaseError,))
+            c.job(text, body, after, failed, expected=(gh.ReleaseError,), progress=progress)
         except BaseException:
             self.run = None
             raise

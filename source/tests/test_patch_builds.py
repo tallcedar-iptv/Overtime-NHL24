@@ -656,3 +656,22 @@ def test_an_update_is_one_bar_from_the_download_to_the_files_put_in(app, web, mo
     settle(ctl)
     assert ctl.status['tone'] == 'good' and shown == sorted(shown) and max(shown) <= 1
     assert shown[0] <= patch_ctl.GOT < shown[-1]
+
+
+def test_putting_the_files_in_goes_on_from_where_the_download_stopped(app, web, monkeypatch):
+    """Once the bar shows a share, the second job of an update (putting the files in) starts where the download left it,
+    not with the "running, no end known" bar."""
+    _root, ctl, api = app
+    checked(ctl, api)
+    shown, say = [], ctl.say
+
+    def record(text, tone='info', progress=None, amount=None):
+        if progress is not None:
+            shown.append(progress)
+        say(text, tone, progress, amount)
+    monkeypatch.setattr(ctl, 'say', record)
+    api.patch_update('hajdeo')
+    settle(ctl)
+    assert ctl.status['tone'] == 'good'
+    started = next(i for i, x in enumerate(shown) if x >= 0)
+    assert all(x >= 0 for x in shown[started:]), shown
