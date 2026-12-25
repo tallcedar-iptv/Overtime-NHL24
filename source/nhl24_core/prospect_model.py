@@ -435,13 +435,21 @@ def _skater(player, group, seasons, confidence):
         gp_cur_eff = gp_cur
         if nhle_prev is not None and gp_cur < 10:
             base_nhle = 0.5 * nhle_cur + 0.5 * nhle_prev
+        elif nhle_prev is not None and gp_prev > 0:
+            # A short prior season (under 10 games) still counts, with the same 70/30 games weighting as a full one
+            # (without its 0.85 cap), so the blend does not jump when the prior season reaches 10 games.
+            w_short = min(1.0, (0.70 * gp_cur) / (0.70 * gp_cur + 0.30 * gp_prev))
+            base_nhle = w_short * nhle_cur + (1 - w_short) * nhle_prev
 
-    # Exposure shrinkage to the league expectation when the sample is small.
+    # Exposure shrinkage to the league expectation when the current sample is small, by all the games behind the
+    # estimate.  It used to apply only with no prior season at all, so 5 weak prior games switched it off and rated a
+    # hot 12-game start higher (peak 92) than the same start with no prior season (peak 85).
     expect = _expect_nhle(league_cur, group)
     if gp_cur < 10 and gp_prev < 10:
         base_nhle = expect
-    elif gp_cur < 20 and nhle_prev is None:
-        base_nhle = expect + (base_nhle - expect) * (gp_cur / (gp_cur + 12.0))
+    elif gp_cur < 20:
+        games = gp_cur + (gp_prev if nhle_prev is not None else 0.0)
+        base_nhle = expect + (base_nhle - expect) * (games / (games + 12.0))
 
     # Trend / adaptation: reward big positive swings and first-year adaptation above league average; damp negatives.
     adapt = 0.0
