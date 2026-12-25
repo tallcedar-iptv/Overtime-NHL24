@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import csv
 import datetime as _dt
+import difflib
 import hashlib
+import io
 import json
 import math
 import os
@@ -206,6 +208,10 @@ def validate_dataset(data):
             if pid in ids:
                 errors.append(f'prospects[{i}].prospect_id: duplicate {pid}')
             ids.add(pid)
+            ident = item.get('identity') if isinstance(item.get('identity'), dict) else {}
+            born, year = str(ident.get('birth_date') or ''), ident.get('birth_year')
+            if born and year is not None and born[:4] != str(year):
+                errors.append(f'prospects[{i}].identity.birth_year: {year} does not agree with birth_date {born}')
             for j, prov in enumerate(item.get('provenance') or []):
                 sid = prov.get('source_id') if isinstance(prov, dict) else None
                 if sid and credit_ids and sid not in credit_ids:
@@ -239,6 +245,28 @@ def dataset_hash(data):
         clean['prospects'].append(p)
     text = json.dumps(clean, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+# --- birth facts --------------------------------------------------------------------------------------------------
+YEAR_ONLY_DAY = '07-01'         # the middle of the year: an estimate, never stored in a record
+
+
+def birth_for_game(identity):
+    """(date for calculations or the game, estimated) from a record's identity. A record with only `birth_year`
+    gives the middle of that year and True; with neither it gives (None, False)."""
+    born, year = (identity or {}).get('birth_date'), (identity or {}).get('birth_year')
+    if born:
+        return born, False
+    if year:
+        return f'{int(year):04d}-{YEAR_ONLY_DAY}', True
+    return None, False
+
+
+def draft_class_of(born, year):
+    """The first NHL draft a player is old enough for (18 by September 15), from his date or only his year."""
+    if born:
+        return int(born[:4]) + (18 if born[5:] <= '09-15' else 19)
+    return int(year) + 18
 
 
 # --- canonical facts -> model input ------------------------------------------------------------------------------
@@ -313,14 +341,78 @@ def _weight_lb(kg):
     return int(round(value * 2.20462)) if value else None
 
 
+_SUMMED = ('gp', 'goals', 'assists', 'points', 'pim', 'shots_against', 'goals_against', 'saves', 'minutes', 'wins',
+           'losses', 'ot_losses', 'shutouts')
+_SCORING = ('goals', 'assists', 'points')
+
+
+def _row_league(row):
+    return canonical_league_id(row.get('league_id'), row.get('league_name')) or str(row.get('league_id') or '').lower()
+
+
+def _games(row):
+    return int(row.get('gp') or 0)
+
+
+def _total(rows):
+    """The sum of several stints in one league; rates are averaged by games."""
+    main = max(rows, key=_games)
+    if len(rows) == 1:
+        return main
+    out = dict(main)
+    for key in _SUMMED:
+        values = [r.get(key) for r in rows]
+        if any(v is not None for v in values):
+            out[key] = sum(v or 0 for v in values)
+    for key in ('sv_pct', 'gaa'):
+        known = [(r[key], _games(r)) for r in rows if r.get(key) is not None]
+        if known:
+            out[key] = round(sum(v * gp for v, gp in known) / sum(gp for _v, gp in known), 4)
+    return out
+
+
+def season_totals(prospect):
+    """One regular-season row per season with games, newest first: what the model and the derived features read.
+
+    The same stats listed twice (one league under two spellings, one team) count once; stints with two teams of a
+    league add up; a season split between leagues is put on the scale of the one with the most games, so its NHL
+    equivalency is the games-weighted one (a goalie keeps that league's games only).
+    """
+    listed = {}
+    for row in prospect.get('seasons', []):
+        if row.get('season_type') != 'regular_season' or _games(row) <= 0:
+            continue
+        row = dict(row)
+        if row.get('points') is None and (row.get('goals') is not None or row.get('assists') is not None):
+            row['points'] = (row.get('goals') or 0) + (row.get('assists') or 0)
+        key = (str(row.get('season') or ''), _row_league(row), _norm_team_name(row.get('team')))
+        if key not in listed or _games(row) > _games(listed[key]):
+            listed[key] = row
+    seasons = {}
+    for (season, league, _team), row in listed.items():
+        seasons.setdefault(season, {}).setdefault(league, []).append(row)
+    goalie = str((prospect.get('identity') or {}).get('position_group')) == 'G'
+
+    def factor(row):
+        return LEAGUE_FACTORS.get(_model_league(row.get('league_id'), row.get('league_name')),
+                                  LEAGUE_FACTORS['UNKNOWN'])
+    out = []
+    for season in sorted(seasons, reverse=True):
+        leagues = sorted((_total(rows) for rows in seasons[season].values()), key=_games, reverse=True)
+        main = leagues[0]
+        if len(leagues) > 1 and not goalie:
+            main = dict(main)
+            for key in _SCORING:
+                main[key] = sum((r.get(key) or 0) * factor(r) for r in leagues) / factor(leagues[0])
+            main['gp'] = sum(_games(r) for r in leagues)
+        out.append(main)
+    return out
+
+
 def _model_seasons(prospect):
     out = []
-    for row in prospect.get('seasons', []):
-        if row.get('season_type') != 'regular_season':
-            continue
-        gp = int(row.get('gp') or 0)
-        if gp <= 0:
-            continue
+    for row in season_totals(prospect):
+        gp = _games(row)
         goals, assists = row.get('goals'), row.get('assists')
         out.append({
             'season': row.get('season'),
@@ -391,9 +483,9 @@ def canonical_to_model_player(prospect, derived=None):
                 if svs:
                     total_gp = sum(gp for _sv, gp in svs)
                     flags['wjc_sv_pct'] = sum(sv * gp for sv, gp in svs) / total_gp
-    # Missing birth dates are estimated from the draft class year for the age curve only;
-    # the canonical record stays null and the derived flags mark missing_birth_date.
-    birth = ident.get('birth_date') or f'{int(target_year) - 18}-01-01'
+    # Without a full birth date the age curve uses the estimate (his birth year, else the draft class year);
+    # the canonical record stays null and the derived flags say which it is.
+    birth = birth_for_game(ident)[0] or f'{int(target_year) - 18}-01-01'
     player = {
         'id': prospect.get('prospect_id'), 'name': ident.get('name'),
         'position': _model_position(ident.get('position')),
@@ -501,6 +593,10 @@ def same_person_names(first_a, last_a, first_b, last_b):
     return same_first(fa, fb)
 
 
+def _norm_team_name(text):
+    return re.sub(r'[^a-z0-9]', '', _plain(text))
+
+
 def _record_weight(p):
     rows = [r for r in p.get('seasons', []) if r.get('season_type') == 'regular_season']
     latest = max((str(r.get('season') or '') for r in rows), default='')
@@ -540,6 +636,24 @@ def find_duplicates(dataset):
                 kept.append((p.get('prospect_id'), (first, last)))
             else:
                 out.append((owner, p.get('prospect_id')))
+    # A record with only a birth year is the one of that year with exactly the same name.
+    merged = {dup for _kept, dup in out}
+    named = {}
+    ranked = sorted((p for p in dataset.get('prospects', []) if p.get('prospect_id') not in merged),
+                    key=lambda p: str(p.get('prospect_id')))
+    ranked.sort(key=_record_weight, reverse=True)           # dated records come first
+    for p in ranked:
+        ident = p.get('identity') or {}
+        born, year = ident.get('birth_date'), ident.get('birth_year')
+        year = int(born[:4]) if born else year
+        if not year:
+            continue
+        first, last = name_parts(ident.get('name'), ident.get('first_name'), ident.get('last_name'))
+        key = (year, _token_key(first), surname_key(last))
+        if key not in named:
+            named[key] = p.get('prospect_id')
+        elif not born:
+            out.append((named[key], p.get('prospect_id')))
     return sorted(out, key=lambda pair: str(pair[1]))
 
 
@@ -553,13 +667,6 @@ def _age_decimal(born, on_year, on_month=9, on_day=15):
     except (TypeError, ValueError):
         return None
     return round((on - b).days / 365.2425, 2)
-
-
-def _season_rows(prospect):
-    rows = [r for r in prospect.get('seasons', []) if r.get('season_type') == 'regular_season'
-            and int(r.get('gp') or 0) > 0]
-    rows.sort(key=lambda r: (str(r.get('season') or ''), int(r.get('gp') or 0)), reverse=True)
-    return rows
 
 
 def _season_nhle(row, group):
@@ -615,7 +722,7 @@ def derive_features(dataset, computed_at=None):
     as_of = out.get('as_of_date') or stamp[:10]
     primary_nhle_by_league = {}
     for p in out.get('prospects', []):
-        rows = _season_rows(p)
+        rows = season_totals(p)
         if rows:
             nhle, _factor = _season_nhle(rows[0], (p.get('identity') or {}).get('position_group'))
             if nhle is not None:
@@ -629,7 +736,7 @@ def _derive_one(prospect, as_of, stamp, cohorts):
     ident = prospect.get('identity') or {}
     status = prospect.get('status') or {}
     group = ident.get('position_group') or 'F'
-    rows = _season_rows(prospect)
+    rows = season_totals(prospect)
     current = rows[0] if rows else None
     prior = None
     if current:
@@ -639,8 +746,9 @@ def _derive_one(prospect, as_of, stamp, cohorts):
                 break
     flags = []
     if ident.get('birth_date') is None:
-        flags.append('missing_birth_date')
-    if current and sum(1 for r in rows if r.get('season') == current.get('season')) > 1:
+        flags.append('birth_year_only' if ident.get('birth_year') else 'missing_birth_date')
+    if current and sum(1 for r in prospect.get('seasons', []) if r.get('season_type') == 'regular_season'
+                       and r.get('season') == current.get('season')) > 1:
         flags.append('multiple_rows_primary_season')
     if current is None:
         flags.append('no_regular_season_stats')
@@ -853,11 +961,26 @@ def merge_prospects(low, high):
     return out
 
 
-def _csv_rows(path):
-    if not path.exists():
-        return []
-    with path.open('r', encoding='utf-8-sig', newline='') as fh:
-        return list(csv.DictReader(fh))
+CSV_MAX_BYTES = 5 * 1024 * 1024
+CSV_MAX_ROWS = 20000
+CSV_MAX_REPORTED = 50
+CSV_TEMPLATES = ('prospects.csv', 'season_stats.csv', 'rankings.csv', 'tournaments.csv')
+CSV_TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'prospect_csv_templates')
+# Columns a file must have, besides the optional ones its template lists.
+CSV_REQUIRED = {'prospects.csv': ('prospect_id',), 'season_stats.csv': ('prospect_id', 'season', 'league_id'),
+                'rankings.csv': ('prospect_id', 'rank'), 'tournaments.csv': ('prospect_id',)}
+CSV_DATE_COLUMNS = ('birth_date', 'as_of_date', 'published_date')
+# The templates' example rows: ids that start with this, under these names. They are never imported.
+EXAMPLE_PREFIX = 'example-'
+EXAMPLE_NAMES = ('example forward', 'example goalie')
+ROSTER_STATUSES = ('undrafted_amateur', 'drafted_amateur', 'nhl_roster', 'ahl_roster', 'other_pro', 'retired',
+                   'unknown')
+TEAM_LEVELS = ('junior', 'ncaa', 'euro_pro', 'euro_junior', 'ahl', 'nhl', 'other', 'unknown')
+DRAFT_STATUSES = ('not_drafted', 'drafted', 'rights_expired', 'unknown')
+POSITIONS = ('C', 'LW', 'RW', 'F', 'D', 'LD', 'RD', 'G')
+_ID_RE = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9]{4}$')
+_SEASON_RE = re.compile(r'^([0-9]{4})-([0-9]{2})$')
+_SLASH_DATE_RE = re.compile(r'^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$')
 
 
 def _clean(value):
@@ -865,34 +988,6 @@ def _clean(value):
         return None
     text = str(value).strip()
     return text if text != '' else None
-
-
-def _int_or_none(value):
-    value = _clean(value)
-    if value is None:
-        return None
-    try:
-        return int(float(value))
-    except ValueError:
-        return None
-
-
-def _float_or_none(value):
-    value = _clean(value)
-    if value is None:
-        return None
-    try:
-        out = float(value)
-        return out if math.isfinite(out) else None
-    except ValueError:
-        return None
-
-
-def _bool_or_none(value):
-    value = _clean(value)
-    if value is None:
-        return None
-    return value.lower() in ('1', 'true', 'yes', 'y')
 
 
 class CsvImportError(ValueError):
@@ -903,9 +998,108 @@ class CsvImportError(ValueError):
         self.problems = list(problems or [message])
 
 
-CSV_MAX_REPORTED = 50
-_DATE_RE = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-_SEASON_RE = re.compile(r'^[0-9]{4}-[0-9]{2}$')
+def _decode(data):
+    """The text of a CSV file as Excel and editors save it; ValueError with a plain reason otherwise."""
+    if data[:4] in (b'PK\x03\x04', b'\xd0\xcf\x11\xe0'):
+        raise ValueError(': this is an Excel workbook, not a CSV file. In Excel use Save As, "CSV UTF-8".')
+    if data[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        try:
+            return data.decode('utf-16')
+        except UnicodeDecodeError:
+            raise ValueError(': this is not a text file. Save it as "CSV UTF-8".') from None
+    if b'\0' in data:
+        raise ValueError(': this is not a text file. Save it as "CSV UTF-8".')
+    try:
+        return data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        pass
+    try:
+        return data.decode('cp1252')            # Excel's plain "CSV (Comma delimited)" on Windows
+    except UnicodeDecodeError as err:
+        line = data[:err.start].count(b'\n') + 1
+        raise ValueError(f':{line}: a character here cannot be read. Save the file as "CSV UTF-8".') from None
+
+
+def _header_key(text):
+    return re.sub(r'\s+', '_', str(text or '').strip().lower())
+
+
+def _template_columns(name):
+    with open(os.path.join(CSV_TEMPLATES_DIR, name), 'r', encoding='utf-8-sig', newline='') as fh:
+        return next(csv.reader(fh))
+
+
+def _csv_rows(path, check):
+    """([(line, {column: cell})], delimiter) for one file; blank rows are left out, problems go to `check`."""
+    name = path.name
+    try:
+        if not path.exists():
+            return [], ','
+        with path.open('rb') as fh:
+            data = fh.read(CSV_MAX_BYTES + 1)
+    except OSError:
+        check.problems.append(f'{name}: could not be read. Close it in Excel or any other program and try again.')
+        return [], ','
+    if len(data) > CSV_MAX_BYTES:
+        check.problems.append(f'{name}: larger than {CSV_MAX_BYTES >> 20} MB, which is not a hand-filled list.')
+        return [], ','
+    try:
+        text = _decode(data)
+    except ValueError as err:
+        check.problems.append(name + str(err))
+        return [], ','
+    if not text.strip():
+        return [], ','
+    skipped = 0
+    first, _, rest = text.partition('\n')
+    if first.strip().lower().startswith('sep='):      # the line Excel reads to pick a separator
+        text, skipped = rest, 1
+        first = text.partition('\n')[0]
+    delimiter = next((d for d in (',', ';', '\t')
+                      if 'prospect_id' in [_header_key(c) for c in next(csv.reader([first], delimiter=d), [])]), None)
+    if delimiter is None:
+        check.problems.append(f'{name}:{skipped + 1}: prospect_id: this column is missing. The first line must hold '
+                              'the column names, as in the templates.')
+        return [], ','
+    reader = csv.reader(io.StringIO(text, newline=''), delimiter=delimiter, strict=True)
+    out, header, line = [], None, skipped + 1
+    try:
+        for cells in reader:
+            at, line = line, skipped + reader.line_num + 1
+            if header is None:
+                header = [_header_key(c) for c in cells]
+                _check_header(name, header, at, check)
+                continue
+            if not any(c.strip() for c in cells):
+                continue
+            if any(c.strip() for c in cells[len(header):]):
+                check.problems.append(f'{name}:{at}: more cells than column names. Put a value that holds '
+                                      f'"{delimiter.strip() or "a tab"}" in double quotes.')
+                continue
+            if len(out) >= CSV_MAX_ROWS:
+                check.problems.append(f'{name}: more than {CSV_MAX_ROWS} rows.')
+                break
+            out.append((at, {k: v for k, v in zip(header, cells) if k}))
+    except csv.Error as err:
+        why = ('a double quote is opened and not closed' if 'unexpected end' in str(err)
+               else 'this line cannot be read (check its double quotes and length)')
+        check.problems.append(f'{name}:{line}: {why}.')
+    return out, delimiter
+
+
+def _check_header(name, header, line, check):
+    known = _template_columns(name)
+    for column in dict.fromkeys(h for h in header if h and header.count(h) > 1):
+        check.problems.append(f'{name}:{line}: {column}: this column is there twice.')
+    missing = [c for c in known if c not in header]
+    for column in header:
+        if column and column not in known:
+            close = difflib.get_close_matches(column, missing, 1, 0.8)
+            if close:
+                check.problems.append(f'{name}:{line}: {column}: not a column of this file; did you mean {close[0]}?')
+    for column in CSV_REQUIRED[name]:
+        if column not in header and not difflib.get_close_matches(column, header, 1, 0.8):
+            check.problems.append(f'{name}:{line}: {column}: this column is missing.')
 
 
 class _CsvChecker:
@@ -913,71 +1107,140 @@ class _CsvChecker:
 
     def __init__(self):
         self.problems = []
+        self.decimal_comma = False
+        self.month_first = None             # how this file writes d/m/y dates, when its other dates show it
 
     def bad(self, where, column, value, message):
         self.problems.append(f'{where}: {column}: {message} (got {value!r})')
 
-    def int_(self, row, column, where, minimum=None):
+    def missing(self, where, column, why='missing'):
+        self.problems.append(f'{where}: {column}: {why}')
+
+    def start_file(self, rows, delimiter):
+        self.decimal_comma = delimiter != ','
+        orders = set()
+        for _line, row in rows:
+            for column in CSV_DATE_COLUMNS:
+                m = _SLASH_DATE_RE.match((row.get(column) or '').strip())
+                if m and (int(m[1]) > 12) != (int(m[2]) > 12):
+                    orders.add(int(m[2]) > 12)
+        self.month_first = orders.pop() if len(orders) == 1 else None
+
+    def _number(self, value):
+        if self.decimal_comma and re.match(r'^-?[0-9]+,[0-9]+$', value):
+            value = value.replace(',', '.')
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError
+        return number
+
+    def int_(self, row, column, where, minimum=None, maximum=None):
         value = _clean(row.get(column))
         if value is None:
             return None
         try:
-            number = float(value)
+            number = self._number(value)
+            if number != int(number):
+                raise ValueError
         except ValueError:
             self.bad(where, column, value, 'expected a whole number')
             return None
-        if not math.isfinite(number) or number != int(number):
-            self.bad(where, column, value, 'expected a whole number')
+        return self._within(int(number), value, column, where, minimum, maximum)
+
+    def float_(self, row, column, where, minimum=None, maximum=None):
+        value = _clean(row.get(column))
+        if value is None:
             return None
+        try:
+            number = self._number(value)
+        except ValueError:
+            self.bad(where, column, value, 'expected a number')
+            return None
+        return self._within(number, value, column, where, minimum, maximum)
+
+    def _within(self, number, value, column, where, minimum, maximum):
         if minimum is not None and number < minimum:
             self.bad(where, column, value, f'must be {minimum} or more')
             return None
-        return int(number)
-
-    def float_(self, row, column, where):
-        value = _clean(row.get(column))
-        if value is None:
-            return None
-        try:
-            number = float(value)
-        except ValueError:
-            self.bad(where, column, value, 'expected a number')
-            return None
-        if not math.isfinite(number):
-            self.bad(where, column, value, 'expected a number')
+        if maximum is not None and number > maximum:
+            self.bad(where, column, value, f'must be {maximum} or less')
             return None
         return number
 
-    def date(self, row, column, where):
+    def date(self, row, column, where, years=(1900, 2100)):
         value = _clean(row.get(column))
         if value is None:
             return None
+        parts = None
+        iso = re.match(r'^([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})$', value)
+        dotted = re.match(r'^([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{4})$', value)
+        slash = _SLASH_DATE_RE.match(value)
+        if iso:
+            parts = int(iso[1]), int(iso[2]), int(iso[3])
+        elif dotted:
+            parts = int(dotted[3]), int(dotted[2]), int(dotted[1])
+        elif slash:
+            a, b, year = int(slash[1]), int(slash[2]), int(slash[3])
+            month_first = True if b > 12 else False if a > 12 else True if a == b else self.month_first
+            if month_first is None:
+                self.bad(where, column, value, 'could be day/month or month/day; write it as YYYY-MM-DD')
+                return None
+            parts = (year, a, b) if month_first else (year, b, a)
         try:
-            if not _DATE_RE.match(value):
-                raise ValueError
-            _dt.date.fromisoformat(value)
-        except ValueError:
+            day = _dt.date(*parts)
+        except (TypeError, ValueError):
             self.bad(where, column, value, 'expected a date as YYYY-MM-DD')
             return None
-        return value
+        if not years[0] <= day.year <= years[1]:
+            self.bad(where, column, value, f'the year should be {years[0]} to {years[1]}')
+            return None
+        return day.isoformat()
 
     def choice(self, row, column, where, allowed):
         value = _clean(row.get(column))
         if value is None:
             return None
-        if value.upper() in allowed:
-            return value.upper()
+        key = re.sub(r'[\s-]+', '_', value).lower()
+        for option in allowed:
+            if option.lower() == key:
+                return option
         self.bad(where, column, value, 'expected one of ' + ', '.join(sorted(allowed)))
         return None
 
+    def bool_(self, row, column, where):
+        value = _clean(row.get(column))
+        if value is None:
+            return None
+        if value.lower() in ('1', 'true', 'yes', 'y', '0', 'false', 'no', 'n'):
+            return value.lower() in ('1', 'true', 'yes', 'y')
+        self.bad(where, column, value, 'expected true or false')
+        return None
+
+    def season(self, row, where, required=True):
+        value = _clean(row.get('season'))
+        if value is None and not required:
+            return None
+        m = _SEASON_RE.match(value or '')
+        if not m or int(m[2]) != (int(m[1]) + 1) % 100:
+            hint = '; Excel turned it into a date, so format the column as Text' \
+                if re.search('[A-Za-z]{3}', value or '') else ''
+            self.bad(where, 'season', value, 'expected a season as YYYY-YY, e.g. 2026-27' + hint)
+            return None
+        return value
+
     def sv_pct(self, row, column, where):
-        number = self.float_(row, column, where)
-        if number is None:
+        value = _clean(row.get(column))
+        if value is None:
+            return None
+        try:
+            number = self._number(value.rstrip('%').strip())
+        except ValueError:
+            self.bad(where, column, value, 'expected a number')
             return None
         if 1.0 < number <= 100.0:
             number = number / 100.0     # 91.5 -> 0.915
         if not 0.0 <= number <= 1.0:
-            self.bad(where, column, row.get(column), 'expected a save percentage such as 0.915 or 91.5')
+            self.bad(where, column, value, 'expected a save percentage such as 0.915 or 91.5')
             return None
         return round(number, 4)
 
@@ -995,10 +1258,6 @@ def _add_provenance(p, entry):
                        if (x.get('source_id'), x.get('method')) != key] + [entry]
 
 
-CSV_TEMPLATES = ('prospects.csv', 'season_stats.csv', 'rankings.csv', 'tournaments.csv')
-CSV_TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'prospect_csv_templates')
-
-
 def save_csv_templates(folder):
     """Copy the four CSV templates into `folder` -> their paths. Raises FileExistsError, with nothing written, when one
     of the names is already there: a filled-in file is never replaced."""
@@ -1014,13 +1273,49 @@ def save_csv_templates(folder):
     return paths
 
 
+def _is_example_row(row):
+    """A template example row left as it came (it is skipped, never imported)."""
+    name = (_clean(row.get('name')) or '').lower()
+    return (_clean(row.get('prospect_id')) or '').startswith(EXAMPLE_PREFIX) and (not name or name in EXAMPLE_NAMES)
+
+
+def template_example_rows(folder):
+    """['prospects.csv:2 (Example Forward)', ...]: the untouched example rows the import leaves out."""
+    rows, _delimiter = _csv_rows(pathlib.Path(folder) / 'prospects.csv', _CsvChecker())
+    return [f'prospects.csv:{line} ({_clean(row.get("name")) or _clean(row.get("prospect_id"))})'
+            for line, row in rows if _is_example_row(row)]
+
+
+def _same_row(rows, item, fields):
+    """The one row of `rows` that `item` corrects, or None. Every field the item fills must agree; a team may be
+    written shorter or longer ('Kitchener' / 'Kitchener Rangers' / 'KIT')."""
+    out = [r for r in rows if all(item.get(f) is None or str(r.get(f) or '') == str(item[f]) for f in fields)]
+    team = _norm_team_name(item.get('team'))
+    if team:
+        exact = [r for r in out if _norm_team_name(r.get('team')) == team]
+        out = exact or [r for r in out if not r.get('team') or _norm_team_name(r.get('team_abbrev')) == team
+                        or (min(len(team), len(_norm_team_name(r.get('team')))) >= 4
+                            and (team in _norm_team_name(r.get('team')) or _norm_team_name(r.get('team')) in team))]
+    return out[0] if len(out) == 1 else None
+
+
 def import_csv_folder(folder, base_dataset=None):
     """Upsert the four flat CSV templates into a canonical dataset (in memory).
 
     Re-importing the same files over the result changes nothing.  A blank cell never erases a value the base
-    dataset already has.  Every bad cell is reported at once in one CsvImportError, as 'file:line: column: ...'.
+    dataset already has.  Untouched template example rows are left out.  Every problem is reported at once in one
+    CsvImportError, as 'file:line: column: ...'.
     """
     folder = pathlib.Path(folder)
+    if not folder.is_dir():
+        raise CsvImportError(f'Your prospects CSV folder is not there: {folder}')
+    books = [f'{name[:-4]}{ext}' for name in CSV_TEMPLATES for ext in ('.xlsx', '.xls')
+             if not (folder / name).exists() and (folder / f'{name[:-4]}{ext}').exists()]
+    if books:
+        raise CsvImportError('\n'.join(f'{b}: save it as CSV (Excel: Save As, "CSV UTF-8").' for b in books))
+    if not any((folder / name).exists() for name in CSV_TEMPLATES):
+        raise CsvImportError(f'{folder.name} has none of prospects.csv, season_stats.csv, rankings.csv or '
+                             'tournaments.csv in it.')
     if base_dataset is None:
         base_dataset = {
             'schema_version': '1.0.0', 'dataset_id': 'overtime-nhl24-prospects-csv',
@@ -1032,34 +1327,69 @@ def import_csv_folder(folder, base_dataset=None):
     check = _CsvChecker()
     credits = {c.get('source_id'): c for c in out.get('credits', [])}
     by_id = {p.get('prospect_id'): p for p in out.get('prospects', [])}
+    refused = set()                     # ids whose prospects.csv row has a problem of its own
+    seen = {}                           # row key -> the line that used it first
 
     def credit(sid, name=None):
         if sid and sid not in credits:
             credits[sid] = {'source_id': sid, 'name': name or sid, 'credit': sid}
 
     def rows(name):
-        for line, row in enumerate(_csv_rows(folder / name), start=2):
-            yield f'{name}:{line}', row
+        found, delimiter = _csv_rows(folder / name, check)
+        check.start_file(found, delimiter)
+        for line, row in found:
+            yield f'{name}:{line}', line, row
 
-    def owner(name, where, row):
+    def owner(where, row):
         pid = _clean(row.get('prospect_id'))
         if not pid:
-            check.problems.append(f'{where}: prospect_id: missing')
+            check.missing(where, 'prospect_id')
             return None
+        if pid not in by_id and pid.startswith(EXAMPLE_PREFIX):
+            return None                 # the templates' own example stats
         if pid not in by_id:
-            check.problems.append(f'{where}: prospect_id: unknown prospect_id {pid!r} '
-                                  '(add it to prospects.csv or the base dataset first)')
+            if pid not in refused:
+                check.missing(where, 'prospect_id', f'unknown prospect_id {pid!r} (add it to prospects.csv or the '
+                                                    'base dataset first)')
             return None
         return by_id[pid]
 
-    for where, row in rows('prospects.csv'):
+    def once(key, where, line, column, value, what):
+        if key in seen:
+            check.bad(where, column, value, f'{what} is already on line {seen[key]}')
+            return False
+        seen[key] = line
+        return True
+
+    for where, line, row in rows('prospects.csv'):
         pid = _clean(row.get('prospect_id'))
         if not pid:
-            check.problems.append(f'{where}: prospect_id: missing')
+            check.missing(where, 'prospect_id')
             continue
+        if _is_example_row(row):
+            continue
+        if pid.startswith(EXAMPLE_PREFIX):
+            check.bad(where, 'prospect_id', pid, "still the example row's id; give this player his own, "
+                                                 'such as first-last-2009')
+            refused.add(pid)
+            continue
+        if (_clean(row.get('name')) or '').lower() in EXAMPLE_NAMES:
+            check.bad(where, 'name', _clean(row.get('name')), "still the example row's name; delete the row or "
+                                                              'fill in the player')
+            refused.add(pid)
+            continue
+        if ('p', pid) in seen:
+            check.bad(where, 'prospect_id', pid, f"already on line {seen['p', pid]}")
+            continue
+        seen['p', pid] = line
         p = by_id.get(pid)
         new = p is None
         if new:
+            if not _ID_RE.match(pid):
+                check.bad(where, 'prospect_id', pid, 'use lower-case words and the birth year, '
+                                                     'such as first-last-2009')
+            if not _clean(row.get('name')):
+                check.missing(where, 'name', 'missing; a new player needs one')
             p = {'prospect_id': pid, 'identity': {}, 'draft_class_year': 2027,
                  'status': {}, 'seasons': [], 'rankings': [], 'tournaments': [], 'provenance': []}
             by_id[pid] = p
@@ -1067,12 +1397,39 @@ def import_csv_folder(folder, base_dataset=None):
         _set_if(ident, 'name', _clean(row.get('name')))
         _set_if(ident, 'first_name', _clean(row.get('first_name')))
         _set_if(ident, 'last_name', _clean(row.get('last_name')))
-        _set_if(ident, 'birth_date', check.date(row, 'birth_date', where))
-        _set_if(ident, 'position', _clean(row.get('position')))
-        _set_if(ident, 'position_group', check.choice(row, 'position_group', where, {'F', 'D', 'G'}))
-        _set_if(ident, 'shoots', check.choice(row, 'shoots', where, {'L', 'R'}))
-        _set_if(ident, 'height_cm', check.float_(row, 'height_cm', where))
-        _set_if(ident, 'weight_kg', check.float_(row, 'weight_kg', where))
+        year = check.int_(row, 'birth_year', where, 1980, 2020)
+        typed = _clean(row.get('birth_date'))
+        born = None
+        if typed and re.match(r'^(19|20)[0-9]{2}$', typed):
+            year = year or int(typed)           # only the year is known
+        else:
+            born = check.date(row, 'birth_date', where, years=(1980, 2020))
+        known = born or ident.get('birth_date')
+        if year and known and int(known[:4]) != year:
+            check.bad(where, 'birth_year', year, f'does not agree with the birth date {known}')
+        if born:
+            ident['birth_date'] = born
+            ident.pop('birth_year', None)
+        elif year and not known:
+            ident['birth_year'] = year
+        position = _clean(row.get('position'))
+        if position is not None:
+            position = position.upper()
+            if not all(x.strip() in POSITIONS for x in position.split('/')) or len(position) > 12:
+                check.bad(where, 'position', row.get('position'), 'expected C, LW, RW, F, D, LD, RD or G')
+                position = None
+        _set_if(ident, 'position', position)
+        group = check.choice(row, 'position_group', where, ('F', 'D', 'G'))
+        if position is not None:
+            main = position.split('/')[0].strip()
+            implied = 'G' if main == 'G' else 'D' if main in ('D', 'LD', 'RD') else 'F'
+            if group is not None and group != implied:
+                check.bad(where, 'position_group', group, f'does not go with position {position}')
+            group = implied
+        _set_if(ident, 'position_group', group)
+        _set_if(ident, 'shoots', check.choice(row, 'shoots', where, ('L', 'R')))
+        _set_if(ident, 'height_cm', check.float_(row, 'height_cm', where, 140, 220))
+        _set_if(ident, 'weight_kg', check.float_(row, 'weight_kg', where, 40, 150))
         nationality = _clean(row.get('nationality'))
         if nationality is not None and not re.match(r'^[A-Za-z]{3}$', nationality):
             check.bad(where, 'nationality', nationality, 'expected a 3-letter country code such as CAN')
@@ -1084,24 +1441,37 @@ def import_csv_folder(folder, base_dataset=None):
         ident.setdefault('position_group', 'F')
         for key in ('birth_date', 'shoots', 'height_cm', 'weight_kg', 'nationality', 'hometown'):
             ident.setdefault(key, None)
-        _set_if(p, 'draft_class_year', check.int_(row, 'draft_class_year', where))
+        draft_class = check.int_(row, 'draft_class_year', where, 2020, 2035)
+        if new and draft_class is None and (ident.get('birth_date') or ident.get('birth_year')):
+            draft_class = max(2027, draft_class_of(ident.get('birth_date'), ident.get('birth_year')))
+        _set_if(p, 'draft_class_year', draft_class)
         status = p.setdefault('status', {})
         draft = dict(status.get('draft') or {})
-        _set_if(draft, 'status', _clean(row.get('draft_status')))
-        for column, key in (('draft_year', 'year'), ('draft_round', 'round'), ('draft_pick', 'pick'),
-                            ('draft_overall', 'overall')):
-            _set_if(draft, key, check.int_(row, column, where, minimum=1))
-        _set_if(draft, 'team', _clean(row.get('draft_team')))
+        _set_if(draft, 'status', check.choice(row, 'draft_status', where, DRAFT_STATUSES))
+        for column, key, low, high in (('draft_year', 'year', 2000, 2035), ('draft_round', 'round', 1, 15),
+                                       ('draft_pick', 'pick', 1, 400), ('draft_overall', 'overall', 1, 400)):
+            _set_if(draft, key, check.int_(row, column, where, low, high))
+        team = _clean(row.get('draft_team'))
+        if team is not None and len(team) > 8:
+            check.bad(where, 'draft_team', team, 'expected a short team code such as TOR')
+            team = None
+        _set_if(draft, 'team', team)
         draft.setdefault('status', 'not_drafted')
         for key in ('year', 'round', 'pick', 'overall', 'team'):
             draft.setdefault(key, None)
         status['draft'] = draft
-        _set_if(status, 'roster_status', _clean(row.get('roster_status')))
-        _set_if(status, 'include_in_draft_pool_default', _bool_or_none(row.get('include_in_draft_pool_default')))
+        _set_if(status, 'roster_status', check.choice(row, 'roster_status', where, ROSTER_STATUSES))
+        _set_if(status, 'include_in_draft_pool_default', check.bool_(row, 'include_in_draft_pool_default', where))
         _set_if(status, 'current_team', _clean(row.get('current_team')))
         _set_if(status, 'current_league_id', _clean(row.get('current_league_id')))
-        _set_if(status, 'current_team_level', _clean(row.get('current_team_level')))
+        _set_if(status, 'current_team_level', check.choice(row, 'current_team_level', where, TEAM_LEVELS))
         _set_if(status, 'as_of_date', check.date(row, 'as_of_date', where))
+        if new:
+            # a player added here is a draft prospect unless the row says otherwise
+            status.setdefault('roster_status', 'drafted_amateur' if draft['status'] == 'drafted'
+                              else 'undrafted_amateur')
+            status.setdefault('include_in_draft_pool_default',
+                              status['roster_status'] in ('undrafted_amateur', 'drafted_amateur'))
         status.setdefault('roster_status', 'unknown')
         status.setdefault('include_in_draft_pool_default', False)
         status.setdefault('current_team', None)
@@ -1111,6 +1481,8 @@ def import_csv_folder(folder, base_dataset=None):
         source_ids = [x.strip() for x in (_clean(row.get('source_ids')) or '').split(';') if x.strip()]
         if source_ids:
             status['status_source'] = source_ids[0]
+        elif new:
+            source_ids = ['hand_entry']
         status.setdefault('status_source', None)
         _set_if(p, 'notes', _clean(row.get('notes')))
         for sid in source_ids:
@@ -1120,97 +1492,150 @@ def import_csv_folder(folder, base_dataset=None):
                                 'as_of_date': out.get('as_of_date'), 'url': '',
                                 'credit': credits[sid].get('credit', sid), 'method': 'csv_import'})
 
-    for where, row in rows('season_stats.csv'):
-        p = owner('season_stats.csv', where, row)
+    for where, line, row in rows('season_stats.csv'):
+        p = owner(where, row)
         if p is None:
             continue
-        season = _clean(row.get('season'))
-        if season is None or not _SEASON_RE.match(season):
-            check.bad(where, 'season', season, 'expected a season as YYYY-YY, e.g. 2026-27')
-            continue
+        season = check.season(row, where)
         league_id = _clean(row.get('league_id'))
         if league_id is None:
-            check.bad(where, 'league_id', league_id, 'missing')
+            check.missing(where, 'league_id')
+        if season is None or league_id is None:
             continue
-        goals = check.int_(row, 'goals', where, minimum=0)
-        assists = check.int_(row, 'assists', where, minimum=0)
-        points = check.int_(row, 'points', where, minimum=0)
-        if points is None and (goals is not None or assists is not None):
-            points = (goals or 0) + (assists or 0)       # a blank points cell used to rate the row as 0 points
-        goals, assists, points = goals or 0, assists or 0, points or 0
+        season_type = check.choice(row, 'season_type', where, ('regular_season', 'playoffs')) or 'regular_season'
+        team = _clean(row.get('team'))
+        league = canonical_league_id(league_id, row.get('league_name')) or league_id.lower()
+        key = ('s', p['prospect_id'], season, season_type, league, _norm_team_name(team))
+        if not once(key, where, line, 'season', season, 'this player, season, league and team'):
+            continue
+        goals = check.int_(row, 'goals', where, 0)
+        assists = check.int_(row, 'assists', where, 0)
+        points = check.int_(row, 'points', where, 0)
+        if None not in (goals, assists, points) and points != goals + assists:
+            check.bad(where, 'points', points, f'is not goals plus assists ({goals + assists})')
         item = {
-            'season': season, 'season_type': _clean(row.get('season_type')) or 'regular_season',
-            'league_id': league_id,
-            'league_name': _clean(row.get('league_name')), 'team': _clean(row.get('team')),
+            'season': season, 'season_type': season_type, 'league_id': league_id,
+            'league_name': _clean(row.get('league_name')), 'team': team,
             'team_abbrev': _clean(row.get('team_abbrev')),
-            'level': None,
-            'age': check.float_(row, 'age', where),
-            'gp': check.int_(row, 'gp', where, minimum=0) or 0, 'goals': goals, 'assists': assists,
-            'points': points,
-            'pim': check.int_(row, 'pim', where, minimum=0), 'plus_minus': check.int_(row, 'plus_minus', where),
-            'shots': check.int_(row, 'shots', where, minimum=0), 'ppg': check.float_(row, 'ppg', where),
+            'age': check.float_(row, 'age', where, 13, 45),
+            'gp': check.int_(row, 'gp', where, 0, 200), 'goals': goals, 'assists': assists, 'points': points,
+            'pim': check.int_(row, 'pim', where, 0), 'plus_minus': check.int_(row, 'plus_minus', where),
+            'shots': check.int_(row, 'shots', where, 0), 'ppg': check.float_(row, 'ppg', where, 0),
             'source_id': _clean(row.get('source_id')),
             'as_of_date': check.date(row, 'as_of_date', where),
-        }
-        # Goalie columns (optional): without them a CSV goalie was rated at his league's baseline save%.
-        goalie = {
+            # Goalie columns (optional): without them a CSV goalie is rated at his league's baseline save%.
             'sv_pct': check.sv_pct(row, 'sv_pct', where),
-            'shots_against': check.int_(row, 'shots_against', where, minimum=0),
-            'goals_against': check.int_(row, 'goals_against', where, minimum=0),
-            'saves': check.int_(row, 'saves', where, minimum=0),
-            'gaa': check.float_(row, 'gaa', where),
-            'minutes': check.float_(row, 'minutes', where),
-            'wins': check.int_(row, 'wins', where, minimum=0),
-            'losses': check.int_(row, 'losses', where, minimum=0),
-            'ot_losses': check.int_(row, 'ot_losses', where, minimum=0),
-            'shutouts': check.int_(row, 'shutouts', where, minimum=0),
+            'shots_against': check.int_(row, 'shots_against', where, 0),
+            'goals_against': check.int_(row, 'goals_against', where, 0),
+            'saves': check.int_(row, 'saves', where, 0),
+            'gaa': check.float_(row, 'gaa', where, 0),
+            'minutes': check.float_(row, 'minutes', where, 0),
+            'wins': check.int_(row, 'wins', where, 0),
+            'losses': check.int_(row, 'losses', where, 0),
+            'ot_losses': check.int_(row, 'ot_losses', where, 0),
+            'shutouts': check.int_(row, 'shutouts', where, 0),
         }
-        if goalie['sv_pct'] is None and goalie['saves'] is not None and goalie['shots_against']:
-            goalie['sv_pct'] = round(goalie['saves'] / goalie['shots_against'], 4)
-        if goalie['sv_pct'] is None and goalie['goals_against'] is not None and goalie['shots_against']:
-            goalie['sv_pct'] = round(1.0 - goalie['goals_against'] / goalie['shots_against'], 4)
-        item.update({k: v for k, v in goalie.items() if v is not None})
-        p['seasons'] = _merge_list(p.get('seasons', []), [item], ('season', 'season_type', 'league_id', 'team'))
+        given = {k: v for k, v in item.items() if v is not None}
+        # A row for a season the dataset already has corrects its filled cells; its league may be spelt otherwise.
+        same = [r for r in p.get('seasons', []) if r.get('season') == season and r.get('season_type') == season_type
+                and (canonical_league_id(r.get('league_id'), r.get('league_name'))
+                     or str(r.get('league_id')).lower()) == league]
+        copies = [r for r in same if team and _norm_team_name(r.get('team')) == _norm_team_name(team)]
+        old = max(copies, key=_games) if copies else _same_row(same, {'team': team}, ())
+        if old is None:
+            for column, value in (('team', team), ('gp', item['gp'])):
+                if value is None and not _clean(row.get(column)):
+                    check.missing(where, column, 'missing; a new season row needs it')
+            merged = {**item, 'level': None, 'goals': goals or 0, 'assists': assists or 0}
+            merged = {k: v for k, v in merged.items() if v is not None or k in (
+                'league_name', 'team', 'team_abbrev', 'level', 'age', 'gp', 'pim', 'plus_minus', 'shots', 'ppg',
+                'source_id', 'as_of_date')}
+        else:
+            merged = {**old, **given, 'league_id': old.get('league_id'), 'team': old.get('team')}
+            if any(k in given for k in ('gp', 'goals', 'assists', 'points')) and 'ppg' not in given:
+                merged['ppg'] = None
+        if points is None and (old is None or goals is not None or assists is not None):
+            merged['points'] = (merged.get('goals') or 0) + (merged.get('assists') or 0)
+        if 'sv_pct' not in given and merged.get('shots_against'):
+            # the counts this row gives win over a stored percentage
+            for column, sign in (('saves', 1), ('goals_against', -1)):
+                if column in given:
+                    share = merged[column] / merged['shots_against']
+                    merged['sv_pct'] = round(share if sign > 0 else 1.0 - share, 4)
+                    break
+        if merged.get('sv_pct') is not None and not 0 <= merged['sv_pct'] <= 1:
+            check.bad(where, 'shots_against', row.get('shots_against'), 'is smaller than the saves or goals against')
+        gone = copies + [old]
+        p['seasons'] = sorted([r for r in p.get('seasons', []) if all(r is not x for x in gone)] + [merged], key=lambda r: tuple(
+            str(r.get(k) or '') for k in ('season', 'season_type', 'league_id', 'team')))
         credit(item.get('source_id'))
 
-    for where, row in rows('rankings.csv'):
-        p = owner('rankings.csv', where, row)
+    for where, line, row in rows('rankings.csv'):
+        p = owner(where, row)
         if p is None:
             continue
-        rank = check.int_(row, 'rank', where, minimum=1)
-        size = check.int_(row, 'list_size', where, minimum=1)
+        rank = check.int_(row, 'rank', where, 1)
+        size = check.int_(row, 'list_size', where, 1)
         if rank is None:
-            check.bad(where, 'rank', row.get('rank'), 'missing')
+            if not _clean(row.get('rank')):
+                check.missing(where, 'rank')
             continue
+        source = _clean(row.get('source_id'))
+        item = {
+            'source_id': source, 'source_name': _clean(row.get('source_name')),
+            'author': _clean(row.get('author')), 'published_date': check.date(row, 'published_date', where),
+            'list_name': _clean(row.get('list_name')), 'rank': rank, 'list_size': size,
+            'url': _clean(row.get('url')), 'notes': _clean(row.get('notes')),
+        }
+        if source is None:
+            check.missing(where, 'source_id', 'missing; say whose ranking this is')
+            continue
+        key = tuple(str(item[k] or '') for k in ('source_id', 'published_date', 'list_name'))
+        if not once(('r', p['prospect_id'], *key), where, line, 'source_id', source, 'this player and ranking list'):
+            continue
+        fields = ('source_id', 'published_date', 'list_name')
+        old = next((r for r in p.get('rankings', []) if tuple(str(r.get(k) or '') for k in fields) == key), None)
+        merged = {**item} if old is None else {**old, **{k: v for k, v in item.items() if v is not None}}
+        merged['list_size'] = merged.get('list_size') or rank
         if size is not None and rank > size:
             check.bad(where, 'rank', row.get('rank'), f'is larger than list_size {size}')
-            continue
-        item = {
-            'source_id': _clean(row.get('source_id')), 'source_name': _clean(row.get('source_name')),
-            'author': _clean(row.get('author')), 'published_date': check.date(row, 'published_date', where),
-            'list_name': _clean(row.get('list_name')), 'rank': rank,
-            'list_size': size or rank, 'url': _clean(row.get('url')),
-            'notes': _clean(row.get('notes')),
-        }
-        p['rankings'] = _merge_list(p.get('rankings', []), [item], ('source_id', 'published_date', 'list_name'))
-        credit(item.get('source_id'), item.get('source_name'))
+        merged['list_size'] = max(merged['list_size'], rank)
+        p['rankings'] = sorted([r for r in p.get('rankings', []) if r is not old] + [merged],
+                               key=lambda r: tuple(str(r.get(k) or '') for k in fields))
+        credit(source, item.get('source_name'))
 
-    for where, row in rows('tournaments.csv'):
-        p = owner('tournaments.csv', where, row)
+    for where, line, row in rows('tournaments.csv'):
+        p = owner(where, row)
         if p is None:
             continue
         item = {
-            'event_id': _clean(row.get('event_id')) or WJC_EVENT, 'season': _clean(row.get('season')),
-            'team': _clean(row.get('team')), 'status': _clean(row.get('status')) or 'named',
-            'gp': check.int_(row, 'gp', where, minimum=0), 'goals': check.int_(row, 'goals', where, minimum=0),
-            'assists': check.int_(row, 'assists', where, minimum=0),
-            'points': check.int_(row, 'points', where, minimum=0),
-            'ppg': check.float_(row, 'ppg', where), 'role': _clean(row.get('role')),
+            'event_id': _clean(row.get('event_id')) or WJC_EVENT, 'season': check.season(row, where, required=False),
+            'team': _clean(row.get('team')),
+            'status': check.choice(row, 'status', where, ('named', 'played', 'unknown')),
+            'gp': check.int_(row, 'gp', where, 0), 'goals': check.int_(row, 'goals', where, 0),
+            'assists': check.int_(row, 'assists', where, 0),
+            'points': check.int_(row, 'points', where, 0),
+            'ppg': check.float_(row, 'ppg', where, 0), 'role': _clean(row.get('role')),
             'source_id': _clean(row.get('source_id')), 'as_of_date': check.date(row, 'as_of_date', where),
         }
-        p['tournaments'] = _merge_list(p.get('tournaments', []), [item], ('event_id', 'team', 'season'))
+        key = ('t', p['prospect_id'], item['event_id'], item['season'], _norm_team_name(item['team']))
+        if not once(key, where, line, 'event_id', item['event_id'], 'this player and tournament'):
+            continue
+        old = _same_row([r for r in p.get('tournaments', []) if r.get('event_id') == item['event_id']],
+                        item, ('season',))
+        merged = {**item, 'status': item['status'] or 'named'} if old is None else \
+            {**old, **{k: v for k, v in item.items() if v is not None}, 'team': old.get('team') or item['team']}
+        p['tournaments'] = sorted([r for r in p.get('tournaments', []) if r is not old] + [merged], key=lambda r: tuple(
+            str(r.get(k) or '') for k in ('event_id', 'team', 'season')))
         credit(item.get('source_id'))
 
+    if not check.problems:
+        out['credits'] = list(credits.values())
+        out['prospects'] = sorted(by_id.values(), key=lambda p: str(p.get('prospect_id')))
+        # The cell checks above cover the schema; anything they miss is still reported, by player.
+        for error in validate_dataset(out):
+            m = re.match(r'dataset\.prospects\[([0-9]+)\]\.?(.*)', error)
+            check.problems.append(f"{out['prospects'][int(m[1])]['prospect_id']}: {m[2]}" if m else error)
     if check.problems:
         shown = check.problems[:CSV_MAX_REPORTED]
         more = len(check.problems) - len(shown)
@@ -1218,9 +1643,6 @@ def import_csv_folder(folder, base_dataset=None):
         if more:
             text += f'\n... and {more} more'
         raise CsvImportError(text, check.problems)
-    out['credits'] = list(credits.values())
-    out['prospects'] = sorted(by_id.values(), key=lambda p: str(p.get('prospect_id')))
-    assert_valid(out)
     return out
 
 

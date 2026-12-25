@@ -678,7 +678,8 @@ class Roster:
         hand = self._hand_now()
         # a time-shifted roster is matched to the real NHL on real dates and put back on its calendar after
         return timeshift.on_real_dates(world, lambda w: update.Run(
-            w, data, on, clubs, hand, skip, take, bases=self._bases).run())
+            w, data, on, clubs, hand, skip, take, bases=self._bases).run(),
+             refs=timeshift.default_references() + timeshift.source_references(data))
 
     def apply_update(self, skip=(), take=(), progress=None):
         if self._update is None:

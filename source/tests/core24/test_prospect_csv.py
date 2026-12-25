@@ -157,13 +157,19 @@ def test_five_hundred_prospects_import_fast_and_idempotently(tmp_path):
     assert elapsed < 30
 
 
-def test_shipped_templates_import_and_rate():
+def filled_templates(folder):
+    """The shipped templates with the example rows turned into a player's own rows."""
     import pathlib
+    for name in pd.CSV_TEMPLATES:
+        text = (pathlib.Path(pd.CSV_TEMPLATES_DIR) / name).read_text(encoding='utf-8')
+        (folder / name).write_text(text.replace('example-', 'my-').replace('Example ', 'My '), encoding='utf-8')
+    return folder
+
+
+def test_shipped_templates_import_and_rate(tmp_path):
     from nhl24_core import prospect_update as pu
-    folder = pathlib.Path(pd.__file__).resolve().parent / 'prospect_csv_templates'
-    ds = pd.import_csv_folder(folder)
+    ds = pd.import_csv_folder(filled_templates(tmp_path))
     plan = pu.load_plan(dataset=ds)
-    assert sorted(e['prospect']['prospect_id'] for e in plan['entries']) == ['example-forward-2009',
-                                                                            'example-goalie-2009']
-    goalie = next(e for e in plan['entries'] if e['prospect']['prospect_id'] == 'example-goalie-2009')
+    assert sorted(e['prospect']['prospect_id'] for e in plan['entries']) == ['my-forward-2009', 'my-goalie-2009']
+    goalie = next(e for e in plan['entries'] if e['prospect']['prospect_id'] == 'my-goalie-2009')
     assert goalie['result']['detail']['sv_pct_missing'] is False

@@ -1222,7 +1222,14 @@ class SetupCtl(Part):
             return self._refuse('No game folder was found for a build here, so there are no Utah colours to check.')
 
         def work():
-            return [(names, *self._check_utah_game(root)) for root, names in games.values()]
+            out = []
+            for number, (root, names) in enumerate(games.values()):
+                def step(done, of, number=number, names=names):
+                    c.say(f"Checking the Utah colours: {' and '.join(names)}...", 'info',
+                          (number + done / of) / len(games), f'game {number + 1} of {len(games)}')
+                step(0, 1)
+                out.append((names, *self._check_utah_game(root, step)))
+            return out
 
         def done(lines):
             text = ' '.join(f"{' and '.join(names)}: {line}" for names, _ok, line in lines)
@@ -1231,7 +1238,7 @@ class SetupCtl(Part):
         c.job('Checking the Utah colours...', work, done)
         return None
 
-    def _check_utah_game(self, root):
+    def _check_utah_game(self, root, step=None):
         """(True when everything is in place, one plain sentence) for one game folder."""
         from . import suite_engine, suite_gen4b, suite_oodle, utah_colours
         try:
@@ -1245,7 +1252,7 @@ class SetupCtl(Part):
             if not suite_oodle.available():
                 return False, suite_oodle.status().get('problem') or 'the Oodle library is needed to read the colours.'
             index = suite_gen4b.load_or_build_index(root, cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'))
-            got = utah_colours.check_game(root, index)
+            got = utah_colours.check_game(root, index, step=step)
         except SuiteError as err:
             return False, f'the Utah colours could not be checked: {err}'
         except Exception as err:  # noqa: BLE001 (one game never hides the others' lines)

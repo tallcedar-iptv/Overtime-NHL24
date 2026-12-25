@@ -1,6 +1,7 @@
 """The Roster tab's New player window. What is typed lives in the page; these calls give the choices, check the values and make
 the player, as one edit. docs/CORE24.md "Create"."""
 import nhl24_core as core
+from nhl24_core import players
 from nhl24_core.update import CAP        # the highest overall the roster update estimates
 
 from . import roster_check as check, roster_trial
@@ -27,11 +28,17 @@ class NewPlayerCtl(Part):
     CALLS = {'newplayer_options': 'options', 'newplayer_try': 'attempt', 'newplayer_make': 'make'}
 
     def options(self):
-        return {**core.create_options(), 'estimate_cap': CAP}
+        out = core.create_options()
+        with self.ctl.lock:
+            low, high = self.ctl.parts['ages'].calendar().span()
+        return {**out, 'birth': {**out['birth'], 'low': low, 'high': high}, 'estimate_cap': CAP}
 
     def _parse(self, values):
         """(spec for create_player, [{key, text}] of what is wrong)."""
         known = fields(str(values.get('position') or 'C'))
+        cal = self.ctl.parts['ages'].calendar()
+        low, high = cal.span()
+        known['birth'] = {**known['birth'], 'low': low, 'high': high}
         spec, wrong = {}, []
         for k in (*NEEDED, *OPTIONAL):
             raw = values.get(k)
@@ -42,6 +49,10 @@ class NewPlayerCtl(Part):
                 wrong.append({'key': k, 'text': text})
             else:
                 spec[k] = got
+        if 'birth' in spec and cal.years():     # typed as the real date, stored on the roster's calendar
+            # the core would pick the potential from the age the roster stores
+            spec.setdefault('potential', players.usual_potential(players.age(spec['birth'])))
+            spec['birth'] = cal.stored(None, spec['birth'])
         team = values.get('team')
         if isinstance(team, bool) or not isinstance(team, int):
             return spec, [*wrong, {'key': 'team', 'text': 'Pick a club, or the free agents.'}]

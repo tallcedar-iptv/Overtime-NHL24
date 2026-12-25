@@ -38,7 +38,8 @@ Apply and Undo.
   `VrPQ=0` (matches stock), generic heads, rookie/junior flags, the model attribute shape, shifted so NHL 24's formula (which Franchise uses) gives the projected current overall. Every prospect
   gets a visible team row (matching CHL/European club when known, otherwise national junior/worlds/senior team or Top
   Prospects) plus refilled lines; no team-0 key-only rows (Franchise/BeAGM drops them). Unsigned drafted amateurs are
-  folded into the 2027 class and therefore also map to game 2024; undrafted 2028 prospects map to game 2025.
+  folded into the 2027 class and therefore also map to game 2024; undrafted 2028 prospects map to game 2025, and 2029, 2030 and 2031 to
+  game 2026, 2027 and 2028.
   Existing matching players outside NHL/AHL are updated in place, so re-running the same dataset plans no changes;
   NHL/AHL players are left alone. Prospects without an exact birth date are skipped with a reason rather than guessing.
 - `tests/core24/test_prospect_data.py` and `tests/core24/test_prospect_update.py` — validation, derived features,
@@ -46,6 +47,14 @@ Apply and Undo.
   preview/apply/idempotency roundtrip.
 
 ## Model summary
+
+## Several draft classes
+
+The data may hold classes from 2027 to 2035; each is draft eligible under its own year. A record with only a published
+birth year keeps `birth_date` null, sets `birth_year` and is flagged `birth_year_only`; `birth_for_game()` gives the
+estimate (July 1) to anything that needs a date, and says that it is one. A player of 16 or younger with no games, fewer
+than 10 a season, or a league that has no NHLe factor (youth hockey) is rated on age and ranking only: current 40 to 52,
+peak 60 to 76, low likelihood. A youth league season never counts for a player of 16 or younger.
 
 Model version: `prospects-0.2`; features version: `1.0.0`. Inputs are up to two regular seasons of box-score data
 (GP/G/A/points), league NHLe factor, age, height/weight, draft slot and consensus ranking, and optional WJC

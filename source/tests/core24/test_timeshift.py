@@ -9,7 +9,7 @@ import pytest
 from nhl24_core import players, prospect_data, prospect_update as pu, timeshift as ts
 from nhl24_core.errors import EditError
 
-BITS = {'qFnd': 8, 'JKLp': 4, 'Kswi': 5, 'YKzW': 8, 'GKKz': 8, 'vgWu': 6, 'ccjU': 4, 'tTfW': 8, 'dXSB': 10,
+BITS = {'qFnd': 8, 'JKLp': 4, 'Kswi': 5, 'YKzW': 8, 'GKKz': 8, 'oENT': 8, 'vgWu': 6, 'ccjU': 4, 'tTfW': 8, 'dXSB': 10,
         'gkKW': 3}
 
 
@@ -132,15 +132,6 @@ def refs_with(prospect):
 
 
 # --- calendar ------------------------------------------------------------------------------------------------------
-def test_offset_follows_the_real_season():
-    assert ts.default_offset(datetime.date(2026, 12, 25)) == 3
-    assert ts.default_offset(datetime.date(2027, 6, 30)) == 3
-    assert ts.default_offset(datetime.date(2027, 7, 1)) == 4
-    assert ts.default_offset(datetime.date(2023, 10, 10)) == 0
-    # the prospects update maps the real 2027 class to the game's 2024 draft: the same three years
-    assert ts.draft_offset(prospect_data.load_dataset()) == 3 == ts.default_offset(datetime.date(2026, 12, 25))
-
-
 def test_shift_date_and_leap_day():
     assert ts.shift_date('1997-01-13', -3) == '1994-01-13'
     assert ts.shift_date('2000-02-29', -3) == '1997-02-28'
@@ -238,20 +229,16 @@ def test_moving_from_3_to_4_years():
 
 
 def test_limits_fail_closed_and_write_nothing():
-    w = roster(0)
-    w.add(20, 'Old', 'Timer', '1901-06-01', club=0)
-    before = snapshot(w)
-    p = ts.plan(w, 3, refs=REFS)
-    assert [b['id'] for b in p['blocked']] == [20]
-    assert 'between 1900-01-01 and 2020-12-31' in p['blocked'][0]['reason']
-    with pytest.raises(EditError, match='would not fit the save'):
-        ts.apply(w, p)
-    assert snapshot(w) == before
     # going back to real dates cannot pass 2020-12-31 either
     w2 = roster(3)
     w2.add(21, 'Young', 'Kid', '2019-01-01', club=0)
-    blocked = ts.undo_plan(w2, refs=REFS)['blocked']
-    assert [b['id'] for b in blocked] == [21]
+    before = snapshot(w2)
+    p = ts.undo_plan(w2, refs=REFS)
+    assert [b['id'] for b in p['blocked']] == [21]
+    assert 'between 1900-01-01 and 2020-12-31' in p['blocked'][0]['reason']
+    with pytest.raises(EditError, match='would not fit the save'):
+        ts.apply(w2, p)
+    assert snapshot(w2) == before
     # a draft year the 8-bit field cannot hold
     w3 = roster(0)
     w3.add(22, 'Ancient', 'Draft', '1950-01-01', club=0, draft=1, drafted=True)
@@ -312,7 +299,7 @@ def test_prospects_preview_matches_shifted_rows_and_never_duplicates():
     hage = [c for c in plan['changes'] if c['name'] == 'Michael Hage']
     assert len(hage) == 1 and hage[0]['action'] == 'update' and hage[0]['id'] == 50
     assert hage[0]['desired']['YKzW'] == 124                       # 0.1.23 migration, once
-    assert hage[0]['desired']['GKKz'] == w.bio(50, 'qFnd') + 28     # matches the shifted birth
+    assert hage[0]['desired']['GKKz'] == w.bio(50, 'qFnd') + 27     # born in April, on the shifted birth year
     assert hage[0]['prospect']['identity']['birth_date'] == players.birth(w, 50)
     # the model rated him on his real birth date: same result as the unshifted plan
     plain = pu.load_plan(seed)
@@ -320,7 +307,7 @@ def test_prospects_preview_matches_shifted_rows_and_never_duplicates():
     assert hage[0]['result']['projected_current_ovr'] == real['result']['projected_current_ovr']
     assert hage[0]['result']['projected_peak_ovr'] == real['result']['projected_peak_ovr']
     # without the shift the planner would not recognise him (and would add a second Hage on a roster with templates)
-    unshifted = pu.preview(w, dataset=seed)
+    unshifted = pu.preview(w, dataset=seed, birth_shift=0)
     assert not any(c['name'] == 'Michael Hage' and c['id'] == 50 for c in unshifted['changes'])
 
 
@@ -333,7 +320,7 @@ def test_prospects_preview_refuses_wrong_calendar():
         ts.prospects_preview(roster(4), seed, offset=4, refs=refs)
 
 
-def test_birth_shift_keeps_preview_unchanged_at_zero():
+def test_birth_shift_zero_matches_the_default_keys():
     seed = prospect_data.load_dataset()
     w = roster(0)
     a = pu.preview(w, dataset=seed)
@@ -456,9 +443,9 @@ def test_cli_dry_run_apply_and_refusal(monkeypatch, capsys):
     capsys.readouterr()
     assert cli.main(['sd', 'RosterCustom0', '--years', '3', '--apply']) == 0
     assert 'Nothing to change.' in capsys.readouterr().out and saved == ['B']
-    w.add(70, 'Old', 'Timer', '1900-06-01', club=0)
-    assert cli.main(['sd', 'RosterCustom0', '--years', '4']) == 1
-    assert 'BLOCKED Old Timer' in capsys.readouterr().out
+    w.add(70, 'Old', 'Draft', '1950-01-01', club=0, draft=0, drafted=True)
+    assert cli.main(['sd', 'RosterCustom0', '--years', '4', '--no-prospects']) == 1
+    assert 'BLOCKED Old Draft' in capsys.readouterr().out
 
 
 def test_on_real_dates_guards_the_roster_update(monkeypatch):
@@ -571,7 +558,8 @@ def test_app_check_on_a_shifted_roster_matches_and_never_duplicates():
     new = [c for c in plan['changes'] if c['action'] == 'add']
     assert all(c['prospect']['identity']['birth_date'][:4] <= '2006' for c in new if c['prospect']['identity'].get('birth_date'))
     # what the card did before: the plain preview misses him on the shifted roster
-    assert not any(c['id'] == 50 for c in pu.preview(w, dataset=seed)['changes'] if c['name'] == 'Michael Hage')
+    assert not any(c['id'] == 50 for c in pu.preview(w, dataset=seed, birth_shift=0)['changes']
+                   if c['name'] == 'Michael Hage')
 
 
 def test_app_check_on_real_dates_is_the_plain_preview():
@@ -590,3 +578,203 @@ def test_app_check_refuses_a_partly_shifted_roster():
         w.add(i, w.first(i), w.last(i), ts.shift_date(born, -3), club=w.club(i), draft=110, drafted=True)
     with pytest.raises(EditError, match='partly time-shifted'):
         ts.app_prospects_preview(w, refs=REFS)
+
+
+# --- hand edits of well-known players ------------------------------------------------------------------------------
+@pytest.mark.parametrize('typed', ['1997-01-13', '1990-01-13', '1993-01-13'])
+def test_a_roster_update_keeps_a_hand_changed_birth_year_of_an_anchor(typed):
+    w = roster(3)
+    players.set_birth(w, 1, typed)
+    ts.on_real_dates(w, lambda world: 'ran', refs=REFS)
+    assert players.birth(w, 1) == typed
+
+
+# --- historical players ----------------------------------------------------------------------------------------------
+def test_historical_players_do_not_block_the_shift():
+    w = roster(0)
+    w.add(20, 'Howie', 'Morenz', '1902-06-21', club=0)
+    w.add(21, 'Maurice', 'Richard', '1921-08-04', club=0)
+    w.add(22, 'Old', 'Legend', '1925-03-03', club=0)
+    before = snapshot(w)
+    p = ts.plan(w, 3, refs=REFS)
+    assert not p['blocked'] and p['counts']['historic'] == 2
+    ts.apply(w, p)
+    assert players.birth(w, 20) == '1902-06-21' and players.birth(w, 22) == '1922-03-03'
+    ts.apply(w, ts.undo_plan(w, refs=REFS))
+    restored = snapshot(w)
+    restored[0][9]['Kswi'] = before[0][9]['Kswi']        # the 29 February of a player nobody has a birth date for
+    assert restored == before
+
+
+# --- one offset, 29 February, hand edits, mixed rows -----------------------------------------------------------------
+def test_offset_is_the_draft_mapping_whatever_the_date():
+    for day in (datetime.date(2026, 12, 25), datetime.date(2027, 7, 1), datetime.date(2031, 1, 1)):
+        assert ts.default_offset(day) == ts.draft_offset(prospect_data.load_dataset()) == 3
+    assert ts.dry_run(roster(0), dataset=prospect_data.load_dataset(), today=datetime.date(2027, 8, 1))[
+        'shift']['target_offset'] == 3
+
+
+def test_29_february_comes_back_for_a_known_birth_date():
+    refs = REFS + [{'first': 'Leap', 'last': 'Year', 'birth': '2000-02-29', 'source': 'extra'}]
+    w = roster(0)
+    before = snapshot(w)
+    p = ts.plan(w, 3, refs=refs)
+    assert p['feb29'] == ['Leap Year'] and any('29 February' in n for n in p['notes'])
+    ts.apply(w, p)
+    assert players.birth(w, 9) == '1997-02-28'
+    ts.apply(w, ts.undo_plan(w, refs=refs))
+    assert snapshot(w) == before
+
+
+def test_roster_update_leaves_an_unchanged_player_byte_for_byte():
+    w = roster(0)
+    w.add(30, 'Leap', 'Stored', '1996-02-29', club=4)       # on a shifted roster: a real 29 February of 1999 has none
+    for i in (1, 2, 3, 4, 5):
+        players.set_birth(w, i, ts.shift_date(players.birth(w, i), -3))
+    before = snapshot(w)
+    assert ts.on_real_dates(w, lambda world: 'ran', refs=REFS) == 'ran'
+    assert snapshot(w) == before
+
+
+def test_a_few_hand_edited_birth_years_do_not_block_the_update():
+    w = FakeWorld()
+    for i, (first, last, born) in enumerate(ts.ANCHORS[:20], 1):
+        w.add(i, first, last, ts.shift_date(born, -3))
+    for i in (1, 2, 3, 4, 5):                        # typed back as real dates in the editor
+        players.set_birth(w, i, ts.ANCHORS[i - 1][2])
+    seen = []
+    assert ts.on_real_dates(w, lambda world: seen.append(players.birth(world, 6)) or 'ran', refs=REFS) == 'ran'
+    assert seen == [ts.ANCHORS[5][2]]
+    assert ts.detect(w, REFS)['offset'] == 3
+
+
+def test_mixed_refusal_names_the_players_and_needs_no_command_line():
+    w = roster(0)
+    for i in (1, 2, 3):
+        players.set_birth(w, i, ts.shift_date(players.birth(w, i), -3))
+    with pytest.raises(EditError, match='partly time-shifted') as e:
+        ts.on_real_dates(w, lambda world: 'ran', refs=REFS)
+    text = str(e.value)
+    assert 'Quinn Hughes (born 1999-10-14)' in text and 'Roster tab' in text
+    assert '--' not in text and 'assume' not in text
+
+
+def test_prospects_added_on_real_dates_do_not_outvote_the_anchors():
+    seed = prospect_data.load_dataset()
+    w = roster(3)
+    for i, p in enumerate(seed['prospects'][:40], 100):
+        first, last = pu._split_name(p['identity']['name'])
+        w.add(i, first, last, p['identity']['birth_date'], club=120, draft=124)
+    assert ts.detect(w, ts.references(seed))['offset'] == 3
+
+
+def test_update_moves_a_real_dated_player_onto_the_roster_calendar():
+    """A player on the shifted roster who holds exactly the source list's real birth date."""
+    w = roster(3)
+    w.add(31, 'Late', 'Comer', '2004-04-04', club=12, draft=123, drafted=True)
+    refs = REFS + [{'first': 'Late', 'last': 'Comer', 'birth': '2004-04-04', 'source': 'roster'}]
+
+    class Out:
+        notes = []
+    seen = []
+    out = ts.on_real_dates(w, lambda world: seen.append(players.birth(world, 31)) or Out, refs=refs)
+    assert seen == ['2004-04-04']
+    assert players.birth(w, 31) == '2001-04-04' and w.bio(31, 'YKzW') == 120
+    assert any('1 player' in n for n in out.notes)
+
+
+def test_first_signed_year_moves_with_the_birth_year():
+    w = roster(0)
+    w._bio[1]['oENT'] = 116
+    ts.apply(w, ts.plan(w, 3, refs=REFS))
+    assert w.bio(1, 'oENT') == 113 and w.bio(2, 'oENT') == 0
+
+
+def test_source_references_read_the_update_lists():
+    data = {'nhl': {'EDM': [{'first': 'A', 'last': 'B', 'birth': '2000-01-02'}]},
+            'ahl': {'Bakersfield': [{'first': 'C', 'last': 'D', 'birth': ''}]}}
+    assert ts.source_references(data) == [{'first': 'A', 'last': 'B', 'birth': '2000-01-02', 'source': 'roster'}]
+    assert ts.source_references({}) == []
+
+
+def test_prospect_added_on_real_dates_is_moved_not_added_again():
+    seed = prospect_data.load_dataset()
+    w = roster(3)
+    add_hage(w, 0, draft=124)                                # added on real dates after the shift
+    plan = ts.prospects_preview(w, seed, refs=REFS)
+    hage = [c for c in plan['changes'] if c['name'] == 'Michael Hage']
+    assert len(hage) == 1 and hage[0]['action'] == 'update' and hage[0]['id'] == 50
+    pu.apply(w, {**plan, 'changes': hage})
+    assert players.birth(w, 50) == ts.shift_date(HAGE['identity']['birth_date'], -3)
+
+
+def test_apply_all_checks_the_offset_before_writing():
+    seed = prospect_data.load_dataset()
+    w = roster(0)
+    before = snapshot(w)
+    with pytest.raises(EditError, match='3 years'):
+        ts.apply_all(w, 4, dataset=seed)
+    assert snapshot(w) == before
+    ts.apply_all(w, 3, dataset=seed, prospects=False)
+    ts.apply_all(w, 0, dataset=seed)                         # back to real dates adds no prospects
+    assert ts.detect(w, REFS)['offset'] == 0
+
+
+@pytest.mark.parametrize('born, expected', [('2008-06-30', 2035), ('2008-07-01', 2036)])
+def test_prospect_free_agency_year_follows_the_birth_month(born, expected):
+    seed = prospect_data.load_dataset()
+    prospect = copy.deepcopy(HAGE)
+    prospect['identity']['birth_date'] = born
+    assert pu._desired_bio(prospect, {'group': 'F'}, {'target_year': 2027})['GKKz'] == expected - 1900
+
+
+def test_real_slot_there_and_back(real_slot, savedata):
+    """Shift and go back with the engine (not the app's undo): historical players are never touched, and the only rows
+    that differ afterwards are 29 February births nobody has a real date for."""
+    import os
+    import shutil
+    from nhl24_core import open_slot
+    dst = savedata / os.path.basename(real_slot)
+    shutil.copytree(real_slot, dst)
+    r = open_slot(str(savedata), dst.name)
+    tags = ('qFnd', 'JKLp', 'Kswi', 'YKzW', 'GKKz', 'oENT')
+
+    def rows(world):
+        return {w: tuple(world.bio(w, t) for t in tags) for w in world.named()}
+    start = rows(r._world)
+    born = {w: players.birth(r._world, w) for w in start}
+    held = [w for w in start if born[w] < ts.HISTORIC_BEFORE]
+    ts.apply_to_roster(r, 3, prospects=False, assume_current=0, message=lambda out: 'Ages.')
+    shifted = rows(r._world)
+    assert held and all(shifted[w] == start[w] for w in held)
+    ts.apply_to_roster(r, 0, assume_current=3)
+    back = rows(r._world)
+    differ = [w for w in start if back[w] != start[w]]
+    assert all(born[w][5:] == '02-29' for w in differ), [(born[w], start[w], back[w]) for w in differ[:5]]
+
+
+def test_real_slot_ratings_are_untouched_and_the_model_sees_real_ages(real_slot, savedata):
+    """The shift writes no rating, and a roster update on the shifted roster hands the ratings model the same birth
+    dates (so the same ages) as on the unshifted one."""
+    import os
+    import shutil
+    from nhl24_core import centre_ice, open_slot, ratings_model
+    dst = savedata / os.path.basename(real_slot)
+    shutil.copytree(real_slot, dst)
+    r = open_slot(str(savedata), dst.name)
+
+    def ratings(world):
+        out = []
+        for table in ('dSvy', 'mHuy'):
+            t = world.tabs[table]
+            out.append(bytes(world.db[t.rec0:t.rec0 + t.rec_cnt * t.rs]))
+        return out
+
+    def ages(world):
+        return {w: ratings_model.age_on(centre_ice._bio_of(world, w, None)['birth'], datetime.date(2026, 12, 25))
+                for w in world.named() if 1 <= world.club(w) <= 32}
+    plain, rated = ages(r._world), ratings(r._world)
+    ts.apply_to_roster(r, 3, prospects=False, assume_current=0)
+    assert ratings(r._world) == rated
+    assert ages(r._world) != plain
+    assert ts.on_real_dates(r._world, ages) == plain

@@ -11,7 +11,7 @@ with the same class names looks the same at once.
 | Tab | Python (`overtime_roster/app/`) | Page (`overtime_roster/web/`) |
 |---|---|---|
 | **Setup** (`docs/SETUP.md`) | `setup_ctl.py`, `builds.py`, `configfile.py`, `emusettings.py`, `emuinput.py`, `launch.py`, `pcinfo.py`, `rostercopy.py`, `gpuinfo.py` | `js/tabs/setup.js`, `js/tabs/emusettings.js`, `css/tabs/setup.css` |
-| **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update + Ratings Model), `ghrelease.py` | `js/tabs/patch.js`, `css/tabs/patch.css` |
+| **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update + Ratings Model), `prospectupdate_ctl.py`, `ages_ctl.py` (Franchise ages), `ghrelease.py` | `js/tabs/patch.js`, `css/tabs/patch.css` |
 | **Roster** | `roster_ctl.py`, `roster_check.py`, `roster_trial.py`, `trade_ctl.py`, `newplayer_ctl.py`, `sheets_ctl.py`, `sheets_xlsx.py`, `session.py`, `save_ctl.py`, `myedits.py`, `teamlook.py` | `js/tabs/roster.js`, `js/tabs/roster-*.js`, `js/savebar.js`, `css/tabs/roster.css` |
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
@@ -276,6 +276,15 @@ dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_
 The controller never fetches except on Check. MoneyPuck.com
 CSVs and AHL stats use the existing per-user web cache (listed public `seasonSummary` CSVs only, free for non-commercial
 use, no redistribution, credit MoneyPuck.com; AHL hockeytech feed credited). Credited: MoneyPuck.com, NHL Edge, NHL.com, AHL hockeytech and Centre Ice (the rating idea).
+
+## Franchise ages (Patch)
+
+`AgesCtl` (`ages_ctl.py`): slice `ages`, calls `ages_check`, `ages_apply`, `ages_back`. Apply and Back ask first and are
+one step for Undo (`timeshift.apply_to_roster` without prospects). It never saves and never runs by itself.
+
+A moved roster stores earlier birth dates, and the app shows and takes real ones. Every place that shows an age or a birth
+date, or takes one, goes through the part: `ctl.parts['ages'].calendar()` (`Calendar.real`, `.stored`, `.span`),
+`.births()`, `.player(Player)`. The calendar is measured once for each state of the open roster.
 
 ## Mods
 
