@@ -187,12 +187,30 @@ def _bio_features(bio, ref, default_age=25.0):
             'height': _f(bio.get('height')) or 73.0, 'weight': _f(bio.get('weight')) or 200.0}, age
 
 
-def skater_features(rec, ref, w=None, kind='mp', mu=None):
+def has_edge(rec):
+    e = rec.get('edge')
+    return isinstance(e, dict) and _opt(e.get('speed')) is not None
+
+
+def skater_const(rec, kind):
+    """The role's constants for this player -> (constants, uses Edge).  A player with no NHL Edge row gets the variant
+    fitted without Edge (MoneyPuck kind); the club-only kind fills the Edge terms with their means."""
+    role = rec['role']
+    if kind != 'mp':
+        return K.SKATER_CLUB_ONLY[role], True
+    if not has_edge(rec) and role in (getattr(K, 'SKATER_NO_EDGE', None) or {}):
+        return K.SKATER_NO_EDGE[role], False
+    return K.SKATER[role], True
+
+
+def skater_features(rec, ref, w=None, kind='mp', mu=None, const=None, use_edge=True):
     """The model's feature vector for a skater -> (features dict, blended hours, equal-weight hours) or None.
-    `kind` 'mp' reads MoneyPuck rows (club rows add nothing there), 'club' reads only NHL.com club rows."""
+    `kind` 'mp' reads MoneyPuck rows (club rows add nothing there), 'club' reads only NHL.com club rows.
+    `use_edge` False leaves the Edge terms out (the no-Edge variant).  With Edge missing and `const` given, the Edge
+    terms take the means of that fit, so they add nothing and do not bias the rating."""
     w = w or K.SEASON_W
     role = rec['role']
-    const = (K.SKATER if kind == 'mp' else K.SKATER_CLUB_ONLY).get(role) or {}
+    const = const or (K.SKATER if kind == 'mp' else K.SKATER_CLUB_ONLY).get(role) or {}
     mu = const['rate_mu'] if mu is None else mu
     if kind == 'mp':
         seasons = [season_rates(m) for m in _three(rec.get('mp'))]
@@ -212,12 +230,15 @@ def skater_features(rec, ref, w=None, kind='mp', mu=None):
     f['loghours3'] = math.log1p(h3)
     f['toi3'] = v3['toi']
     f['pts3'] = v3['pts']
-    e = rec.get('edge') if isinstance(rec.get('edge'), dict) else {}
-    f['e_speed'] = _opt(e.get('speed')) or 22.2
-    f['e_bursts60'] = math.log1p(_f(e.get('bursts')) / max(h if w[0] else 1, 1))
-    f['e_shot'] = _opt(e.get('shot')) or 86.0
-    f['e_avgshot'] = _opt(e.get('avgshot')) or 58.0
-    f['e_has'] = 1.0 if _opt(e.get('speed')) else 0.0
+    if use_edge:
+        e = rec.get('edge') if has_edge(rec) else {}
+        mean = dict(zip(const.get('features') or (), const.get('mu') or ()))
+        f['e_speed'] = _opt(e.get('speed')) or mean.get('e_speed', 22.2)
+        f['e_bursts60'] = (math.log1p(_f(e.get('bursts')) / max(h if w[0] else 1, 1)) if e
+                           else mean.get('e_bursts60', 1.6))
+        f['e_shot'] = _opt(e.get('shot')) or mean.get('e_shot', 86.0)
+        f['e_avgshot'] = _opt(e.get('avgshot')) or mean.get('e_avgshot', 58.0)
+        f['e_has'] = 1.0 if e else 0.0
     bf, _age = _bio_features(rec.get('bio'), ref)
     f.update(bf)
     f['is_c'] = 1.0 if rec.get('pos') == 'C' else 0.0
@@ -242,11 +263,31 @@ def groups_from(features, const):
     return [max(1, min(99, _round(x))) for x in out]
 
 
-def stock_growth(start, age):
-    """The prior from the first roster rating: ratings today run a little above a 2023 roster, young players more."""
+ROSTER_OLD_GAP = 1.5     # the median "model minus roster rating" above which a roster counts as an old one
+ROSTER_OLD_MIN = 30      # ... judged on at least this many players
+
+
+def roster_is_old(diffs):
+    """True when the roster still holds old (2023) ratings: for the players with 20+ games the model's own numbers
+    (no prior) run above their roster ratings by `ROSTER_OLD_GAP` or more at the median.  A roster the model has
+    already written, or a current one, sits at about 0.  Too few players: False (no growth is invented)."""
+    d = sorted(x for x in diffs if x is not None)
+    if len(d) < ROSTER_OLD_MIN:
+        return False
+    mid = (d[(len(d) - 1) // 2] + d[len(d) // 2]) / 2.0
+    return mid >= ROSTER_OLD_GAP
+
+
+def stock_growth(start, age, grow=True, shift=0.0):
+    """The prior from the first roster rating: ratings today run a little above a 2023 roster, young players more.
+    `grow` False: the rating is already a current one and is the prior as it is.  `shift`: the years since the
+    rating was first seen; the age terms use his age when it was first seen, so the prior does not fall every year
+    he gets older (what he has done since is in the statistics)."""
     if start is None:
         return None
-    a = 25.0 if age is None else age
+    if not grow:
+        return float(start)
+    a = 25.0 if age is None else age - max(0.0, shift)
     c0, c1, c2 = K.GROWTH
     return start + c0 + c1 * max(0.0, 25 - a) - c2 * max(0.0, a - 31)
 
@@ -268,7 +309,7 @@ def shift_groups(role, groups, target):
 
 
 def _confidence(gp, hours, tier, role):
-    if tier in ('prior', 'ahl', 'club_prior'):
+    if tier in ('prior', 'ahl'):
         return 'low'
     if role == 'G':
         return 'high' if gp >= 10 else 'medium' if gp >= 3 else 'low'
@@ -289,13 +330,31 @@ def _damp(value, S):
 
 
 # --- the entry point ----------------------------------------------------------------------------------------------
+HOLD = 2    # a player whose rating is a current one (no base to compare with) is not moved by this much or less
+
+
 def rate(rec, ref, S=None):
+    """Rate one NHL player from raw data -> Rating (see `_rate`).  `rec['hold']`: the roster's own rating when it is
+    a current one but no stored first-seen rating vouches for it (a copied slot, a lost bases file, Franchise
+    progression): the model's number then only replaces it when it differs by more than HOLD, so a roster the model
+    already wrote does not wander by rounding noise on every run."""
+    out = _rate(rec, ref, S)
+    hold = rec.get('hold')
+    if out.ovr is not None and isinstance(hold, (int, float)) and not isinstance(hold, bool) \
+            and abs(out.ovr - hold) <= HOLD:
+        out.ovr, out.groups = int(round(hold)), None
+    return out
+
+
+def _rate(rec, ref, S=None):
     """Rate one NHL player from raw data -> Rating.  `groups` is None when only an overall could be worked out
     (the caller then moves the player's own attributes to that overall and keeps their shape).
 
     `rec`: {'role': 'F'|'D'|'G', 'pos', 'gp' (games this season), 'mp': [cur, prev, prev2 MoneyPuck rows or None],
     'club': [cur, prev, prev2 NHL.com club rows or None], 'edge': Edge dict or None, 'bio': {birth, height, weight},
     'ahl': [AHL season rows, newest first], 'start': the roster's own first-seen overall or None,
+    'start_grow': False when `start` is already a current rating (no growth is added; default True),
+    'start_shift': years since `start` was first seen (the growth ages count from then; default 0),
     'mp_down': True when MoneyPuck.com could not be read at all}.
     `ref`: the date to count ages from.  `S`: the season's frozen reference from an earlier run, or None.
     The thin-data rule: three or fewer games this season, or under 5 hours of NHL ice time in three seasons, rates
@@ -307,9 +366,11 @@ def rate(rec, ref, S=None):
         return Rating(reasons=['the player kind is not known'])
     has_mp = any(isinstance(m, dict) and _f(m.get('icetime')) for m in _three(rec.get('mp')))
     kind = 'mp' if has_mp else 'club'
-    main = skater_features(rec, ref, kind=kind)
+    const, use_edge = skater_const(rec, kind)
+    main = skater_features(rec, ref, kind=kind, const=const, use_edge=use_edge)
     if main is None:
-        sg = stock_growth(rec.get('start'), _bio_features(rec.get('bio'), ref)[1])
+        sg = stock_growth(rec.get('start'), _bio_features(rec.get('bio'), ref)[1], rec.get('start_grow', True),
+                          rec.get('start_shift', 0.0))
         if sg is None or (rec.get('mp_down') and not any(rec.get('club') or ())):
             return Rating(reasons=['no NHL statistics for this player' if sg is not None else
                                    'no NHL statistics for this player and no roster rating to start from'])
@@ -318,18 +379,17 @@ def rate(rec, ref, S=None):
                       S=round(S if S is not None else sg, 2),
                       reasons=['no NHL statistics yet: rating from the roster rating and age'])
     feats, _h, hours = main
-    const = (K.SKATER if kind == 'mp' else K.SKATER_CLUB_ONLY)[role]
     gp = _f(rec.get('gp'))
     age = _bio_features(rec.get('bio'), ref)[1]
     model_groups = dict(zip(SKATER_GROUPS, groups_from(feats, const)))
     model = float(ci_overall(role, model_groups))
     # the prior: earlier seasons only, averaged with the roster rating plus growth
     prior_groups, prior_season = None, None
-    pf = skater_features(rec, ref, w=(0.0, 0.7, 0.3), kind=kind)
+    pf = skater_features(rec, ref, w=(0.0, 0.7, 0.3), kind=kind, const=const, use_edge=use_edge)
     if pf is not None:
         prior_groups = dict(zip(SKATER_GROUPS, groups_from(pf[0], const)))
         prior_season = float(ci_overall(role, prior_groups))
-    sg = stock_growth(rec.get('start'), age)
+    sg = stock_growth(rec.get('start'), age, rec.get('start_grow', True), rec.get('start_shift', 0.0))
     if prior_season is None and sg is not None:
         # no earlier seasons (a rookie): the other half of the prior is a league-average player
         prior_season = float(ci_overall(role, dict(zip(SKATER_GROUPS, groups_from(dict(zip(const['features'],
@@ -350,8 +410,6 @@ def rate(rec, ref, S=None):
         value, tier, groups = model, 'model', model_groups
         if thin:
             reasons.append('little NHL data and no earlier rating to lean on')
-    if tier == 'prior' and kind == 'club':
-        tier = 'prior'
     S_used = S if S is not None else prior
     value = _damp(value, S_used)
     ovr = max(40, min(99, _round(value)))
@@ -360,7 +418,7 @@ def rate(rec, ref, S=None):
     conf = _confidence(gp, hours, tier, role)
     if kind == 'club' and conf == 'high':
         conf = 'medium'
-    if not (isinstance(rec.get('edge'), dict) and _opt(rec['edge'].get('speed'))):
+    if not has_edge(rec):
         reasons.append('no NHL Edge numbers')
     return Rating(ovr=ovr, groups=shift_groups(role, groups, ovr) if groups else None, tier=tier,
                   confidence=conf, reasons=reasons, S=None if S_used is None else round(S_used, 2), model_ovr=model, prior=prior)
@@ -378,11 +436,11 @@ def goalie_season(mp_row, club_row):
             'gs': _f(c['gamesStarted']) if c.get('gamesStarted') is not None else gp, 'w': _f(c.get('wins'))}
 
 
-def goalie_features(rec, ref):
-    """The goalie feature dict (see the constants for the names)."""
+def goalie_features(rec, ref, w=None):
+    """The goalie feature dict (see the constants for the names).  `w`: season weights (default the fitted ones)."""
     t = {k: 0.0 for k in ('gp', 'sa', 'ga', 'xg', 'reb', 'xreb', 'hdx', 'hdg', 'gs', 'w')}
     gp3 = 0.0
-    for m, c, wi in zip(_three(rec.get('mp')), _three(rec.get('club')), K.GOALIE['season_w']):
+    for m, c, wi in zip(_three(rec.get('mp')), _three(rec.get('club')), w or K.GOALIE['season_w']):
         s = goalie_season(m, c)
         if s:
             for k in t:
@@ -411,7 +469,7 @@ def goalie_features(rec, ref):
 def _rate_goalie(rec, ref, S):
     feats, gp3, ahl_gp, age = goalie_features(rec, ref)
     gp = _f(rec.get('gp'))
-    sg = stock_growth(rec.get('start'), age)
+    sg = stock_growth(rec.get('start'), age, rec.get('start_grow', True), rec.get('start_shift', 0.0))
     if (gp3 <= 0 and ahl_gp <= 0) or (rec.get('mp_down') and gp3 <= 0):
         if sg is None:
             return Rating(reasons=['no goalie statistics for this player'])
@@ -422,6 +480,20 @@ def _rate_goalie(rec, ref, S):
                                if rec.get('mp_down') else
                                'no goalie games in the last three seasons: rating from the roster rating and age'])
     const = K.GOALIE
+    if 0 < gp <= K.LOW_GP and sg is not None:
+        # one to three games this season say nothing: like a skater, the goalie is rated from his earlier seasons and
+        # his roster rating and age (a 70 backup with one shutout must not become a 79)
+        later = dict(rec, mp=[None] + _three(rec.get('mp'))[1:], club=[None] + _three(rec.get('club'))[1:])
+        pf, pgp, _a, _age = goalie_features(later, ref, w=(0.0, 0.7, 0.3))
+        groups, prior = None, sg
+        if pgp > 0:
+            groups = dict(zip(GOALIE_GROUPS, groups_from(pf, const)))
+            prior = (sg + ci_overall('G', groups)) / 2
+        S_used = S if S is not None else prior
+        ovr = max(40, min(99, _round(_damp(prior, S_used))))
+        return Rating(ovr=ovr, groups=shift_groups('G', groups, ovr) if groups else None, tier='prior',
+                      confidence='low', prior=prior, S=round(S_used, 2),
+                      reasons=[f'few games played ({int(gp)}): rating from earlier seasons and age'])
     g = dict(zip(GOALIE_GROUPS, groups_from(feats, const)))
     model = float(ci_overall('G', g))
     value, tier = model, 'model'
@@ -439,15 +511,16 @@ def _rate_goalie(rec, ref, S):
 # --- AHL ----------------------------------------------------------------------------------------------------------
 def ahl_features(rows, role, start=None, bio=None, ref=None):
     """The AHL model's feature dict: per-game AHL numbers blended 0.6/0.3/0.1 over [current, prior, prior2] season
-    rows, plus age and the roster rating's growth prior -> dict, or None without AHL games."""
+    rows, plus age and the roster rating as it is (no growth is added for AHL players) -> dict, or None without AHL
+    games."""
     avail = [(r, w) for r, w in zip(_three(rows), K.SEASON_W) if isinstance(r, dict) and _f(r.get('games_played')) > 0]
     if not avail:
         return None
     tot = sum(w for _r, w in avail)
     gp = sum(w * _f(r['games_played']) for r, w in avail) / tot
     age = age_on((bio or {}).get('birth'), ref) if ref is not None else None
-    sg = stock_growth(start, age)
-    f = {'loggp': math.log1p(gp), 'sg': 70.0 if sg is None else sg, 'has_sg': 0.0 if sg is None else 1.0}
+    f = {'loggp': math.log1p(gp), 'start': 70.0 if start is None else float(start),
+         'has_start': 0.0 if start is None else 1.0}
     if role == 'G':
         shots = sum(w * _f(r.get('shots_against', r.get('shots'))) for r, w in avail) / tot
         saves = sum(w * _f(r.get('saves')) for r, w in avail) / tot
@@ -470,8 +543,11 @@ def rate_ahl(rec, ref, S=None):
     """Rate an AHL player from AHL season rows, age and his roster rating -> Rating.
 
     This is the weakest part of the model.  AHL box scores say little about NHL level (no ice time is published) and
-    the only players with a published target are call-ups, so the rating is a rough one: it is clipped to AHL_CLIP and
-    always carries low confidence."""
+    the only players with a published target are call-ups, so the rating is a rough one.  Three guards keep it from
+    rewriting the AHL: no growth is added to the roster rating (a 19-year-old rated 58 stays near 58); the call-up
+    model counts only for players whose roster rating is already at call-up level (below `st_lo` it is not used at all
+    and he keeps his rating; it fades in up to `st_hi`); and no player moves more than AHL_MAX_MOVE.  Always low
+    confidence."""
     role = rec.get('role')
     if role not in ('F', 'D', 'G'):
         return Rating(reasons=['the player kind is not known'])
@@ -480,16 +556,22 @@ def rate_ahl(rec, ref, S=None):
         return Rating(reasons=['no AHL numbers for this player'])
     if sum(_f(r.get('games_played')) for r in _three(rec.get('ahl')) if isinstance(r, dict)) < K.AHL_MIN_GP:
         return Rating(reasons=['few AHL games'])
+    if not f['has_start']:
+        return Rating(reasons=['no roster rating to start from'])
+    start = float(rec['start'])
+    if not rec.get('start_grow', True):
+        # The roster rating is already a current one (the model wrote it earlier, or the roster is up to date): the
+        # numbers here would move it again on every run, so it stays.
+        return Rating(ovr=_round(start), groups=None, tier='ahl', confidence='low',
+                      reasons=['AHL player: the roster rating is already a current one and stays'])
     const = K.AHL['G' if role == 'G' else 'skater']
-    value = const['intercept']
+    value = 0.0     # what the AHL numbers add or take away, against the call-ups the model was fitted on
     for name, mu, sd, c in zip(const['features'], const['mu'], const['sd'], const['coef']):
-        value += c * max(-K.Z_CLIP, min(K.Z_CLIP, (f[name] - mu) / (sd or 1.0)))
-    if f['has_sg']:
-        # The model saw only rated call-ups.  Below the lowest roster ratings of those, it is not used: the player
-        # keeps his roster rating plus the typical lift of a call-up, and it fades in over the range above.
-        t = max(0.0, min(1.0, (f['sg'] - const['sg_lo']) / max(const['sg_hi'] - const['sg_lo'], 1e-9)))
-        value = t * value + (1 - t) * (f['sg'] + const['lift'])
-    lo, hi = K.AHL_CLIP
-    ovr = max(lo, min(hi, _round(value)))
-    return Rating(ovr=ovr, groups=None, tier='ahl', confidence='low', model_ovr=value,
+        if name not in ('start', 'has_start'):
+            value += c * max(-K.Z_CLIP, min(K.Z_CLIP, (f[name] - mu) / (sd or 1.0)))
+    t = max(0.0, min(1.0, (start - const['st_lo']) / max(const['st_hi'] - const['st_lo'], 1e-9)))
+    move = max(-K.AHL_MAX_MOVE, min(K.AHL_MAX_MOVE, t * value))
+    ovr = _round(start + move)
+    ovr = min(ovr, max(K.AHL_CLIP[1], _round(start)))
+    return Rating(ovr=ovr, groups=None, tier='ahl', confidence='low', model_ovr=start + value,
                   reasons=['AHL player: a rough rating, AHL numbers say little about NHL level'])

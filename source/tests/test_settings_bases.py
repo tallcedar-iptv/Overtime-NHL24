@@ -100,3 +100,33 @@ def test_reading_the_bases_file_makes_no_folder(two_builds):
     if not os.path.isdir(folder):
         ctl.parts['rosterupdate']._load_bases_file()
         assert not os.path.isdir(folder)
+
+
+def test_bases_keep_the_first_seen_start_the_season_and_who_it_belongs_to(two_builds):
+    part = app_main.build(reopen=False)[1].parts['rosterupdate']
+    s = type('S', (), {'build_id': 'hilals', 'slot': 'RosterCustom0'})()
+    row = {'status': 'change', 'id': 5, 'overall': 70, 'new_overall': 74, 'groups': {}, 'league': 'NHL', 'name': 'A B',
+           'nhl_id': 77, 'season': '2026-27', 'grow': False}
+    part._keep_bases(s, [row])
+    first = part._bases(s)['5']
+    assert first['start'] == 70 and first['since'] == '2026-27' and first['grow'] is False and len(first['who']) == 6
+    # a later run in another season: the original start, season and growth flag stay
+    part._keep_bases(s, [dict(row, overall=74, new_overall=76, season='2027-28', grow=True)])
+    again = part._bases(s)['5']
+    assert again['start'] == 70 and again['since'] == '2026-27' and again['grow'] is False and again['written'] == 76
+    # the id now belongs to somebody else with the same overall as written: he does not inherit the start
+    part._keep_bases(s, [dict(row, overall=76, new_overall=79, name='C D', nhl_id=88, season='2027-28')])
+    other = part._bases(s)['5']
+    assert other['start'] == 76 and other['since'] == '2027-28' and other['who'] != first['who']
+
+
+def test_bases_of_players_who_left_the_roster_are_dropped_but_only_for_a_whole_plan(two_builds):
+    part = app_main.build(reopen=False)[1].parts['rosterupdate']
+    s = type('S', (), {'build_id': 'hilals', 'slot': 'RosterCustom0'})()
+    rows = [{'status': 'change', 'id': i, 'overall': 70, 'new_overall': 72, 'groups': {}, 'league': 'NHL'} for i in (1, 2, 3)]
+    part._keep_bases(s, rows)
+    assert set(part._bases(s)) == {'1', '2', '3'}
+    part._keep_bases(s, rows[:1])                                   # a partial list never prunes
+    assert set(part._bases(s)) == {'1', '2', '3'}
+    part._keep_bases(s, [dict(rows[0], status='same'), rows[1]], prune=True)       # 3 is no longer in the plan
+    assert set(part._bases(s)) == {'1', '2'}

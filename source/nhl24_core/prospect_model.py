@@ -105,7 +105,7 @@ SKATER_GROUPS = ("shoot", "puck", "sense", "skate", "physical", "defense")
 GOALIE_GROUPS = ("reflex", "control", "athletics")
 OVERALL_MIN, OVERALL_MAX = 40, 99
 ZERO_NHL_GAMES_OVR_CAP = 85        # pre-NHL current overall caps in the 80s; potential stays the limit
-PROSPECT_PEAK_CAP = 94             # Makar's 94; nobody in the prospect pool may touch McDavid's rating
+PROSPECT_PEAK_CAP = 94             # the top of the scale for the prospect pool: nobody in it may touch the very best
 OFFSET = 30
 
 # Existing Overtime role words (players.ROLES).  The game stores QoMA values 1..10; Overtime currently edits 1..7 F,

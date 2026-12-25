@@ -17,6 +17,7 @@ import threading
 import time
 
 import nhl24_core as core
+from nhl24_core.centre_ice import base_tag
 
 from . import paths, settings
 from .registry import Part
@@ -171,7 +172,7 @@ class RosterUpdateCtl(Part):
 
     # --- rating bases: the rating each player had before the ratings model first wrote his new one, per slot
     def _bases(self, session):
-        """{str(player id): {start, prior_g, S, season, written}} remembered for this roster. Under ctl.lock."""
+        """{str(player id): {start, prior_g, S, season, written, since, grow, who}} remembered for this roster. Under ctl.lock."""
         return dict(self._all_bases().get(self._place(session)) or {})
 
     @staticmethod
@@ -203,23 +204,37 @@ class RosterUpdateCtl(Part):
     def _save_bases_file(self, all_bases):
         return settings.save_text(settings.dumps(all_bases), self._bases_path())
 
-    def _keep_bases(self, session, rows, skip=()):
+    def _keep_bases(self, session, rows, skip=(), prune=False):
         """Remember the bases after a Ratings Model apply: start is kept across weekly re-runs while the current
-        overall still equals what was written; a hand edit makes the current rating the new base. Under ctl.lock."""
+        overall still equals what was written and the entry still belongs to the same player (`who`); a hand edit
+        makes the current rating the new base. `prune`: `rows` is the whole plan, so entries for players that are no
+        longer in the roster are dropped. Under ctl.lock."""
         skipped = {str(x) for x in skip}
         all_bases = dict(self._all_bases())
         place = self._place(session)
         here = dict(all_bases.get(place) or {})
+        if prune and rows:
+            alive = {str(r.get('id')) for r in rows}
+            here = {k: v for k, v in here.items() if k in alive}
         for r in rows or ():
             if r.get('status') != 'change' or r.get('id') is None or f"rating:{r['id']}" in skipped:
                 continue
             k = str(r['id'])
             prev = here.get(k) if isinstance(here.get(k), dict) else {}
-            base_start = prev.get('start') if prev.get('written') == r.get('overall') and 'start' in prev \
-                else r.get('overall')
+            who = base_tag(r.get('nhl_id'), r.get('name'))
+            valid = prev.get('written') == r.get('overall') and 'start' in prev and prev.get('who', who) == who
+            base_start = prev.get('start') if valid else r.get('overall')
             here[k] = {'start': base_start, 'prior_g': dict(r.get('groups') or {}),
                        'written': r.get('new_overall'), 'league': r.get('league', ''),
-                       'S': r.get('S'), 'season': r.get('season', '')}
+                       'S': r.get('S'), 'season': r.get('season', ''), 'who': who}
+            if valid:                           # the same first-seen start: its growth flag and season stay
+                for key in ('grow', 'since'):
+                    if key in prev:
+                        here[k][key] = prev[key]
+            else:
+                if r.get('grow') is False:
+                    here[k]['grow'] = False    # the start was already a current rating: no growth, ever
+                here[k]['since'] = r.get('season', '')   # the season the start was first seen in
         if here != (all_bases.get(place) or {}):
             all_bases[place] = here
             self._bases_cache = all_bases
@@ -420,7 +435,7 @@ class RosterUpdateCtl(Part):
                                     'failed': list(made['failed']), 'saved': False, 'before': None,
                                     'had_ratings': bool(made['done'].get('ratings'))}
                     if self.applied['had_ratings']:
-                        self._keep_bases(session, (self.plan or {}).get('ratings'), skip)
+                        self._keep_bases(session, (self.plan or {}).get('ratings'), skip, prune=True)
                 self._compare(session, self.plan['options'])
             return made
 
@@ -473,7 +488,7 @@ class RosterUpdateCtl(Part):
                                         'failed': list(made['failed']), 'saved': False, 'before': None,
                                         'had_ratings': bool(made['done'].get('ratings'))}
                         if self.applied['had_ratings']:
-                            self._keep_bases(session, plan.get('ratings'), sorted(self.skip))
+                            self._keep_bases(session, plan.get('ratings'), sorted(self.skip), prune=True)
                     self._compare(session, options)
                     if not made['changed']:
                         return {'chosen': 0, 'conflicts': conflicts, 'saved': False, 'unchanged': True}

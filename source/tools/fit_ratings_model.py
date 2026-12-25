@@ -55,7 +55,7 @@ def role_means(recs, kind):
     return {k: sum(v[k] for v in vs) / len(vs) for k in vs[0]}
 
 
-def fit_skater(rows, role, kind, ref):
+def fit_skater(rows, role, kind, ref, edge=True):
     allr = [r for r in rows if r['role'] == role and not r['picked']]
     recs = [D.record_of(r) for r in allr]
     mu = role_means(recs, kind)
@@ -64,7 +64,7 @@ def fit_skater(rows, role, kind, ref):
     for r, rec in zip(allr, recs):
         if r['gp'] <= M.K.LOW_GP:
             continue
-        feat = M.skater_features(rec, ref, kind=kind, mu=mu)
+        feat = M.skater_features(rec, ref, kind=kind, mu=mu, use_edge=edge)
         if feat is None:
             continue
         names = names or list(feat[0])
@@ -118,11 +118,9 @@ def fit_ahl(rows, ref):
     out = {}
     for label, (names, x, y) in ahl_sets(rows, ref).items():
         mod = F.ridge(x, y, LAM_AHL if len(y) >= 40 else 1e9, K.Z_CLIP)     # a handful of goalies: the mean only
-        sgs = sorted(r[names.index('sg')] for r in x if r[names.index('has_sg')])
-        lifts = sorted(t[0] - r[names.index('sg')] for r, t in zip(x, y) if r[names.index('has_sg')])
-        pick = (lambda v, q: v[min(len(v) - 1, int(q * len(v)))]) if sgs else (lambda v, q: 0.0)
-        out[label] = {'sg_lo': round(pick(sgs, 0.05), 2), 'sg_hi': round(pick(sgs, 0.25), 2),
-                      'lift': round(pick(lifts, 0.5), 2), 'features': names, 'mu': F.rounded(mod['mu'], 5), 'sd': F.rounded(mod['sd'], 5),
+        sts = sorted(r[names.index('start')] for r in x if r[names.index('has_start')])
+        pick = (lambda v, q: v[min(len(v) - 1, int(q * len(v)))]) if sts else (lambda v, q: 0.0)
+        out[label] = {'st_lo': round(pick(sts, 0.05), 2), 'st_hi': round(pick(sts, 0.25), 2), 'features': names, 'mu': F.rounded(mod['mu'], 5), 'sd': F.rounded(mod['sd'], 5),
                       'intercept': round(mod['intercept'][0], 3), 'coef': [round(c[0], 4) for c in mod['coef']]}
     return out
 
@@ -131,6 +129,7 @@ def fit_all(rows, ref):
     consts = {'SKATER': {r: fit_skater(rows, r, 'mp', ref) for r in 'FD'}}
     with use({'SKATER': consts['SKATER']}):
         consts['SKATER_CLUB_ONLY'] = {r: fit_skater(rows, r, 'club', ref) for r in 'FD'}
+        consts['SKATER_NO_EDGE'] = {r: fit_skater(rows, r, 'mp', ref, edge=False) for r in 'FD'}   # no NHL Edge row
         consts['GOALIE'] = fit_goalie(rows, ref)
         consts['AHL'] = fit_ahl(rows, ref)
     return consts
@@ -138,7 +137,7 @@ def fit_all(rows, ref):
 
 @contextlib.contextmanager
 def use(consts):
-    old = {n: getattr(K, n) for n in consts}
+    old = {n: getattr(K, n, None) for n in consts}
     for n, v in consts.items():
         setattr(K, n, v)
     try:
@@ -148,7 +147,7 @@ def use(consts):
             setattr(K, n, v)
 
 
-def rate_rows(rows, ref, use_club=False, no_stock=False):
+def rate_rows(rows, ref, use_club=False, no_stock=False, no_edge=False):
     """[(row, Rating)] for the non-picked rows through the shipped pipeline."""
     out = []
     for r in rows:
@@ -160,6 +159,8 @@ def rate_rows(rows, ref, use_club=False, no_stock=False):
             rec['mp_down'] = True
         if no_stock:
             rec['start'] = None
+        if no_edge:
+            rec['edge'] = None
         out.append((r, M.rate(rec, ref)))
     return out
 
@@ -185,7 +186,7 @@ def tables(res):
     return out
 
 
-def cross_validate(rows, ref, seeds=(0, 1, 2), k=5, club=False):
+def cross_validate(rows, ref, seeds=(0, 1, 2), k=5, club=False, no_edge=False):
     """Held-out by player: each fold refits on the other folds and rates its own rows.  Mean of the seeds."""
     usable = [r for r in rows if not r['picked']]
     by_role = collections.defaultdict(list)
@@ -203,7 +204,7 @@ def cross_validate(rows, ref, seeds=(0, 1, 2), k=5, club=False):
             train = [r for i, r in enumerate(usable) if fold_of[i] != f]
             test = [r for i, r in enumerate(usable) if fold_of[i] == f]
             with use(fit_all(train, ref)):
-                res += rate_rows(test, ref, use_club=club)
+                res += rate_rows(test, ref, use_club=club, no_edge=no_edge)
         runs.append(tables(res))
     avg = {}
     for key in runs[0]:
@@ -244,7 +245,7 @@ def ahl_report(rows, ref):
     for label, (_names, x, y) in ahl_sets(rows, ref).items():
         yy = [t[0] for t in y]
         pred = [max(lo, min(hi, p[0])) for p in
-                F.cv_predict(x, y, LAM_AHL if len(y) >= 40 else 1e9, seeds=(0, 1, 2, 3, 4))]
+                F.cv_predict(x, y, LAM_AHL if len(y) >= 40 else 1e9, seeds=(0, 1, 2, 3, 4))]   # the model alone
         mean = sum(yy) / len(yy)
         print(f'  {label}: n={len(yy)} held-out', F.score(pred, yy), '| constant', F.score([mean] * len(yy), yy))
 
@@ -266,16 +267,18 @@ def main(argv=None):
     with use(consts):
         show('full fit, in-sample (regression guard)', tables(rate_rows(rows, ref)))
         show('full fit, MoneyPuck.com down (club stats only), in-sample', tables(rate_rows(rows, ref, use_club=True)))
+        show('full fit, NHL Edge missing for every player, in-sample', tables(rate_rows(rows, ref, no_edge=True)))
     if args.cv:
         show('held-out (5-fold by player, mean of 3 seeds)', cross_validate(rows, ref))
         show('held-out, MoneyPuck.com down', cross_validate(rows, ref, club=True))
+        show('held-out, NHL Edge missing for every player', cross_validate(rows, ref, no_edge=True))
         ahl_report(rows, ref)
     if args.write:
         path = os.path.join(os.path.dirname(HERE), 'nhl24_core', 'ratings_constants.py')
         names = collections.OrderedDict(
             (n, getattr(K, n)) for n in ('SEASON_W', 'K_HOURS', 'Z_CLIP', 'K_SHRINK', 'MIN_HOURS', 'LOW_GP', 'SLUMP',
                                          'DROP_CAP', 'GROWTH', 'GOALIE_SV0', 'GOALIE_KS', 'GOALIE_GP_GATE',
-                                         'AHL_CLIP', 'AHL_MIN_GP'))
+                                         'AHL_CLIP', 'AHL_MIN_GP', 'AHL_MAX_MOVE'))
         names.update(consts)
         F.emit(path, names)
         print('wrote', path)

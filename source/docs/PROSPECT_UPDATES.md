@@ -234,7 +234,7 @@ Expected checks:
   (`club > 0`, `club_row != None`); `VrPQ=0` matches stock; 0 failed; `problems()['blocking'] == []`; idempotent second preview.
 - Model sanity (v0.1.23, `prospects-0.2`): current OVR skaters roughly 60–75 after the +6 draft-scale calibration
   (pre-NHL current cap 85), goalies roughly 64–65; peaks capped at **94**
-  (Makar; mid-80s preserved, plenty 90+ defencemen); no player over 94; WJC goalie rows show `wjc_sv_pct`/`wjc_adj`.
+  (mid-80s preserved, plenty 90+ defencemen); no player over 94; WJC goalie rows show `wjc_sv_pct`/`wjc_adj`.
 
 Update tests/docs when counts change:
 - `tests/core24/test_prospect_update.py` uses dynamic checks (`entries >= 100`, 2028 + drafted amateurs + Hage exist,

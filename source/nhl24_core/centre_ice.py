@@ -8,7 +8,9 @@ SKATER_ATTR_OFFSET and VISION_MIX) and solves them so NHL 24's own overall formu
 (the Franchise invariant).  No rating list is read or imported: not Centre Ice's, not any other.  No network, no UI,
 no import-time I/O.  docs/CORE24.md.
 """
+import hashlib
 import math
+import unicodedata
 
 from . import overall, players, ratings_model, update
 from .errors import EditError
@@ -135,6 +137,22 @@ def _mp_years(data):
         except (TypeError, ValueError):
             pass
     return out[:3]
+
+
+def _years_between(first, now):
+    """Whole seasons from the label `first` ('2026-27') to the label `now`; 0 when either is missing."""
+    try:
+        return max(0, int(str(now)[:4]) - int(str(first)[:4]))
+    except (TypeError, ValueError):
+        return 0
+
+
+def base_tag(nhl_id, name):
+    """A short stable tag of who a stored base belongs to (NHL.com id and name): a world id the roster update freed
+    and gave to another player must not hand him the first player's start.  Six characters, no personal data."""
+    text = unicodedata.normalize('NFKD', str(name or ''))
+    text = ''.join(ch.lower() for ch in text if ch.isalnum() and not unicodedata.combining(ch))
+    return hashlib.sha1(f'{nhl_id or ""}|{text}'.encode('utf-8')).hexdigest()[:6]
 
 
 def _season_label(year):
@@ -296,7 +314,22 @@ def plan_estimated(world, placed, data, bases=None, edited=None, today=None):
     'ratings', 'moneypuck' and 'ahl_stats'.  `bases`: per-player {start, S, season, written, ...} (the roster's
     first-seen rating, the season's frozen reference, ...) or legacy [prior, written] pairs.  `today`: the date ages
     count from (default: today).  No network.
+
+    Growth (ratings today run above a 2023 roster) is added once, to the roster's first-seen rating.  A player the
+    stored `bases` know keeps his first-seen rating and whether growth was added to it.  For everyone else the rating
+    in the roster is the start: growth is added only when the whole roster still looks like an old one (the model's
+    own numbers for players with 20+ games run above their ratings), never to a roster the model has already
+    brought up to date (copied slot, lost bases file, Franchise progression).
     """
+    plan, probe = _plan_estimated(world, placed, data, bases, edited, today, False)
+    if ratings_model.roster_is_old(probe):
+        plan, _probe = _plan_estimated(world, placed, data, bases, edited, today, True)
+    return plan
+
+
+def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
+    """plan_estimated's work -> (plan, probe).  `grow_default`: add growth to ratings no stored base vouches for;
+    `probe`: model minus roster rating for the NHL players of that kind with 20+ games (see ratings_model.roster_is_old)."""
     data = data or {}
     placed = placed or {}
     bases = bases if isinstance(bases, dict) else {}
@@ -316,6 +349,7 @@ def plan_estimated(world, placed, data, bases=None, edited=None, today=None):
     rated = rated if isinstance(rated, dict) else {}
     world_ids = sorted(rated) if rated else sorted(placed)
     out_rows, outside, total = [], 0, 0
+    probe = []
     for w in world_ids:
         if rated and w not in rated:
             continue
@@ -382,9 +416,10 @@ def plan_estimated(world, placed, data, bases=None, edited=None, today=None):
         base_entry = bases.get(str(w))
         stored_groups, picked, stored_ovr, gp_override, frozen_S = None, False, None, None, None
         start_known = overall_now if isinstance(overall_now, (int, float)) and not isinstance(overall_now, bool) else None
+        start_grow, start_since, own_start = grow_default, season, False
         if isinstance(base_entry, dict):
-            entry_ok = True
-            if 'written' in base_entry:
+            entry_ok = base_entry.get('who', base_tag(nhl_id, player_name)) == base_tag(nhl_id, player_name)
+            if entry_ok and 'written' in base_entry:
                 try:
                     entry_ok = int(base_entry['written']) == int(round(_num(overall_now)))
                 except (TypeError, ValueError):
@@ -393,6 +428,8 @@ def plan_estimated(world, placed, data, bases=None, edited=None, today=None):
                 if isinstance(base_entry.get('start'), (int, float)) and not isinstance(base_entry.get('start'), bool):
                     start = int(round(base_entry['start']))
                     start_known = start
+                    start_grow, own_start = bool(base_entry.get('grow', True)), True
+                    start_since = base_entry.get('since') or season
                 if isinstance(base_entry.get('S'), (int, float)) and not isinstance(base_entry.get('S'), bool) \
                         and base_entry.get('season') == season and season:
                     frozen_S = float(base_entry['S'])
@@ -415,6 +452,7 @@ def plan_estimated(world, placed, data, bases=None, edited=None, today=None):
             if isinstance(p.get('start'), (int, float)) and not isinstance(p.get('start'), bool):
                 start = int(round(p['start']))
                 start_known = start
+                start_grow, own_start = True, True
             if isinstance(p.get('picked'), bool):
                 picked = p['picked']
             if isinstance(p.get('groups'), dict):
@@ -479,8 +517,12 @@ def plan_estimated(world, placed, data, bases=None, edited=None, today=None):
             rec = {'role': grp, 'pos': pos, 'gp': gp, 'mp': mp_rows, 'club': club_rows, 'edge': edge, 'bio': bio,
                    'ahl': _ahl_rows(world, w, player_name, grp, pos, club_number, ahl_seasons, ahl_by_season,
                                     ahl_club_codes)[0] if grp == 'G' else [],
-                   'start': start_known, 'mp_down': mp_down}
+                   'start': start_known, 'start_grow': start_grow, 'start_shift': _years_between(start_since, season),
+                   'mp_down': mp_down,
+                   'hold': overall_now if (not own_start and not start_grow) else None}
             rating = ratings_model.rate(rec, ref, S=frozen_S)
+            if grp != 'G' and not own_start and gp >= 20 and rating.model_ovr is not None and start_known is not None:
+                probe.append(rating.model_ovr - start_known)
         else:
             if not ahl_seasons:
                 base.update(status='skipped', confidence='low',
@@ -495,7 +537,7 @@ def plan_estimated(world, placed, data, bases=None, edited=None, today=None):
                                     else 'no AHL statistics found for this player; prior rating kept'))
                 out_rows.append(base)
                 continue
-            rec = {'role': grp, 'pos': pos, 'ahl': rows, 'bio': bio, 'start': start_known}
+            rec = {'role': grp, 'pos': pos, 'ahl': rows, 'bio': bio, 'start': start_known, 'start_grow': start_grow}
             rating = ratings_model.rate_ahl(rec, ref)
         if rating.ovr is None:
             base.update(status='skipped', confidence='low',
@@ -507,6 +549,7 @@ def plan_estimated(world, placed, data, bases=None, edited=None, today=None):
         reason_text = '; '.join(notes)
         base['tier'] = rating.tier
         base['S'] = rating.S
+        base['grow'] = start_grow     # growth was added to the start (False: it was already a current rating)
         base['groups'] = groups or {}
         base['confidence'] = confidence
         reason = reason_text
@@ -571,7 +614,7 @@ def plan_estimated(world, placed, data, bases=None, edited=None, today=None):
         'feed': {'season': season, 'weeks': [],
                  'source': 'MoneyPuck.com, NHL Edge, NHL.com, AHL', 'row_count': len(out_rows),
                  'total_rows': total, 'outside': outside, 'warning_count': 0, 'warnings': []},
-    }
+    }, probe
 
 
 

@@ -132,7 +132,7 @@ def test_zero_nhl_games_caps_current_overall_at_85_but_not_peak():
     assert res['projected_current_ovr'] == 85
     assert 85 < res['projected_peak_ovr'] <= prospect_model.PROSPECT_PEAK_CAP
     assert res['detail']['nhl_games'] == 0 and res['detail']['zero_nhl_games_ovr_cap'] == 85
-    # High-end peaks are capped at Makar's 94, while the mid-80s are still preserved.
+    # High-end peaks are capped at 94, while the mid-80s are still preserved.
     assert res['projected_peak_ovr'] == 94 and res['detail']['prospect_peak_cap'] == 94
     player['position'] = 'D'
     def_res = prospect_model.evaluate_player(player)

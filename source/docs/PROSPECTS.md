@@ -48,7 +48,7 @@ Model version: `prospects-0.2`; features version: `1.0.0`. Inputs are up to two 
 roster/played flags. The model is deliberately conservative and flags low confidence; it does not pretend to replace
 the calibrated NHL/AHL Centre Ice ratings model, and NHL/AHL roster players are out of scope (`centre_ice` owns them).
 Prospects with zero NHL regular-season games have their projected current overall capped at 85 while pre-NHL. Projected
-peak/potential is capped at **94** (Makar's rating; nobody in the prospect pool touches McDavid's rating), with the
+peak/potential is capped at **94** (nobody in the prospect pool touches the very best players), with the
 mid-80s preserved so there are plenty of 90+ defencemen. Once a player is an NHL regular, the central Ratings Model
 owns his rating and his potential/tier is the limit. `prospects-0.2` adds a +6 current-overall calibration to match the
 stock draft-class scale (the game's draft ranking follows current overall), so the recommended 2027 class heads the

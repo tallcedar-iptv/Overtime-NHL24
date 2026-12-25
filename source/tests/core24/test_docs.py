@@ -83,7 +83,7 @@ def test_the_update_s_shapes_are_in_the_doc(name):
             'Change': {'key', 'switch', 'kind', 'id', 'name', 'position', 'team', 'text', 'reason'},
             'Rating': {'id', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
                        'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes', 'tier', 'S',
-                         'season'}}[name] == shape(name)
+                         'season', 'grow'}}[name] == shape(name)
 
 
 @pytest.mark.parametrize('name', ['FeedPlan', 'CiRating'])
@@ -91,4 +91,4 @@ def test_the_centre_ice_shapes_are_in_the_doc(name):
     assert {'FeedPlan': {'rows', 'counts', 'unmatched', 'notes', 'feed'},
             'CiRating': {'id', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
                          'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes', 'tier', 'S',
-                         'season'}}[name] == shape(name)
+                         'season', 'grow'}}[name] == shape(name)

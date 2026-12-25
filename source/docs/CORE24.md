@@ -234,7 +234,7 @@ evaluated by the model, NHL/AHL plus outside scope) and `ratings_outside` (ECHL/
 left unchanged), so the app can show total evaluated, NHL/AHL modelled and other leagues unchanged without inflating
 the skipped count; the plan's outside-scope note is included in `notes`.
 
-**Rating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status, confidence, reason, attrs, notes, tier, S, season}`. One raw-stat rating row (the same shape as **CiRating** below): `league` is `'NHL'` or `'AHL'`, `overall` the current overall, `new_overall` the model target, `groups` the six skater or three goalie groups, `status` `change`/`same`/`skipped`, `confidence` `high`/`medium`/`low`, `attrs` the changed card attributes in card order, `notes` the plain notes. A `change` row is one tickable `Change` with key `rating:<id>`.
+**Rating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status, confidence, reason, attrs, notes, tier, S, season, grow}`. One raw-stat rating row (the same shape as **CiRating** below): `league` is `'NHL'` or `'AHL'`, `overall` the current overall, `new_overall` the model target, `groups` the six skater or three goalie groups, `status` `change`/`same`/`skipped`, `confidence` `high`/`medium`/`low`, `attrs` the changed card attributes in card order, `notes` the plain notes. A `change` row is one tickable `Change` with key `rating:<id>`.
 
 **Change**: `{key, switch, kind, id, name, position, team, text, reason}`. `team` is the NHL code it concerns, `text` the
 whole change in words (`'Toronto -> Montreal'`), `id` is `None` for a player to be made. `kind`: `move create release number letter
@@ -273,12 +273,20 @@ total`; `feed.row_count` is the number of NHL/AHL rows in `plan['rows']`, with `
 penalty minutes, on-ice expected goals for and against, game score, zone starts, faceoffs), blended over the current and
 two earlier seasons with weights 0.6/0.3/0.1 (by ice time) and shrunk toward the role mean by `hours / (hours + 4)`;
 volume (log ice hours, this season and over three), TOI and points per game; NHL Edge top speed, bursts, shot speeds (a
-missing value takes the role mean and a flag); age, height, weight from the roster's own bio. The 31 features go through
+player with no Edge row is rated by a second fit without them); age, height, weight from the roster's own bio. The 31 features go through
 a ridge model on z-scores clipped at +/-3 to the six groups; each group is rounded to 1..99 and the proven formula gives
 the overall.
 **Prior and thin data.** `prior` is the mean of the roster's first-seen rating plus a growth term (`+2.08`, `+2.18` per
 year under 25, `-0.50` per year over 31) and the same model run on the two earlier seasons only (a league-average player
-when there are none). A player with three games or fewer this season, or under 5 hours of NHL ice time in three
+when there are none). Growth is added once, to the first-seen (original) rating: `bases.json` keeps that `start`, the
+season it was first seen in (`since`) and `grow` (False when growth was not added). The age terms of the growth use
+his age in that season, so the prior does not fall every year he gets older (what he does later is in the statistics). A player the bases do not vouch for
+(no entry, or `written` no longer equals his overall: a copied slot, a lost file, Franchise progression) has his
+current rating as the start; growth is added to it only when the whole roster still looks old, meaning the model's own
+numbers for the NHL skaters with 20+ games run at least 1.5 above their ratings at the median (30 players at least:
+`ratings_model.roster_is_old`), and the model's number replaces such a current rating only when it differs by more than
+2 (`HOLD`), so planning again after an Apply does not move the roster by rounding noise. `who` is a six-character tag of the NHL.com id and the name: an entry that does not match the player now holding that world id is ignored, and an Apply drops the entries of players no longer in the plan. AHL players of a current roster
+are kept as they are. A player with three games or fewer this season, or under 5 hours of NHL ice time in three
 seasons, gets the prior and never the shrunk new numbers (low confidence, with the reason). Otherwise the result is
 `gp / (gp + 3)` of the model plus the rest of the prior.
 **Weekly behaviour.** `S`, the season's reference, is the prior at the first run of a season; it is kept in
@@ -287,13 +295,16 @@ roster rating was changed by hand. A rise over `S` counts in full, a fall counts
 6 below `S`. Every run is worked out again from the raw numbers, so the same input always gives the same result.
 **Goalies.** MoneyPuck.com goals saved above expected per shot, shrunk save percentage, high-danger and rebound control,
 games, start share and wins from NHL.com, AHL save percentage and games, age: ridge (lambda 15) to reflex, control and
-athletics. A goalie with no games in three seasons gets the prior (roster rating plus growth), no groups.
+athletics. A goalie with no games in three seasons gets the prior (roster rating plus growth), no groups. A goalie with one to three games
+this season is rated like a thin skater: the mean of his earlier seasons' model number and the roster rating plus growth
+(only the roster rating when there are no earlier seasons), low confidence.
 **Confidence.** high: 20+ games and 15+ ice hours (goalies 10+ games); medium: more than 3 games and 5+ hours, or the
 club-stats fallback; low: the prior path, any AHL player, a thin sample. `groups` is empty when only an overall could be
 worked out; the player's own attributes are then moved to it and keep their shape.
 **When a source is down.** MoneyPuck.com missing: skaters are rated from NHL.com club stats alone (its own fitted
-constants, confidence at most medium) and goalies keep the roster rating plus age. Edge missing: Edge terms take the role
-mean and the overall barely changes. AHL stats missing: AHL players keep their rating. Every source missing: nobody gets
+constants, confidence at most medium) and goalies keep the roster rating plus age. Edge missing: the player is rated
+with a second fit made without the Edge terms (`SKATER_NO_EDGE`; with MoneyPuck.com down, the Edge terms take the means
+of the fit), so the overall barely changes (held-out MAE 0.97 against 0.96, bias +0.10). AHL stats missing: AHL players keep their rating. Every source missing: nobody gets
 an invented number.
 **Measured accuracy** against the rating list used for the fit (one weekly snapshot, 2026-12-21; 5-fold by player, 3
 seeds; the stock NHL 24 roster rating as the prior): all 796 players MAE 0.96, within 1 79.6%, within 3 97.5%; F 0.84, D
@@ -305,12 +316,14 @@ exact), goalies, AHL players.
 **AHL players.** `sources.gather` adds the `ahl_stats` part (bootstrap seasons/teams + `view=players&season=<id>&position=
 skaters` and `position=goalies&qualified=all` for the current and two earlier regular seasons) using the existing `Web`
 cache and user-triggered Check only. Players are matched to the game's AHL clubs by normalised name + role (F/D/G), with
-team/club and position disambiguating same-name players. `rate_ahl` gives an overall only (no groups), clipped to
-62-80, always low confidence. It is fitted on the 106 skaters the list rates who have AHL numbers and little NHL time
-(held-out MAE 2.47, within 3 73%; a constant gives 2.68): AHL box scores say little about NHL level and no ice time is
-published. Below the lowest roster ratings those players had, the model is not used: the player keeps his roster
-rating plus the typical lift. Players with fewer than 5 AHL games keep their rating. AHL players who are not close to
-the NHL have no published target, so that part is untested.
+team/club and position disambiguating same-name players. `rate_ahl` gives an overall only (no groups), always low
+confidence. It is fitted on the 106 skaters the list rates who have AHL numbers and little NHL time (held-out MAE 2.47,
+within 3 73%; a constant gives 2.68): AHL box scores say little about NHL level and no ice time is published. So it only
+nudges the roster rating: no growth is added for AHL players (a 19-year-old rated 58 stays near 58), the AHL numbers
+move the rating by what they say against those call-ups (production, not the call-up level), only players whose roster
+rating is at the call-up range (`st_lo`, fading in to `st_hi`) are moved at all, and nobody moves more than
+`AHL_MAX_MOVE` (3). Players with fewer than 5 AHL games keep their rating. AHL players who are not close to the NHL have
+no published target, so that part is untested.
 
 The overall formula is PROVEN against the 799-row calibration snapshot: F weights shoot 16, puck 16, sense 16, skate 20,
 physical 10, defense 22; D shoot 9, puck 11, sense 10, skate 11, physical 9, defense 50; G reflex 60, control 20,
@@ -337,8 +350,8 @@ is `{season, weeks, source, row_count, total_rows, outside, warning_count, warni
 NHL/AHL row count (`len(rows)`), `total_rows` all rated roster players and `outside` the out-of-scope count.
 
 **CiRating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status,
-confidence, reason, attrs, notes, tier, S, season}`. `tier` is `model`, `blend`, `prior` or `ahl` (empty on a kept row);
-`S` and `season` are the season's frozen reference and its label, kept in `rosterupdate/bases.json`. `id` is the roster player id, `nhl_id` the NHL.com id for NHL rows (`None` for AHL),
+confidence, reason, attrs, notes, tier, S, season, grow}`. `tier` is `model`, `blend`, `prior` or `ahl` (empty on a kept row);
+`S` and `season` are the season's frozen reference and its label, kept in `rosterupdate/bases.json`; `grow` is False when the start was already a current rating, so no growth was added to it. `id` is the roster player id, `nhl_id` the NHL.com id for NHL rows (`None` for AHL),
 `league` `'NHL'` or `'AHL'`, `overall` the current roster overall, `new_overall` the target, `status` one of
 `change`/`same`/`skipped`/`unmatched`, `confidence` `'high'`, `'medium'` or `'low'` (`low` for few games, little ice time, the prior path and every AHL player), `groups` the six skater or three goalie groups (empty when skipped), `attrs` entries `{key, label, old, new}`
 (changed attributes only, in card order), and `notes` plain notes (low games, prior season used, no Edge, changed by

@@ -268,7 +268,7 @@ per-player rating from any list is in the repository; there is no `feed` slice, 
 ratings-file picker. The Franchise invariant holds: every stored `hFLF` equals `overall.value()` of the attributes
 written, and only `overall.default_movable` attributes move. Slice `rosterupdate` carries `mode {ratings}`;
 slice `rosterupdate_ratings` carries the modal rows and metadata. Settings key `rosterupdate`: `mode`, `options`, `done` and `version` (2 = AHL clubs + new AHL players on by default); the per-slot
-`{start, prior_g, written, league, S, season}` anchors (so a re-Check after Apply is idempotent) are in `rosterupdate/bases.json`. If that file cannot be written, the anchors stay in settings.json (key `bases`) and are read from there. An old
+`{start, prior_g, written, league, S, season, since, grow, who}` anchors (about 190 bytes a player) (so a re-Check after Apply is idempotent) are in `rosterupdate/bases.json`. If that file cannot be written, the anchors stay in settings.json (key `bases`) and are read from there. An old
 `mode: 'ci'` pref is migrated to `mode: 'ratings'` (with the `ratings` option on) and stale feed/ratings-file keys are
 dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_counts` with confidence (high, medium, low) plus scope counts
 (`nhl`, `ahl`, `modeled`/`nhl_ahl`, `outside`, `total`), and rating rows with `league`, `groups`, `confidence`, `reason`,
