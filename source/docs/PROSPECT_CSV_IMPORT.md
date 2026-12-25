@@ -44,6 +44,10 @@ Every row in the last three files names a `prospect_id` that is in `prospects.cs
 - `height_cm`, `weight_kg`, `nationality` (3-letter code such as `CAN`, `SWE`).
 - `draft_class_year`, `roster_status` (`undrafted_amateur`, `drafted_amateur`, ...), `include_in_draft_pool_default`
   (`true`/`false`), draft columns when drafted.
+- `junior_draft_league` (`OHL`, `WHL`, `QMJHL`, `CHL_IMPORT`), `junior_draft_year`, `junior_draft_round`,
+  `junior_draft_overall`: his place in a junior league's own draft. League, year and overall are needed together. This
+  is not an NHL ranking and never counts as one. Older files that hold it in `rankings.csv` under a source such as
+  `whl_draft_2026` are read as a junior pick.
 - `current_team`, `current_league_id`, `current_team_level` (`junior`, `euro_junior`, `euro_pro`, `ncaa`, ...).
 - `source_ids`: `;`-separated ids of where the facts came from. Each one becomes a credit and a provenance entry.
   A new player with none gets `hand_entry`.

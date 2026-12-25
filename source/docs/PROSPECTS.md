@@ -53,19 +53,35 @@ Apply and Undo.
 The data may hold classes from 2027 to 2035; each is draft eligible under its own year. A record with only a published
 birth year keeps `birth_date` null, sets `birth_year` and is flagged `birth_year_only`; `birth_for_game()` gives the
 estimate (July 1) to anything that needs a date, and says that it is one. A player of 16 or younger with no games, fewer
-than 10 a season, or a league that has no NHLe factor (youth hockey) is rated on age and ranking only: current 40 to 52,
-peak 60 to 76, low likelihood. A youth league season never counts for a player of 16 or younger.
+than 10 a season, or a league that has no NHLe factor (youth hockey) is rated on his place only, with a low likelihood.
+So is an older player with fewer than 10 games who has a place.
 
-Model version: `prospects-0.2`; features version: `1.0.0`. Inputs are up to two regular seasons of box-score data
+## How a rating is made
+
+1. **One place for everybody**: where he would go in an ordinary NHL draft. It is his NHL pick, else his mean rank on the
+   public lists, else his junior draft pick. Pick p of a junior league's draft counts as about place 3p, stretched for
+   the WHL and QMJHL by their public scoring factors and more for import picks. It is kept in `junior_draft` and never
+   enters the consensus rank. With no place, his scoring gives one, never inside the first 33 (2027), 20 (2028) or 8.
+2. **Scoring moves the place**: points a game on the NHL scale, this season and the one before at half weight, against
+   what drafted players of his place and age score. One step moves the place by about half a step in
+   his draft year, and by more each season after it (`PLACE_FIT_AFTER`). A goalie moves a
+   little with his save percentage.
+3. **The place gives the ratings** for the years left to his draft: current overall (`PLACE_OVERALL` + 6), role
+   (`PLACE_ROLE`), likelihood 1 to 6 and the peak the game shows for that role and likelihood (`GAME_PEAK`).
+
+`PLACE_FIT` is fitted on the 2008 to 2019 drafts, from the draft tables and the players' career tables on
+en.wikipedia.org (text CC BY-SA 4.0) and the published league factors. With whole draft years held out, the order it
+gives agrees better with what players became than model 0.2 did, for forwards and defencemen. For goalies nothing was
+shown to work well. Everything else is an ESTIMATE set by hand: the junior draft scale, the goalie step, the limits for
+unlisted players, and the spread by class, which follows the game's own prospects.
+
+Model version: `prospects-0.3`; features version: `1.0.0`. Inputs are up to two regular seasons of box-score data
 (GP/G/A/points), league NHLe factor, age, height/weight, draft slot and consensus ranking, and optional WJC
 roster/played flags. The model is deliberately conservative and flags low confidence; it does not pretend to replace
 the calibrated NHL/AHL Centre Ice ratings model, and NHL/AHL roster players are out of scope (`centre_ice` owns them).
-Prospects with zero NHL regular-season games have their projected current overall capped at 85 while pre-NHL. Projected
-peak/potential is capped at **94** (nobody in the prospect pool touches the very best players), with the
-mid-80s preserved so there are plenty of 90+ defencemen. Once a player is an NHL regular, the central Ratings Model
-owns his rating and his potential/tier is the limit. `prospects-0.2` adds a +6 current-overall calibration to match the
-stock draft-class scale (the game's draft ranking follows current overall), so the recommended 2027 class heads the
-game's 2024 draft board; peak/potential and the 85/94 caps are unchanged.
+Nobody in the pool passes 85 overall before his first NHL game. The current overall keeps the +6 calibration as part of
+`PLACE_OVERALL`: the first player of the 2027 class is 76, #32 is 67 and #100 is 58, as in the game's own next class.
+Once a player is an NHL regular, the central Ratings Model owns his rating and his potential is the limit.
 
 Limitations of this first model:
 

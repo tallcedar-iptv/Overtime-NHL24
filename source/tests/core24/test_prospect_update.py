@@ -21,9 +21,8 @@ def test_seed_plan_loads_offline():
     assert all(e['result']['detail']['nhl_games'] == 0 for e in plan['entries'])
     assert all(e['result']['projected_current_ovr'] <= 85 for e in plan['entries'])
     assert all(e['result']['projected_peak_ovr'] <= 94 for e in plan['entries'])
-    assert any(e['result']['projected_peak_ovr'] == 94 for e in plan['entries'])
-    assert any(e['result']['projected_peak_ovr'] > 85 for e in plan['entries'])
-    assert any(e['result']['group'] == 'G' and e['result']['projected_peak_ovr'] >= 85
+    assert 1 <= sum(e['result']['projected_peak_ovr'] >= 90 for e in plan['entries']) <= 6
+    assert any(e['result']['group'] == 'G' and e['result']['projected_peak_ovr'] >= 78
                for e in plan['entries'])
     assert any(e['result']['detail'].get('zero_nhl_games_ovr_cap') == 85 for e in plan['entries'])
 

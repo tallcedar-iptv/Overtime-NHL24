@@ -117,7 +117,8 @@ def test_goalie_columns_are_imported_and_rate_the_goalie(tmp_path):
     out = pd.import_csv_folder(d)
     row = out['prospects'][0]['seasons'][0]
     assert row['sv_pct'] == 0.931 and row['shots_against'] == 750 and row['gaa'] == 2.1
-    good = pm.evaluate_player(pd.canonical_to_model_player(out['prospects'][0]), as_of='2026-12-23')
+    good = pm.evaluate_player(pd.canonical_to_model_player(out['prospects'][0], {'consensus_rank': 20}),
+                              as_of='2026-12-23')
     assert good['detail']['sv_pct_missing'] is False
     # saves + shots give the save% when sv_pct is blank
     d2 = tmp_path / 'g2'
@@ -130,8 +131,8 @@ def test_goalie_columns_are_imported_and_rate_the_goalie(tmp_path):
     d3.mkdir()
     _write(d3 / 'prospects.csv', PROSPECT_COLS, [goalie])
     _write(d3 / 'season_stats.csv', SEASON_COLS, [base_row])
-    plain = pm.evaluate_player(pd.canonical_to_model_player(pd.import_csv_folder(d3)['prospects'][0]),
-                               as_of='2026-12-23')
+    plain = pm.evaluate_player(pd.canonical_to_model_player(pd.import_csv_folder(d3)['prospects'][0],
+                                                            {'consensus_rank': 20}), as_of='2026-12-23')
     assert plain['detail']['sv_pct_missing'] is True
     assert good['projected_peak_ovr'] > plain['projected_peak_ovr']
 
