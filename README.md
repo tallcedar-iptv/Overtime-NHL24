@@ -48,7 +48,7 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 | **Ctrl+1** to **Ctrl+7** | Go to a tab |
 | **Q** and **E**, or **Ctrl+Page Up** and **Ctrl+Page Down** | Go one tab left or right |
 | **Alt+Up** and **Alt+Down** | Previous or next team on Roster, Lines and Strategy |
-| **D** | Open the Details drawer |
+| **D** | Open the Details drawer (session log) |
 | **Ctrl+S** | Save |
 | **F9** (in the game) | Cycle the performance overlay |
 
