@@ -38,7 +38,8 @@ Apply and Undo.
   `VrPQ=0` (matches stock), generic heads, rookie/junior flags, the model attribute shape, shifted so NHL 24's formula (which Franchise uses) gives the projected current overall. Every prospect
   gets a visible team row (matching CHL/European club when known, otherwise national junior/worlds/senior team or Top
   Prospects) plus refilled lines; no team-0 key-only rows (Franchise/BeAGM drops them). Unsigned drafted amateurs are
-  folded into the 2027 class and therefore also map to game 2024; undrafted 2028 prospects map to game 2025.
+  folded into the 2027 class and therefore also map to game 2024; undrafted 2028 prospects map to game 2025, and 2029, 2030 and 2031 to
+  game 2026, 2027 and 2028.
   Existing matching players outside NHL/AHL are updated in place, so re-running the same dataset plans no changes;
   NHL/AHL players are left alone. Prospects without an exact birth date are skipped with a reason rather than guessing.
 - `tests/core24/test_prospect_data.py` and `tests/core24/test_prospect_update.py` — validation, derived features,

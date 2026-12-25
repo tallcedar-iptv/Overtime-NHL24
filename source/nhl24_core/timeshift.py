@@ -12,7 +12,7 @@ Shifting every date-dependent field back by the same number of years fixes all t
 - `oENT` (the year a player first signed: a year or two after the draft, or 19 years after birth on a new player);
 - `GKKz`, the year a player can leave as a free agent (on the stock roster: birth year + 27 for those born January to
   June, + 28 for the rest, or sooner after seven seasons);
-- the draft classes of the prospects update are already on the game calendar (2027 -> 2024, 2028 -> 2025) and are
+- the draft classes of the prospects update are already on the game calendar (2027 -> 2024 ... 2031 -> 2028) and are
   left alone, so the two never double-shift.
 
 The offset. It is the prospects update's draft mapping (real 2027 class -> game 2024 = 3) and comes from there alone,
@@ -510,7 +510,12 @@ def app_prospects_preview(world, csv_folder=None, refs=None):
     if det['offset'] is None and det['matched'] >= MIN_REFERENCES:
         raise _mixed(world, det, 'check prospects again')
     if not det['offset']:
-        return prospect_update.preview(world, dataset=dataset)
+        out = prospect_update.preview(world, dataset=dataset)
+        if det['offset'] == 0:
+            years = draft_offset(dataset)
+            out['notes'].append(f'This roster has real birth dates, so in the game everybody is {years} years young. '
+                                'Run the time shift to give players their real ages.')
+        return out
     if dataset is None:
         from . import prospect_data
         dataset = prospect_data.load_dataset()

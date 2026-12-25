@@ -25,7 +25,7 @@ For every named player (`world.named()`), by `delta` = target offset − the off
 | field | what | rule |
 |---|---|---|
 | `qFnd`, `JKLp`, `Kswi` | birth date | moved back `delta` years; 29 February becomes the 28th in a year without one, and comes back when the real birth date is known |
-| `YKzW` | draft year | moved with the birth date for drafted players and for stock undrafted classes, so years since the draft stay real; **255 (undrafted)** stays; a prospect from the prospects dataset who is still undrafted keeps his class (the prospects update owns it: 2027 → 2024, 2028 → 2025) |
+| `YKzW` | draft year | moved with the birth date for drafted players and for stock undrafted classes, so years since the draft stay real; **255 (undrafted)** stays; a prospect from the prospects dataset who is still undrafted keeps his class (the prospects update owns it: 2027 → 2024 ... 2031 → 2028) |
 | `GKKz` | year the player can leave as a free agent (stock: birth year + 27 born January to June, + 28 else, or sooner after seven seasons) | moved with the birth date, only when it holds a plausible year (1950–2100) |
 | `oENT` | year the player first signed (stock: draft year + 1 or 2) | the same rule |
 
