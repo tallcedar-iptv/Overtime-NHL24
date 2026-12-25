@@ -1,10 +1,16 @@
 """One update is enough: planning again on the result proposes nothing but what was left unticked."""
+import os
+import random
+from types import SimpleNamespace
+
 import pytest
 
 from nhl24_core.world import NUMBERS
+from overtime_roster.app.rosterupdate_ctl import RosterUpdateCtl
 from test_update import FILLER, all_ahl_lists, web  # noqa: F401  (web is a fixture)
 
 NO_RATINGS = {'ratings': False}
+SEEDS = int(os.environ.get('OT24_REAL_SEEDS', 3))
 
 
 def farm_lists(r, web):
@@ -144,3 +150,61 @@ def test_an_unticked_departure_to_the_ahl_stays_on_the_nhl_club(roster, web):
     r.apply_update(skip=[f"release:{p['id']}"])
     assert r.player(p['id'])['team'] == number
     assert only(r, f"release:{p['id']}") == [f"release:{p['id']}"]
+
+
+# --- many real lists at once -------------------------------------------------------------------------
+def anchors(rows, skip):
+    """The rating bases the app keeps after an update (rosterupdate_ctl._keep_bases)."""
+    kept = {}
+    app = SimpleNamespace(ctl=None, _all_bases=lambda: {}, _place=lambda s: 'here', _store_bases=kept.update)
+    RosterUpdateCtl._keep_bases(app, None, rows, skip)
+    return kept.get('here') or {}
+
+
+def shake(r, web, seed):
+    """A roster with hand edits, and lists that differ from it all over."""
+    rng = random.Random(seed)
+    for n in rng.sample(range(37, 69), 6):                      # short clubs, by hand
+        for p in rng.sample(r.team(n)['players'], rng.randint(1, 4)):
+            r.move_player(p['id'], 0)
+    lists = farm_lists(r, web)
+    for n in rng.sample(range(37, 69), 20):
+        for _ in range(rng.randint(1, 4)):
+            if not lists[n]:
+                break
+            row = lists[n].pop(rng.randrange(len(lists[n])))
+            if rng.random() < .5:
+                lists[rng.randrange(37, 69)].append(row)
+        lists[n].append({**FILLER, 'name': f'Newman Comer{seed}x{n}', 'birthdate': f'200{rng.randint(1, 6)}-03-04',
+                         'position': rng.choice(('C', 'D', 'G'))})
+        if rng.random() < .3:
+            lists[n].append(arrival(name=f'Long Unkeepable-Surname-Of-Goalie-{n:02d}xxxxxxxx'))
+        if rng.random() < .3:                                   # the same man on two lists
+            lists[rng.randrange(37, 69)].append(dict(rng.choice(lists[n])))
+    codes = list(NUMBERS)
+    for code in rng.sample(codes, 12):
+        p = rng.choice([p for p in r.team(code)['players'] if p['group'] != 'G'])
+        web.move(p['id'], rng.choice((None, *codes)) if rng.random() < .8 else None)
+    return rng
+
+
+@pytest.mark.parametrize('ratings', [False, True], ids=['rosters', 'ratings'])
+@pytest.mark.parametrize('seed', range(SEEDS))
+def test_random_lists_converge(roster, web, seed, ratings):
+    r = roster
+    rng = shake(r, web, seed)
+    on = {'ratings': ratings}
+    u = r.preview_update(on)
+    skip = {k for k in keys(u) if rng.random() < .05} if seed % 2 else set()
+    r.apply_update(skip=skip)
+    bases = anchors(u['ratings'], skip) if ratings else None
+    again = r.preview_update(on, refresh=False, bases=bases)
+    if not skip:
+        assert [(c['key'], c['text']) for c in again['changes']] == []
+        return
+    left = skip | set(keys(again))                              # what the app leaves unticked
+    before = bytes(r._db)
+    r.apply_update(skip=left)
+    assert bytes(r._db) == before                               # the same update again changes nothing
+    offered = set(keys(u))
+    assert {k for k in left - offered if not k.startswith(('fill:', 'number:', 'release:'))} == set()

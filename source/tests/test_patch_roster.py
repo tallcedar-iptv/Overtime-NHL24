@@ -554,6 +554,25 @@ def test_the_button_says_what_it_waits_for(app, web):
     assert view(ctl)['done'] == ''                              # unticked rows are still to do
 
 
+def test_what_an_update_left_out_stays_unticked(app, web):
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_check)
+    api.rosterupdate_club('WPG', False)
+    real = type(ctl.session.roster).apply_update
+
+    def partial(self, skip=(), take=(), progress=None):         # the made-up roster takes all: put the rest back
+        out = real(self, skip, take, progress)
+        self.value = 6
+        return out
+    type(ctl.session.roster).apply_update = partial
+    try:
+        run(ctl, api.rosterupdate_apply)
+    finally:
+        type(ctl.session.roster).apply_update = real
+    s = view(ctl)
+    assert s['plan']['total'] == 4 and s['chosen'] == 0
+
+
 def test_rating_anchors_are_kept_only_for_an_update_that_is_saved(app, web):
     ctl, api, fake = app
     part = ctl.parts['rosterupdate']

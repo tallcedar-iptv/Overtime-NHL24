@@ -365,6 +365,12 @@ class RosterUpdateCtl(Part):
         plan['when'], plan['state'] = time.time(), self._state()
         self.plan = plan
 
+    def _leave_the_rest(self, skipped):
+        """After an update with unticked rows, what is still different is what the player left out, or follows from it
+        (the fill-in who would go again, a number that is free again). All of it stays unticked. Under ctl.lock."""
+        if skipped:
+            self.skip |= {x['key'] for x in self.plan['changes']}
+
     def _job(self, kind, text, work, done, on_failed=None):
         c = self.ctl
 
@@ -507,6 +513,7 @@ class RosterUpdateCtl(Part):
                         self._keep_bases(session, (self.plan or {}).get('ratings'), skip, prune=True,
                                          edit=made['edit_id'])
                 self._compare(session, self.plan['options'])
+                self._leave_the_rest(skip)
             return made
 
         def done(made):
@@ -561,6 +568,7 @@ class RosterUpdateCtl(Part):
                             self._keep_bases(session, plan.get('ratings'), sorted(self.skip), prune=True,
                                              edit=made['edit_id'])
                     self._compare(session, options)
+                    self._leave_the_rest(self.skip)
                     if not made['changed']:
                         return {'chosen': 0, 'conflicts': conflicts, 'saved': False, 'unchanged': True}
                     result = session.save()
