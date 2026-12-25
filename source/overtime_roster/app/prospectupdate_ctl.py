@@ -29,8 +29,7 @@ def _class_counts(plan, folder):
         action = actions.get(p.get('prospect_id'))
         if not action:
             continue
-        drafted = (p.get('status') or {}).get('roster_status') == 'drafted_amateur'
-        year = target if drafted else int(p.get('draft_class_year') or target)
+        year = prospect_update._draft_class_year(p, {'target_year': target})
         row = out.setdefault(year, {'year': year, 'game_year': year + shift, 'add': 0, 'update': 0, 'same': 0,
                                     'skip': 0})
         row[action] += 1
