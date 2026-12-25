@@ -5,6 +5,8 @@ Apply creates/updates the default-pool prospects in the open roster as one edit 
 The dataset/model and headless game-apply engine live in nhl24_core (prospect_data.py, prospect_model.py,
 prospect_update.py); this part only exposes them in Patch.
 """
+import os
+
 import nhl24_core as core
 from nhl24_core import prospect_update
 
@@ -15,7 +17,8 @@ from .shell import friendly_date
 class ProspectUpdateCtl(Part):
     SLICES = {'prospectupdate': 'view'}
     CALLS = {'prospectupdate_toggle': 'set_enabled', 'prospectupdate_check': 'check',
-             'prospectupdate_apply': 'apply', 'prospectupdate_undo': 'undo'}
+             'prospectupdate_apply': 'apply', 'prospectupdate_undo': 'undo',
+             'prospectupdate_csv': 'set_csv_folder'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -62,6 +65,24 @@ class ProspectUpdateCtl(Part):
         self._push()
         return None
 
+    def csv_folder(self):
+        return str(self._prefs().get('csv_folder') or '')
+
+    def set_csv_folder(self, path=''):
+        """Use your own hand-filled prospects CSV folder on top of the bundled seed ('' stops using it)."""
+        if self.ctl.busy:
+            return self._refuse(f'Wait for this to finish first: {self.ctl.busy}')
+        path = os.path.normpath(str(path or '').strip().strip('"')) if str(path or '').strip() else ''
+        if path and not os.path.isfile(os.path.join(path, 'prospects.csv')) \
+                and not os.path.isfile(os.path.join(path, 'season_stats.csv')):
+            return self._refuse('That folder has no prospects.csv or season_stats.csv in it.')
+        self._remember(csv_folder=path)
+        self.plan = None
+        self.plan_state = None
+        self.problem = ''
+        self._push()
+        return None
+
     def _refuse(self, why):
         self.ctl.say(why, 'caution')
         return {'error': why}
@@ -81,11 +102,16 @@ class ProspectUpdateCtl(Part):
             return self._refuse('Pick a roster in Setup first.')
         if not self.enabled():
             return self._refuse('Switch on the prospects update first.')
+        folder = self.csv_folder()
+        if folder and not os.path.isdir(folder):
+            return self._refuse(f'Your prospects CSV folder is not there any more: {folder}')
         self.running = 'check'
         self.problem = ''
 
         def work():
             with c.lock:
+                if folder:
+                    return prospect_update.preview(session.roster._world, csv_folder=folder)
                 return prospect_update.preview(session.roster._world)
 
         def done(plan):
@@ -231,6 +257,7 @@ class ProspectUpdateCtl(Part):
                     'source': plan.get('source', ''), 'target_year': plan.get('target_year', 2027),
                     'draft_classes': plan.get('draft_classes', [])}
         return {'enabled': enabled, 'roster': roster_name if roster_open else '', 'roster_open': roster_open,
+                'csv_folder': self.csv_folder(),
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,
                 'counts': counts, 'changes': changes, 'skipped': skipped,
                 'can': {'check': bool(enabled and roster_open and not busy),
