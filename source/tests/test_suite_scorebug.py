@@ -840,15 +840,64 @@ def test_bundled_style_movies_apply_to_game_legacy_movies(tmp_path):
 
 
 # --- bundled Ruffle previewer options, query building, team logos ----------------------------------------------------
-def test_preview_logo_caps_message_priority_and_fallback_size():
-    # Layout caps keep logos inside the preview frames (the movie scales 256px logos).
-    q = sb.preview_query('espn', sb.Settings('espn'), None, 'UTA', 'BOS', sb.default_preview_options())
-    assert 'cfg=logoSize%3D45%3BgoalLogo%3D95%3BppLogoSize%3D36' in q
-    qp = sb.preview_query('prime', sb.Settings('prime'), None, 'UTA', 'BOS', sb.default_preview_options())
-    assert 'cfg=logoSize%3D45' in qp and 'goalLogo' not in qp and 'ppLogoSize' not in qp
-    small = sb.Settings('espn')
-    small.set('logoSize', '40')
-    assert 'logoSize%3D45' not in sb.preview_query('espn', small, None, 'UTA', 'BOS', sb.default_preview_options())
+def _swf_doubles(path):
+    """The shared number table of a movie's script, in order."""
+    data = open(path, 'rb').read()
+    body = zlib.decompress(data[8:]) if data[:1] == b'C' else data[8:]
+    pos = (5 + 4 * (body[0] >> 3) + 7) // 8 + 4
+    while True:
+        code, = struct.unpack_from('<H', body, pos)
+        pos += 2
+        kind, size = code >> 6, code & 63
+        if size == 63:
+            size, = struct.unpack_from('<I', body, pos)
+            pos += 4
+        if kind == 82:
+            break
+        assert kind, 'no script in the movie'
+        pos += size
+    pos = body.index(b'\0', pos + 4) + 1 + 4
+
+    def u30():
+        nonlocal pos
+        value = shift = 0
+        while True:
+            byte = body[pos]
+            pos += 1
+            value |= (byte & 127) << shift
+            shift += 7
+            if byte < 128:
+                return value
+    for _ in range(2):
+        for _ in range(max(0, u30() - 1)):
+            u30()
+    count = max(0, u30() - 1)
+    return struct.unpack_from(f'<{count}d', body, pos)
+
+
+def test_preview_draws_logos_at_the_size_the_game_uses():
+    # The movie places a logo by its top-left corner for the size in the settings, so a smaller
+    # size sent only to the preview moves the logo off centre. The settings go through unchanged.
+    for style in ('espn', 'prime'):
+        q = sb.preview_query(style, sb.Settings(style), None, 'UTA', 'BOS', sb.default_preview_options())
+        assert 'cfg=&' in q
+    big = sb.Settings('espn')
+    for key, value in (('logoSize', '120'), ('goalLogo', '300'), ('ppLogoSize', '90')):
+        big.set(key, value)
+    q = sb.preview_query('espn', big, None, 'UTA', 'BOS', sb.default_preview_options())
+    for part in ('logoSize%3D120', 'goalLogo%3D300', 'ppLogoSize%3D90'):
+        assert q.count(part) == 1
+    assert q.count('ogoSize%3D') == 2 and q.count('goalLogo%3D') == 1
+
+
+def test_prime_preview_movie_has_the_games_goal_logo_scale():
+    # The goal banner's logo is 1.45 times the scorebug's height in the game's movie.
+    preview = _swf_doubles(os.path.join(sb.PREVIEW_ASSET_DIR, 'prime.swf'))
+    game = _swf_doubles(os.path.join(os.path.dirname(sb.PREVIEW_ASSET_DIR), 'score_clock_prime.gfx'))
+    assert 1.45 in game and 1.45 in preview and 0.95 not in preview
+
+
+def test_preview_message_priority_and_fallback_size():
     # Message is applied before Goal and wins over the PP/PK warning so it is visible.
     opts = sb.normalise_preview_options({'show': {'pk': True, 'pp': True, 'shots': True, 'goal': True, 'popup': True}})
     q2 = sb.preview_query('espn', sb.Settings('espn'), None, 'UTA', 'BOS', opts)

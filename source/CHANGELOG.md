@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.27
+
+- **Scorebug preview logos are centred again.** The preview drew team logos smaller than the game does, which left them off
+  to one side on ESPN+ and too small on Prime. It now uses the game's sizes for the team rows, the power play bar and
+  the goal banner. The scorebug in the game was not affected.
+- The logo size settings change the preview at every value. Before, most of the range looked the same.
+
 ## 0.1.26
 
 ### Franchise

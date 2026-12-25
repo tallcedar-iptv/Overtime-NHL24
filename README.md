@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.26**. Every version is on the
+Current version: **0.1.27**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -228,7 +228,12 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
 
-## What's new in 0.1.26
+## What's new in 0.1.27
+
+- **Scorebug preview:** team logos are centred and the same size as in the game, and the logo size settings show in the
+  preview again.
+
+From 0.1.26:
 
 - **Four real draft classes.** The prospects update has 677 real players for the 2027 to 2030 drafts. A new Franchise gets
   them as its 2024 to 2027 drafts, and they go to junior and European clubs that Franchise keeps.

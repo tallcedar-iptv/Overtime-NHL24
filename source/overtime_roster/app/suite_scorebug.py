@@ -2530,44 +2530,6 @@ def _preview_quote(value):
     return ''.join(out)
 
 
-def _preview_layout_overrides(settings):
-    """Clamp logo sizes for the standalone preview movie so logos stay inside their frames.
-
-    The game/preview movie scales logos from 256x256 texture sizes, while the default
-    logoSize descriptors (ESPN 96 / Prime 54) are larger than a 50px row and the goal
-    banner panel; without a clamp the fallback loader draws them outside the bug.  These
-    are preview-only overrides appended to FlashVars cfg; the user's settings are not
-    changed.
-    """
-    def num(key, default):
-        raw = settings.get(key) if hasattr(settings, 'get') else None
-        try:
-            value = float(str(raw).strip())
-        except (TypeError, ValueError):
-            return default
-        return value if math.isfinite(value) else default
-    out = []
-    row_h = num('rowH', 50.0)
-    logo = num('logoSize', 0.0)
-    if row_h > 0 and logo > 0:
-        cap = max(20.0, row_h * 0.9)
-        if logo > cap + 1e-6:
-            out.append('logoSize=' + _format_number(cap))
-    desc = getattr(settings, 'descriptor', None)
-    if callable(desc) and desc('goalLogo') is not None:
-        goal = num('goalLogo', 0.0)
-        goal_cap = max(40.0, row_h * 1.9)
-        if goal > goal_cap + 1e-6:
-            out.append('goalLogo=' + _format_number(goal_cap))
-    if callable(desc) and desc('ppLogoSize') is not None:
-        bar_h = num('barH', 40.0)
-        pp = num('ppLogoSize', 0.0)
-        pp_cap = max(18.0, bar_h - 4.0)
-        if pp > pp_cap + 1e-6:
-            out.append('ppLogoSize=' + _format_number(pp_cap))
-    return out
-
-
 def preview_query(style, settings, teams=None, away=None, home=None, options=None, preview_dir=None):
     """The preview.html FlashVars query string for a style, settings, teams and preview options."""
     info = style_info(style)
@@ -2589,9 +2551,6 @@ def preview_query(style, settings, teams=None, away=None, home=None, options=Non
         keys = [key for key in keys if key not in ('pp', 'pk')]
     state = ','.join(keys)
     cfg = settings_string(settings)
-    overrides = _preview_layout_overrides(settings)
-    if overrides:
-        cfg = ';'.join([cfg] + overrides if cfg else overrides)
     params = [
         ('movie', PREVIEW_MOVIES[sid]),
         ('view', 'full' if whole else 'band'),
