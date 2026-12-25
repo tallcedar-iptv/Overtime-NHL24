@@ -307,6 +307,7 @@ def _text(path):
 
 # --- the tab -------------------------------------------------------------------------------------------------------------------
 GOT = .8        # how much of an update's bar the download is; putting the files in is the rest
+HAJDEO_BASE = '0.9.5'   # the HajDEO the Tallcedar-native build is made from (its nhl24.exe carries its own version)
 
 
 class PatchCtl(Part):
@@ -446,10 +447,10 @@ class PatchCtl(Part):
         row = {'id': b.id, 'name': b.label, 'installed': have, 'folder': b.root, 'newest': '', 'date': '', 'state': '',
                'tone': '', 'can_update': False, 'rollback': None, 'broken': False, 'local': b.id not in gh.REPOS, 'notes': False}
         if row['local']:
-            row['state'] = ("Built on this PC: Tallcedar-native build (HajDEO 0.9.5 + hilals 1.0.2 + our "
+            row['state'] = (f"Built on this PC: Tallcedar-native build (HajDEO {HAJDEO_BASE} + hilals 1.0.2 + our "
                             'memory fix); GitHub has no updates for it.')
             other = self._usable('hajdeo')
-            if other and have and gh.version_key(other['tag']) > gh.version_key(have):
+            if other and gh.version_key(other['tag']) > gh.version_key(HAJDEO_BASE):
                 row['state'] += f" HajDEO {other['version']} is out: this one has to be built again to get it."
             return row
         mine = entries(b.id, b.root)
