@@ -22,7 +22,7 @@ def test_csv_folder_is_remembered_and_passed_to_the_preview(app, monkeypatch, tm
         seen['csv_folder'] = csv_folder
         return {'dataset_id': 'x', 'counts': {'add': 0, 'update': 0, 'same': 0, 'skip': 0}, 'changes': [],
                 'skipped': []}
-    monkeypatch.setattr(prospectupdate_ctl.prospect_update, 'preview', fake_preview)
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', fake_preview)
     assert api.prospectupdate_check() == {'ok': True}
     settle(ctl)
     assert seen['csv_folder'] == str(TEMPLATES)

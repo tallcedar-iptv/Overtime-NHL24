@@ -495,7 +495,7 @@ def test_prospect_update_card_off_by_default_check_apply_and_undo(app, monkeypat
             'changes': [{'key': 'prospect:test-2009', 'action': 'add', 'name': 'Test Prospect', 'position': 'C',
                          'team': 'Saginaw', 'text': 'New: F overall 62'}],
             'skipped': [{'prospect_id': 'skip-2009', 'name': 'No DOB', 'reason': 'missing exact birth date'}]}
-    monkeypatch.setattr(prospectupdate_ctl.prospect_update, 'preview', lambda world: plan)
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None: plan)
     reply = api.prospectupdate_check()
     assert reply == {'ok': True}
     settle(ctl)

@@ -554,3 +554,39 @@ def test_cli_bulk_csv_prospects_on_the_shifted_calendar(monkeypatch, capsys, tmp
     mine = [c for c in report['prospects']['changes'] if c['name'] == 'Bulky Testman']
     assert len(mine) == 1 and mine[0]['action'] == 'update' and mine[0]['id'] == 90
     assert report['shift']['changes'] == []
+
+
+# --- the Patch tab's prospects Check ---------------------------------------------------------------------------------
+def test_app_check_on_a_shifted_roster_matches_and_never_duplicates():
+    seed = prospect_data.load_dataset()
+    refs = REFS + ts.references(dataset=seed, anchors=False)
+    w = roster(0)
+    add_hage(w, 0, draft=127)
+    ts.apply(w, ts.plan(w, 3, refs=refs))
+    plan = ts.app_prospects_preview(w, refs=refs)
+    assert plan['time_shift'] == 3
+    hage = [c for c in plan['changes'] if c['name'] == 'Michael Hage']
+    assert len(hage) == 1 and hage[0]['action'] == 'update' and hage[0]['id'] == 50
+    assert hage[0]['prospect']['identity']['birth_date'] == players.birth(w, 50)
+    new = [c for c in plan['changes'] if c['action'] == 'add']
+    assert all(c['prospect']['identity']['birth_date'][:4] <= '2006' for c in new if c['prospect']['identity'].get('birth_date'))
+    # what the card did before: the plain preview misses him on the shifted roster
+    assert not any(c['id'] == 50 for c in pu.preview(w, dataset=seed)['changes'] if c['name'] == 'Michael Hage')
+
+
+def test_app_check_on_real_dates_is_the_plain_preview():
+    seed = prospect_data.load_dataset()
+    refs = REFS + ts.references(dataset=seed, anchors=False)
+    w = roster(0)
+    a, b = ts.app_prospects_preview(w, refs=refs), pu.preview(w, dataset=seed)
+    assert 'time_shift' not in a
+    assert a['counts'] == b['counts'] and [c['key'] for c in a['changes']] == [c['key'] for c in b['changes']]
+
+
+def test_app_check_refuses_a_partly_shifted_roster():
+    w = roster(0)
+    for i in (1, 2):                         # two of five anchored players moved back 3 years by hand
+        born = players.birth(w, i)
+        w.add(i, w.first(i), w.last(i), ts.shift_date(born, -3), club=w.club(i), draft=110, drafted=True)
+    with pytest.raises(EditError, match='partly time-shifted'):
+        ts.app_prospects_preview(w, refs=REFS)
