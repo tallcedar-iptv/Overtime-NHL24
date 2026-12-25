@@ -439,15 +439,16 @@ def _rate_goalie(rec, ref, S):
 # --- AHL ----------------------------------------------------------------------------------------------------------
 def ahl_features(rows, role, start=None, bio=None, ref=None):
     """The AHL model's feature dict: per-game AHL numbers blended 0.6/0.3/0.1 over [current, prior, prior2] season
-    rows, plus age and the roster rating's growth prior -> dict, or None without AHL games."""
+    rows, plus age and the roster rating as it is (no growth is added for AHL players) -> dict, or None without AHL
+    games."""
     avail = [(r, w) for r, w in zip(_three(rows), K.SEASON_W) if isinstance(r, dict) and _f(r.get('games_played')) > 0]
     if not avail:
         return None
     tot = sum(w for _r, w in avail)
     gp = sum(w * _f(r['games_played']) for r, w in avail) / tot
     age = age_on((bio or {}).get('birth'), ref) if ref is not None else None
-    sg = stock_growth(start, age)
-    f = {'loggp': math.log1p(gp), 'sg': 70.0 if sg is None else sg, 'has_sg': 0.0 if sg is None else 1.0}
+    f = {'loggp': math.log1p(gp), 'start': 70.0 if start is None else float(start),
+         'has_start': 0.0 if start is None else 1.0}
     if role == 'G':
         shots = sum(w * _f(r.get('shots_against', r.get('shots'))) for r, w in avail) / tot
         saves = sum(w * _f(r.get('saves')) for r, w in avail) / tot
@@ -470,8 +471,11 @@ def rate_ahl(rec, ref, S=None):
     """Rate an AHL player from AHL season rows, age and his roster rating -> Rating.
 
     This is the weakest part of the model.  AHL box scores say little about NHL level (no ice time is published) and
-    the only players with a published target are call-ups, so the rating is a rough one: it is clipped to AHL_CLIP and
-    always carries low confidence."""
+    the only players with a published target are call-ups, so the rating is a rough one.  Three guards keep it from
+    rewriting the AHL: no growth is added to the roster rating (a 19-year-old rated 58 stays near 58); the call-up
+    model counts only for players whose roster rating is already at call-up level (below `st_lo` it is not used at all
+    and he keeps his rating; it fades in up to `st_hi`); and no player moves more than AHL_MAX_MOVE.  Always low
+    confidence."""
     role = rec.get('role')
     if role not in ('F', 'D', 'G'):
         return Rating(reasons=['the player kind is not known'])
@@ -480,16 +484,17 @@ def rate_ahl(rec, ref, S=None):
         return Rating(reasons=['no AHL numbers for this player'])
     if sum(_f(r.get('games_played')) for r in _three(rec.get('ahl')) if isinstance(r, dict)) < K.AHL_MIN_GP:
         return Rating(reasons=['few AHL games'])
+    if not f['has_start']:
+        return Rating(reasons=['no roster rating to start from'])
+    start = float(rec['start'])
     const = K.AHL['G' if role == 'G' else 'skater']
-    value = const['intercept']
+    value = 0.0     # what the AHL numbers add or take away, against the call-ups the model was fitted on
     for name, mu, sd, c in zip(const['features'], const['mu'], const['sd'], const['coef']):
-        value += c * max(-K.Z_CLIP, min(K.Z_CLIP, (f[name] - mu) / (sd or 1.0)))
-    if f['has_sg']:
-        # The model saw only rated call-ups.  Below the lowest roster ratings of those, it is not used: the player
-        # keeps his roster rating plus the typical lift of a call-up, and it fades in over the range above.
-        t = max(0.0, min(1.0, (f['sg'] - const['sg_lo']) / max(const['sg_hi'] - const['sg_lo'], 1e-9)))
-        value = t * value + (1 - t) * (f['sg'] + const['lift'])
-    lo, hi = K.AHL_CLIP
-    ovr = max(lo, min(hi, _round(value)))
-    return Rating(ovr=ovr, groups=None, tier='ahl', confidence='low', model_ovr=value,
+        if name not in ('start', 'has_start'):
+            value += c * max(-K.Z_CLIP, min(K.Z_CLIP, (f[name] - mu) / (sd or 1.0)))
+    t = max(0.0, min(1.0, (start - const['st_lo']) / max(const['st_hi'] - const['st_lo'], 1e-9)))
+    move = max(-K.AHL_MAX_MOVE, min(K.AHL_MAX_MOVE, t * value))
+    ovr = _round(start + move)
+    ovr = min(ovr, max(K.AHL_CLIP[1], _round(start)))
+    return Rating(ovr=ovr, groups=None, tier='ahl', confidence='low', model_ovr=start + value,
                   reasons=['AHL player: a rough rating, AHL numbers say little about NHL level'])

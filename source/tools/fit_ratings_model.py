@@ -118,11 +118,9 @@ def fit_ahl(rows, ref):
     out = {}
     for label, (names, x, y) in ahl_sets(rows, ref).items():
         mod = F.ridge(x, y, LAM_AHL if len(y) >= 40 else 1e9, K.Z_CLIP)     # a handful of goalies: the mean only
-        sgs = sorted(r[names.index('sg')] for r in x if r[names.index('has_sg')])
-        lifts = sorted(t[0] - r[names.index('sg')] for r, t in zip(x, y) if r[names.index('has_sg')])
-        pick = (lambda v, q: v[min(len(v) - 1, int(q * len(v)))]) if sgs else (lambda v, q: 0.0)
-        out[label] = {'sg_lo': round(pick(sgs, 0.05), 2), 'sg_hi': round(pick(sgs, 0.25), 2),
-                      'lift': round(pick(lifts, 0.5), 2), 'features': names, 'mu': F.rounded(mod['mu'], 5), 'sd': F.rounded(mod['sd'], 5),
+        sts = sorted(r[names.index('start')] for r in x if r[names.index('has_start')])
+        pick = (lambda v, q: v[min(len(v) - 1, int(q * len(v)))]) if sts else (lambda v, q: 0.0)
+        out[label] = {'st_lo': round(pick(sts, 0.05), 2), 'st_hi': round(pick(sts, 0.25), 2), 'features': names, 'mu': F.rounded(mod['mu'], 5), 'sd': F.rounded(mod['sd'], 5),
                       'intercept': round(mod['intercept'][0], 3), 'coef': [round(c[0], 4) for c in mod['coef']]}
     return out
 
@@ -244,7 +242,7 @@ def ahl_report(rows, ref):
     for label, (_names, x, y) in ahl_sets(rows, ref).items():
         yy = [t[0] for t in y]
         pred = [max(lo, min(hi, p[0])) for p in
-                F.cv_predict(x, y, LAM_AHL if len(y) >= 40 else 1e9, seeds=(0, 1, 2, 3, 4))]
+                F.cv_predict(x, y, LAM_AHL if len(y) >= 40 else 1e9, seeds=(0, 1, 2, 3, 4))]   # the model alone
         mean = sum(yy) / len(yy)
         print(f'  {label}: n={len(yy)} held-out', F.score(pred, yy), '| constant', F.score([mean] * len(yy), yy))
 
@@ -275,7 +273,7 @@ def main(argv=None):
         names = collections.OrderedDict(
             (n, getattr(K, n)) for n in ('SEASON_W', 'K_HOURS', 'Z_CLIP', 'K_SHRINK', 'MIN_HOURS', 'LOW_GP', 'SLUMP',
                                          'DROP_CAP', 'GROWTH', 'GOALIE_SV0', 'GOALIE_KS', 'GOALIE_GP_GATE',
-                                         'AHL_CLIP', 'AHL_MIN_GP'))
+                                         'AHL_CLIP', 'AHL_MIN_GP', 'AHL_MAX_MOVE'))
         names.update(consts)
         F.emit(path, names)
         print('wrote', path)

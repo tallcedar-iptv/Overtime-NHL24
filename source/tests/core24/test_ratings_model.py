@@ -43,23 +43,54 @@ def ahl_row(gp=40, goals=10, assists=14, shots=100, pm=2, pim=20, **extra):
 
 
 # --- AHL ------------------------------------------------------------------------------------------------------------
-def test_ahl_rating_is_rough_clipped_low_confidence_and_has_no_groups():
+def born(age):
+    return {'birth': f'{2026 - age}-06-01', 'height': 73, 'weight': 195}
+
+
+def test_ahl_rating_is_rough_capped_low_confidence_and_has_no_groups():
     rec = {'role': 'F', 'pos': 'C', 'bio': BIO, 'start': 74, 'ahl': [ahl_row(), ahl_row(gp=50), None]}
     r = M.rate_ahl(rec, REF)
-    assert r.tier == 'ahl' and r.confidence == 'low' and r.groups is None
-    assert K.AHL_CLIP[0] <= r.ovr <= K.AHL_CLIP[1] and r.reasons
+    assert r.tier == 'ahl' and r.confidence == 'low' and r.groups is None and r.reasons
     assert M.rate_ahl(rec, REF) == r                                       # same input, same output
-    for start in (30, 99):
+    for start in (30, 58, 66, 74, 80, 99):
         out = M.rate_ahl(dict(rec, start=start), REF).ovr
-        assert K.AHL_CLIP[0] <= out <= K.AHL_CLIP[1]
+        assert abs(out - start) <= K.AHL_MAX_MOVE and out <= max(K.AHL_CLIP[1], start)
 
 
-def test_ahl_low_roster_rating_is_not_lifted_to_the_call_up_scale():
-    rec = {'role': 'D', 'pos': 'D', 'bio': BIO, 'ahl': [ahl_row(), None, None]}
-    deep = M.rate_ahl(dict(rec, start=58), REF).ovr
-    regular = M.rate_ahl(dict(rec, start=76), REF).ovr
-    assert deep <= 58 + 2.08 + 2.18 + K.AHL['skater']['lift'] + 3          # the roster rating plus a call-up's lift
-    assert regular > deep + 5
+def test_ahl_young_players_are_not_lifted_by_growth_or_to_the_call_up_scale():
+    """The first model lifted every 19-22 year old to about 78 whatever he did: no growth is added to AHL players."""
+    for age in (19, 20, 21, 22, 23):
+        for start in (58, 60, 62, 66):
+            for line in (ahl_row(), ahl_row(goals=2, assists=4), ahl_row(goals=25, assists=30, shots=200)):
+                rec = {'role': 'F', 'pos': 'C', 'bio': born(age), 'start': start, 'ahl': [line, None, None]}
+                assert abs(M.rate_ahl(rec, REF).ovr - start) <= K.AHL_MAX_MOVE, (age, start)
+    kid = {'role': 'F', 'pos': 'C', 'bio': born(19), 'start': 58, 'ahl': [ahl_row(), None, None]}
+    assert abs(M.rate_ahl(kid, REF).ovr - 58) <= 2
+    older = M.rate_ahl(dict(kid, bio=born(28)), REF).ovr
+    assert abs(M.rate_ahl(kid, REF).ovr - older) <= 1                      # age alone does not move the rating
+
+
+def test_ahl_call_up_model_is_never_used_below_its_range_and_never_moves_a_player_more_than_the_cap():
+    low = K.AHL['skater']['st_lo']
+    rec = {'role': 'D', 'pos': 'D', 'bio': BIO, 'ahl': [ahl_row(goals=30, assists=40, shots=250), None, None]}
+    below = int(low) - 4
+    assert M.rate_ahl(dict(rec, start=below), REF).ovr == below          # best numbers, still below the range: kept
+    top = M.rate_ahl(dict(rec, start=76), REF).ovr
+    assert 76 <= top <= 76 + K.AHL_MAX_MOVE
+
+
+def test_ahl_does_not_pile_up_at_the_call_up_scale():
+    outs = []
+    for i in range(300):
+        start = 58 + i % 19
+        age = 19 + i % 9
+        line = ahl_row(goals=2 + i % 20, assists=4 + i % 25, shots=40 + i % 150, pm=i % 9 - 4, pim=i % 60)
+        rec = {'role': ('F', 'D')[i % 2], 'pos': 'C', 'bio': born(age), 'start': start, 'ahl': [line, None, None]}
+        outs.append((start, M.rate_ahl(rec, REF).ovr))
+    moves = [o - s for s, o in outs]
+    assert max(abs(m) for m in moves) <= K.AHL_MAX_MOVE
+    assert abs(sum(moves) / len(moves)) < 1.0
+    assert sum(1 for _s, o in outs if 78 <= o <= 80) / len(outs) < 0.15
 
 
 def test_ahl_needs_numbers_and_enough_games():
@@ -71,9 +102,9 @@ def test_ahl_needs_numbers_and_enough_games():
 def test_ahl_goalie_and_missing_start():
     g = {'role': 'G', 'bio': BIO, 'start': 70, 'ahl': [{'games_played': 30, 'saves': 800, 'shots': 880}, None, None]}
     r = M.rate_ahl(g, REF)
-    assert r.tier == 'ahl' and K.AHL_CLIP[0] <= r.ovr <= K.AHL_CLIP[1] and r.confidence == 'low'
-    no_start = M.rate_ahl({'role': 'F', 'bio': BIO, 'ahl': [ahl_row(), None, None]}, REF)
-    assert no_start.ovr is not None and no_start.confidence == 'low'
+    assert r.tier == 'ahl' and abs(r.ovr - 70) <= K.AHL_MAX_MOVE and r.confidence == 'low'
+    # no roster rating to start from: nothing to rate (the plan keeps the player)
+    assert M.rate_ahl({'role': 'F', 'bio': BIO, 'ahl': [ahl_row(), None, None]}, REF).ovr is None
 
 
 # --- the model ----------------------------------------------------------------------------------------------------------

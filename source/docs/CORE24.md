@@ -305,12 +305,14 @@ exact), goalies, AHL players.
 **AHL players.** `sources.gather` adds the `ahl_stats` part (bootstrap seasons/teams + `view=players&season=<id>&position=
 skaters` and `position=goalies&qualified=all` for the current and two earlier regular seasons) using the existing `Web`
 cache and user-triggered Check only. Players are matched to the game's AHL clubs by normalised name + role (F/D/G), with
-team/club and position disambiguating same-name players. `rate_ahl` gives an overall only (no groups), clipped to
-62-80, always low confidence. It is fitted on the 106 skaters the list rates who have AHL numbers and little NHL time
-(held-out MAE 2.47, within 3 73%; a constant gives 2.68): AHL box scores say little about NHL level and no ice time is
-published. Below the lowest roster ratings those players had, the model is not used: the player keeps his roster
-rating plus the typical lift. Players with fewer than 5 AHL games keep their rating. AHL players who are not close to
-the NHL have no published target, so that part is untested.
+team/club and position disambiguating same-name players. `rate_ahl` gives an overall only (no groups), always low
+confidence. It is fitted on the 106 skaters the list rates who have AHL numbers and little NHL time (held-out MAE 2.47,
+within 3 73%; a constant gives 2.68): AHL box scores say little about NHL level and no ice time is published. So it only
+nudges the roster rating: no growth is added for AHL players (a 19-year-old rated 58 stays near 58), the AHL numbers
+move the rating by what they say against those call-ups (production, not the call-up level), only players whose roster
+rating is at the call-up range (`st_lo`, fading in to `st_hi`) are moved at all, and nobody moves more than
+`AHL_MAX_MOVE` (3). Players with fewer than 5 AHL games keep their rating. AHL players who are not close to the NHL have
+no published target, so that part is untested.
 
 The overall formula is PROVEN against the 799-row calibration snapshot: F weights shoot 16, puck 16, sense 16, skate 20,
 physical 10, defense 22; D shoot 9, puck 11, sense 10, skate 11, physical 9, defense 50; G reflex 60, control 20,
