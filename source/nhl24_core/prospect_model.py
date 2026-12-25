@@ -129,15 +129,6 @@ ROLE_WORDS = {
     "D": {1: "Franchise", 2: "Elite", 3: "Top 4 D", 4: "Top 6 D", 5: "7th D", 6: "AHL Top 2 D"},
     "G": {1: "Franchise", 2: "Elite", 3: "Starter", 4: "Fringe Starter", 5: "Backup"},
 }
-# Peak-overall thresholds for each tier (design targets; calibrate against historical cohorts).
-TIER_THRESHOLDS = {
-    "F": [(1, 93), (2, 86), (3, 79), (4, 74), (5, 69), (6, 63), (7, -999)],
-    "D": [(1, 92), (2, 84), (3, 79), (4, 74), (5, 69), (6, 63)],
-    "G": [(1, 91), (2, 85), (3, 79), (4, 73), (5, 67)],
-}
-POTENTIAL_VALUE = {"HIGH": 1, "MED": 3, "LOW": 5}
-POTENTIAL_WORD = {"HIGH": "High", "MED": "Med", "LOW": "Low"}
-
 # Player style codes mirror players.TYPES / GOALIE_TYPES (game QgFs integer values).
 TYPE_VALUES = {
     "F": {"GRN": 5, "PLY": 6, "SNP": 7, "PWF": 8, "TWF": 9, "ENF": 10},
@@ -203,6 +194,53 @@ GOALIE_GROUP_OFFSETS = {
     "BUT": {"reflex": 1, "control": 1, "athletics": 0},
     "STD": {"reflex": 0, "control": 2, "athletics": -1},
 }
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Potential: the game's tier (QoMA, 1 best) and likelihood (mBef, 1 best to 6).  The Franchise draft board sorts by the
+# tier first, then the likelihood and the overall.  A fitted replacement only has to keep these two signatures.
+
+# Peak-overall thresholds for each tier (design targets; calibrate against historical cohorts).
+TIER_THRESHOLDS = {
+    "F": [(1, 93), (2, 86), (3, 79), (4, 74), (5, 69), (6, 63), (7, -999)],
+    "D": [(1, 92), (2, 84), (3, 79), (4, 74), (5, 69), (6, 63)],
+    "G": [(1, 91), (2, 85), (3, 79), (4, 73), (5, 67)],
+}
+LIKELIHOOD_HIGH, LIKELIHOOD_MED, LIKELIHOOD_LOW = 1, 3, 5
+
+
+def potential_tier(group, peak_ovr, confidence, ped_bonus):
+    """The tier code for a projected peak overall."""
+    table = TIER_THRESHOLDS[group]
+    tier = table[-1][0]
+    for code, threshold in table:
+        if peak_ovr >= threshold:
+            tier = code
+            break
+    max_tier = max(table)[0]
+    tier = min(tier, max_tier)
+    # D/G: box scores cannot see defence or hockey sense; cap at Elite unless a top-5 pick/rank has high confidence.
+    if group in ("D", "G") and tier == 1 and not (confidence == "high" and ped_bonus >= 4.0):
+        tier = 2
+    # Low confidence / older overager cannot jump straight to Franchise.
+    if confidence in ("low", "skipped") and tier == 1:
+        tier = 2
+    return int(_clip(tier, 1, max_tier))
+
+
+def potential_likelihood(tier, confidence, age):
+    """How likely he is to reach the tier: 1 (best) to 6."""
+    if tier == 1 and confidence == "high" and age <= 19:
+        return LIKELIHOOD_HIGH
+    if tier >= 6 or confidence in ("low", "skipped"):
+        return LIKELIHOOD_LOW
+    return LIKELIHOOD_MED
+
+
+def _likelihood_block(value):
+    value = int(_clip(value, 1, 6))
+    letter = "HIGH" if value == 1 else "MED" if value <= 4 else "LOW"      # as players.potential() reads mBef
+    return {"value": letter, "word": letter.capitalize(), "raw_field_value": value, "raw_field": "mBef"}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -595,33 +633,7 @@ def ages_ok(age):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Tier, letter, type
-def _tier(group, peak_ovr, confidence, ped_bonus):
-    table = TIER_THRESHOLDS[group]
-    tier = table[-1][0]
-    for code, threshold in table:
-        if peak_ovr >= threshold:
-            tier = code
-            break
-    max_tier = max(table)[0]
-    tier = min(tier, max_tier)
-    # D/G: box scores cannot see defence or hockey sense; cap at Elite unless a top-5 pick/rank has high confidence.
-    if group in ("D", "G") and tier == 1 and not (confidence == "high" and ped_bonus >= 4.0):
-        tier = 2
-    # Low confidence / older overager cannot jump straight to Franchise.
-    if confidence in ("low", "skipped") and tier == 1:
-        tier = 2
-    return _clip(tier, 1, max_tier)
-
-
-def _potential_letter(tier, confidence, age):
-    if tier == 1 and confidence == "high" and age <= 19:
-        return "HIGH"
-    if tier >= 6 or confidence in ("low", "skipped"):
-        return "LOW"
-    return "MED"
-
-
+# Type
 def _infer_type(player, group, seasons):
     if group == "G":
         return "HYB"
@@ -718,7 +730,8 @@ def _cautious_young(player, name, position, group, age, seasons, as_of):
     bonus, label, _known, draftable, draft_year = _pedigree(player)
     current = int(_clip(50 - 2 * (YOUNG_AGE - age) + _round_half_up(0.5 * max(0.0, bonus)), OVERALL_MIN, 52))
     peak = int(_clip(68 + _round_half_up(2.0 * max(0.0, bonus)), 60, 76))
-    tier = _tier(group, peak, "low", bonus)
+    tier = potential_tier(group, peak, "low", bonus)
+    likelihood = _likelihood_block(potential_likelihood(tier, "low", age))
     type_code = str(player.get("type_override") or ("HYB" if group == "G" else "TWD" if group == "D" else "TWF"))
     groups = groups_for_projection(group, position, current, type_code, "low")
     pool = bool(player.get("draftable_override", True if player.get("created") else draftable))
@@ -730,8 +743,7 @@ def _cautious_young(player, name, position, group, age, seasons, as_of):
         "status": "ok", "confidence": "low", "confidence_reason": reason,
         "projected_current_ovr": current, "projected_peak_ovr": peak,
         "potential_tier": {"code": tier, "name": ROLE_WORDS[group].get(tier, f"Role {tier}"), "raw_field": "QoMA"},
-        "potential_letter": {"value": "LOW", "word": POTENTIAL_WORD["LOW"], "raw_field_value": POTENTIAL_VALUE["LOW"],
-                             "raw_field": "mBef"},
+        "potential_letter": likelihood,
         "player_type": {"code": type_code, "name": TYPE_NAMES.get(type_code, type_code), "raw_field": "QgFs",
                         "raw_field_value": TYPE_VALUES[group][type_code], "source": "default"},
         "draftable_pool": {"isdraftable": pool, "draft_year_field": int(draft_year),
@@ -739,7 +751,7 @@ def _cautious_young(player, name, position, group, age, seasons, as_of):
                            "draft_round": int(draft.get("round") or 0), "draft_position": int(draft.get("pick") or 0),
                            "draft_team": draft.get("team") or ""},
         "groups": groups, "attribute_targets": attribute_targets(group, position, groups),
-        "game_fields": {"overall": current, "role": tier, "potential": "LOW", "type": type_code,
+        "game_fields": {"overall": current, "role": tier, "potential": likelihood["value"], "type": type_code,
                         "isdraftable": pool, "draftyear": int(draft_year)},
         "detail": {"young_rule": True, "age_at_season": age, "pedigree": label, "pedigree_bonus": bonus,
                    "gp_cur": _season_gp(seasons[0]) if seasons else 0.0, "nhl_games": 0.0,
@@ -812,8 +824,9 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
     if peak_ovr > PROSPECT_PEAK_CAP:
         peak_ovr = PROSPECT_PEAK_CAP
         detail["prospect_peak_cap"] = PROSPECT_PEAK_CAP
-    tier = _tier(group, peak_ovr, confidence, ped_bonus)
-    letter = _potential_letter(tier, confidence, detail.get("age_at_season", age))
+    tier = potential_tier(group, peak_ovr, confidence, ped_bonus)
+    likelihood = _likelihood_block(potential_likelihood(tier, confidence, detail.get("age_at_season", age)))
+    letter = likelihood["value"]
     type_code = str(player.get("type_override") or _infer_type(player, group, seasons))
     if type_code not in TYPE_VALUES[group]:
         type_code = "HYB" if group == "G" else ("TWD" if group == "D" else "TWF")
@@ -859,10 +872,7 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
             "raw_field": "QoMA",
             "note": "game growthtier; lower tiers beyond the Overtime editable range are clamped in this prototype",
         },
-        "potential_letter": {
-            "value": letter, "word": POTENTIAL_WORD[letter], "raw_field_value": POTENTIAL_VALUE[letter],
-            "raw_field": "mBef", "note": "existing players.potential() maps 1 HIGH, 2-4 MED, 5-6 LOW; prototype writes 1/3/5",
-        },
+        "potential_letter": likelihood,
         "player_type": {
             "code": type_code, "name": TYPE_NAMES.get(type_code, type_code),
             "raw_field": "QgFs", "raw_field_value": TYPE_VALUES[group][type_code],

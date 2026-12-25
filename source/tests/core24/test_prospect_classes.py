@@ -122,3 +122,12 @@ def test_seven_hundred_prospects_load_and_check_quickly(tmp_path):
     start = time.perf_counter()
     pd.load_dataset(path)
     assert time.perf_counter() - start < 2.0
+
+
+@pytest.mark.parametrize('value,letter', [(1, 'HIGH'), (2, 'MED'), (3, 'MED'), (4, 'MED'), (5, 'LOW'), (6, 'LOW')])
+def test_the_potential_functions_are_the_one_place_and_take_every_likelihood(monkeypatch, value, letter):
+    monkeypatch.setattr(pm, 'potential_tier', lambda group, peak, confidence, bonus: 3)
+    monkeypatch.setattr(pm, 'potential_likelihood', lambda tier, confidence, age: value)
+    got = _rate(_player('2009-03-01', [_row('ohl', 30, 10, 15)], cls=2027))
+    assert got['potential_tier']['code'] == 3 and got['game_fields']['role'] == 3
+    assert (got['potential_letter']['raw_field_value'], got['potential_letter']['value']) == (value, letter)
