@@ -4,17 +4,11 @@ This is the repeatable runbook for a future agent/owner update of the bundled pr
 (`nhl24_core/prospects_2027.seed.json`). The feature is offline at runtime; all gathering is done now, by a person/agent,
 with facts + per-fact provenance committed to the seed. Do not add automatic fetching to the app.
 
-## Current snapshot (v0.1.23, 2026-12-24)
+## Current snapshot (v0.1.26, 2026-12-25)
 
-- Seed: **235 prospects** / **17 credited sources**.
-  - 141 undrafted 2027-eligible amateurs
-  - 35 undrafted 2028-eligible amateurs (CHL 2010/late-2009 class)
-  - 59 unsigned drafted amateurs (2023–2026 classes), folded into the **2027** canonical class by default; in game that maps to the **2024** draft year
-- Apply check on a temp copy of a real `RosterCustom0`: **227 applied** (204 new + 23 existing stock updates), 8 skipped:
-  - 7 missing exact birth date: Gunnar Conboy, Oliver Botka, Tomas Selic, Jon Kavcic, Matas Janulis, Daniil Butin, Maxim Simko
-  - 1 with fewer than 10 games in both seasons: Douglas Johnsson
-- WJC 2027 is **Canada named-roster only** right now; non-Canada teams and tournament stats are the next refresh (see
-  WJC section below).
+- Seed: **677 prospects**: 247 for 2027 (undrafted and unsigned older players included), 250 for 2028, 150 for 2029 and
+  30 for 2030. In game these are the 2024, 2025, 2026 and 2027 drafts.
+- Apply check on a temp copy of a real `RosterCustom0`: 639 added, 38 updated, none skipped or left without a club.
 - Credits live in the seed `credits[]`, each prospect's `provenance[]`, and both `NOTICE.md` files.
 
 ## Hard rules
@@ -26,8 +20,10 @@ with facts + per-fact provenance committed to the seed. Do not add automatic fet
   attribution goes in `NOTICE.md` (root and `source/NOTICE.md`).
 - Do not bypass login/Cloudflare/auth. **Do not use** EliteProspects or HockeyDB (Cloudflare) or scrape HockeyStats
   (terms prohibit bulk/scraping); the IIHF game-center API returns 401 — never try to bypass it.
-- Polite low-rate fetching: sequential requests, ~1 s spacing, browser-like User-Agent identifying local research,
-  reasonable request counts.
+- Read a site's `robots.txt` first and leave the site alone when it refuses the tool you use, under any User-Agent. On
+  2026-12-25 these refused AI tools: api-web.nhle.com, Tankathon, TSN, Hockey Canada, the USA Hockey NTDP site and
+  ceskyhokej.cz. Pages a person saves from a normal browser can be imported instead (the CHL draft pages were).
+- Polite low-rate fetching: sequential requests, ~1 s spacing, an honest User-Agent, reasonable request counts.
 - **Never invent a birth date, save percentage, draft slot or stat.** Missing means null or skip with a reason. A missing
   goalie `sv_pct` must stay null (the model uses the league baseline); never write `0.0` for missing SV%.
 - Apply updates are exact and reversible: seed → `enrich_dataset` → tests → real-save temp-copy preview/apply/idempotence.
@@ -72,11 +68,9 @@ or full copyrighted lists into the repo. Store ranking rows on each prospect; `c
 
 Known reachable sources (URLs change; search current pages if stale):
 
-- TSN Craig's List (Craig Button, 64 ranked): `https://www.tsn.ca/nhl/article/craigs-list-michigans-dupont-separating-from-the-pack-at-no-1/`
-- Daily Faceoff 2027 rankings (top 50): current URL in the seed `dailyfaceoff_rankings` credit
-- Tankathon 2027 mock board (95 picks): `https://www.tankathon.com/nhl/mock-draft`
-- For 2028, no ranking board was reachable at the last update; use CHL 2010/late-2009 leaders and federation rosters
-  (Tankathon 2028 URL returned 404). Check for post-WJC lists in January.
+- The Hockey News (Tony Ferrari) and Bleacher Nation for 2027, Hockey Draft Board for 2028: URLs in the seed's rankings.
+- For 2029 and 2030 there is no public board. The WHL, OHL and QMJHL drafts order those players (`junior_draft` on the
+  prospect); chl.ca/draft has the results, saved from a browser.
 
 Resolving aliases and duplicates:
 - Merge spelling/punctuation variants (John/Johnny, Cam/Cameron, Alexey/Aleksei, accents, hyphens, apostrophes).
@@ -119,11 +113,7 @@ Public site key `f1aa699db3d81487`, base `https://cluster.leaguestat.com/feed/in
 
 ### USHL / USA NTDP
 
-- USA Hockey NTDP U18 roster/show pages (e.g. `usahockeyntdp.com/roster/show/...`) gave DOB/shoots/measurements/hometown
-  and stats for 6 players; use current roster page.
-- USHL team rosters/pages are needed for exact DOB of USHL-only names (the last refresh left 5 USHL names missing DOB:
-  Gunnar Conboy, Jon Kavcic, Matas Janulis, Daniil Butin, Maxim Simko). Fetch team roster/profile pages instead of
-  guessing; add their 2026-27 seasons.
+- USHL: the league's HockeyTech feed gives rosters with birth dates, sizes and season stats.
 
 ### Europe
 
@@ -135,9 +125,8 @@ Public site key `f1aa699db3d81487`, base `https://cluster.leaguestat.com/feed/in
   U20/U18 pages for other names.
 - MHL/KHL: `mhl.khl.ru` player pages and club official pages (e.g. `cska-hockey.ru/team/staff/<id>/`); KHL API returns
   403 — do not bypass.
-- Czech/Slovak: `https://ceskyhokej.cz/player/detail/<id>` (national-team roster pages link player ids; gives DOB,
-  shoots, measurements), `hokejportal.cz` for DOB/player lookup. `hokej.cz` returns 403 — do not bypass. The last refresh
-  left Oliver Botka (Slovak) and Tomas Selic (Czech) missing exact DOB; resolve via federation/club pages when possible.
+- Czech/Slovak: `hokejportal.cz` for birth dates, and the CHL Import Draft results for players who moved to Canada.
+  `hokej.cz` returns 403: do not bypass.
 
 ## Step 4 — WJC 2027 (do this after the tournament finishes)
 
@@ -145,7 +134,7 @@ The 2027 WJC runs **26 Dec 2026 – 5 Jan 2027**. Before the event the seed has 
 After the event, refresh for **all participating teams** (Canada, USA, Sweden, Finland, Czechia, Slovakia, Switzerland,
 Germany, Latvia, Norway — confirm actual participants/rosters):
 
-1. **Rosters + identities:** Hockey Canada roster page; USA Hockey/NTDP; Swedish/Finnish/Czech/Slovak/Swiss federation
+1. **Rosters + identities:** Wikipedia's tournament rosters; Swedish/Finnish/Swiss federation
    pages; IIHF tournament pages. If a federation page is unreachable, use a manual/CSV entry; never bypass IIHF API
    auth/Cloudflare. Record exact DOB for players not already in the seed.
 2. **Tournament stat rows:** for each WJC player already in the seed, update/add a `tournaments[]` row:
@@ -255,13 +244,9 @@ Update tests/docs when counts change:
   Never rename published assets; release body warns GitHub's "Source code (zip)" is incomplete.
 - In-app updates replace only `OvertimeNHL24.exe`; rosters/saves/game files/textures/scorebugs/settings/backups stay.
 
-## Known gaps after the v0.1.20 snapshot
+## Known gaps after the v0.1.26 snapshot
 
-- 7 missing exact DOBs (5 USHL, 1 Slovak, 1 Czech) and Douglas Johnsson (<10 GP both seasons) are skipped.
-- WJC is Canada named-only until the post-tournament refresh; no non-Canada WJC stats yet.
-- 2028 class is CHL skaters only (no NTDP/European 2028 yet).
-- Goalies currently have no SV% in domestic season rows (schema supports it now; capture on future refreshes).
-- Franchise draft-list ordering/selection behavior: game 2024 draft ranking follows current overall; the +6 calibration
-  and team-row assignment put ~45 of the top 50 in our class, with Michael Hage/Dean Letourneau top 10. Base `nhl_game.db`
-  is still not patched by the prospects update; only the open `RosterCustom` save is changed (load it before starting a
-  new Franchise).
+- World Junior rosters and stats are to be refreshed after the tournament.
+- The 2030 class is thin: those players are 14 and 15 and little is published about them.
+- Ratings of the 2029 and 2030 classes rest mostly on junior draft position and are marked low confidence.
+- Artyom Frolov, Roni Kuukasjärvi and Lukas Kachlir are left out until usable season stats are found.

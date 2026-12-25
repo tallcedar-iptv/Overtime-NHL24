@@ -778,3 +778,18 @@ def test_real_slot_ratings_are_untouched_and_the_model_sees_real_ages(real_slot,
     assert ratings(r._world) == rated
     assert ages(r._world) != plain
     assert ts.on_real_dates(r._world, ages) == plain
+
+
+def test_a_double_surname_is_split_as_the_update_writes_it():
+    refs = {(r['first'], r['last']) for r in ts.references(anchors=False)}
+    assert ('Alexander', 'Loqvist Stjernhult') in refs
+
+
+def test_no_bundled_prospect_moves_another_player_by_a_chance_match(real_slot):
+    """Ty Smith (2000) shares surname, birthday and the start of a first name with a prospect born in 2006."""
+    import os
+    from nhl24_core import open_slot
+    w = open_slot(os.path.dirname(str(real_slot)), os.path.basename(str(real_slot)))._world
+    found = ts.detect(w, ts.references())
+    assert found['offset'] is not None
+    assert {years for p, years in found['rows'].items() if p not in found['anchor_rows']} <= {0, found['offset'], 3}

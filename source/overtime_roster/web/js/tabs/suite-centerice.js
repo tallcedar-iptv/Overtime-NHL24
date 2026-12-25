@@ -27,7 +27,7 @@ export default function SuiteCenterIce({ go, active }) {
   const closeFile = () => { fileRef.current = ''; setFilePath(''); setFileTyping(false); };
   const doFetch = () => call('suite_centerice_fetch', u.link);
   const tpl = result.template || {};
-  return html`<div class="columns cm">
+  return html`<div class="columns cm cm-ice">
     <div class="col">
       <${Card} n="1" title="Center ice">
         <div class="card-body cm-body">
@@ -73,7 +73,8 @@ export default function SuiteCenterIce({ go, active }) {
       <//>
     </div>
     <div class="col">
-      <${Card} n="2" title="Stock slot (what is in the game now)">
+      <div class="cm-pair">
+      <${Card} n="2" title="In the game now">
         <div class="card-body cm-body">
           ${stock.loaded
             ? html`<img class="cm-preview" alt="Stock center ice preview" src=${stock.preview.src ? previewBase + stock.preview.src : stock.preview.url}/>
@@ -90,7 +91,7 @@ export default function SuiteCenterIce({ go, active }) {
         </div>
       <//>
 
-      <${Card} n="3" title="Result (what will be written)">
+      <${Card} n="3" title="New logo">
         <div class="card-body cm-body">
           ${result.ready
             ? html`<img class="cm-preview" alt="Center ice result preview" src=${result.preview.src ? previewBase + result.preview.src : result.preview.url}/>
@@ -121,6 +122,7 @@ export default function SuiteCenterIce({ go, active }) {
           </div>`}
         </div>
       <//>
+      </div>
     </div>
   </div>`;
 }

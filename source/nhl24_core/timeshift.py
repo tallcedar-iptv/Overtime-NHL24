@@ -121,7 +121,7 @@ def references(dataset=None, extra=(), anchors=True):
             birth = ident.get('birth_date') or ''
             if len(birth) != 10 or not ident.get('name'):
                 continue
-            first, last = prospect_update._split_name(ident['name'])
+            first, last = prospect_update._ident_names(ident)      # as the update writes him
             out.append({'first': first, 'last': last, 'birth': birth, 'source': 'prospect',
                         'prospect_id': p.get('prospect_id')})
     for item in extra or ():
@@ -156,7 +156,7 @@ def detect(world, refs):
     index = collections.defaultdict(list)
     for r in refs:
         index[(update.norm(r['last']), int(r['birth'][5:7]), int(r['birth'][8:10]))].append(r)
-    rows, births, prospect_rows, anchor_rows = {}, {}, set(), set()
+    rows, births, prospect_rows, anchor_rows, seeded = {}, {}, set(), set(), {}
     for w in world.named():
         try:
             born = players.birth(world, w)
@@ -178,6 +178,7 @@ def detect(world, refs):
             births[w] = {r['birth'] for r in hits}
             if any(r['source'] == 'prospect' for r in hits):
                 prospect_rows.add(w)
+                seeded[w] = {r['birth'] for r in hits if r['source'] == 'prospect'}
             if any(r['source'] == 'anchor' for r in hits):
                 anchor_rows.add(w)
     voters = anchor_rows if len(anchor_rows) >= MIN_REFERENCES else set(rows)
@@ -198,6 +199,12 @@ def detect(world, refs):
                          + ', '.join(f'{k} year{"s" if k != 1 else ""} back: {v}' for k, v in sorted(votes.items())))
         return out
     out['offset'] = offset
+    # a prospect with the surname, birthday and a like first name of somebody else is a chance match unless he is on real
+    # dates, on the roster's calendar or on the game's
+    for w in prospect_rows - anchor_rows:
+        if rows[w] not in (0, offset, default_offset()) and all(b in seeded.get(w, ()) for b in births[w]):
+            del rows[w], births[w]
+    out['prospect_rows'] = prospect_rows & set(rows)
     return out
 
 

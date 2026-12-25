@@ -9,6 +9,7 @@ in centerice_net.py and runs only when the player clicks Fetch.
 No Controller/Part/shell/window imports. See formats-and-engine.md section 8.
 """
 import math
+import random
 import os
 from dataclasses import dataclass
 
@@ -235,8 +236,82 @@ def _is_blue(r, g, b):
     return b > 110 and b > r + 50 and b > g + 25
 
 
+def _find_ring(points, w, h):
+    """The circle most of whose outline is a thin blue line, or None.  Blue logos and lettering do not pull it: circles
+    through three points of thin blue are tried, the one with the most thin blue along its outline wins and is fitted."""
+    side = min(w, h)
+    if len(points) < 60 or side < 200:
+        return None
+    blue = bytearray(w * h)
+    for x, y in points:
+        blue[y * w + x] = 1
+    gap = max(4, int(round(side * 9 / 1024.0)))
+
+    def is_blue(x, y):
+        px, py = int(x + 0.5), int(y + 0.5)
+        return 0 <= px < w and 0 <= py < h and bool(blue[py * w + px])
+
+    thin = []                               # blue with none just nearer to and just farther from the picture's centre
+    for x, y in points:
+        dx, dy = x - w / 2.0, y - h / 2.0
+        far = math.hypot(dx, dy)
+        if far > 0.2 * side:
+            dx, dy = dx * gap / far, dy * gap / far
+            if not is_blue(x - dx, y - dy) and not is_blue(x + dx, y + dy):
+                thin.append((x, y))
+    if len(thin) < 60:
+        return None
+    turns = [(math.cos(2 * math.pi * i / 180), math.sin(2 * math.pi * i / 180)) for i in range(180)]
+
+    def covered(x, y, r):
+        hits = 0
+        for c, s in turns:
+            if (any(is_blue(x + (r + d) * c, y + (r + d) * s) for d in (0.0, -1.5, 1.5))
+                    and not is_blue(x + (r - gap) * c, y + (r - gap) * s)
+                    and not is_blue(x + (r + gap) * c, y + (r + gap) * s)):
+                hits += 1
+        return hits
+
+    pick = random.Random(24)                # the same picture always gives the same circle
+    best, found = 0, None
+    for _ in range(4000):
+        (ax, ay), (bx, by), (cx, cy) = pick.sample(thin, 3)
+        d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+        if abs(d) < side:
+            continue
+        a2, b2, c2 = ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy
+        x = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+        y = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+        r = math.hypot(ax - x, ay - y)
+        if not 0.2 * side < r < 0.55 * side or max(abs(x - w / 2.0), abs(y - h / 2.0)) > 0.15 * side:
+            continue
+        hits = covered(x, y, r)
+        if hits > best:
+            best, found = hits, (x, y, r)
+    if found is None or best < 63:          # under 35% of the outline (a logo may cover the rest): no ring
+        return None
+    x, y, r = found
+    for _ in range(4):                      # least squares over the ring's own pixels
+        ring = [(px - x, py - y) for px, py in thin if abs(math.hypot(px - x, py - y) - r) < max(3.0, r * 0.012)]
+        if len(ring) < 30:
+            break
+        n = float(len(ring))
+        sx, sy = sum(p[0] for p in ring) / n, sum(p[1] for p in ring) / n
+        uu = vv = uv = us = vs = 0.0
+        for px, py in ring:
+            u, v = px - sx, py - sy
+            q = u * u + v * v
+            uu, vv, uv, us, vs = uu + u * u, vv + v * v, uv + u * v, us + u * q, vs + v * q
+        det = 2.0 * (uu * vv - uv * uv)
+        if not det:
+            break
+        u, v = (us * vv - vs * uv) / det, (vs * uu - us * uv) / det
+        x, y, r = x + sx + u, y + sy + v, math.sqrt(u * u + v * v + (uu + vv) / n)
+    return Circle(x, y, r)
+
+
 def find_circle(rgba, w, h, use_alpha=False):
-    """CenterIceImage.FindCircle: blue center circle by mean, then radius/centre refinements."""
+    """The blue centre circle.  Pictures without a clear ring fall back to the mean of the blue pixels."""
     rgba = bytes(rgba)
     side = min(w, h)
     x0 = (w - side) // 2
@@ -250,6 +325,9 @@ def find_circle(rgba, w, h, use_alpha=False):
                 points.append((x, y))
     if len(points) < 50:
         raise SuiteError(MSG_NO_CIRCLE, 'no_circle')
+    ring = _find_ring(points, w, h)
+    if ring is not None:
+        return ring
     cx = sum(p[0] for p in points) / len(points)
     cy = sum(p[1] for p in points) / len(points)
     r = 0.0
@@ -363,13 +441,27 @@ def strengthen(rgba, w, h):
     return bytes(data)
 
 
+def stock_circle(rgba, w, h):
+    """The circle of a stock slot.  All the game's slots share one place for it, so a slot whose own ring is covered by
+    the logo or is not blue takes that place."""
+    points = [(i % w, i // w) for i in range(w * h)
+              if rgba[i * 4 + 3] >= 128 and _is_blue(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2])]
+    ring = _find_ring(points, w, h)
+    if ring is not None:
+        return ring
+    if min(w, h) < 200:                     # too small to tell a ring from a logo
+        return find_circle(rgba, w, h, use_alpha=True)
+    ref = reference_circle(w, h)
+    return Circle(ref.x, ref.y, ref.r * 380.8 / 382.5)
+
+
 def to_slot(rink_rgba, rw, rh, stock_rgba, sw, sh, *, progress=None, cancelled=None):
     """CenterIceImage.ToSlot: relayout a rink picture into the stock slot decal."""
     _check_cancel(cancelled)
     rink_rgba = bytes(rink_rgba)
     stock_rgba = bytes(stock_rgba)
     src = find_circle(rink_rgba, rw, rh)
-    dst = find_circle(stock_rgba, sw, sh, use_alpha=True)
+    dst = stock_circle(stock_rgba, sw, sh)
     scale = src.r / dst.r if dst.r else 1.0
     ice = sample_ice(rink_rgba, rw, rh, src)
     keep = stock_extent(stock_rgba, sw, sh, dst) / dst.r if dst.r else 1.0
@@ -480,6 +572,15 @@ def _find_outer_circle(rgba, w, h):
     blue_pixels = len(points)
     if blue_pixels < 50:
         return None, blue_pixels
+    ring = _find_ring(points, w, h)
+    if ring is not None:                    # its outer edge, which is what the template measures
+        edge = {}
+        for x, y in points:
+            dist = math.hypot(x - ring.x, y - ring.y)
+            if abs(dist - ring.r) < max(4.0, ring.r * 0.02):
+                turn = int((math.atan2(y - ring.y, x - ring.x) + math.pi) / (math.pi * 2.0) * 720.0) % 720
+                edge[turn] = max(edge.get(turn, 0.0), dist)
+        return Circle(ring.x, ring.y, sorted(edge.values())[len(edge) // 2]), blue_pixels
     ref = reference_circle(w, h)
     cx, cy = ref.x, ref.y
     radius = 0.0

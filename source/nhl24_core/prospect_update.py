@@ -23,7 +23,7 @@ from . import lineups, overall, players, prospect_data, prospect_model, update
 from .errors import EditError
 from .world import BIO, CODES, GOALIE, ROW_LIMIT, SKATER
 
-SOURCE_LABEL = 'Prospects seed (CHL/NCAA/Hockey Canada/rankings; credited in NOTICE.md)'
+SOURCE_LABEL = 'Bundled prospects (junior leagues, NCAA, Europe, drafts and rankings; credited in NOTICE.md)'
 # The game's Franchise calendar is fixed at 2024 (2023-24 start). The real class of the dataset's target year (2027)
 # is the game's 2024 draft, and every later class follows at the same distance (2028 -> 2025 ... 2031 -> 2028).
 GAME_TARGET_DRAFT_YEAR = 2024
@@ -354,6 +354,7 @@ def _rating_matches(world, w, result):
 
 def _write_prospect(world, w, prospect, result, desired, created=False):
     """Write the model's ratings/potential and prospect bio fields onto an existing/new player row."""
+    _check_codes(result)
     group = 'G' if result.get('group') == 'G' else ('D' if result.get('group') == 'D' else 'F')
     # Clear template career/contract/etc. fields and explicitly set the prospect shape.
     for tag in players.BLANK:
@@ -384,7 +385,18 @@ def _write_prospect(world, w, prospect, result, desired, created=False):
     world.set_bio(w, 'dbBW', 0)
 
 
+def _check_codes(result):
+    """Raise EditError, before anything is written, for a role or likelihood the save cannot hold for his position."""
+    group = result.get('group') if result.get('group') in ('G', 'D') else 'F'
+    role, likely = int(result['potential_tier']['code']), int(result['potential_letter']['raw_field_value'])
+    if role not in players.roles(group):
+        raise EditError(f'Role: {role} is not one of the choices.')
+    if not 1 <= likely <= 6:
+        raise EditError(f'Potential: {likely} is not one of the choices.')
+
+
 def _create(world, prospect, result, desired, team):
+    _check_codes(result)
     ident = prospect.get('identity') or {}
     first, last = _ident_names(ident)
     position = _game_position(prospect)

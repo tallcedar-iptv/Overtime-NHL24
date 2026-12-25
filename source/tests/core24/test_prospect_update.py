@@ -87,7 +87,7 @@ def test_preview_and_apply_roundtrip_real_slot(real_slot, savedata):
     # every new key is not on the free-agent list
     for w in res['added']:
         assert not any(k in r._world.free for k in r._world.keys_of.get(w, ()))
-        assert r._world.bio(w, 'YKzW') in (124, 125)
+        assert r._world.bio(w, 'YKzW') in (124, 125, 126, 127)
         assert r._world.bio(w, 'VrPQ') == 0
         assert r._world.bio(w, 'dbBW') == 0
         # Every created prospect must have a visible team row (team-0 key-only rows are dropped from BeAGM/roster).

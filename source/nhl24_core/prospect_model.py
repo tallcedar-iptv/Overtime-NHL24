@@ -822,6 +822,8 @@ def _placed(player, group, seasons, age, as_of):
     sure = not junior and (x is not None or (group == "G" and bool(seasons)))
     tier = potential_tier(value, to_draft)
     likely = potential_likelihood(tier, value, to_draft, sure)
+    if group == "G":
+        tier = min(tier, max(ROLE_WORDS["G"]))         # the game has no goalie role below Backup
     points, spread = PLACE_POINTS, PLACE_OVERALL[to_draft]
     k = next((n for n in range(1, len(points)) if value <= points[n]), len(points) - 1)
     share = min(1.0, math.log(value / points[k - 1]) / math.log(points[k] / points[k - 1]))

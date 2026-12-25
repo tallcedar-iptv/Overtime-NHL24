@@ -259,8 +259,8 @@ def test_prospects_on_a_moved_roster_add_nobody_twice(app):
     seen = [(w.first(p), w.last(p), stored(app, p)) for p in w.named()]
     dataset = timeshift.references()
     names = {(r['first'], r['last']) for r in dataset if r['source'] == 'prospect'}
-    mine = [(a, b) for a, b, _born in seen if (a, b) in names]
-    assert len(mine) - len(set(mine)) <= 2                          # namesakes the seed itself has
+    mine = [(a, b, born[5:]) for a, b, born in seen if (a, b) in names]
+    assert len(mine) == len(set(mine))                              # a namesake has another birthday
     app.api.edits_undo()
     assert app.view('ages')['calendar'] == 'moved'
 

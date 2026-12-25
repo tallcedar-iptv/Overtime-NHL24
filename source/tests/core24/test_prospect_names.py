@@ -25,7 +25,7 @@ def test_name_parts_keeps_suffixes_and_particles_with_the_surname():
 def test_seed_names_with_suffix_and_particle_split_correctly():
     by_name = {p['identity']['name']: p for p in pd.load_dataset()['prospects']}
     assert pu._ident_names(by_name['Trevor Daley Jr.']['identity']) == ('Trevor', 'Daley Jr.')
-    assert pu._ident_names(by_name['Lucas Van Vliet']['identity']) == ('Lucas', 'Van Vliet')
+    assert pu._ident_names({'name': 'Lucas Van Vliet'}) == ('Lucas', 'Van Vliet')
 
 
 def test_explicit_name_fields_pass_schema_validation():

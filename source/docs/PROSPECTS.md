@@ -102,27 +102,25 @@ seed/coefficients → shipped manual overrides → user-triggered allow-listed c
 scraped pages are never stored in the repository; per-user cache will live under the app data folder when refresh
 fetching is added. Public sources credited in `NOTICE.md`.
 
-## Bundled seed (expanded 2027/2028 pack)
+## Bundled seed (2027 to 2030)
 
-The credited seed at `nhl24_core/prospects_2027.seed.json` contains **235 prospects** as of 2026-12-24:
-- 141 undrafted 2027-eligible amateurs (CHL OHL/WHL/QMJHL, NCAA, USHL/NTDP, European junior/pro, ranked names);
-- 35 undrafted 2028-eligible amateurs (CHL 2010/late-2009-born class);
-- 59 unsigned drafted amateurs from draft years 2023–2026 (NCAA/CHL original draft rights kept in model pedigree),
-  folded into the 2027 draft class by default;
-- 17 credited sources with per-fact provenance (CHL HockeyTech, College Hockey News, Hockey Canada, TSN, Daily Faceoff,
-  Tankathon, USA Hockey NTDP, Swedish Ice Hockey Association, National League, Kärpät/Ilves, MHL/CSKA, Český hokej and
-  HokejPortal.cz, Frozen Tools/MoneyPuck-related methodology references).
+`nhl24_core/prospects_2027.seed.json` holds **677 real prospects** as of 2026-12-25:
 
-On a copy of a real `RosterCustom0`, the update evaluates 227 default-pool prospects (204 new + 23 existing stock
-updates), creates 192 in the game 2024 class (`YKzW=124`) and 35 in the game 2025 class (`YKzW=125`), assigns every one
-a visible team row, skips 8 (7 missing exact birth date: USHL/Slovak/Czech players; 1 with fewer than 10 games in both
-seasons), and re-runs to 227 already-up-to-date with no blocking roster problems. Re-running on an older 0.1.19–0.1.22
-save migrates the 127/128 rows to 124/125 and moves team-0-only entries onto teams.
+| Real class | Game draft | Players |
+|---|---|---|
+| 2027, with undrafted and unsigned older players | 2024 | 247 |
+| 2028 | 2025 | 250 |
+| 2029 | 2026 | 150 |
+| 2030 | 2027 | 30 |
+
+Every player has a published birth date and a source. The sources are listed in the seed's `credits` and in `NOTICE.md`.
+
+On a copy of a real roster save the update adds 639 players and updates 38 who were there already. All of them go to CHL
+and European clubs, no other player's overall changes, and a second Check finds nothing to do.
 
 ## Next steps
 
-1. Keep the bundled seed credited and facts-only; the 7 remaining missing-DOB players (USHL/Czech/Slovak) can be added
-   after a profile refresh, and the 2028 class can grow beyond CHL skaters.
+1. Keep the bundled seed credited and facts-only. The 2030 class can grow once those players reach junior leagues.
 2. Add non-Canada WJC 2027 rosters and tournament stats after the WJC finishes, plus user-triggered refresh/CSV import
    for rankings/Europe/WJC entries (no network at startup or tab open).
 3. Test the game 2024/2025 draft classes in a new Franchise/Season draft (load the saved custom roster first), continue

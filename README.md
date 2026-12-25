@@ -157,8 +157,8 @@ rating that moves by at most 3 points, always low confidence. If MoneyPuck.com i
 most. Other leagues are left unchanged. The model is built on the Centre Ice rating model ideas (see
 [NOTICE.md](NOTICE.md)). It is an estimate, not an exact copy of any other ratings set.
 
-**Prospects update.** Adds about 235 credited prospects for the 2027 and 2028 classes to the game's 2024 and 2025
-draft years, on visible teams, so they appear in Franchise and the draft ranking.
+**Prospects update.** Adds 677 real prospects from the 2027, 2028, 2029 and 2030 draft classes to the game's 2024 to 2027
+drafts, so a new Franchise has real players to draft for four years. They play for junior and European clubs until then.
 
 **Utah Mammoth.** The included build renames Arizona to Utah in game. The Tallcedar-native build gets the Utah textures
 and colours by itself. For hilals and HajDEO, press **Apply Utah update to all builds**: it adds 64 bundled Utah logos and

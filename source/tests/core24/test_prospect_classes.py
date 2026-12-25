@@ -8,6 +8,7 @@ import shutil
 
 import pytest
 
+from nhl24_core.errors import EditError
 from nhl24_core import players, prospect_data, prospect_update as pu, timeshift as ts
 
 FIRST = ('Aldo', 'Brann', 'Corvin', 'Dacre', 'Edvar', 'Fenwick', 'Garrik', 'Holt', 'Ivo', 'Jarle', 'Kester', 'Lorcan',
@@ -22,7 +23,8 @@ def made_up(count, classes=(2027, 2028, 2029, 2030, 2031)):
     seed = prospect_data.load_dataset()
     rated = {e['prospect']['prospect_id'] for e in pu.load_plan(seed)['entries']}
     pool = [p for p in seed['prospects'] if p['prospect_id'] in rated
-            and p['status']['roster_status'] == 'undrafted_amateur' and p['draft_class_year'] == 2027]
+            and p['status']['roster_status'] == 'undrafted_amateur' and p['draft_class_year'] == 2027
+            and any((s.get('gp') or 0) >= 10 for s in p['seasons'])]       # rated without a ranking too
     out = []
     for i in range(count):
         p = copy.deepcopy(pool[i % len(pool)])
@@ -34,6 +36,29 @@ def made_up(count, classes=(2027, 2028, 2029, 2030, 2031)):
         p['rankings'], p['tournaments'] = [], []
         out.append(p)
     return {**seed, 'prospects': out}
+
+
+def test_every_bundled_prospect_gets_codes_the_save_can_hold():
+    entries = pu.load_plan(prospect_data.load_dataset())['entries']
+    assert len(entries) > 600
+    for e in entries:
+        pu._check_codes(e['result'])
+    goalies = [e['result']['potential_tier']['code'] for e in entries if e['result']['group'] == 'G']
+    assert goalies and max(goalies) <= max(players.roles('G')) == 5
+
+
+def test_a_code_the_save_cannot_hold_writes_nothing():
+    result = {'group': 'G', 'potential_tier': {'code': 6}, 'potential_letter': {'raw_field_value': 5}}
+    with pytest.raises(EditError):
+        pu._create(None, {}, result, {}, 99)            # refused before the roster is touched
+
+
+def test_the_bundled_classes_are_deep_and_from_sources_that_allow_it():
+    data = prospect_data.load_dataset()
+    count = collections.Counter(max(2027, p['draft_class_year']) for p in data['prospects'])
+    assert count[2027] >= 240 and count[2028] >= 240 and count[2029] >= 140 and count[2030] >= 25
+    text = prospect_data.SEED_PATH.read_text(encoding='utf-8').lower()
+    assert not [s for s in ('tankathon', 'tsn.ca', 'nhle.com', 'dailyfaceoff', 'hockeycanada') if s in text]
 
 
 def test_five_classes_land_on_game_2024_to_2028():
