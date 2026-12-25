@@ -146,7 +146,7 @@ class RosterCtl(Part):
                 return {'key': '', 'teams': {}, 'rows': []}
             found = self.players()
             cal = self.ctl.parts['ages'].calendar()
-            if cal.state != 'real':             # the real age: the years the birth date was moved come off again
+            if cal.converts:                    # the real age: the years the birth date was moved come off again
                 found = [{**x, 'age': x['age'] - cal.years(x['id'])} for x in found]
             teams, look = {p['team']: p['team_name'] for p in found}, teamlook.read(self.ctl.session.roster)
             return {'key': self.rows_key(), 'teams': {n: self.chip(n, name) if n == 0 or look.knows(n) else name for n, name in teams.items()},

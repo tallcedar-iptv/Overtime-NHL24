@@ -27,22 +27,21 @@ def this_season(monkeypatch):
 
 # --- the calendar --------------------------------------------------------------------------------------------------------
 def test_a_roster_on_real_dates_is_left_as_it_is():
-    cal = ages_ctl.Calendar('real', 0, {1: 0, 2: 4})
-    assert cal.real(2, '2000-05-05') == '2000-05-05' and cal.stored(None, '2000-05-05') == '2000-05-05'
+    cal = ages_ctl.Calendar('real', 0)
+    assert cal.real(2, '2000-05-05') == '2000-05-05' and cal.stored(None, '2000-05-05') == '2000-05-05' and not cal.converts
 
 
 def test_a_moved_roster_shows_and_takes_real_dates():
-    cal = ages_ctl.Calendar('moved', 3, {1: 3, 2: 0, 3: 6})
+    cal = ages_ctl.Calendar('moved', 3, {2: 0})
     assert cal.real(1, '1994-01-13') == MCDAVID and cal.stored(1, MCDAVID) == '1994-01-13'
     assert cal.real(9, '2001-06-01') == '2004-06-01' and cal.stored(None, '2004-06-01') == '2001-06-01'
     assert cal.real(2, '2008-03-03') == '2008-03-03'        # written with a real date after the move
-    assert cal.real(3, '1994-01-13') == MCDAVID             # a well-known player whose year was retyped
     assert cal.span() == ('1903-01-01', '2023-12-31')
 
 
-def test_a_mixed_roster_reads_each_known_player_on_its_own():
-    cal = ages_ctl.Calendar('mixed', 3, {1: 0})
-    assert cal.years(1) == 0 and cal.years(2) == 3
+def test_a_real_roster_converts_the_players_on_the_game_calendar():
+    cal = ages_ctl.Calendar('real', 0, {7: 3})
+    assert cal.converts and cal.real(7, '2006-03-04') == '2009-03-04' and cal.real(8, '2006-03-04') == '2006-03-04'
 
 
 def test_a_stand_in_without_birth_dates_is_taken_as_real():
@@ -57,29 +56,12 @@ def test_without_a_roster_the_card_is_closed(two_builds):
 
 # --- a real roster -------------------------------------------------------------------------------------------------------
 @pytest.fixture
-def app(two_builds, monkeypatch, tmp_path):
+def app(two_builds, monkeypatch):
     from nhl24_core import slots
     monkeypatch.setattr(slots, 'game_running', lambda: False)
     savedata = two_builds[0] / 'user' / 'home' / '1000' / 'savedata' / 'CUSA37933'
     shutil.copytree(os.path.join(SAVES, 'RosterCustom0'), savedata / 'RosterCustom0')
-    _make_movable(savedata, tmp_path / 'first-backups')
     return App(savedata)
-
-
-def _make_movable(savedata, backups):
-    """The game's roster has a few players born around 1900, whose moved date the save cannot hold, so the engine refuses
-    the whole move. Their dates are pushed up in this copy; nothing to do when the engine handles them itself."""
-    r = core.open_slot(str(savedata), 'RosterCustom0')
-    blocked = timeshift.plan(r._world, SHIFT, refs=timeshift.default_references())['blocked']
-    if not blocked:
-        return
-
-    def work(world):
-        for x in blocked:
-            players.set_birth(world, x['id'], '1910' + x['before'][4:])
-        return 'test', [], [x['id'] for x in blocked]
-    r._edit('test', work)
-    r.save(backups=str(backups))
 
 
 def find(app, first, last):
@@ -323,40 +305,112 @@ def test_the_calendar_is_measured_once_for_each_state(app, monkeypatch):
     assert len(calls) == 3
 
 
-def old_prospects_run(app, most=None):
-    """Prospects added with real birth dates on top of a moved roster, as an old-style run would."""
-    plan = prospect_update.preview(app.roster._world)
-    if most:
-        plan['changes'] = [c for c in plan['changes'] if c['action'] == 'add'][:most]
-    app.ctl.edit(lambda r: r._edit('test', lambda world: ('old run', [], prospect_update.apply(world, plan)['ids'])))
+def prospects_run(app, birth_shift=0, most=None):
+    """Prospects added by an edit, on real birth dates (an old-style run) or on the game's calendar. Returns
+    {player id: (real birth date, stored birth date)} of those added."""
+    plan = prospect_update.preview(app.roster._world, birth_shift=birth_shift)
+    adds = [c for c in plan['changes'] if c['action'] == 'add'][:most]
+    plan['changes'] = adds
+    ids = []
+
+    def work(world):
+        ids.extend(prospect_update.apply(world, plan)['ids'])
+        return 'prospects', [], ids
+    app.ctl.edit(lambda r: r._edit('test', work))
+    assert len(ids) == len(adds) > 0
+    return {w: (timeshift.shift_date(stored(app, w), -birth_shift), stored(app, w)) for w in ids}
 
 
-@real
-def test_additions_that_outvote_the_nhl_players_stop_the_move(app):
-    move(app)
-    old_prospects_run(app)
-    view = app.view('ages')
-    assert view['calendar'] == 'conflict' and view['can'] == {'check': False, 'apply': False, 'back': False}
-    assert app.api.ages_back()['error']
-    app.api.ages_check()
+def shows_real(app, added, tmp_path):
+    """The list, the card and the export have each added player's real birth date and age."""
+    out = tmp_path / f'export{len(list(tmp_path.iterdir()))}'
+    out.mkdir()
+    app.api.sheets_export(str(out))
     app.settle()
-    assert app.view('ages')['report'] is None and app.edits == 2
-    w = find(app, 'Connor', 'McDavid')
-    assert card(app, w)['values']['birth'] == MCDAVID
+    book = xlsx.read(next(out.glob('*.xlsx')).read_bytes())
+    sheet = {}
+    for name in ('Skaters', 'Goalies'):
+        head = book[name][0]
+        sheet.update({int(float(r[0])): (r[head.index('Born')], int(float(r[head.index('Age')]))) for r in book[name][1:]})
+    app.api.roster_search('', 'all')
+    listed = {r[0]: r[5] for r in app.api.roster_rows()['rows']}
+    for w, (born, _stored) in added.items():
+        assert listed[w] == players.age(born), (w, born)
+        assert sheet[w] == (born, players.age(born)), (w, born)
+    for w, (born, _stored) in list(added.items())[::40]:
+        c = card(app, w)
+        assert c['values']['birth'] == born and c['sub'].startswith(f'{players.age(born)} years')
 
 
 @real
-def test_a_mixed_roster_is_put_on_one_calendar(app):
+def test_prospects_added_on_real_dates_show_real_and_are_the_only_ones_moved(app, tmp_path):
     move(app)
-    old_prospects_run(app, most=20)
+    added = prospects_run(app)
     view = app.view('ages')
-    assert view['calendar'] == 'mixed' and view['can']['back']
+    assert view['calendar'] == 'mixed' and view['can']['back'] and 'still have real birth dates' in view['text']
+    shows_real(app, added, tmp_path)
     r = check(app)['report']
-    assert any('some are moved' in w for w in r['warnings']) and r['move']
+    assert r['move'] == len(added) and any(f"{len(added)} players are still on real birth dates" in w for w in r['warnings'])
+    app.api.ages_apply()
+    answer(app)
+    assert app.view('ages')['calendar'] == 'moved' and check(app)['report']['move'] == 0
+    assert all(stored(app, w) == timeshift.shift_date(born, -SHIFT) for w, (born, _s) in added.items())
+    shows_real(app, {w: (born, None) for w, (born, _s) in added.items()}, tmp_path)
+
+
+@real
+def test_prospects_on_a_roster_with_real_dates_show_real(app, tmp_path):
+    added = prospects_run(app, birth_shift=-SHIFT)
+    view = app.view('ages')
+    assert view['calendar'] == 'real' and 'already on Franchise' in view['text'] and not view['can']['back']
+    shows_real(app, added, tmp_path)
+    r = check(app)['report']
+    assert r['move'] > 8000 and not set(added) & {x['id'] for x in timeshift.plan(app.roster._world, SHIFT)['changes']}
     app.api.ages_apply()
     answer(app)
     assert app.view('ages')['calendar'] == 'moved'
-    assert check(app)['report']['move'] == 0
+    assert all(stored(app, w) == s for w, (_born, s) in added.items())
+    shows_real(app, added, tmp_path)
+
+
+@real
+def test_a_prospect_known_by_birth_year_alone(app, tmp_path):
+    folder = tmp_path / 'csv'
+    folder.mkdir()
+    (folder / 'prospects.csv').write_text(
+        'prospect_id,name,position,birth_year,current_team,current_league_id,current_team_level\n'
+        'year-only-2010,Year Only,C,2010,London Knights,ohl,junior\n', encoding='utf-8')
+    (folder / 'season_stats.csv').write_text(
+        'prospect_id,season,season_type,league_id,team,gp,goals,assists\n'
+        'year-only-2010,2025-26,regular_season,ohl,London Knights,60,30,40\n', encoding='utf-8')
+    app.api.prospectupdate_toggle(True)
+    assert not app.api.prospectupdate_csv(str(folder)).get('error')
+
+    def check_prospects():
+        app.api.prospectupdate_check()
+        app.settle()
+        v = app.view('prospectupdate')
+        assert v['checked'], v['problem']
+        return v
+    mine = [x for x in check_prospects()['changes'] if x['name'] == 'Year Only']
+    assert mine and 'estimate' in mine[0]['text'], check_prospects()['skipped']
+    app.api.prospectupdate_apply()
+    app.settle()
+    w = find(app, 'Year', 'Only')
+    assert stored(app, w) == '2007-07-01' and card(app, w)['values']['birth'] == '2010-07-01'
+    # the day is found out: the same player gets it, nobody is added twice
+    (folder / 'prospects.csv').write_text(
+        'prospect_id,name,position,birth_date,current_team,current_league_id,current_team_level\n'
+        'year-only-2010,Year Only,C,2010-02-11,London Knights,ohl,junior\n', encoding='utf-8')
+    (folder / 'season_stats.csv').write_text(
+        'prospect_id,season,season_type,league_id,team,gp,goals,assists\n'
+        'year-only-2010,2025-26,regular_season,ohl,London Knights,60,30,40\n', encoding='utf-8')
+    app.api.prospectupdate_csv(str(folder))
+    mine = [x for x in check_prospects()['changes'] if x['name'] == 'Year Only']
+    assert [x['action'] for x in mine] == ['update']
+    app.api.prospectupdate_apply()
+    app.settle()
+    assert stored(app, w) == '2007-02-11' and card(app, w)['values']['birth'] == '2010-02-11'
 
 
 @real

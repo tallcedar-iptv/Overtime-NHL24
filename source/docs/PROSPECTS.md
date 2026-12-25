@@ -41,7 +41,7 @@ Apply and Undo.
   folded into the 2027 class and therefore also map to game 2024; undrafted 2028 prospects map to game 2025, and 2029, 2030 and 2031 to
   game 2026, 2027 and 2028.
   Existing matching players outside NHL/AHL are updated in place, so re-running the same dataset plans no changes;
-  NHL/AHL players are left alone. Prospects without an exact birth date are skipped with a reason rather than guessing.
+  NHL/AHL players are left alone. A prospect with only a birth year is added as born on 1 July and the list says the day is an estimate; one with neither a date nor a year is skipped with a reason.
 - `tests/core24/test_prospect_data.py` and `tests/core24/test_prospect_update.py` — validation, derived features,
   model enrichment determinism, merge, CSV import, missing-birthdate/goalie handling, seed plan and a gated real-save
   preview/apply/idempotency roundtrip.

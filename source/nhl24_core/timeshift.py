@@ -223,7 +223,7 @@ def _undrafted(world, w):
     return all(not (tag in world.fields['ubPc'] and world.bio(w, tag)) for tag in DRAFTED_BY)
 
 
-def _added_shifted(world, w, born):
+def added_shifted(world, w, born):
     """A player the prospects update made, born on the game's calendar already (the draft class says how old he should
     be): one nobody has a real birth date for, from a CSV file that is not at hand now. He looks like this: an id of a
     made player, undrafted, a class the game has not drafted, the flags and generic head the update writes, and no year
@@ -248,7 +248,7 @@ def _move(world, w, delta, det):
         return None
     if born < HISTORIC_BEFORE:
         return None
-    if w not in det['rows'] and _added_shifted(world, w, born):
+    if w not in det['rows'] and added_shifted(world, w, born):
         return None                               # already where he should be
     name = f'{world.first(w)} {world.last(w)}'.strip()
     out = {'born': born, 'new_born': None, 'bio': {}, 'before': {}, 'draft_before': None, 'blocked': []}

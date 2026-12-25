@@ -101,9 +101,10 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None):
             skipped.append({'prospect_id': prospect.get('prospect_id'), 'name': name,
                             'reason': f'draft class {year} is after {last_class}'})
             continue
-        if not ident.get('birth_date'):
+        born, estimated = prospect_data.birth_for_game(ident)
+        if not born:
             skipped.append({'prospect_id': prospect.get('prospect_id'), 'name': name,
-                            'reason': 'missing exact birth date; add it via a refresh/CSV before creating in game'})
+                            'reason': 'no birth date or birth year; add one in a CSV folder before creating in game'})
             continue
         model_player = prospect_data.canonical_to_model_player(prospect, prospect.get('derived'))
         result = prospect_model.evaluate_player(model_player, as_of=date)
@@ -111,7 +112,9 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None):
             skipped.append({'prospect_id': prospect.get('prospect_id'), 'name': name,
                             'reason': result.get('reason') or 'model had no usable season stats'})
             continue
-        entries.append({'prospect': prospect, 'result': result})
+        if estimated:           # the model was given the year; the game needs a day
+            prospect = {**prospect, 'identity': {**ident, 'birth_date': born}}
+        entries.append({'prospect': prospect, 'result': result, 'estimated_birth': estimated})
     return {'dataset_id': enriched.get('dataset_id'), 'as_of': date,
             'scope': enriched.get('scope') or {}, 'entries': entries, 'skipped': skipped,
             'dataset_hash': prospect_data.dataset_hash(enriched)}
@@ -453,6 +456,11 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
         # on a time-shifted roster, one added with his real birth date: update him and move him with the rest
         matches = _match_existing(world, existing, by_birth, first, last, real_birth)
         moved = {'birth': birth} if matches else {}
+    if not matches and birth[5:] != prospect_data.YEAR_ONLY_DAY:
+        # added earlier from his birth year alone, and the day is known now: the same player, given the real day
+        matches = [w for w in existing.get((prospect_data.surname_key(last), f'{birth[:4]}-{prospect_data.YEAR_ONLY_DAY}'),
+                                           ()) if update.same_first(_norm(world.first(w)), _norm(first))]
+        moved = {'birth': birth} if matches else {}
     if matches:
         w = matches[0]
         club = world.club(w)
@@ -547,6 +555,9 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
                    'name': (entry['prospect'].get('identity') or {}).get('name'), 'position': '',
                    'team': '', 'text': str(exc), 'reason': str(exc),
                    'prospect_id': entry['prospect'].get('prospect_id')}
+        if entry.get('estimated_birth') and row['action'] in ('add', 'update'):
+            row['estimated_birth'] = True
+            row['text'] += '. Birth day is an estimate (1 July): only the year is known'
         changes.append(row)
         if row['action'] == 'skip':
             skipped.append({'prospect_id': row.get('prospect_id'), 'name': row.get('name'),
