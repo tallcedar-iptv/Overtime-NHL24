@@ -8,7 +8,7 @@ prospect_update.py); this part only exposes them in Patch.
 import os
 
 import nhl24_core as core
-from nhl24_core import prospect_update
+from nhl24_core import prospect_data, prospect_update
 
 from .registry import Part
 from .shell import friendly_date
@@ -18,7 +18,7 @@ class ProspectUpdateCtl(Part):
     SLICES = {'prospectupdate': 'view'}
     CALLS = {'prospectupdate_toggle': 'set_enabled', 'prospectupdate_check': 'check',
              'prospectupdate_apply': 'apply', 'prospectupdate_undo': 'undo',
-             'prospectupdate_csv': 'set_csv_folder'}
+             'prospectupdate_csv': 'set_csv_folder', 'prospectupdate_templates': 'save_templates'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -81,6 +81,21 @@ class ProspectUpdateCtl(Part):
         self.plan_state = None
         self.problem = ''
         self._push()
+        return None
+
+    def save_templates(self, folder=''):
+        """Put the four CSV templates into a folder the player picked; a file that is already there is never replaced."""
+        folder = os.path.normpath(str(folder or '').strip().strip('"')) if str(folder or '').strip() else ''
+        if not folder or not os.path.isdir(folder):
+            return self._refuse('That folder is not there.')
+        try:
+            prospect_data.save_csv_templates(folder)
+        except FileExistsError as err:
+            return self._refuse(f'{os.path.basename(str(err))} is already in that folder. Pick an empty folder.')
+        except OSError as err:
+            return self._refuse(f'The templates could not be saved there: {err.strerror or err}')
+        self.ctl.say(f'The CSV templates are in {folder}. Delete the example rows, fill in yours, then press '
+                     'Add a CSV folder.', 'good')
         return None
 
     def _refuse(self, why):

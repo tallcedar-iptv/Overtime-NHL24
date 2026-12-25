@@ -160,7 +160,7 @@ def test_five_hundred_prospects_import_fast_and_idempotently(tmp_path):
 def test_shipped_templates_import_and_rate():
     import pathlib
     from nhl24_core import prospect_update as pu
-    folder = pathlib.Path(pd.__file__).resolve().parents[1] / 'docs' / 'prospect_csv_templates'
+    folder = pathlib.Path(pd.__file__).resolve().parent / 'prospect_csv_templates'
     ds = pd.import_csv_folder(folder)
     plan = pu.load_plan(dataset=ds)
     assert sorted(e['prospect']['prospect_id'] for e in plan['entries']) == ['example-forward-2009',

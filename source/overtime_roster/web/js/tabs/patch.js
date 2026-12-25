@@ -220,6 +220,12 @@ async function pickProspectsCsv() {
   if (path && path.trim()) await call('prospectupdate_csv', path.trim());
 }
 
+async function saveProspectsTemplates() {
+  const reply = await call('pick_folder', '');
+  const path = reply && reply.type ? window.prompt('The full path of an empty folder for the templates:', '') : reply && reply.path;
+  if (path && path.trim()) await call('prospectupdate_templates', path.trim());
+}
+
 function ProspectsCard({ u }) {
   const busy = !!u.busy;
   const meta = u.meta || {};
@@ -241,11 +247,12 @@ function ProspectsCard({ u }) {
           <${Button} kind="gold-line" disabled=${!u.can.undo} onClick=${() => call('prospectupdate_undo')}>Undo prospects edit<//>
         </div>
         <div class="gp-prospects-csv">
-          <span class="small-note">Your own prospects: ${u.csv_folder ? html`<b>${u.csv_folder}</b>` : 'none (bundled seed only)'}</span>
+          <span class="small-note">Your own prospects: ${u.csv_folder ? html`<b>${u.csv_folder}</b>` : 'none (bundled prospects only)'}</span>
           <${Button} kind="gold-line" disabled=${busy} onClick=${pickProspectsCsv}>${u.csv_folder ? 'Change CSV folder' : 'Add a CSV folder'}<//>
           ${u.csv_folder && html`<${Button} kind="gold-line" disabled=${busy} onClick=${() => call('prospectupdate_csv', '')}>Stop using it<//>`}
+          <${Button} kind="gold-line" disabled=${busy} onClick=${saveProspectsTemplates}>Save CSV templates<//>
         </div>
-        <div class="gp-note">A CSV folder adds or corrects prospects on top of the seed: copy the templates from <b>docs/prospect_csv_templates</b>, fill in what you know, and Check. A blank cell keeps the seed's value, and every bad cell is listed with its file, line and column.</div>
+        <div class="gp-note">A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, delete the example rows, fill in what you know, then add the folder and press Check. A blank cell keeps the bundled value, and every bad cell is listed with its file, line and column.</div>
         ${!u.roster_open && html`<div class="gp-note">Open a roster in Setup, then enable and Check the prospects update.</div>`}
         ${u.problem && html`<${Why} text=${u.problem}/>`}
         ${busy && html`<div class="gp-note" role="status">${u.running === 'apply' ? 'Applying prospects…' : 'Checking prospects…'}</div>`}

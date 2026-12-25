@@ -27,7 +27,7 @@ Apply and Undo.
   - `import_csv_folder(folder, base_dataset=None)` — upserts the four flat CSV templates (`prospects.csv`,
     `season_stats.csv`, `rankings.csv`, `tournaments.csv`) into a valid canonical dataset; idempotent, blank cells
     keep existing facts, every bad cell reported as `file:line: column` (see `docs/PROSPECT_CSV_IMPORT.md` and the
-    templates in `docs/prospect_csv_templates/`);
+    templates in `nhl24_core/prospect_csv_templates/`);
   - `canonical_league_id(league_id, league_name=None)`, `unknown_leagues(dataset)`, `name_parts(...)` and
     `find_duplicates(dataset)` — league spellings, game name split and one-player-two-records detection;
   - `dataset_summary(dataset)` and `dataset_hash(data)`.

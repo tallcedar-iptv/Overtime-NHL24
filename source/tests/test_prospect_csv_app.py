@@ -3,7 +3,7 @@ import pathlib
 
 from test_patch_roster import app, settle, web  # noqa: F401  (fixtures)
 
-TEMPLATES = pathlib.Path(__file__).resolve().parents[1] / 'docs' / 'prospect_csv_templates'
+TEMPLATES = pathlib.Path(__file__).resolve().parents[1] / 'nhl24_core' / 'prospect_csv_templates'
 
 
 def test_csv_folder_is_remembered_and_passed_to_the_preview(app, monkeypatch, tmp_path):
@@ -52,3 +52,20 @@ def test_csv_prospects_join_the_seed_in_the_plan():
     ids = {e['prospect']['prospect_id'] for e in mine['entries']}
     assert {'example-forward-2009', 'example-goalie-2009'} <= ids
     assert len(mine['entries']) == len(plain['entries']) + 2
+
+
+def test_save_templates_copies_all_four_and_never_replaces_a_file(app, tmp_path):
+    _ctl, api, _fake = app
+    folder = tmp_path / 'mine'
+    folder.mkdir()
+    assert api.prospectupdate_templates(str(folder)) == {'ok': True}
+    names = {'prospects.csv', 'season_stats.csv', 'rankings.csv', 'tournaments.csv'}
+    assert {p.name: p.read_bytes() for p in folder.iterdir()} == {n: (TEMPLATES / n).read_bytes() for n in names}
+    assert api.prospectupdate_csv(str(folder)) == {'ok': True}
+    half = tmp_path / 'half'
+    half.mkdir()
+    (half / 'rankings.csv').write_text('my own numbers', encoding='utf-8')
+    assert 'rankings.csv is already in that folder' in api.prospectupdate_templates(str(half))['error']
+    assert [p.name for p in half.iterdir()] == ['rankings.csv']
+    assert (half / 'rankings.csv').read_text(encoding='utf-8') == 'my own numbers'
+    assert 'not there' in api.prospectupdate_templates(str(tmp_path / 'nope'))['error']

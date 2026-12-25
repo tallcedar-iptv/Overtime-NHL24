@@ -12,6 +12,7 @@ import datetime as _dt
 import hashlib
 import json
 import math
+import os
 import pathlib
 import re
 import unicodedata
@@ -992,6 +993,25 @@ def _add_provenance(p, entry):
     key = (entry.get('source_id'), entry.get('method'))
     p['provenance'] = [x for x in p.get('provenance', [])
                        if (x.get('source_id'), x.get('method')) != key] + [entry]
+
+
+CSV_TEMPLATES = ('prospects.csv', 'season_stats.csv', 'rankings.csv', 'tournaments.csv')
+CSV_TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'prospect_csv_templates')
+
+
+def save_csv_templates(folder):
+    """Copy the four CSV templates into `folder` -> their paths. Raises FileExistsError, with nothing written, when one
+    of the names is already there: a filled-in file is never replaced."""
+    paths = [os.path.join(os.fspath(folder), name) for name in CSV_TEMPLATES]
+    for path in paths:
+        if os.path.lexists(path):
+            raise FileExistsError(path)
+    for name, path in zip(CSV_TEMPLATES, paths):
+        with open(os.path.join(CSV_TEMPLATES_DIR, name), 'rb') as src:
+            data = src.read()
+        with open(path, 'xb') as out:
+            out.write(data)
+    return paths
 
 
 def import_csv_folder(folder, base_dataset=None):

@@ -3,7 +3,8 @@
 Use this when you want prospects the bundled seed does not have, or newer numbers than it has. You copy facts by
 hand from public pages (Elite Prospects, NHL Central Scouting, team sites, rankings) into four CSV files, and
 `prospect_data.import_csv_folder(folder, base_dataset=None)` turns them into a canonical dataset. No network is
-used. The files in `docs/prospect_csv_templates/` are ready to copy; delete their example rows first.
+used. **Save CSV templates** on the Patch tab's prospects card puts the four files into a folder you pick (they live in
+`nhl24_core/prospect_csv_templates/`); delete their example rows first.
 
 ## The four files
 
@@ -63,5 +64,4 @@ but another birth date, or the same birth date but another first name, is never 
 
 ## Ages
 
-Seasons are aged by the NHL draft cutoff: a player's age on September 15 of the season's first year. Everyone in one
-draft class is 17 in his draft season, whatever his birth month.
+A season's age is the season's first year minus the birth year.
