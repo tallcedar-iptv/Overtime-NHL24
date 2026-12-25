@@ -318,7 +318,21 @@ def _predict_skater(record):
         gi = {g: max(1, min(99, gi[g] + delta)) for g in SKATER_GROUPS}
         ov = overall_of(role, gi)
     ov_cap = max(ov, int(round(start)) - gconst['drop_cap'])
+    if ov_cap > ov:
+        # The drop cap holds the overall up; lift the groups with it so the card attributes (which the game plays
+        # with) are worth the overall that is written, instead of a card several points lower than its overall.
+        gi = _lift_groups(role, gi, ov_cap)
     return gi, ov_cap, ov
+
+
+def _lift_groups(role, groups, target):
+    """Raise every group by the same whole number (each capped at 99) until overall_of reaches `target`."""
+    lifted = dict(groups)
+    for _ in range(99):
+        if overall_of(role, lifted) >= target or all(v >= 99 for v in lifted.values()):
+            break
+        lifted = {g: min(99, v + 1) for g, v in lifted.items()}
+    return lifted
 
 
 def _goalie_season_metric(mp_row, nhl_row):
@@ -436,7 +450,10 @@ def _predict_goalie(features, start, gp, picked=False, stored_groups=None, store
         else:
             raw[group] = r
     gr = {g: max(1, min(99, _round_half_up(raw[g]))) for g in GOALIE_GROUPS}
-    return gr, _goalie_overall(gr, start_f), '', False
+    ovr = _goalie_overall(gr, start_f)
+    if ovr > overall_of('G', gr):
+        gr = _lift_groups('G', gr, ovr)
+    return gr, ovr, '', False
 
 
 def _record_skater_features(record):
