@@ -24,7 +24,7 @@ from .suite_common import SuiteError
 PERF = {'on': bool, 'fps': bool, 'view': ('off', 'compact', 'detailed')}
 BACKUP_SUFFIX = '.hilals-1.0.2.stock'     # nhl24.exe.hilals-1.0.2.stock beside hilals' exe
 STAGED_SUFFIX = '.ot24-new'
-FIX_THEN_APPLY = ' When you have fixed this, press Apply Utah update.'
+FIX_THEN_APPLY = ' When you have fixed this, press Apply Utah update to all builds.'
 UTAH_ASSET_DIR_DEFAULT = utah_bundle.DIR
 
 
@@ -911,7 +911,7 @@ class SetupCtl(Part):
         exe never undoes the textures: it is reported with tone 'caution'."""
         c = self.ctl
         if auto and self._utah_restored():
-            return {'error': 'The Utah files were restored by you; press Apply Utah update to put them back.'}
+            return {'error': 'The Utah files were restored by you; press Apply Utah update to all builds to put them back.'}
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
         targets = self._auto_targets() if auto else self._button_targets()
@@ -1310,7 +1310,7 @@ class SetupCtl(Part):
             if col['done']:
                 parts.append(f"Stock game colours restored: {col['done']} Utah colour "
                              f"{'change' if col['done'] == 1 else 'changes'} undone in the game's databases and arena "
-                             'lighting. Nothing changes them again until you press Apply Utah update.')
+                             'lighting. Nothing changes them again until you press Apply Utah update to all builds.')
             if col['problem']:
                 parts.append('Team colours not restored: ' + col['problem'])
             if tex['skipped']:

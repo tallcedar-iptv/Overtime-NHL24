@@ -76,7 +76,7 @@ def test_the_problem_line_says_what_to_press_and_check_lets_one_more_attempt_run
         settle(ctl)
     line = ctl.parts['setup'].view()['utah']['colours']['problem']
     assert line.startswith('The Oodle library is needed.')
-    assert line.endswith('When you have fixed this, press Apply Utah update.')
+    assert line.endswith('When you have fixed this, press Apply Utah update to all builds.')
     assert 'press Apply Utah update' in ctl.status['text']
     # the player adds the DLL and presses Check: the stored problem is gone and one more attempt runs
     monkeypatch.setattr(suite_oodle, 'available', lambda: True)
