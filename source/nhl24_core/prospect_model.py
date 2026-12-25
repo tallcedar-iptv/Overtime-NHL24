@@ -234,12 +234,22 @@ def _age(born: str, on: str):
     return now.year - y - ((now.month, now.day) < (m, d))
 
 
+# Hockey ages a season by the NHL draft cutoff: a player's age on September 15 of the season's first year.  Every
+# player in one draft class is then the same age in his draft season (17), whatever his birth month.
+DRAFT_AGE_CUTOFF = (9, 15)
+
+
 def _season_age(born: str, season: str) -> int:
     try:
         year = int(str(season)[:4])
     except (TypeError, ValueError):
         year = int(AS_OF[:4])
-    return year - int(str(born)[:4])
+    try:
+        b = _dt.date.fromisoformat(str(born)[:10])
+    except ValueError:
+        # Only a birth year is known: fall back to year subtraction.
+        return year - int(str(born)[:4])
+    return year - b.year - (DRAFT_AGE_CUTOFF < (b.month, b.day))
 
 
 def _season_gp(season):
