@@ -328,13 +328,15 @@ def test_the_game_is_found_among_real_processes(tmp_path, monkeypatch):
     monkeypatch.setattr(slots, 'process_names', REAL_PROCESSES)
     fake = tmp_path / 'NHL24.exe'
     shutil.copy(os.path.join(os.environ['SystemRoot'], 'System32', 'PING.EXE'), fake)
-    before = REAL_PROCESSES().count('nhl24.exe')
     p = subprocess.Popen([str(fake), '-n', '30', '127.0.0.1'], stdout=subprocess.DEVNULL)
     try:
+        # this test's own process, by its pid: another nhl24.exe on the PC (a parallel run, the player's game) cannot matter
+        from overtime_roster.app import procs
         end = time.monotonic() + 10
-        while REAL_PROCESSES().count('nhl24.exe') == before and time.monotonic() < end:
+        while (p.pid, 'nhl24.exe') not in [(i, n.lower()) for i, n in procs.processes()] and time.monotonic() < end:
             time.sleep(.05)
-        assert REAL_PROCESSES().count('nhl24.exe') == before + 1 and core.game_running()
+        assert (p.pid, 'nhl24.exe') in [(i, n.lower()) for i, n in procs.processes()]
+        assert 'nhl24.exe' in REAL_PROCESSES() and core.game_running()
     finally:
         p.kill()
         p.wait()
