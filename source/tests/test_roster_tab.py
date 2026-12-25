@@ -139,6 +139,19 @@ def test_a_message_that_was_overtaken_is_left_out(app):
 
 
 @real
+def test_undo_of_a_typed_overall_puts_the_attributes_back_after_a_later_edit(app):
+    a, b = skater(app), skater(app, at=1)
+    before = app.values(a)
+    app.api.roster_apply(a, {'overall': '45'})
+    assert app.values(a)['speed'] != before['speed']        # the attributes moved with the typed overall
+    app.api.roster_apply(b, {'speed': '70' if app.values(b)['speed'] != 70 else '71'})
+    app.api.roster_pick(a)
+    app.api.roster_undo(a)
+    back = app.values(a)
+    assert {k: (v, back[k]) for k, v in before.items() if back[k] != v and k != 'overall'} == {}
+
+
+@real
 def test_undo_my_edit_leaves_later_edits(app):
     a, b = skater(app), skater(app, at=1)
     before, speed = app.values(a), app.values(b)['speed']
@@ -146,7 +159,9 @@ def test_undo_my_edit_leaves_later_edits(app):
     app.api.roster_apply(b, {'speed': str(speed - 3)})
     app.api.roster_pick(a)
     app.api.roster_undo(a)
-    assert app.values(a) == before and app.values(b)['speed'] == speed - 3 and app.edits == 3
+    back = app.values(a)       # everything is back; the overall is the one Franchise works out from those attributes
+    assert {**back, 'overall': 0} == {**before, 'overall': 0} and abs(back['overall'] - before['overall']) <= 1
+    assert app.values(b)['speed'] == speed - 3 and app.edits == 3
     assert not app.view()['card']['can_undo']
     app.api.edits_undo()                        # the undo taken back: his edit counts again
     assert app.values(a)['speed'] == 61 and app.view()['card']['can_undo']

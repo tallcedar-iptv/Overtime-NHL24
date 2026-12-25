@@ -425,7 +425,10 @@ class RosterCtl(Part):
             self.typed.pop(pid, None)
             self.reset += 1
             if made['changed']:
-                self.mine.setdefault(pid, []).append((made['edit_id'], {k: before[k] for k in {*changes, 'overall'}}))
+                keys = {*changes, 'overall'}
+                if 'overall' in changes:        # a typed overall moves the attributes: Undo puts those back as well
+                    keys |= {f['key'] for f in p['fields'] if f['section'] == 'attributes'}
+                self.mine.setdefault(pid, []).append((made['edit_id'], {k: before[k] for k in keys}))
         c.changed('roster', 'rail')
         return {'applied': True, 'problems': []}
 

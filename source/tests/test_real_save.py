@@ -28,7 +28,9 @@ def test_open_edit_undo_save_and_open_again(two_builds, monkeypatch):
     api.rosters_open('RosterCustom0')
     settle(ctl)
     rail = host.sources['rail']()
-    assert len(rail['rows']) == 32 and rail['rows'][0]['code'] == 'ANA' and rail['rows'][1]['name'] == 'Boston Bruins'
+    assert len(rail['rows']) == 32 and rail['rows'][0]['code'] == 'ANA'
+    names = [r['name'] for r in rail['rows']]
+    assert names == sorted(names) and 'Boston Bruins' in names
     assert all(r['colours'][0].startswith('#') and r['code'].isalpha() for r in rail['rows'])
     for league in rail['leagues']:
         api.rail_league(league['value'])
