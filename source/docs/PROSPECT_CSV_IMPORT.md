@@ -35,6 +35,10 @@ Every row in the last three files names a `prospect_id` that is in `prospects.cs
   double surnames such as `Vilmer` + `Salén Forsberg`, which can't be told from a middle name. Suffixes (`Jr.`,
   `III`) and particles (`Van`, `de la`, `St.`) stay with the surname without them.
 - `birth_date`: `YYYY-MM-DD`. A player without one is skipped by the game update with a reason.
+- `birth_year`: fill this (or type just the year under `birth_date`) when only the year is published. No day is made up:
+  the record keeps the date empty and is marked `birth_year_only`.
+- A new player with a blank `draft_class_year` gets the first draft he is old enough for (18 by September 15), 2027 at
+  the earliest. With a blank `roster_status` and `include_in_draft_pool_default` he is an undrafted amateur in the pool.
 - `position` (`C`, `LW`, `RW`, `D`, `LD`, `RD`, `G`, or `LW/C`), `position_group` (`F`, `D`, `G`), `shoots` (`L`/`R`).
 - `height_cm`, `weight_kg`, `nationality` (3-letter code such as `CAN`, `SWE`).
 - `draft_class_year`, `roster_status` (`undrafted_amateur`, `drafted_amateur`, ...), `include_in_draft_pool_default`

@@ -100,3 +100,28 @@ def test_the_card_lists_left_out_example_rows_and_keeps_the_help_bar_short(app, 
     settle(ctl)
     assert ctl.status['text'] == '3 problem(s) in mine: first The card lists the rest.'
     assert ctl.host.sources['prospectupdate']()['problem'].endswith('third')
+
+
+def test_the_card_counts_each_draft_class_and_lists_a_skip_once(app, monkeypatch):
+    from nhl24_core import prospect_update as pu
+    from overtime_roster.app import prospectupdate_ctl
+    ctl, api, _fake = app
+    api.prospectupdate_toggle(True)
+    people = [{'prospect_id': i, 'draft_class_year': c, 'status': {}} for i, c in
+              (('a', 2027), ('b', 2027), ('c', 2029), ('d', 2031), ('e', 2031))]
+    monkeypatch.setattr(pu, 'load_dataset_with_csv', lambda **k: {'prospects': people})
+    rows = [{'key': f'prospect:{i}', 'prospect_id': i, 'action': a, 'name': i, 'reason': 'r'} for i, a in
+            (('a', 'add'), ('b', 'same'), ('c', 'skip'), ('d', 'add'))]
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None: {
+        'target_year': 2027, 'game_target_year': 2024, 'changes': rows,
+        'counts': {'add': 2, 'update': 0, 'same': 1, 'skip': 1},
+        'skipped': [{'prospect_id': 'e', 'name': 'e', 'reason': 'no date'},
+                    {'prospect_id': 'c', 'name': 'c', 'reason': 'r'}]})
+    assert api.prospectupdate_check() == {'ok': True}
+    settle(ctl)
+    view = ctl.host.sources['prospectupdate']()
+    assert [x['key'] for x in view['skipped']] == ['prospect:c', 'skip:e']
+    assert view['classes'] == [
+        {'year': 2027, 'game_year': 2024, 'add': 1, 'update': 0, 'same': 1, 'skip': 0},
+        {'year': 2029, 'game_year': 2026, 'add': 0, 'update': 0, 'same': 0, 'skip': 1},
+        {'year': 2031, 'game_year': 2028, 'add': 1, 'update': 0, 'same': 0, 'skip': 1}]

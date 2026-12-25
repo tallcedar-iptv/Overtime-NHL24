@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import math
+import re
 
 MODEL_VERSION = "prospects-0.2"
 AS_OF = "2026-12-23"
@@ -309,9 +310,10 @@ def _pedigree(player):
     if not known:
         bonus = -1.5 if status in ("undrafted", "overage", "created") else 0.0
         label = "undrafted/no ranking"
-    draftable = status in ("eligible", "draftable", "eligible_2027", "eligible_2028")
+    eligible = re.fullmatch(r"eligible_([0-9]{4})", status)       # any draft class: eligible_2027 to eligible_2031
+    draftable = bool(eligible) or status in ("eligible", "draftable")
     if draftable:
-        dy = 127 if "2027" in status else 128 if "2028" in status else (int(year) - 1900 if isinstance(year, int) else 127)
+        dy = int(eligible.group(1)) - 1900 if eligible else (int(year) - 1900 if isinstance(year, int) else 127)
     elif isinstance(year, int) and year > 1900:
         dy = year - 1900
     else:
@@ -700,6 +702,55 @@ def attribute_targets(group, pos, groups):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# The youngest players
+YOUNG_AGE = 16                  # age in the season's first year, as _season_age counts it
+
+
+def _season_of(as_of: str) -> str:
+    day = _dt.date.fromisoformat(str(as_of)[:10])
+    start = day.year if day.month >= 7 else day.year - 1
+    return f"{start}-{(start + 1) % 100:02d}"
+
+
+def _cautious_young(player, name, position, group, age, seasons, as_of):
+    """A 16-year-old or younger with no games, fewer than 10 a season, or a league with no factor (youth hockey):
+    age and draft ranking only, a modest rating and low likelihood.  His stats are not read."""
+    bonus, label, _known, draftable, draft_year = _pedigree(player)
+    current = int(_clip(50 - 2 * (YOUNG_AGE - age) + _round_half_up(0.5 * max(0.0, bonus)), OVERALL_MIN, 52))
+    peak = int(_clip(68 + _round_half_up(2.0 * max(0.0, bonus)), 60, 76))
+    tier = _tier(group, peak, "low", bonus)
+    type_code = str(player.get("type_override") or ("HYB" if group == "G" else "TWD" if group == "D" else "TWF"))
+    groups = groups_for_projection(group, position, current, type_code, "low")
+    pool = bool(player.get("draftable_override", True if player.get("created") else draftable))
+    draft = player.get("draft") or {}
+    reason = "16 or younger with too little hockey to read: rated on age and ranking only"
+    return {
+        "id": player.get("id"), "name": name, "position": position, "group": group,
+        "age": _age(player["birth_date"], as_of),
+        "status": "ok", "confidence": "low", "confidence_reason": reason,
+        "projected_current_ovr": current, "projected_peak_ovr": peak,
+        "potential_tier": {"code": tier, "name": ROLE_WORDS[group].get(tier, f"Role {tier}"), "raw_field": "QoMA"},
+        "potential_letter": {"value": "LOW", "word": POTENTIAL_WORD["LOW"], "raw_field_value": POTENTIAL_VALUE["LOW"],
+                             "raw_field": "mBef"},
+        "player_type": {"code": type_code, "name": TYPE_NAMES.get(type_code, type_code), "raw_field": "QgFs",
+                        "raw_field_value": TYPE_VALUES[group][type_code], "source": "default"},
+        "draftable_pool": {"isdraftable": pool, "draft_year_field": int(draft_year),
+                           "draft_year_calendar": int(draft_year) + 1900 if draft_year != 255 else None,
+                           "draft_round": int(draft.get("round") or 0), "draft_position": int(draft.get("pick") or 0),
+                           "draft_team": draft.get("team") or ""},
+        "groups": groups, "attribute_targets": attribute_targets(group, position, groups),
+        "game_fields": {"overall": current, "role": tier, "potential": "LOW", "type": type_code,
+                        "isdraftable": pool, "draftyear": int(draft_year)},
+        "detail": {"young_rule": True, "age_at_season": age, "pedigree": label, "pedigree_bonus": bonus,
+                   "gp_cur": _season_gp(seasons[0]) if seasons else 0.0, "nhl_games": 0.0,
+                   "league": str(seasons[0].get("league")) if seasons else "", "league_factor_known": False,
+                   "draftable_default": draftable, "draft_year_value": draft_year},
+        "notes": [reason], "warnings": ["low confidence: very young, little hockey to go on"],
+        "model_version": MODEL_VERSION,
+    }
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Public entry point
 def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
     """Evaluate one prospect input dict.  Deterministic; does not mutate input."""
@@ -719,6 +770,15 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
     seasons = [s for s in (player.get("seasons") or []) if isinstance(s, dict) and _season_gp(s) > 0]
     seasons.sort(key=lambda s: str(s.get("season") or ""), reverse=True)
     seasons = seasons[:2]
+    if player.get("birth_date"):
+        young_age = _season_age(player["birth_date"], str(seasons[0].get("season")) if seasons else _season_of(as_of))
+        if young_age <= YOUNG_AGE:
+            listed = [s for s in seasons if str(s.get("league") or "").upper() in LEAGUE_FACTORS
+                      and str(s.get("league")).upper() != "UNKNOWN"]
+            if (not listed or listed[0] is not seasons[0]
+                    or all(_season_gp(s) < 10 for s in listed)):
+                return _cautious_young(player, name, position, group, young_age, seasons, as_of)
+            seasons = listed            # a youth league's scoring says nothing on this scale
     if not seasons:
         return {"id": player.get("id"), "name": name, "position": position, "group": group, "status": "skipped",
                 "confidence": "skipped", "reason": "no usable season stats",

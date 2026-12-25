@@ -208,6 +208,10 @@ def validate_dataset(data):
             if pid in ids:
                 errors.append(f'prospects[{i}].prospect_id: duplicate {pid}')
             ids.add(pid)
+            ident = item.get('identity') if isinstance(item.get('identity'), dict) else {}
+            born, year = str(ident.get('birth_date') or ''), ident.get('birth_year')
+            if born and year is not None and born[:4] != str(year):
+                errors.append(f'prospects[{i}].identity.birth_year: {year} does not agree with birth_date {born}')
             for j, prov in enumerate(item.get('provenance') or []):
                 sid = prov.get('source_id') if isinstance(prov, dict) else None
                 if sid and credit_ids and sid not in credit_ids:
@@ -241,6 +245,28 @@ def dataset_hash(data):
         clean['prospects'].append(p)
     text = json.dumps(clean, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+# --- birth facts --------------------------------------------------------------------------------------------------
+YEAR_ONLY_DAY = '07-01'         # the middle of the year: an estimate, never stored in a record
+
+
+def birth_for_game(identity):
+    """(date for calculations or the game, estimated) from a record's identity. A record with only `birth_year`
+    gives the middle of that year and True; with neither it gives (None, False)."""
+    born, year = (identity or {}).get('birth_date'), (identity or {}).get('birth_year')
+    if born:
+        return born, False
+    if year:
+        return f'{int(year):04d}-{YEAR_ONLY_DAY}', True
+    return None, False
+
+
+def draft_class_of(born, year):
+    """The first NHL draft a player is old enough for (18 by September 15), from his date or only his year."""
+    if born:
+        return int(born[:4]) + (18 if born[5:] <= '09-15' else 19)
+    return int(year) + 18
 
 
 # --- canonical facts -> model input ------------------------------------------------------------------------------
@@ -457,9 +483,9 @@ def canonical_to_model_player(prospect, derived=None):
                 if svs:
                     total_gp = sum(gp for _sv, gp in svs)
                     flags['wjc_sv_pct'] = sum(sv * gp for sv, gp in svs) / total_gp
-    # Missing birth dates are estimated from the draft class year for the age curve only;
-    # the canonical record stays null and the derived flags mark missing_birth_date.
-    birth = ident.get('birth_date') or f'{int(target_year) - 18}-01-01'
+    # Without a full birth date the age curve uses the estimate (his birth year, else the draft class year);
+    # the canonical record stays null and the derived flags say which it is.
+    birth = birth_for_game(ident)[0] or f'{int(target_year) - 18}-01-01'
     player = {
         'id': prospect.get('prospect_id'), 'name': ident.get('name'),
         'position': _model_position(ident.get('position')),
@@ -610,6 +636,24 @@ def find_duplicates(dataset):
                 kept.append((p.get('prospect_id'), (first, last)))
             else:
                 out.append((owner, p.get('prospect_id')))
+    # A record with only a birth year is the one of that year with exactly the same name.
+    merged = {dup for _kept, dup in out}
+    named = {}
+    ranked = sorted((p for p in dataset.get('prospects', []) if p.get('prospect_id') not in merged),
+                    key=lambda p: str(p.get('prospect_id')))
+    ranked.sort(key=_record_weight, reverse=True)           # dated records come first
+    for p in ranked:
+        ident = p.get('identity') or {}
+        born, year = ident.get('birth_date'), ident.get('birth_year')
+        year = int(born[:4]) if born else year
+        if not year:
+            continue
+        first, last = name_parts(ident.get('name'), ident.get('first_name'), ident.get('last_name'))
+        key = (year, _token_key(first), surname_key(last))
+        if key not in named:
+            named[key] = p.get('prospect_id')
+        elif not born:
+            out.append((named[key], p.get('prospect_id')))
     return sorted(out, key=lambda pair: str(pair[1]))
 
 
@@ -702,7 +746,7 @@ def _derive_one(prospect, as_of, stamp, cohorts):
                 break
     flags = []
     if ident.get('birth_date') is None:
-        flags.append('missing_birth_date')
+        flags.append('birth_year_only' if ident.get('birth_year') else 'missing_birth_date')
     if current and sum(1 for r in prospect.get('seasons', []) if r.get('season_type') == 'regular_season'
                        and r.get('season') == current.get('season')) > 1:
         flags.append('multiple_rows_primary_season')
@@ -1353,7 +1397,21 @@ def import_csv_folder(folder, base_dataset=None):
         _set_if(ident, 'name', _clean(row.get('name')))
         _set_if(ident, 'first_name', _clean(row.get('first_name')))
         _set_if(ident, 'last_name', _clean(row.get('last_name')))
-        _set_if(ident, 'birth_date', check.date(row, 'birth_date', where, years=(1980, 2020)))
+        year = check.int_(row, 'birth_year', where, 1980, 2020)
+        typed = _clean(row.get('birth_date'))
+        born = None
+        if typed and re.match(r'^(19|20)[0-9]{2}$', typed):
+            year = year or int(typed)           # only the year is known
+        else:
+            born = check.date(row, 'birth_date', where, years=(1980, 2020))
+        known = born or ident.get('birth_date')
+        if year and known and int(known[:4]) != year:
+            check.bad(where, 'birth_year', year, f'does not agree with the birth date {known}')
+        if born:
+            ident['birth_date'] = born
+            ident.pop('birth_year', None)
+        elif year and not known:
+            ident['birth_year'] = year
         position = _clean(row.get('position'))
         if position is not None:
             position = position.upper()
@@ -1383,7 +1441,10 @@ def import_csv_folder(folder, base_dataset=None):
         ident.setdefault('position_group', 'F')
         for key in ('birth_date', 'shoots', 'height_cm', 'weight_kg', 'nationality', 'hometown'):
             ident.setdefault(key, None)
-        _set_if(p, 'draft_class_year', check.int_(row, 'draft_class_year', where, 2020, 2035))
+        draft_class = check.int_(row, 'draft_class_year', where, 2020, 2035)
+        if new and draft_class is None and (ident.get('birth_date') or ident.get('birth_year')):
+            draft_class = max(2027, draft_class_of(ident.get('birth_date'), ident.get('birth_year')))
+        _set_if(p, 'draft_class_year', draft_class)
         status = p.setdefault('status', {})
         draft = dict(status.get('draft') or {})
         _set_if(draft, 'status', check.choice(row, 'draft_status', where, DRAFT_STATUSES))
@@ -1405,6 +1466,12 @@ def import_csv_folder(folder, base_dataset=None):
         _set_if(status, 'current_league_id', _clean(row.get('current_league_id')))
         _set_if(status, 'current_team_level', check.choice(row, 'current_team_level', where, TEAM_LEVELS))
         _set_if(status, 'as_of_date', check.date(row, 'as_of_date', where))
+        if new:
+            # a player added here is a draft prospect unless the row says otherwise
+            status.setdefault('roster_status', 'drafted_amateur' if draft['status'] == 'drafted'
+                              else 'undrafted_amateur')
+            status.setdefault('include_in_draft_pool_default',
+                              status['roster_status'] in ('undrafted_amateur', 'drafted_amateur'))
         status.setdefault('roster_status', 'unknown')
         status.setdefault('include_in_draft_pool_default', False)
         status.setdefault('current_team', None)

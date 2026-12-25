@@ -47,6 +47,14 @@ Apply and Undo.
 
 ## Model summary
 
+## Several draft classes
+
+The data may hold classes from 2027 to 2035; each is draft eligible under its own year. A record with only a published
+birth year keeps `birth_date` null, sets `birth_year` and is flagged `birth_year_only`; `birth_for_game()` gives the
+estimate (July 1) to anything that needs a date, and says that it is one. A player of 16 or younger with no games, fewer
+than 10 a season, or a league that has no NHLe factor (youth hockey) is rated on age and ranking only: current 40 to 52,
+peak 60 to 76, low likelihood. A youth league season never counts for a player of 16 or younger.
+
 Model version: `prospects-0.2`; features version: `1.0.0`. Inputs are up to two regular seasons of box-score data
 (GP/G/A/points), league NHLe factor, age, height/weight, draft slot and consensus ranking, and optional WJC
 roster/played flags. The model is deliberately conservative and flags low confidence; it does not pretend to replace

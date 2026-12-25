@@ -14,6 +14,29 @@ from .registry import Part
 from .shell import friendly_date
 
 
+def _class_counts(plan, folder):
+    """One row per draft class in the plan: its real year, the year the game gets, and how many prospects are new,
+    updated, unchanged or skipped."""
+    actions = {x.get('prospect_id'): x.get('action') for x in plan.get('skipped') or [] if x.get('prospect_id')}
+    actions = {key: 'skip' for key in actions}
+    actions.update({x.get('prospect_id'): x.get('action') for x in plan.get('changes') or []})
+    if not actions:
+        return []
+    target = int(plan.get('target_year') or 2027)
+    shift = int(plan.get('game_target_year') or prospect_update.GAME_TARGET_DRAFT_YEAR) - target
+    out = {}
+    for p in prospect_update.load_dataset_with_csv(csv_folder=folder or None).get('prospects', []):
+        action = actions.get(p.get('prospect_id'))
+        if not action:
+            continue
+        drafted = (p.get('status') or {}).get('roster_status') == 'drafted_amateur'
+        year = target if drafted else int(p.get('draft_class_year') or target)
+        row = out.setdefault(year, {'year': year, 'game_year': year + shift, 'add': 0, 'update': 0, 'same': 0,
+                                    'skip': 0})
+        row[action] += 1
+    return [out[year] for year in sorted(out)]
+
+
 class ProspectUpdateCtl(Part):
     SLICES = {'prospectupdate': 'view'}
     CALLS = {'prospectupdate_toggle': 'set_enabled', 'prospectupdate_check': 'check',
@@ -132,6 +155,7 @@ class ProspectUpdateCtl(Part):
                 plan['skipped'] = list(plan.get('skipped') or []) + [{
                     'prospect_id': where, 'name': name.rstrip(')'),
                     'reason': f"{where} is still the template's example row, so it was left out."}]
+            plan['classes'] = _class_counts(plan, folder)
             return plan
 
         def done(plan):
@@ -269,8 +293,14 @@ class ProspectUpdateCtl(Part):
             counts = plan.get('counts') or counts
             for item in plan.get('changes') or []:
                 row = {k: item.get(k) for k in ('key', 'action', 'name', 'position', 'team', 'text', 'reason')}
-                (changes if item.get('action') in ('add', 'update') else skipped).append(row)
+                if item.get('action') in ('add', 'update'):
+                    changes.append(row)
+                elif item.get('action') == 'skip':
+                    skipped.append(row)
+            listed = {x.get('prospect_id') for x in plan.get('changes') or [] if x.get('action') == 'skip'}
             for item in plan.get('skipped') or []:
+                if item.get('prospect_id') in listed:       # the plan repeats its skipped changes here
+                    continue
                 skipped.append({'key': f"skip:{item.get('prospect_id', '')}", 'action': 'skip',
                                 'name': item.get('name', ''), 'position': '', 'team': '',
                                 'text': item.get('reason', ''), 'reason': item.get('reason', '')})
@@ -281,6 +311,7 @@ class ProspectUpdateCtl(Part):
                 'csv_folder': self.csv_folder(),
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,
                 'counts': counts, 'changes': changes, 'skipped': skipped,
+                'classes': (plan or {}).get('classes') or [],
                 'can': {'check': bool(enabled and roster_open and not busy),
                         'apply': bool(enabled and plan and self._chosen_count() and not busy),
                         'undo': bool(applied and not busy)},

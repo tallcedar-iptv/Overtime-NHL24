@@ -174,7 +174,7 @@ def test_the_untouched_example_rows_never_reach_the_dataset(tmp_path):
     assert out['prospects'] == sorted(base['prospects'], key=lambda p: p['prospect_id'])
     assert pd.template_example_rows(d) == ['prospects.csv:2 (Example Forward)', 'prospects.csv:3 (Example Goalie)']
     with (d / 'prospects.csv').open('a', encoding='utf-8') as f:
-        f.write('zoe-test-2009,Zoe Test,,,2009-03-14,C,F\n')
+        f.write('zoe-test-2009,Zoe Test,,,2009-03-14,,C,F\n')
     assert _one(pd.import_csv_folder(d, base_dataset=base))['identity']['name'] == 'Zoe Test'
 
 
