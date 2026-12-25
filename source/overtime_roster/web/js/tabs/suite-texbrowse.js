@@ -12,6 +12,8 @@ let memory = { ...START };
 const names = { cat: {}, group: {}, team: {} };   // id -> label, so a choice keeps its name while a list is asked for
 
 const NHL = /^[A-Z]{3}$/;     // the catalog's NHL team ids; other leagues have longer ones and come after
+// The emulator lays a Mammoth picture over a texture only while that texture is exactly the game's own.
+const UTAH = 'These are the game\'s Arizona pictures: the Utah update covers many of them with Mammoth ones while you play, but not the ones you replace here.';
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 const leaf = (slot) => slot.slice(slot.lastIndexOf('/') + 1);
 
@@ -58,13 +60,14 @@ function Thumb({ row, src }) {
       timer.current = setTimeout(() => setState({ src, tries: now.tries + 1, bad: false }), RETRY_MS[now.tries]);
     }
   };
+  if (now.bad && !row.fmt) return html`<span class="cm-noimg"></span>`;
   if (now.bad) return html`<span class="cm-noimg"><b>${row.w}×${row.h}</b><i>${String(row.fmt || '').toUpperCase()}</i></span>`;
-  return html`<img ref=${img} loading="lazy" decoding="async" alt="" src=${now.tries ? `${src}&again=${now.tries}` : src} onError=${onError}/>`;
+  return html`<img ref=${img} loading="lazy" decoding="async" fetchpriority="low" alt="" src=${now.tries ? `${src}&again=${now.tries}` : src} onError=${onError}/>`;
 }
 
-function Picture({ row, on, src, onPick }) {
+function Picture({ row, on, waiting, src, onPick }) {
   return html`<button type="button" data-nav class=${cls('cm-pic', on && 'on')} title=${row.slot}
-      aria-pressed=${on} onClick=${() => onPick(row.slot)}>
+      aria-pressed=${on} aria-busy=${waiting || null} onClick=${() => onPick(row.slot)}>
     <span class="cm-picbox"><${Thumb} row=${row} src=${src}/></span>
     <b class="cm-picname">${row.label || leaf(row.slot)}</b>
     <i class="cm-picfile"><bdi>${leaf(row.slot)}</bdi></i>
@@ -80,6 +83,7 @@ export default function TextureBrowser({ u, previewBase }) {
   const focusMain = useRef(null);   // after a choice removed the focused button: where focus goes
   const root = useRef(null);
   const main = useRef(null);
+  const [next, setNext] = useState('');     // picked while the last preview is still being made
   const sig = JSON.stringify(filt);
   const searching = !!filt.text.trim();
   const tiles = !filt.cat && !searching;
@@ -95,7 +99,7 @@ export default function TextureBrowser({ u, previewBase }) {
       setRes((old) => {
         const rows = add && old && old.sig === sig ? old.rows.concat(r.rows) : r.rows;
         loaded.current = rows.length;
-        return { sig, cat: filt.cat, gen: r.gen, total: r.total, rows, facets: r.facets, more: false };
+        return { sig, cat: filt.cat, gen: r.gen, total: r.total, rows, facets: r.facets, suggest: r.suggest || [], more: false };
       });
     });
   };
@@ -173,7 +177,19 @@ export default function TextureBrowser({ u, previewBase }) {
   };
 
   const src = (key) => `${previewBase}tex-thumb/${key}.png?v=${encodeURIComponent((u.scan && u.scan.key) || '')}`;
-  const picked = u.picked && u.picked.slot;
+  const picked = next || (u.picked && u.picked.slot);
+
+  // One preview is made at a time. A picture clicked meanwhile is the one shown next (only the last one clicked).
+  const pick = (slot) => {
+    if (u.busy && u.picked && u.picked.loading) { setNext(slot === u.picked.slot ? '' : slot); return; }
+    setNext('');
+    call('suite_tex_pick', slot);
+  };
+  useEffect(() => {
+    if (!next || u.busy) return;
+    setNext('');
+    call('suite_tex_pick', next);
+  }, [next, u.busy]);
 
   return html`<div class="cm-browse" ref=${root} onKeyDown=${onKey}>
     <div class="cm-findrow">
@@ -201,7 +217,12 @@ export default function TextureBrowser({ u, previewBase }) {
           teamButton(t.id, t.label, t.count)])}
       </div>
       <div class="cm-texmain" data-zone="main" ref=${main}>
-        ${(filt.team === 'UTA' || filt.team === 'arizona') && html`<div class="cm-note">Utah uses the game's old Arizona team files, so their file names say arizona or t22.</div>`}
+        ${(filt.team === 'UTA' || filt.team === 'arizona') && html`<div class="cm-note">${UTAH}</div>`}
+        ${fresh && searching && res.suggest.length > 0 && html`<div class="cm-groups" role="group" aria-label="Teams with that name">
+          <span class="cm-note">Team:</span>
+          ${res.suggest.map((t) => html`<button key=${t.id} type="button" data-nav class="cm-group" title=${`Everything of ${t.label}${t.text ? ` that matches "${t.text}"` : ''}`}
+            onClick=${() => { names.team[t.id] = t.label; change({ team: t.id, text: t.text }, true); }}>${t.label}</button>`)}
+        </div>`}
         ${chips && html`<div class="cm-groups" role="group" aria-label="Narrow down">
           ${filt.cat && html`<button type="button" data-nav class=${cls('cm-group', !filt.group && 'on')}
             aria-pressed=${!filt.group} onClick=${() => change({ group: '' })}>All</button>`}
@@ -213,12 +234,13 @@ export default function TextureBrowser({ u, previewBase }) {
         ${tiles && fresh && html`<div class="cm-tiles">
           ${facets.cats.map((c) => html`<button key=${c.id} type="button" data-nav class="cm-tile"
               onClick=${() => change({ cat: c.id, group: '' }, true)}>
+            <span class="cm-tilepics">${(c.pics || []).map((key) => html`<span key=${key} class="cm-picbox"><${Thumb} row=${{}} src=${src(key)}/></span>`)}</span>
             <b>${c.label}</b><i>${num(c.count)}</i>
           </button>`)}
         </div>`}
         ${rows.length > 0 && html`<div class="cm-grid">
           ${rows.map((row) => html`<${Picture} key=${row.key} row=${row} on=${picked === row.slot} src=${src(row.key)}
-            onPick=${(slot) => call('suite_tex_pick', slot)}/>`)}
+            waiting=${next === row.slot} onPick=${pick}/>`)}
         </div>`}
         ${fresh && (tiles ? facets.cats.length === 0 : res.total === 0) && html`<${Empty} small>
           ${searching ? `Nothing matches "${filt.text.trim()}"${where ? ` in ${where}` : ''}.` : 'Nothing here.'}

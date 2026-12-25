@@ -336,6 +336,12 @@ nothing is downloaded. `suite_scorebug.capture_default` saves the game's origina
 `suite_scorebug.restore_default` writes them back through the normal replace/backup/undo transaction (and can recover
 them from the oldest active Suite snapshot if the stock copy is missing).
 
+Textures: the scan's rows and their `suite_texcat.Catalog` stay in `SuiteCtl`; the slice only has `gen`, which changes
+with every finished scan. The page asks `suite_tex_browse({cat, group, team, text, maps, offset, limit})` for one slice of
+rows plus the counts, and loads `<preview_base>tex-thumb/<row key>.png`. `suite_texthumb` makes those on request (two at
+a time, 200 MB disk cache under `cache/suite/thumbs`) and only after a scan. `text` is `search_slots`' syntax and means
+file names; a team's nickname gives a `suggest` entry instead.
+
 The Scorebug preview iframe loads once; the page sends each new `previewer.query` with `postMessage` (`ot24-preview`,
 `ot24-preview-idle`; the frame answers `ot24-preview-ready`, `ot24-preview-shown` and `ot24-preview-failed`) and the
 frame swaps in a second Ruffle player when it has drawn, so there is no reload and no flash. A load has 20 s; a first

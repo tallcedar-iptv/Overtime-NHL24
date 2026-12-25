@@ -82,7 +82,8 @@ export default function SuiteTextures({ go, active }) {
             ${picked.loading && html`<div class="cm-busy" role="status">
               <${ProgressBar} active=${true} indeterminate=${true} label="Making the texture preview"/> Making the preview…
             </div>`}
-            ${picked.preview && (picked.preview.src || picked.preview.url) && html`<img class="cm-preview" alt="Texture preview" src=${picked.preview.src ? previewBase + picked.preview.src : picked.preview.url}/>`}
+            ${picked.preview && picked.preview.hint && html`<div class="cm-note">${picked.preview.hint}</div>`}
+            ${picked.preview && (picked.preview.src || picked.preview.url) && html`<img class=${cls('cm-preview', picked.preview.hint && 'plain')} fetchpriority="high" alt="Texture preview" src=${picked.preview.src ? previewBase + picked.preview.src : picked.preview.url}/>`}
             ${picked.preview && picked.preview.note && html`<div class="cm-note">${picked.preview.note}</div>`}
             ${picked.problem && html`<${Why} text=${picked.problem}/>`}
             ${picked.slices > 1 && html`<${Field} label="Layer">

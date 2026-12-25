@@ -56,6 +56,22 @@ GROUPS = {
     'other': (('effects', 'Effects'), ('cutscenes', 'Cutscenes'), ('misc', 'Everything else')),
 }
 
+# The pictures on a category's tile: (group, how far down its list), the first two that are there.
+TILE_PICS = {
+    'logos': (('team', 0), ('team', 1)),
+    'jerseys': (('menu', 0), ('menu', 1), ('uniform', 0)),
+    'gear': (('goalie', 0), ('puck', 0), ('stick', 0)),
+    'arenas': (('pictures', 0), ('centerice', 0), ('building', 0)),
+    'boards': (('scoreboard', 0), ('dashers', 0), ('ribbon', 0)),
+    'players': (('portraits', 1), ('portraits', 2), ('faces', 1)),
+    'crowd': (('flags', 0), ('mascots', 0), ('fans', 0), ('signs', 0)),
+    'menus': (('icons', 0), ('backgrounds', 0)),
+    'hut': (('rivals', 0), ('misc', 1)),
+    'create': (('equipment', 0), ('arena', 1), ('uniform', 0)),
+    'fonts': (('uniform', 0), ('logo', 0), ('uniform', 1)),
+    'other': (('effects', 1), ('effects', 2), ('misc', 0)),
+}
+
 _CAT_RANK = {c: i for i, (c, _l) in enumerate(CATEGORIES)}
 _GROUP_RANK = {(c, g): i for c, groups in GROUPS.items() for i, (g, _l) in enumerate(groups)}
 _GROUP_LABEL = {(c, g): label for c, groups in GROUPS.items() for g, label in groups}
@@ -598,7 +614,18 @@ _SPELL = {'casualhats': 'casual hat', 'casualtops': 'casual top', 'casualpants':
           'bauer': 'Bauer', 'warrior': 'Warrior', 'vaughn': 'Vaughn', 'reebok': 'Reebok', 'easton': 'Easton',
           'sherwood': 'Sher-Wood', 'graf': 'Graf', 'nhl': 'NHL', 'ahl': 'AHL', 'chl': 'CHL', 'echl': 'ECHL', 'eashl': 'EASHL',
           'hut': 'HUT', 'bap': 'Be a Pro', 'fr': 'French', 'de': 'German', 'fi': 'Finnish', 'se': 'Swedish',
-          'ru': 'Russian', 'cz': 'Czech'}
+          'ru': 'Russian', 'cz': 'Czech', 'xp': 'XP', 'esrb': 'ESRB', 'jofa': 'Jofa', 'bg': 'background',
+          'intl': 'international', 'colorable': 'colourable', 'inuse': 'in use', 'lockerroom': 'locker room',
+          'topscorer': 'top scorer', 'lootbag': 'loot bag', 'livemoments': 'live moments', 'tilebackground': 'tile background',
+          'uniformstyle': 'uniform style', 'halfmask': 'half mask', 'facegear': 'face gear',
+          'toquepompom': 'pom-pom toque', 'toqueslouchy': 'slouchy toque', 'capcurved': 'curved cap', 'capflat': 'flat cap',
+          'truckercurved': 'curved trucker cap', 'cadetcurved': 'curved cadet cap', 'trackpants': 'track pants',
+          'cargopants': 'cargo pants', 'dresspants': 'dress pants', 'trainingjacket': 'training jacket',
+          'winterparka': 'winter parka', 'jerseyhood': 'jersey hoodie', 'jerseycasual': 'casual jersey',
+          'arenaeffectsoniceprojections': 'on-ice projection'}
+# team pictures whose file name says little; what they are was seen in the pictures themselves
+_TEAM_THINGS = (('logos_conference_', 'press conference wall'), ('bap_logos_lockerroom_', 'locker room logos, Be a Pro'),
+                ('crowd_prop_team_', 'fan cap and foam finger'))
 _PIXELS = re.compile(r'^\d+x\d+$')
 _GLUED = re.compile(r'^([a-z]{3,}?)(\d+)$')
 
@@ -655,6 +682,8 @@ def _uniform_label(short, folder, leaf, team):
     used = set(kind.split('_')) | set(folder.split('/')[3:]) | _team_words(team) | set(_BRANDS)
     thing = _THINGS.get(kind, _words(kind))
     who = short or _words(folder.split('/')[5] if len(folder.split('/')) > 5 else '').title()
+    if kind in ('jersey', 'pant') and leaf.endswith('_base_color'):
+        return _join(f'{who} {thing}'.strip(), version_name, brand, 'without logos')
     return _join(f'{who} {thing}'.strip(), version_name, brand, _sheet(_rest(leaf, used)))
 
 
@@ -690,12 +719,19 @@ def _generic_label(short, folder, leaf, team):
     """Any other file: its own words, plus the folder words needed to tell it from its neighbours."""
     parts = folder.split('/')
     top = parts[-1]
+    if short:
+        if top == 'nhl_logos':
+            return _join(f'{short} logo', 'Create zone', 'large' if '/creationzone_xl/' in folder else '')
+        for start, thing in _TEAM_THINGS:
+            if leaf.startswith(start) and leaf.endswith('_color'):
+                return f'{short} {thing}'
     used = set(_team_words(team))
     rest = _rest(leaf, used)
     extra = []
     for part in parts[-3:]:
         if part in _SIZE_WORDS:
-            extra.append(_SIZE_WORDS[part][0])
+            if _SIZE_WORDS[part][0] not in leaf.split('_'):
+                extra.append(_SIZE_WORDS[part][0])
         elif part in ('left', 'right', 'home', 'away') and part not in leaf.split('_'):
             extra.append(part)
         elif part == 'female' and 'female' not in leaf.split('_'):
@@ -710,7 +746,7 @@ def _generic_label(short, folder, leaf, team):
             extra.append('Be a Pro')
     if folder.startswith('ui/textures/common/creationzone_xl'):
         extra.append('large')
-    numbers = [part for part in parts[-2:] if part.isdigit()]
+    numbers = [part for part in parts[-2:] if part.isdigit() and part not in leaf.split('_')]
     if numbers:
         extra.append('set ' + ' '.join(numbers))
     short_name = not rest or len(rest) < 4 or rest.split()[0].isdigit()
@@ -861,7 +897,7 @@ def _order_hint(folder, leaf):
         return (0 if leaf.startswith(('jersey_', 'pant_', 'font_')) else 1, base, brand, look)
     if folder.startswith('content/character/skater/player/'):
         return (2, 1 if '/casual/' in folder else 0, 0, 0)     # named makes before the game's own plain designs
-    second = 1 if leaf.endswith('_fr') or top == 'guestportraits' or (top == 'playerportraits' and leaf.isdigit()) else 0
+    second = 1 if leaf.endswith('_fr') or top == 'centerline' or top == 'guestportraits' or (top == 'playerportraits' and leaf.isdigit()) else 0
     return (_SIZE_WORDS.get(top, ('', 2))[1], second, 0, 0)
 
 
@@ -900,6 +936,15 @@ class Catalog:
         self._rows = [item[3] for item in placed]
         self._norm = ['_' + low.replace('/', '_') for low in self._low]
         self._kind = [str(row.get('kind', '')).lower() for row in self._rows]
+        self._first = {}                 # (category, group, team) -> its first positions; team None is every team
+        for i, index in enumerate(self._combo):
+            c, g, t, is_map = self._combos[index]
+            if is_map:
+                break                    # sorted: every map comes after every main picture
+            for place in ((c, g, None), (c, g, t)):
+                first = self._first.setdefault(place, [])
+                if len(first) < 3:
+                    first.append(i)
         self._keys = None
         self._last_text = None
 
@@ -983,9 +1028,46 @@ class Catalog:
             'teams': [{'id': t, 'label': team_label(t), 'count': teams[t]} for t in sorted(teams, key=_team_rank)],
         }
 
+    def suggest_teams(self, text):
+        """Up to three teams that search words name, best first: [{'id', 'label', 'text'}], text being the words left
+        over. File names say "boston", a player says "Bruins", and the search itself only knows file names."""
+        tokens = [t for t in str(text or '').lower().split() if ':' not in t and '*' not in t]
+        found = []
+        for team in sorted({combo[2] for combo in self._combos if combo[2]}, key=_team_rank):
+            label = team_label(team)
+            words = [w.strip('()') for w in label.lower().split()]
+            hit = [t for t in tokens if len(t) > 3 and any(w.startswith(t) for w in words)]
+            if hit:
+                rest = [t for t in tokens if t not in hit and t not in words]
+                found.append((-len(hit), len(found), {'id': team, 'label': label, 'text': ' '.join(rest)}))
+        return [item[2] for item in sorted(found, key=lambda item: item[:2])[:3]]
+
+    def tile_pics(self, cat, team=''):
+        """Keys of up to two pictures that stand for a category (of one team). The same file name twice is the same
+        picture in another size, so only one of those is used."""
+        keys, names = [], set()
+        for group, at in TILE_PICS.get(cat, ()):
+            first = self._first.get((cat, group, team or None), ())
+            if at >= len(first):
+                continue
+            name = self._low[first[at]].rsplit('/', 1)[-1]
+            if name not in names and len(keys) < 2:
+                names.add(name)
+                keys.append(key(self._rows[first[at]].get('slot', '')))
+        return keys
+
     def by_key(self, wanted):
         """The scan row for a key, or None."""
         keys = self._keys
         if keys is None:
             keys = self._keys = {key(row.get('slot', '')): row for row in self._rows}
         return keys.get(str(wanted or ''))
+
+    def paint_parts(self, row):
+        """([paint layer rows], cut-out row or None) that sit beside a `..._color` slot; ([], None) for any other."""
+        slot = str(row.get('slot', ''))
+        if not slot.lower().endswith('_color'):
+            return [], None
+        stem = slot[:-len('color')]
+        layers = [self.by_key(key(f'{stem}recolor{n}')) for n in range(1, 6)]
+        return [one for one in layers if one is not None], self.by_key(key(stem + 'alpha'))

@@ -17,8 +17,8 @@ import weakref
 from nhl24_core import codec
 
 from . import (builds as builds_mod, paths, suite_centerice, suite_engine, suite_gen4b, suite_image,
-               suite_modlib, suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texcat, suite_texthumb, suite_texture,
-               suite_update)
+               suite_modlib, suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texcat,
+               suite_texthumb, suite_texture, suite_update)
 from .controller import Busy
 from .registry import Part
 from .suite_common import (Cancelled, MSG_S_DRIVE, OODLE_NOT_FOUND_MESSAGE, RestoreConflict, SuiteError,
@@ -83,6 +83,8 @@ _EMPTY_IN_GAME = {'state': 'unknown', 'style': '', 'changed': 0, 'settings': '',
 _EMPTY_INSPECT = {'path': '', 'name': '', 'version': '', 'created': '', 'notes': '', 'requires': '',
                   'files': 0, 'patch': 0, 'add': 0, 'put': 0, 'delete': 0, 'size': 0, 'problem': ''}
 _EMPTY_BUILD = {'state': 'idle', 'message': '', 'files': 0, 'bytes': 0, 'package_path': '', 'log': []}
+MSG_PAINTED = ('This file is one plain colour. The game paints it with its own colours, using the files beside it whose '
+               'names end in recolor (Show technical maps lists them).')
 TEX_PAGE, TEX_PAGE_MAX = 60, 200         # pictures per answer on the Textures page
 TEX_ROW_FIELDS = ('slot', 'key', 'label', 'cat', 'group', 'team', 'w', 'h', 'mips', 'slices', 'fmt', 'bytes')
 _EMPTY_SCAN = {'state': 'idle', 'done': 0, 'total': 0, 'error': '', 'key': '',
@@ -1543,21 +1545,26 @@ class SuiteCtl(Part):
             catalog, gen = self.catalog, self.texture_gen
         if catalog is None:
             return {'gen': gen, 'ready': False, 'total': 0, 'offset': 0, 'rows': [],
-                    'facets': {'cats': [], 'groups': [], 'teams': []}}
+                    'facets': {'cats': [], 'groups': [], 'teams': []}, 'suggest': []}
         found = catalog.query(**want, offset=offset, limit=limit)
         rows = [{k: row.get(k) for k in TEX_ROW_FIELDS} for row in found['rows']]
+        facets = catalog.facets(**want)
+        if not want['cat'] and not want['text'].strip():        # the page shows the categories as tiles
+            for tile in facets['cats']:
+                tile['pics'] = catalog.tile_pics(tile['id'], want['team'])
         return {'gen': gen, 'ready': True, 'total': int(found['total']), 'offset': offset, 'rows': rows,
-                'facets': catalog.facets(**want)}
+                'facets': facets, 'suggest': [] if want['team'] else catalog.suggest_teams(want['text'])}
 
     def texture_thumb_source(self, key):
-        """(root, index, slot row) for one thumbnail key, or None: what suite_texthumb looks a key up with."""
+        """(root, index, slot row, catalog.paint_parts) for one thumbnail key, or None: what suite_texthumb looks a key
+        up with."""
         with self.ctl.lock:
             catalog, index = self.catalog, self.index_cache
             root = (self.facts or {}).get('root', '')
         row = catalog.by_key(str(key or '')) if catalog is not None else None
         if row is None or index is None or not root:
             return None
-        return root, index, row
+        return root, index, row, catalog.paint_parts
 
     def _find_row(self, slots, slot):
         for row in slots or []:
@@ -1594,11 +1601,13 @@ class SuiteCtl(Part):
             self._ensure_oodle_job()
             with c.lock:
                 idx = self.index_cache
-                key = self.slots_key
+                catalog = self.catalog
             if idx is None:
                 idx = self._index_for_job(root)
             preview = suite_texture.preview_data_url(root, idx, slot, layer=layer or 0, oodle=None,
                                                      progress=progress_cb, cancelled=self._stop.is_set)
+            if preview.pop('flat', False) and catalog is not None and catalog.paint_parts({'slot': slot})[0]:
+                preview['hint'] = MSG_PAINTED
             return {'slot': slot, 'preview': preview}
 
         def progress_cb(text, done_n, total):

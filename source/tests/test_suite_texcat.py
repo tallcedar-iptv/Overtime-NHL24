@@ -37,6 +37,12 @@ REAL = [
      'Toronto names and numbers, away, Adidas'),
     (SK + 'league/custom/jersey/adidas/custom_12/jersey_adidas_custom_12_color', 'create', 'uniform', '', 'main',
      'Custom jersey 12, Adidas'),
+    (SK + 'league/nhl/toronto/adidas/home/jersey_adidas_toronto_home_base_color', 'jerseys', 'uniform', 'TOR', 'main',
+     'Toronto jersey, home, Adidas, without logos'),
+    (UI + 'creationzone/nhl_logos/t22', 'logos', 'styled', 'UTA', 'main', 'Utah (Arizona) logo, Create zone'),
+    ('content/worlds/textures/logos/logos_conference_boston_color', 'arenas', 'building', 'BOS', 'main',
+     'Boston press conference wall'),
+    (UI + 'icons/xp/large/xp_event_large', 'menus', 'icons', '', 'main', 'XP event large'),
     (UI + 'teamjerseysxl/jersey_2_22_0_1', 'jerseys', 'menu', 'UTA', 'main',
      'Utah (Arizona) jersey, away, set 3, large'),
     (UI + 'teamjerseys/jersey_0_0_1_0', 'jerseys', 'menu', 'ANA', 'main',
@@ -188,3 +194,49 @@ def test_quick_enough_for_the_whole_game():
         cat.query(**filters)
         cat.facets(**filters)
         assert time.perf_counter() - start < 0.4, filters
+
+
+def _row(slot, w=64, h=64):
+    return {'slot': slot, 'kind': 'Texture', 'w': w, 'h': h}
+
+
+def test_tile_pictures_follow_the_team():
+    rows = [_row(UI + f'teamlogos/{size}/t{n}') for size in ('large', 'small') for n in (0, 2)]
+    rows += [_row(UI + f'teamjerseysxl/jersey_2_2_0_{look}') for look in (0, 1)]
+    rows.append(_row('content/common/logo/boston/logo_boston_normal'))
+    catalog = texcat.Catalog(rows)
+
+    def slots(cat, team=''):
+        return [catalog.by_key(k)['slot'].rsplit('/', 2)[-2:] for k in catalog.tile_pics(cat, team)]
+
+    assert slots('logos') == [['large', 't0'], ['large', 't2']]
+    assert slots('logos', 'BOS') == [['large', 't2']]                    # the small one is the same picture
+    assert slots('jerseys', 'BOS') == [['teamjerseysxl', 'jersey_2_2_0_0'], ['teamjerseysxl', 'jersey_2_2_0_1']]
+    assert slots('jerseys', 'ANA') == slots('arenas') == slots('nothing') == []
+    assert set(texcat.TILE_PICS) == {c for c, _label in texcat.CATEGORIES}
+    assert all(g in dict(texcat.GROUPS[c]) and at < 3 for c, picks in texcat.TILE_PICS.items() for g, at in picks)
+
+
+def test_paint_layers_beside_a_colour_file():
+    base = 'content/common/logo/Arizona/logo_arizona_'
+    catalog = texcat.Catalog([_row(base + end) for end in ('color', 'alpha', 'recolor1', 'recolor3', 'normal')])
+    layers, cut = catalog.paint_parts({'slot': base + 'color'})
+    assert [r['slot'] for r in layers] == [base + 'recolor1', base + 'recolor3'] and cut['slot'] == base + 'alpha'
+    assert catalog.paint_parts({'slot': base + 'normal'}) == ([], None)
+    assert catalog.paint_parts({'slot': 'x_color'}) == ([], None)
+
+
+def test_team_names_in_the_search_box_offer_the_team():
+    catalog = texcat.Catalog([_row(UI + f'teamlogos/large/t{n}') for n in (2, 4, 10, 22, 466, 361)])
+
+    def offer(text):
+        return [(t['id'], t['text']) for t in catalog.suggest_teams(text)]
+
+    assert offer('bruins') == offer('Boston') == [('BOS', '')]
+    assert offer('Bruins jersey') == [('BOS', 'jersey')]
+    assert offer('mammoth') == [('UTA', '')]
+    assert offer('calgary') == [('CGY', ''), ('calgary_hitmen', '')]     # NHL first
+    assert offer('red wings logo') == [('DET', 'logo')]
+    for text in ('', 'the', 'kind:boston', 'bost*', 'zzzz'):
+        assert offer(text) == []
+    assert catalog.query(text='bruins')['total'] == 0                    # the search itself still means file names

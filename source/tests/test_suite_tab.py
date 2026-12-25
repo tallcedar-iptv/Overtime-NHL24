@@ -1940,12 +1940,15 @@ def test_texture_browse_answers_small_slices(tmp_path, make_app):
     row = every['rows'][0]
     assert set(row) == set(suite_ctl.TEX_ROW_FIELDS)
     assert set(every['facets']) == {'cats', 'groups', 'teams'}
+    assert every['suggest'] == [] and all(isinstance(c['pics'], list) for c in every['facets']['cats'])
+    assert 'pics' not in call(app, 'suite_tex_browse', {'text': 'demo'})['facets']['cats'][0]     # tiles only
     assert part.catalog.by_key(row['key'])['slot'] == row['slot']
     # what the page sends is cleaned: wrong kinds of value fall back, sizes stay in range, unknown names are ignored
     odd = call(app, 'suite_tex_browse', {'offset': 'x', 'limit': 10 ** 9, 'team': None, 'junk': 1})
     assert odd['offset'] == 0 and odd['total'] == 1
     assert call(app, 'suite_tex_browse', {'offset': 1})['rows'] == []
-    root_out, index, slot_row = part.texture_thumb_source(row['key'])
+    root_out, index, slot_row, parts = part.texture_thumb_source(row['key'])
+    assert parts(slot_row) == ([], None)
     assert slot_row['slot'] == row['slot'] and slot_row['index_key'] == part.slots_key and root_out and index
     assert part.texture_thumb_source('0' * 16) is None
     assert 'rows' not in view(app, 'suite_textures')       # the list stays out of the pushed state
@@ -1962,7 +1965,7 @@ def test_texture_thumbnails_follow_the_scanned_list(tmp_path, make_app, monkeypa
     settle(ctl)
     assert sources == [None, part.texture_thumb_source]
     key = call(app, 'suite_tex_browse')['rows'][0]['key']
-    root, index, row = sources[-1](key)
+    root, index, row, _parts = sources[-1](key)
     png = suite_texthumb.thumb_png(root, index, row)       # the looked up row is enough to make the picture
     assert png.startswith(suite_image.PNG_SIG)
     call(app, 'suite_setting', 'oodle', '')                # the list goes, so the lookup answers nothing
