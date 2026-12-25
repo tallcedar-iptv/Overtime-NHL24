@@ -14,12 +14,7 @@ pytestmark = pytest.mark.skipif(not os.path.isfile(os.path.join(SAVES, 'RosterCu
                                 reason='OT24_TEST_SAVES is not set')
 
 
-def settle(ctl):
-    end, calm = time.monotonic() + 60, 0
-    while calm < 4 and time.monotonic() < end:
-        time.sleep(.01)
-        calm = 0 if ctl.busy else calm + 1
-    assert not ctl.busy
+from jobwait import settle  # noqa: E402,F401  (waits for the job threads, not only for busy)
 
 
 def test_open_edit_undo_save_and_open_again(two_builds, monkeypatch):

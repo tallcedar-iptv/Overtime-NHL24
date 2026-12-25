@@ -8,6 +8,7 @@ import tempfile
 import pytest
 
 from fake_builds import make_build
+import jobwait
 
 RUN = tempfile.mkdtemp(prefix='ot24-tests-')
 # set for the whole run and never put back, so a background job that ends after its test still writes here
@@ -24,6 +25,14 @@ def pytest_unconfigure(config):
 @pytest.fixture(autouse=True)
 def own_app_folder(tmp_path, monkeypatch):
     monkeypatch.setenv('OT24_APP_DIR', str(tmp_path / 'app'))
+
+
+@pytest.fixture(autouse=True)
+def record_job_threads(monkeypatch):
+    """Every thread jobs.run starts is recorded, so a test's settle() waits for done() as well, not only for `busy`."""
+    from overtime_roster.app import jobs
+    real = jobs.run
+    monkeypatch.setattr(jobs, 'run', lambda *a, **k: jobwait.record(real(*a, **k)))
 
 
 @pytest.fixture(autouse=True)

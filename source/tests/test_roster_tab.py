@@ -6,6 +6,8 @@ import time
 
 import pytest
 
+import jobwait
+
 import nhl24_core as core
 from nhl24_core import players
 from overtime_roster.app import roster_check, sheets_ctl, sheets_xlsx as xlsx
@@ -26,6 +28,7 @@ class App:
     def settle(self):
         end, calm = time.monotonic() + 60, 0
         while calm < 4 and time.monotonic() < end:
+            jobwait.wait_jobs(max(0.0, end - time.monotonic()))
             time.sleep(.01)
             calm = 0 if self.ctl.busy else calm + 1
         assert not self.ctl.busy

@@ -241,3 +241,62 @@ def test_the_button_tooltip_says_what_it_does():
     for words in ('hilals, HajDEO and Tallcedar-native', "swapped for our rebuilt 1.0.2", 'version 01.00', 'on its own, without this button',
                   'roster saves are never changed', 'its own line'):
         assert words in tip
+
+
+@pytest.mark.colours
+def test_a_second_restore_after_a_partial_one_reports_nothing_false(fresh, web, monkeypatch):
+    home, _h, ctl, api = fresh
+    _all_three(home, ctl)
+    _games(monkeypatch, {'hilals': 'one', 'hajdeo': 'one', B.VRAM: 'two'})
+    api.setup_utah()
+    settle(ctl)
+    stacks = {'/games/one': ['textures', 'utah-colours'], '/games/two': ['utah-colours', 'scorebug']}
+    _fake_suite(monkeypatch, stacks)
+    ctl.parts['setup']._run_utah_restore()
+    settle(ctl)
+    assert 'A newer Suite change' in ctl.status['text'] and ctl.status['tone'] == 'caution'
+    col = ctl.prefs['setup']['utah_colours']                  # game one is undone: only game two is still recorded
+    assert [r['root'] for r in col['roots']] == ['/games/two'] and col['root'] == '/games/two' and col['applied']
+    stacks['/games/two'].pop()                                # the player undoes the scorebug in Suite
+    ctl.parts['setup']._run_utah_restore()
+    settle(ctl)
+    assert stacks == {'/games/one': ['textures'], '/games/two': []}
+    assert ctl.status['tone'] == 'good' and 'in the way' not in ctl.status['text'], ctl.status['text']
+    assert not ctl.prefs['setup'].get('utah_colours')
+
+
+@pytest.mark.colours
+def test_restore_leaves_an_older_suite_entry_alone_without_a_false_problem(fresh, web, monkeypatch):
+    home, _h, ctl, api = fresh
+    _all_three(home, ctl)
+    _games(monkeypatch, {'hilals': 'one', 'hajdeo': 'one', B.VRAM: 'one'})
+    api.setup_utah()
+    settle(ctl)
+    _fake_suite(monkeypatch, {'/games/one': ['textures', 'utah-colours']})
+    ctl.parts['setup']._run_utah_restore()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good' and 'in the way' not in ctl.status['text']
+
+
+@pytest.mark.colours
+def test_an_automatic_success_clears_an_old_colour_problem_for_its_game(fresh, web, monkeypatch):
+    home, _h, ctl, api = fresh
+    _all_three(home, ctl)
+    _games(monkeypatch, {'hilals': 'one', 'hajdeo': 'one', B.VRAM: 'two'})
+    ctl.remember(setup={'utah_colours': {'state': 'problem', 'problem_root': '/games/two', 'last_problem': 'old trouble'}})
+    ctl.parts['setup'].install_utah(auto=True)
+    settle(ctl)
+    col = ctl.prefs['setup']['utah_colours']
+    assert col.get('applied') and 'state' not in col and 'problem_root' not in col and 'last_problem' not in col, col
+
+
+@pytest.mark.colours
+def test_no_extra_automatic_colour_job_after_the_button_when_the_vram_game_was_not_last(fresh, web, monkeypatch):
+    home, _h, ctl, api = fresh
+    _all_three(home, ctl)
+    _games(monkeypatch, {'hilals': 'two', 'hajdeo': 'one', B.VRAM: 'two'})
+    monkeypatch.setattr(suite_engine, 'game_facts',
+                        lambda r: {'shape_ok': True, 'update_present': True, 'writable': True})
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.parts['setup']._utah_colours_need('/games/two') is False

@@ -45,12 +45,7 @@ def test_both_units_of_the_power_play_swap_and_nobody_is_in_a_unit_twice():
 
 
 # --- on a real save ---------------------------------------------------------------------------------
-def settle(ctl):
-    end, calm = time.monotonic() + 60, 0
-    while calm < 4 and time.monotonic() < end:
-        time.sleep(.01)
-        calm = 0 if ctl.busy else calm + 1
-    assert not ctl.busy
+from jobwait import settle  # noqa: E402,F401  (waits for the job threads, not only for busy)
 
 
 def open_app(two_builds, monkeypatch, slot):

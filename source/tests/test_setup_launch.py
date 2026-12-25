@@ -40,12 +40,21 @@ class Bench:
         end = time.monotonic() + 20
         while not self.out.exists() and time.monotonic() < end:
             time.sleep(.02)
-        lines = self.out.read_text(encoding='utf-8').splitlines()
+        for _ in range(100):        # a virus scanner can hold the new file for a moment
+            try:
+                lines = self.out.read_text(encoding='utf-8').splitlines()
+                break
+            except PermissionError:
+                time.sleep(.05)
+        else:
+            lines = self.out.read_text(encoding='utf-8').splitlines()
         env = dict(x[4:].split('=', 1) for x in lines if x.startswith('env:') and '=' in x[5:])
         return lines[0], lines[1][4:], env
 
     def stop(self, code=0):
-        pathlib.Path(f'{self.out}.stop').write_text(str(code))
+        tmp = pathlib.Path(f'{self.out}.stop.tmp')      # the file appears whole, never empty
+        tmp.write_text(str(code))
+        os.replace(tmp, f'{self.out}.stop')
         self.game.thread.join(30)
         assert not self.game.thread.is_alive()
 
@@ -121,6 +130,7 @@ def test_the_memory_fix_switch(bench):
     bench.part.set_vram_gc(True)
     assert launch.build_env(bench.ctl.builds.get(B.VRAM), {}, bench.ctl.prefs)['NHLPORT_VRAM_GC'] == '1'
     bench.out.unlink(missing_ok=True)
+    pathlib.Path(f'{bench.out}.stop').unlink(missing_ok=True)   # the first play's stop file must not stop the second
     bench.part.play()
     assert bench.report()[2]['NHLPORT_VRAM_GC'] == '1'
     bench.stop()

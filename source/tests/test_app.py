@@ -80,6 +80,7 @@ def test_starting_and_looking_at_every_tab_uses_no_network(two_builds):
 
 
 def test_play_says_why_it_is_off(monkeypatch):
+    monkeypatch.setattr(procs, 'game_pids', lambda: [])     # an nhl24.exe elsewhere on the PC must not change the text
     _host, ctl, _api = app_main.build(reopen=False)
     state = launch.play_state(ctl)
     assert not state['can'] and state['why'] == 'No NHL 24 build was found on this PC.'

@@ -20,7 +20,13 @@ class P { static int Main(string[] a) {
   File.Move(o + ".tmp", o);
   var end = DateTime.Now.AddSeconds(30);
   while (!File.Exists(o + ".stop") && DateTime.Now < end) Thread.Sleep(20);
-  return File.Exists(o + ".stop") ? int.Parse(File.ReadAllText(o + ".stop")) : 9; } }
+  for (int i = 0; i < 100; i++) {
+    try {
+      using (var f = new FileStream(o + ".stop", FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+      using (var r = new StreamReader(f)) { int code; if (int.TryParse(r.ReadToEnd().Trim(), out code)) return code; }
+    } catch (IOException) { }
+    Thread.Sleep(20); }
+  return 9; } }
 '''
 
 

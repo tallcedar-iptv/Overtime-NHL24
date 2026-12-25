@@ -130,8 +130,14 @@ if ($done) {
     if ($env:PATH) {
         $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -notmatch '\\_MEI[0-9A-Fa-f]+(\\|$)' }) -join ';'
     }
-    Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target)
+    # The marker comes first: the new exe may be running before this script gets to its next line. When the new exe
+    # cannot be started, the marker is taken back and update.log says why (the next start of the app tells it).
     Set-Content -LiteralPath $marker -Value $target -Encoding UTF8
+    function Report-NoStart($why) {
+        Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+        Set-Content -LiteralPath $log -Value ('The new version is in place but did not start: ' + $why) -Encoding UTF8
+    }
+    try { Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) -ErrorAction Stop } catch { Report-NoStart $_.Exception.Message }
     Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 } else {
     Set-Content -LiteralPath $log -Value ('Could not replace ' + $target + '. Is its folder writable? The new file is ' + $new) -Encoding UTF8
@@ -185,7 +191,9 @@ class UpdateCtl(Part):
         self._stop = threading.Event()
 
     def started(self):
-        """If the helper left its marker, say once that the update finished, then delete it. No network."""
+        """If the helper left its marker, say once that the update finished, then delete it. If it left a problem in
+        update.log, say that once instead and delete the log. No network."""
+        self._tell_failed_update()
         try:
             path = marker_path()
             if not os.path.isfile(path):
@@ -195,6 +203,30 @@ class UpdateCtl(Part):
             return
         self.restarted = True
         self.ctl.say(f'Updated. You have version {VERSION}.', 'good')
+
+    def _tell_failed_update(self):
+        """update.log (written by the helper when it could not finish) is told once in plain words, then deleted. A
+        leftover .ot24-new next to the exe, old enough that no helper can still use it, is removed with a note."""
+        c = self.ctl
+        notes = []
+        try:
+            log = os.path.join(paths.app_dir(paths.CACHE, 'app-update'), 'update.log')
+            if os.path.isfile(log):
+                try:
+                    with open(log, encoding='utf-8-sig', errors='replace') as f:
+                        why = ' '.join(f.read().split())
+                finally:
+                    os.remove(log)
+                if why:
+                    notes.append(f'The last update did not finish: {why[:300]} Start the app again, or press Update again.')
+            left = os.path.abspath(sys.executable) + '.ot24-new'
+            if self._frozen() and os.path.isfile(left) and time.time() - os.path.getmtime(left) > 600:
+                os.remove(left)
+                notes.append(f'A file left by an earlier update ({EXE_NAME}.ot24-new) was removed.')
+        except OSError:
+            pass
+        if notes:
+            c.say(' '.join(notes), 'bad')
 
     # --- what the About window shows
     def _frozen(self):

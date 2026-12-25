@@ -26,15 +26,7 @@ HILALS = {**RUNTIME, 'nhl24.exe': b'MZ hilals', 'launcher.exe': b'MZ l', 'bbport
 HAJDEO = {k: v for k, v in HILALS.items() if k not in ('bbport_dlss.dll', 'nvngx_dlss.dll')}
 
 
-def settle(ctl):
-    end, calm = time.monotonic() + 10, 0
-    while calm < 4 and time.monotonic() < end:
-        time.sleep(.005)
-        calm = 0 if ctl.busy else calm + 1
-    for t in threading.enumerate():
-        if t.name == 'job':
-            t.join(30)
-    assert not ctl.busy
+from jobwait import settle  # noqa: E402,F401  (waits for the job threads, not only for busy)
 
 
 @pytest.fixture
