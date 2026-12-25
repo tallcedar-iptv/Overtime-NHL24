@@ -160,6 +160,63 @@ def test_a_model_sheet_ignores_alpha_and_an_empty_alpha_never_gives_a_blank_tile
     assert _pixels(thumbs.thumb_png(game.root, game.index, empty))[2][:4] == b'\xff\x00\x00\xff'
 
 
+def _bc1(colour, half=None):
+    """One BC1 block of a 565 colour; with `half` the lower two rows have that one."""
+    if half is None:
+        return colour.to_bytes(2, 'little') * 2 + bytes(4)
+    first, second = max(colour, half), min(colour, half)
+    top, low = (0, 0x55) if first == colour else (0x55, 0)
+    return first.to_bytes(2, 'little') + second.to_bytes(2, 'little') + bytes((top, top, low, low))
+
+
+def test_a_plain_file_that_the_game_paints_shows_its_shape(tmp_path):
+    game = Game(tmp_path)
+    crest = game.texture('content/common/logo/x/logo_x_color', 'bc1', 16, 16, _bc1(0) * 64, key='1' * 16)
+    first = game.texture('content/common/logo/x/logo_x_recolor1', 'bc1', 16, 16, _bc1(0xF800, 0x07E0) * 64, key='2' * 16)
+    cut = game.texture('content/common/logo/x/logo_x_alpha', 'bc1', 16, 16, _bc1(0xFFFF, 0) * 64, key='3' * 16)
+    asked = []
+
+    def parts(row):
+        asked.append(row['slot'])
+        return [first], cut
+
+    plain = _pixels(thumbs.thumb_png(game.root, game.index, crest))[2]
+    assert set(plain[0::4]) == {0}                                       # nobody to ask: as it is in the file
+    w, h, rgba = _pixels(thumbs.thumb_png(game.root, game.index, crest, parts=parts))
+    assert (w, h) == (16, 16) and rgba[0] == thumbs.PAINT[0]             # the first colour's shade ...
+    assert rgba[3] == 255 and rgba[2 * 16 * 4 + 3] == 0                  # ... cut out by the alpha file
+    # a picture that has something in it is never replaced, and its neighbours are not even looked up
+    asked.clear()
+    thumbs.thumb_png(game.root, game.index, first, parts=parts)
+    assert asked == []
+    # no layers, or empty ones: the plain picture stays
+    dark = game.texture('content/common/logo/x/logo_x_recolor2', 'bc1', 16, 16, _bc1(0) * 64, key='4' * 16)
+    for layers in ([], [dark]):
+        png = thumbs.thumb_png(game.root, game.index, crest, parts=lambda row, got=layers: (got, None))
+        assert _pixels(png)[2] == plain
+
+
+def test_a_flat_sheet_with_a_shape_in_its_alpha_uses_it(tmp_path):
+    game = Game(tmp_path)
+    clear, solid = _solid_bc3(31, 0), _solid_bc3(31, 255)
+    row = game.texture('content/worlds/rink/textures/hotspot/ice_hotspot_1_161_color', 'bc3', 16, 16,
+                       (clear + solid) * 32)
+    alpha = _pixels(thumbs.thumb_png(game.root, game.index, row))[2][3::4]
+    assert set(alpha) == {0, 255}
+
+
+def test_a_very_tall_strip_shows_its_top(tmp_path):
+    game = Game(tmp_path)
+    w, h = 64, 4096
+    data = bytearray(_solid_bc3(0, 255) * (mip_bytes(w, h, 16) // 16))
+    for by in range(32):                                                 # the top 128 lines are red
+        for bx in range(16):
+            at = suite_bc.tiled_block_offset(bx, by, w, h, 16)
+            data[at:at + 16] = _solid_bc3(31, 255)
+    row = game.texture('a_color', 'bc3', w, h, bytes(data))
+    assert _pixels(thumbs.thumb_png(game.root, game.index, row)) == (64, 128, b'\xff\x00\x00\xff' * 64 * 128)
+
+
 def test_only_the_blocks_of_the_small_mip_are_unpacked(tmp_path):
     codec = fake_gen4b.reverse_codec()
     calls = []
@@ -254,7 +311,7 @@ def test_service_says_none_when_the_game_folder_changed(tmp_path, monkeypatch):
     service = _service(tmp_path, game)
     real = thumbs.thumb_png
 
-    def change_while_reading(root, index, row):
+    def change_while_reading(root, index, row, **_more):
         body = real(root, index, row)
         game.put(b'mod installed')
         time.sleep(0.05)
@@ -295,7 +352,7 @@ def test_at_most_two_decodes_and_those_who_left_are_dropped(tmp_path, monkeypatc
     service = _service(tmp_path, game, waiting=8)
     release, running, most, made = threading.Event(), [], [], []
 
-    def slow(root, index, row):
+    def slow(root, index, row, **_more):
         running.append(1)
         most.append(len(running))
         release.wait(10)

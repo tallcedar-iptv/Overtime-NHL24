@@ -21,8 +21,10 @@ import time
 
 from . import paths, suite_bc, suite_gen4b, suite_image
 from .suite_common import OodleMissing, SuiteError
+from .suite_image import FLAT, is_flat
 
 SIDE = 160
+TALL = 4                       # a picture more than this many times as high as wide is a strip
 DECODE_SLOTS = 2               # decodes at once: Python runs one at a time anyway, and the app must stay quick
 MAX_WAITING = 48               # askers waiting for a slot; more than this are answered "not now"
 CACHE_LIMIT = 200 * 1024 * 1024
@@ -34,6 +36,8 @@ FORMATS = ('bc1', 'bc3', 'bc4', 'bc5', 'bc7')
 _PNG_END = b'IEND\xaeB`\x82'
 _LANE = 0xFFFFFFFF
 _G, _B, _A = 1 << 32, 1 << 64, 1 << 96
+# the shades for the game's colours: layer 1 red, green, blue, then layer 2 ... Neighbours are far apart.
+PAINT = (232, 128, 184, 88, 208, 152, 104, 240, 168, 120, 200, 72, 220, 140, 176)
 DAMAGED = 'This texture cannot be shown as a small picture.'
 # Where alpha means "see through": menu pictures, logos, lettering and other decals. On the colour sheets of 3D models
 # (mascots, gear, faces) the game keeps other data in it, and using it would leave most of the sheet empty.
@@ -42,7 +46,8 @@ SEE_THROUGH = re.compile(r'^ui/|logo|font|branding|decal|crest|centerice', re.IG
 
 # --- reading one mip ---------------------------------------------------------------------------------------------------
 def _range_of(row):
-    """(start, length, mip, width, height): where the thumbnail's mip of layer 0 sits in the chunk."""
+    """(start, length, mip, width, height): where the thumbnail's mip of layer 0 sits in the chunk. Of a very tall strip
+    (scoreboard animations, the center line) only the top is used: all of it would be a line a few pixels wide."""
     fmt = row['fmt']
     if fmt not in FORMATS:
         raise SuiteError(DAMAGED, 'thumb_format')
@@ -50,15 +55,17 @@ def _range_of(row):
     if not (1 <= w <= 8192 and 1 <= h <= 8192 and 1 <= slices <= 64 and 1 <= mips <= 15):
         raise SuiteError(DAMAGED, 'tex_header')
     block = suite_bc.BLOCK_BYTES[fmt]
+    shown = 2 * w if h > TALL * w else h
     start, mip = 0, 0
     while mip + 1 < mips:
         nw, nh = w >> (mip + 1), h >> (mip + 1)
-        if max(nw, nh) < SIDE or min(nw, nh) < 4:
+        if max(nw, shown >> (mip + 1)) < SIDE or min(nw, nh) < 4:
             break
         start += suite_bc.mip_bytes(max(1, w >> mip), max(1, h >> mip), block) * slices
         mip += 1
     mw, mh = max(1, w >> mip), max(1, h >> mip)
-    return start, suite_bc.mip_bytes(mw, mh, block), mip, mw, mh
+    mh = max(1, min(mh, shown >> mip))
+    return start, suite_bc.mip_bytes(mw, mh, block), mip, mw, mh       # rows of blocks are stored top to bottom
 
 
 def _candidates(index, guid):
@@ -311,21 +318,67 @@ def _shrink(rows, weight):
     return out, dw, dh, top
 
 
-def render(fmt, data, w, h, see_through=True):
-    """(png, w, h) of a tiled mip. Without see_through alpha is ignored. A picture whose alpha is empty everywhere is
-    shown without it too, so it is never a blank tile."""
+def _picture(fmt, data, w, h, see_through=True):
+    """(rgba, w, h) of a tiled mip. Without see_through alpha is ignored, unless the picture is one flat colour then
+    (a white icon, a tinted mark on the ice). One whose alpha is empty everywhere is shown without it, so it is never a
+    blank tile."""
+    has_alpha = fmt in ('bc1', 'bc3', 'bc7')
     out, dw, dh, top = _shrink(*_sample_rows(fmt, data, w, h, not see_through))
-    if see_through and top < 8 and fmt in ('bc1', 'bc3', 'bc7'):
-        out, dw, dh, top = _shrink(*_sample_rows(fmt, data, w, h, True))
+    if has_alpha and ((top < 8) if see_through else is_flat(out)):
+        other, _w, _h, top = _shrink(*_sample_rows(fmt, data, w, h, see_through))
+        if see_through or (top >= 8 and not is_flat(other)):
+            out = other
+    return out, dw, dh
+
+
+def render(fmt, data, w, h, see_through=True):
+    """(png, w, h) of a tiled mip: see _picture."""
+    out, dw, dh = _picture(fmt, data, w, h, see_through)
     return suite_image.write_png(dw, dh, out), dw, dh
 
 
-def thumb_png(root, index, row, *, oodle=None):
-    """The PNG bytes of one slot's thumbnail (layer 0 of an array). Raises SuiteError when it cannot be made."""
+def _painted(size, layers, cut):
+    """A picture put together from paint layers: every colour channel of a layer says where one of the game's colours
+    goes. Those colours are not in the files, so each gets its own shade of grey. None when the layers are empty."""
+    count = size[0] * size[1]
+    shade, cover = [0] * count, [0] * count
+    greys = iter(PAINT)
+    for rgba in layers:
+        for c in range(3):
+            grey, plane = next(greys, PAINT[-1]), rgba[c::4]
+            if max(plane) > FLAT:
+                shade = [s + grey * v for s, v in zip(shade, plane)]
+                cover = [t + v for t, v in zip(cover, plane)]
+    if not any(cover):
+        return None
+    out = bytearray(b'\xff') * (count * 4)
+    out[0::4] = out[1::4] = out[2::4] = bytes(s // max(255, t) for s, t in zip(shade, cover))
+    if cut is not None:
+        out[3::4] = cut[0::4]
+    return None if is_flat(out) else out
+
+
+def thumb_png(root, index, row, *, parts=None, oodle=None):
+    """The PNG bytes of one slot's thumbnail (layer 0 of an array). Raises SuiteError when it cannot be made.
+
+    parts(row) -> (paint layer rows, cut-out row or None) is asked only for a picture that is one flat colour: the game
+    keeps many crests and custom designs as a plain black file and paints them with the layers beside it."""
+    def picture(one, see_through):
+        start, length, _mip, w, h = _range_of(one)
+        return _picture(one['fmt'], _mip_data(root, index, one, start, length, oodle), w, h, see_through)
+
     try:
-        start, length, _mip, w, h = _range_of(row)
-        data = _mip_data(root, index, row, start, length, oodle)
-        return render(row['fmt'], data, w, h, bool(SEE_THROUGH.search(row['slot'])))[0]
+        out, w, h = picture(row, bool(SEE_THROUGH.search(row['slot'])))
+        if parts is not None and is_flat(out):
+            layer_rows, cut_row = parts(row)
+            layers = [picture(one, False) for one in layer_rows]
+            if layers:
+                size = layers[0][1:]
+                cut = picture(cut_row, False) if cut_row is not None else None
+                made = _painted(size, [p[0] for p in layers if p[1:] == size], cut[0] if cut and cut[1:] == size else None)
+                if made is not None:
+                    out, (w, h) = made, size
+        return suite_image.write_png(w, h, out)
     except SuiteError:
         raise
     except (KeyError, TypeError, ValueError, IndexError, struct.error) as exc:
@@ -433,7 +486,8 @@ class Service:
         self._check_lock = threading.Lock()
 
     def set_source(self, lookup):
-        """lookup(key) -> (root, index, row) for a slot the page lists, else None. None turns thumbnails off."""
+        """lookup(key) -> (root, index, row, parts) for a slot the page lists, else None (parts: see thumb_png, may be
+        left out). None turns thumbnails off."""
         with self._lock:
             self._source = lookup
             self._failed.clear()
@@ -464,7 +518,7 @@ class Service:
             found = source(key)
             if not found:
                 return None
-            root, index, row = found
+            root, index, row, parts = found if len(found) == 4 else (*found, None)
             index_key = str(row['index_key'])
         except Exception:  # noqa: BLE001 (the lookup is the page's state: a change mid-call is a 404)
             return None
@@ -477,7 +531,7 @@ class Service:
         if (index_key, key) in self._failed or not self._wait_for_slot(gone):
             return None
         try:
-            return self._make(cache, key, index_key, root, index, row)
+            return self._make(cache, key, index_key, root, index, row, parts)
         finally:
             self._slots.release()
 
@@ -500,14 +554,14 @@ class Service:
             with self._lock:
                 self._waiting -= 1
 
-    def _make(self, cache, key, index_key, root, index, row):
+    def _make(self, cache, key, index_key, root, index, row, parts):
         body = cache.get(index_key, key)            # another ask may have made it while this one waited
         if body is not None:
             return body
         try:
             if self._game_key(root, time.monotonic() - CHECK_EVERY) != index_key:
                 return None                          # the list is from before the game files changed
-            body = thumb_png(root, index, row)
+            body = thumb_png(root, index, row, parts=parts)
             read_done = time.monotonic()
             if self._game_key(root, read_done) != index_key:
                 return None                          # changed while reading: the picture could be mixed up
