@@ -146,7 +146,7 @@ def check_game(root, index, *, oodle=None):
     problem = ''
     for db_name in GAME_DBS:
         edits = patch[db_name]['edits']
-        total += len(edits)
+        total += sum(e['was'] != e['value'] for e in edits)      # one bundled cell is the same in both
         raw = suite_t3db.read_game_db(root, index, db_name, oodle=oodle)
         try:
             left += plan_db(raw, edits)[1]

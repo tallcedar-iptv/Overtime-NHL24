@@ -7,12 +7,12 @@ from overtime_roster.app.suite_common import SuiteError
 from test_setup_download import add_hilals, add_vram, fresh, settle, web  # noqa: F401
 from test_utah_bundle import _lighting
 
-EDITS = {'nhl_game': 574, 'initial_experience': 604}
+EDITS = {'nhl_game': 573, 'initial_experience': 604}
 
 
 def _game(monkeypatch, left=(0, 0), lighting=None, conflict=None):
     monkeypatch.setattr(suite_t3db, 'read_game_db', lambda root, index, name, **k: name.encode())
-    monkeypatch.setattr(utah_colours, 'load_patch', lambda: {n: {'edits': [n] * c} for n, c in EDITS.items()})
+    monkeypatch.setattr(utah_colours, 'load_patch', lambda: {n: {'edits': [{'was': 1, 'value': 1}] + [{'was': 1, 'value': 2}] * c} for n, c in EDITS.items()})
 
     def plan(raw, edits, **k):
         if conflict:
@@ -25,11 +25,11 @@ def _game(monkeypatch, left=(0, 0), lighting=None, conflict=None):
     monkeypatch.setattr(suite_legacy, 'replace_legacy', lambda *a, **k: pytest.fail('the check must not write'))
 
 
-@pytest.mark.parametrize('left,state', [((0, 0), 'applied'), ((574, 604), 'missing'), ((3, 0), 'partly')])
+@pytest.mark.parametrize('left,state', [((0, 0), 'applied'), ((573, 604), 'missing'), ((3, 0), 'partly')])
 def test_check_game_counts_what_apply_would_still_change(monkeypatch, left, state):
     _game(monkeypatch, left)
     got = utah_colours.check_game('root', {})
-    assert (got['state'], got['left'], got['total'], got['lighting']) == (state, sum(left), 1178, 'applied')
+    assert (got['state'], got['left'], got['total'], got['lighting']) == (state, sum(left), 1177, 'applied')
 
 
 def test_check_game_names_a_foreign_value_and_the_lighting(monkeypatch):
@@ -57,7 +57,7 @@ def test_the_button_reports_each_game_folder_and_changes_no_settings(fresh, web,
 
     def check(root, index, **k):
         asked.append(root)
-        return {'state': 'applied' if root.endswith('two') else 'missing', 'left': 0, 'total': 1178,
+        return {'state': 'applied' if root.endswith('two') else 'missing', 'left': 0, 'total': 1177,
                 'lighting': 'applied' if root.endswith('two') else 'missing', 'problem': ''}
     monkeypatch.setattr(utah_colours, 'check_game', check)
     before = repr(ctl.prefs)
