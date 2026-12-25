@@ -205,13 +205,13 @@ def skater_features(rec, ref, w=None, kind='mp', mu=None):
         keys = ('g', 'a', 'sog', 'pim', 'ppg', 'pm', 'toi', 'sh', 'fo')
     v, h = blend(seasons, w, K.K_HOURS, mu)
     v3, h3 = blend(seasons, (1, 1, 1), K.K_HOURS, mu)
-    if v is None and v3 is None:
+    if v is None:
         return None
-    f = {k: (v[k] if v else mu[k]) for k in keys}
+    f = {k: v[k] for k in keys}
     f['loghours'] = math.log1p(h)
     f['loghours3'] = math.log1p(h3)
-    f['toi3'] = v3['toi'] if v3 else mu['toi']
-    f['pts3'] = v3['pts'] if v3 else mu['pts']
+    f['toi3'] = v3['toi']
+    f['pts3'] = v3['pts']
     e = rec.get('edge') if isinstance(rec.get('edge'), dict) else {}
     f['e_speed'] = _opt(e.get('speed')) or 22.2
     f['e_bursts60'] = math.log1p(_f(e.get('bursts')) / max(h if w[0] else 1, 1))
@@ -330,6 +330,10 @@ def rate(rec, ref, S=None):
         prior_groups = dict(zip(SKATER_GROUPS, groups_from(pf[0], const)))
         prior_season = float(ci_overall(role, prior_groups))
     sg = stock_growth(rec.get('start'), age)
+    if prior_season is None and sg is not None:
+        # no earlier seasons (a rookie): the other half of the prior is a league-average player
+        prior_season = float(ci_overall(role, dict(zip(SKATER_GROUPS, groups_from(dict(zip(const['features'],
+                                                                                           const['mu'])), const)))))
     parts = [x for x in (sg, prior_season) if x is not None]
     prior = sum(parts) / len(parts) if parts else None
     reasons = []
