@@ -895,11 +895,111 @@ def _bool_or_none(value):
 
 
 class CsvImportError(ValueError):
-    pass
+    """Raised with every problem found in the CSV folder, one per line as 'file:line: column: message'."""
+
+    def __init__(self, message, problems=None):
+        super().__init__(message)
+        self.problems = list(problems or [message])
+
+
+CSV_MAX_REPORTED = 50
+_DATE_RE = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+_SEASON_RE = re.compile(r'^[0-9]{4}-[0-9]{2}$')
+
+
+class _CsvChecker:
+    """Parses typed CSV cells and remembers every problem with its file, line and column."""
+
+    def __init__(self):
+        self.problems = []
+
+    def bad(self, where, column, value, message):
+        self.problems.append(f'{where}: {column}: {message} (got {value!r})')
+
+    def int_(self, row, column, where, minimum=None):
+        value = _clean(row.get(column))
+        if value is None:
+            return None
+        try:
+            number = float(value)
+        except ValueError:
+            self.bad(where, column, value, 'expected a whole number')
+            return None
+        if not math.isfinite(number) or number != int(number):
+            self.bad(where, column, value, 'expected a whole number')
+            return None
+        if minimum is not None and number < minimum:
+            self.bad(where, column, value, f'must be {minimum} or more')
+            return None
+        return int(number)
+
+    def float_(self, row, column, where):
+        value = _clean(row.get(column))
+        if value is None:
+            return None
+        try:
+            number = float(value)
+        except ValueError:
+            self.bad(where, column, value, 'expected a number')
+            return None
+        if not math.isfinite(number):
+            self.bad(where, column, value, 'expected a number')
+            return None
+        return number
+
+    def date(self, row, column, where):
+        value = _clean(row.get(column))
+        if value is None:
+            return None
+        try:
+            if not _DATE_RE.match(value):
+                raise ValueError
+            _dt.date.fromisoformat(value)
+        except ValueError:
+            self.bad(where, column, value, 'expected a date as YYYY-MM-DD')
+            return None
+        return value
+
+    def choice(self, row, column, where, allowed):
+        value = _clean(row.get(column))
+        if value is None:
+            return None
+        if value.upper() in allowed:
+            return value.upper()
+        self.bad(where, column, value, 'expected one of ' + ', '.join(sorted(allowed)))
+        return None
+
+    def sv_pct(self, row, column, where):
+        number = self.float_(row, column, where)
+        if number is None:
+            return None
+        if 1.0 < number <= 100.0:
+            number = number / 100.0     # 91.5 -> 0.915
+        if not 0.0 <= number <= 1.0:
+            self.bad(where, column, row.get(column), 'expected a save percentage such as 0.915 or 91.5')
+            return None
+        return round(number, 4)
+
+
+def _set_if(target, key, value):
+    """Only a filled cell changes a fact: a blank cell keeps what the base dataset already has."""
+    if value is not None:
+        target[key] = value
+
+
+def _add_provenance(p, entry):
+    """Add one provenance entry, replacing an earlier entry for the same source and method (idempotent re-import)."""
+    key = (entry.get('source_id'), entry.get('method'))
+    p['provenance'] = [x for x in p.get('provenance', [])
+                       if (x.get('source_id'), x.get('method')) != key] + [entry]
 
 
 def import_csv_folder(folder, base_dataset=None):
-    """Upsert the four flat CSV templates into a canonical dataset (in memory)."""
+    """Upsert the four flat CSV templates into a canonical dataset (in memory).
+
+    Re-importing the same files over the result changes nothing.  A blank cell never erases a value the base
+    dataset already has.  Every bad cell is reported at once in one CsvImportError, as 'file:line: column: ...'.
+    """
     folder = pathlib.Path(folder)
     if base_dataset is None:
         base_dataset = {
@@ -909,116 +1009,195 @@ def import_csv_folder(folder, base_dataset=None):
             'prospects': [],
         }
     out = json.loads(json.dumps(base_dataset, ensure_ascii=False))
+    check = _CsvChecker()
     credits = {c.get('source_id'): c for c in out.get('credits', [])}
     by_id = {p.get('prospect_id'): p for p in out.get('prospects', [])}
-    stamps = _csv_rows(folder / 'prospects.csv')
-    for row in stamps:
+
+    def credit(sid, name=None):
+        if sid and sid not in credits:
+            credits[sid] = {'source_id': sid, 'name': name or sid, 'credit': sid}
+
+    def rows(name):
+        for line, row in enumerate(_csv_rows(folder / name), start=2):
+            yield f'{name}:{line}', row
+
+    def owner(name, where, row):
         pid = _clean(row.get('prospect_id'))
         if not pid:
-            raise CsvImportError('prospects.csv row without prospect_id')
+            check.problems.append(f'{where}: prospect_id: missing')
+            return None
+        if pid not in by_id:
+            check.problems.append(f'{where}: prospect_id: unknown prospect_id {pid!r} '
+                                  '(add it to prospects.csv or the base dataset first)')
+            return None
+        return by_id[pid]
+
+    for where, row in rows('prospects.csv'):
+        pid = _clean(row.get('prospect_id'))
+        if not pid:
+            check.problems.append(f'{where}: prospect_id: missing')
+            continue
         p = by_id.get(pid)
-        if p is None:
-            p = {'prospect_id': pid, 'identity': {}, 'draft_class_year': _int_or_none(row.get('draft_class_year')) or 2027,
+        new = p is None
+        if new:
+            p = {'prospect_id': pid, 'identity': {}, 'draft_class_year': 2027,
                  'status': {}, 'seasons': [], 'rankings': [], 'tournaments': [], 'provenance': []}
             by_id[pid] = p
-        ident = p['identity']
-        ident.update({
-            'name': _clean(row.get('name')) or ident.get('name') or pid,
-            'birth_date': _clean(row.get('birth_date')),
-            'position': _clean(row.get('position')) or ident.get('position') or 'C',
-            'position_group': _clean(row.get('position_group')) or ident.get('position_group') or 'F',
-            'shoots': _clean(row.get('shoots')),
-            'height_cm': _float_or_none(row.get('height_cm')),
-            'weight_kg': _float_or_none(row.get('weight_kg')),
-            'nationality': _clean(row.get('nationality')),
-            'hometown': _clean(row.get('hometown')),
-        })
-        status = p['status']
-        draft = {
-            'status': _clean(row.get('draft_status')) or 'not_drafted',
-            'year': _int_or_none(row.get('draft_year')),
-            'round': _int_or_none(row.get('draft_round')),
-            'pick': _int_or_none(row.get('draft_pick')),
-            'overall': _int_or_none(row.get('draft_overall')),
-            'team': _clean(row.get('draft_team')),
-        }
-        status.update({
-            'roster_status': _clean(row.get('roster_status')) or 'unknown',
-            'include_in_draft_pool_default': bool(_bool_or_none(row.get('include_in_draft_pool_default'))),
-            'draft': draft,
-            'current_team': _clean(row.get('current_team')),
-            'current_league_id': _clean(row.get('current_league_id')),
-            'current_team_level': _clean(row.get('current_team_level')) or 'unknown',
-            'as_of_date': _clean(row.get('as_of_date')) or out.get('as_of_date'),
-            'status_source': (_clean(row.get('source_ids')) or '').split(';')[0] or None,
-        })
-        source_ids = [s.strip() for s in (_clean(row.get('source_ids')) or '').split(';') if s.strip()]
-        if _clean(row.get('notes')):
-            p['notes'] = _clean(row.get('notes'))
+        ident = p.setdefault('identity', {})
+        _set_if(ident, 'name', _clean(row.get('name')))
+        _set_if(ident, 'first_name', _clean(row.get('first_name')))
+        _set_if(ident, 'last_name', _clean(row.get('last_name')))
+        _set_if(ident, 'birth_date', check.date(row, 'birth_date', where))
+        _set_if(ident, 'position', _clean(row.get('position')))
+        _set_if(ident, 'position_group', check.choice(row, 'position_group', where, {'F', 'D', 'G'}))
+        _set_if(ident, 'shoots', check.choice(row, 'shoots', where, {'L', 'R'}))
+        _set_if(ident, 'height_cm', check.float_(row, 'height_cm', where))
+        _set_if(ident, 'weight_kg', check.float_(row, 'weight_kg', where))
+        nationality = _clean(row.get('nationality'))
+        if nationality is not None and not re.match(r'^[A-Za-z]{3}$', nationality):
+            check.bad(where, 'nationality', nationality, 'expected a 3-letter country code such as CAN')
+            nationality = None
+        _set_if(ident, 'nationality', nationality.upper() if nationality else None)
+        _set_if(ident, 'hometown', _clean(row.get('hometown')))
+        ident.setdefault('name', pid)
+        ident.setdefault('position', 'C')
+        ident.setdefault('position_group', 'F')
+        for key in ('birth_date', 'shoots', 'height_cm', 'weight_kg', 'nationality', 'hometown'):
+            ident.setdefault(key, None)
+        _set_if(p, 'draft_class_year', check.int_(row, 'draft_class_year', where))
+        status = p.setdefault('status', {})
+        draft = dict(status.get('draft') or {})
+        _set_if(draft, 'status', _clean(row.get('draft_status')))
+        for column, key in (('draft_year', 'year'), ('draft_round', 'round'), ('draft_pick', 'pick'),
+                            ('draft_overall', 'overall')):
+            _set_if(draft, key, check.int_(row, column, where, minimum=1))
+        _set_if(draft, 'team', _clean(row.get('draft_team')))
+        draft.setdefault('status', 'not_drafted')
+        for key in ('year', 'round', 'pick', 'overall', 'team'):
+            draft.setdefault(key, None)
+        status['draft'] = draft
+        _set_if(status, 'roster_status', _clean(row.get('roster_status')))
+        _set_if(status, 'include_in_draft_pool_default', _bool_or_none(row.get('include_in_draft_pool_default')))
+        _set_if(status, 'current_team', _clean(row.get('current_team')))
+        _set_if(status, 'current_league_id', _clean(row.get('current_league_id')))
+        _set_if(status, 'current_team_level', _clean(row.get('current_team_level')))
+        _set_if(status, 'as_of_date', check.date(row, 'as_of_date', where))
+        status.setdefault('roster_status', 'unknown')
+        status.setdefault('include_in_draft_pool_default', False)
+        status.setdefault('current_team', None)
+        status.setdefault('current_league_id', None)
+        status.setdefault('current_team_level', 'unknown')
+        status.setdefault('as_of_date', out.get('as_of_date'))
+        source_ids = [x.strip() for x in (_clean(row.get('source_ids')) or '').split(';') if x.strip()]
+        if source_ids:
+            status['status_source'] = source_ids[0]
+        status.setdefault('status_source', None)
+        _set_if(p, 'notes', _clean(row.get('notes')))
         for sid in source_ids:
-            if sid not in credits:
-                credits[sid] = {'source_id': sid, 'name': sid, 'credit': sid}
-            p['provenance'].append({'source_id': sid, 'covers': ['identity', 'status'],
-                                    'fetched_at_utc': out.get('generated_at_utc'),
-                                    'as_of_date': out.get('as_of_date'), 'url': '',
-                                    'credit': credits[sid].get('credit', sid), 'method': 'csv_import'})
-    for row in _csv_rows(folder / 'season_stats.csv'):
-        pid = _clean(row.get('prospect_id'))
-        if not pid or pid not in by_id:
-            raise CsvImportError(f'season_stats.csv references unknown prospect_id {pid!r}')
+            credit(sid)
+            _add_provenance(p, {'source_id': sid, 'covers': ['identity', 'status'],
+                                'fetched_at_utc': out.get('generated_at_utc'),
+                                'as_of_date': out.get('as_of_date'), 'url': '',
+                                'credit': credits[sid].get('credit', sid), 'method': 'csv_import'})
+
+    for where, row in rows('season_stats.csv'):
+        p = owner('season_stats.csv', where, row)
+        if p is None:
+            continue
+        season = _clean(row.get('season'))
+        if season is None or not _SEASON_RE.match(season):
+            check.bad(where, 'season', season, 'expected a season as YYYY-YY, e.g. 2026-27')
+            continue
+        league_id = _clean(row.get('league_id'))
+        if league_id is None:
+            check.bad(where, 'league_id', league_id, 'missing')
+            continue
+        goals = check.int_(row, 'goals', where, minimum=0)
+        assists = check.int_(row, 'assists', where, minimum=0)
+        points = check.int_(row, 'points', where, minimum=0)
+        if points is None and (goals is not None or assists is not None):
+            points = (goals or 0) + (assists or 0)       # a blank points cell used to rate the row as 0 points
+        goals, assists, points = goals or 0, assists or 0, points or 0
         item = {
-            'season': _clean(row.get('season')), 'season_type': _clean(row.get('season_type')) or 'regular_season',
-            'league_id': _clean(row.get('league_id')),
+            'season': season, 'season_type': _clean(row.get('season_type')) or 'regular_season',
+            'league_id': league_id,
             'league_name': _clean(row.get('league_name')), 'team': _clean(row.get('team')),
             'team_abbrev': _clean(row.get('team_abbrev')),
             'level': None,
-            'age': _float_or_none(row.get('age')),
-            'gp': _int_or_none(row.get('gp')) or 0, 'goals': _int_or_none(row.get('goals')) or 0,
-            'assists': _int_or_none(row.get('assists')) or 0,
-            'points': _int_or_none(row.get('points')) or 0,
-            'pim': _int_or_none(row.get('pim')), 'plus_minus': _int_or_none(row.get('plus_minus')),
-            'shots': _int_or_none(row.get('shots')), 'ppg': _float_or_none(row.get('ppg')),
+            'age': check.float_(row, 'age', where),
+            'gp': check.int_(row, 'gp', where, minimum=0) or 0, 'goals': goals, 'assists': assists,
+            'points': points,
+            'pim': check.int_(row, 'pim', where, minimum=0), 'plus_minus': check.int_(row, 'plus_minus', where),
+            'shots': check.int_(row, 'shots', where, minimum=0), 'ppg': check.float_(row, 'ppg', where),
             'source_id': _clean(row.get('source_id')),
-            'as_of_date': _clean(row.get('as_of_date')),
+            'as_of_date': check.date(row, 'as_of_date', where),
         }
-        by_id[pid]['seasons'] = _merge_list(by_id[pid]['seasons'], [item],
-                                            ('season', 'season_type', 'league_id', 'team'))
-        sid = item.get('source_id')
-        if sid and sid not in credits:
-            credits[sid] = {'source_id': sid, 'name': sid, 'credit': sid}
-    for row in _csv_rows(folder / 'rankings.csv'):
-        pid = _clean(row.get('prospect_id'))
-        if not pid or pid not in by_id:
-            raise CsvImportError(f'rankings.csv references unknown prospect_id {pid!r}')
+        # Goalie columns (optional): without them a CSV goalie was rated at his league's baseline save%.
+        goalie = {
+            'sv_pct': check.sv_pct(row, 'sv_pct', where),
+            'shots_against': check.int_(row, 'shots_against', where, minimum=0),
+            'goals_against': check.int_(row, 'goals_against', where, minimum=0),
+            'saves': check.int_(row, 'saves', where, minimum=0),
+            'gaa': check.float_(row, 'gaa', where),
+            'minutes': check.float_(row, 'minutes', where),
+            'wins': check.int_(row, 'wins', where, minimum=0),
+            'losses': check.int_(row, 'losses', where, minimum=0),
+            'ot_losses': check.int_(row, 'ot_losses', where, minimum=0),
+            'shutouts': check.int_(row, 'shutouts', where, minimum=0),
+        }
+        if goalie['sv_pct'] is None and goalie['saves'] is not None and goalie['shots_against']:
+            goalie['sv_pct'] = round(goalie['saves'] / goalie['shots_against'], 4)
+        if goalie['sv_pct'] is None and goalie['goals_against'] is not None and goalie['shots_against']:
+            goalie['sv_pct'] = round(1.0 - goalie['goals_against'] / goalie['shots_against'], 4)
+        item.update({k: v for k, v in goalie.items() if v is not None})
+        p['seasons'] = _merge_list(p.get('seasons', []), [item], ('season', 'season_type', 'league_id', 'team'))
+        credit(item.get('source_id'))
+
+    for where, row in rows('rankings.csv'):
+        p = owner('rankings.csv', where, row)
+        if p is None:
+            continue
+        rank = check.int_(row, 'rank', where, minimum=1)
+        size = check.int_(row, 'list_size', where, minimum=1)
+        if rank is None:
+            check.bad(where, 'rank', row.get('rank'), 'missing')
+            continue
+        if size is not None and rank > size:
+            check.bad(where, 'rank', row.get('rank'), f'is larger than list_size {size}')
+            continue
         item = {
             'source_id': _clean(row.get('source_id')), 'source_name': _clean(row.get('source_name')),
-            'author': _clean(row.get('author')), 'published_date': _clean(row.get('published_date')),
-            'list_name': _clean(row.get('list_name')), 'rank': _int_or_none(row.get('rank')) or 1,
-            'list_size': _int_or_none(row.get('list_size')) or 1, 'url': _clean(row.get('url')),
+            'author': _clean(row.get('author')), 'published_date': check.date(row, 'published_date', where),
+            'list_name': _clean(row.get('list_name')), 'rank': rank,
+            'list_size': size or rank, 'url': _clean(row.get('url')),
             'notes': _clean(row.get('notes')),
         }
-        by_id[pid]['rankings'] = _merge_list(by_id[pid]['rankings'], [item],
-                                             ('source_id', 'published_date', 'list_name'))
-        sid = item.get('source_id')
-        if sid and sid not in credits:
-            credits[sid] = {'source_id': sid, 'name': item.get('source_name') or sid, 'credit': sid}
-    for row in _csv_rows(folder / 'tournaments.csv'):
-        pid = _clean(row.get('prospect_id'))
-        if not pid or pid not in by_id:
-            raise CsvImportError(f'tournaments.csv references unknown prospect_id {pid!r}')
+        p['rankings'] = _merge_list(p.get('rankings', []), [item], ('source_id', 'published_date', 'list_name'))
+        credit(item.get('source_id'), item.get('source_name'))
+
+    for where, row in rows('tournaments.csv'):
+        p = owner('tournaments.csv', where, row)
+        if p is None:
+            continue
         item = {
             'event_id': _clean(row.get('event_id')) or WJC_EVENT, 'season': _clean(row.get('season')),
             'team': _clean(row.get('team')), 'status': _clean(row.get('status')) or 'named',
-            'gp': _int_or_none(row.get('gp')), 'goals': _int_or_none(row.get('goals')),
-            'assists': _int_or_none(row.get('assists')), 'points': _int_or_none(row.get('points')),
-            'ppg': _float_or_none(row.get('ppg')), 'role': _clean(row.get('role')),
-            'source_id': _clean(row.get('source_id')), 'as_of_date': _clean(row.get('as_of_date')),
+            'gp': check.int_(row, 'gp', where, minimum=0), 'goals': check.int_(row, 'goals', where, minimum=0),
+            'assists': check.int_(row, 'assists', where, minimum=0),
+            'points': check.int_(row, 'points', where, minimum=0),
+            'ppg': check.float_(row, 'ppg', where), 'role': _clean(row.get('role')),
+            'source_id': _clean(row.get('source_id')), 'as_of_date': check.date(row, 'as_of_date', where),
         }
-        by_id[pid]['tournaments'] = _merge_list(by_id[pid]['tournaments'], [item],
-                                                ('event_id', 'team', 'season'))
-        sid = item.get('source_id')
-        if sid and sid not in credits:
-            credits[sid] = {'source_id': sid, 'name': sid, 'credit': sid}
+        p['tournaments'] = _merge_list(p.get('tournaments', []), [item], ('event_id', 'team', 'season'))
+        credit(item.get('source_id'))
+
+    if check.problems:
+        shown = check.problems[:CSV_MAX_REPORTED]
+        more = len(check.problems) - len(shown)
+        text = f'{len(check.problems)} problem(s) in {folder.name}:\n' + '\n'.join(shown)
+        if more:
+            text += f'\n... and {more} more'
+        raise CsvImportError(text, check.problems)
     out['credits'] = list(credits.values())
     out['prospects'] = sorted(by_id.values(), key=lambda p: str(p.get('prospect_id')))
     assert_valid(out)
