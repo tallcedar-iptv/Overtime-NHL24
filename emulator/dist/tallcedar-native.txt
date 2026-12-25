@@ -1,1 +1,1 @@
-Tallcedar-native build v1.1.0: HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth + VRAM reclaim memory fix
+Tallcedar-native build v1.1.1: HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth + VRAM reclaim memory fix

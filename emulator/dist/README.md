@@ -1,4 +1,4 @@
-# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.0)
+# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.1)
 
 A native Windows emulator build for **NHL 24 (CUSA37933)** that combines three lines of work into
 one Tallcedar-native build:
@@ -9,13 +9,13 @@ one Tallcedar-native build:
 | **VRAM reclaim memory fix** | stops VRAM creeping over 2–3 full-game sessions |
 | **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
 
-**Current build:** `NHL24 PC v1.1.0` — the same emulator build used by Overtime NHL 24 (release `v0.1.20` onward / current Overtime `v0.1.22`). The emulator has its own version series, separate from the Overtime app versions.
+**Current build:** `NHL24 PC v1.1.1`, included with Overtime NHL 24 from `v0.1.28`. The emulator has its own version series, separate from the Overtime app versions.
 
 ## Ready-to-run release
 
 The `release\` folder contains the Windows build for download:
 
-- `nhl24.exe` — **NHL24 PC v1.1.0**, 59,964,416 bytes, SHA-256 `3d4ae28eec2176f4dc3622d3314ac82af7771552908ad24915e280387aa9f4c4` (FileVersion 1.1.0.0)
+- `nhl24.exe` — **NHL24 PC v1.1.1**, 61,075,456 bytes, SHA-256 `675297c69e1793633c7ae34ac568cec77b6b513f53acceaf6345aa0d934495f6` (FileVersion 1.1.1.0)
 - `launcher.exe`, `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
 - `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
 - `LICENSE`, `LICENSES\`, `README.md`, `README.txt`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`
