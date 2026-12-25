@@ -3,6 +3,7 @@ only the app exe, checks size and sha256, and leaves a helper script that replac
 No test reaches GitHub; the helper script is never run."""
 import hashlib
 import os
+import pathlib
 import time
 
 import pytest
@@ -322,3 +323,54 @@ def test_the_helper_script_leaves_the_marker_after_starting_the_new_exe(tmp_path
     while time.time() < deadline and not marker.exists():
         time.sleep(.05)
     assert marker.exists()
+
+
+def test_the_helper_writes_update_log_and_no_marker_when_the_new_exe_does_not_start(tmp_path):
+    if os.name != 'nt':
+        pytest.skip('Windows PowerShell helper')
+    target, new = tmp_path / 'OvertimeNHL24.exe', tmp_path / 'OvertimeNHL24.exe.ot24-new'
+    marker, log = tmp_path / 'restarted.txt', tmp_path / 'update.log'
+    target.write_bytes(b'MZold')
+    new.write_bytes(b'this is not a program')           # replaced fine, but Windows cannot start it
+    script = U.write_helper(str(tmp_path), str(target), str(new), str(log), str(marker))
+    U._launch_helper(script)
+    deadline = time.time() + 20
+    while time.time() < deadline and (not log.exists() or os.path.exists(script)):
+        time.sleep(.05)
+    assert target.read_bytes() == b'this is not a program' and not new.exists()
+    assert log.read_text(encoding='utf-8-sig').startswith('The new version is in place but did not start:')
+    assert not marker.exists()
+
+
+def test_a_helper_failure_is_told_once_at_the_next_start_and_deleted(app, monkeypatch, tmp_path):
+    ctl, _api = app
+    log = pathlib.Path(U.paths.app_dir(U.paths.CACHE, 'app-update', 'update.log'))
+    log.write_text('Could not replace C:\\x\\OvertimeNHL24.exe. Is its folder writable?', encoding='utf-8')
+    u = ctl.parts['appupdate']
+    u.started()
+    text = ctl.status['text']
+    assert text.startswith('The last update did not finish: Could not replace') and 'press Update again' in text
+    assert ctl.status['tone'] == 'bad' and not log.exists() and not u.restarted
+    ctl.say('something else', 'info')
+    U.UpdateCtl(ctl).started()
+    assert ctl.status['text'] == 'something else'
+    log.write_text('', encoding='utf-8')                  # an empty log says nothing and is deleted
+    u.started()
+    assert ctl.status['text'] == 'something else' and not log.exists()
+
+
+def test_an_old_leftover_new_exe_is_removed_with_a_plain_note(app, monkeypatch, tmp_path):
+    ctl, _api = app
+    exe = tmp_path / 'OvertimeNHL24.exe'
+    exe.write_bytes(b'MZ')
+    left = tmp_path / 'OvertimeNHL24.exe.ot24-new'
+    left.write_bytes(b'MZ')
+    monkeypatch.setattr(U.sys, 'executable', str(exe))
+    monkeypatch.setattr(U.sys, 'frozen', True, raising=False)
+    u = ctl.parts['appupdate']
+    u.started()
+    assert left.exists() and ctl.status['text'] != 'A file left by an earlier update (OvertimeNHL24.exe.ot24-new) was removed.'
+    old = time.time() - 3600
+    os.utime(left, (old, old))
+    u.started()
+    assert not left.exists() and 'earlier update' in ctl.status['text'] and exe.exists()
