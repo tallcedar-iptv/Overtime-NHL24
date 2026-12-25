@@ -413,10 +413,15 @@ def season_totals(prospect):
 
 def _model_seasons(prospect):
     out = []
+    goalie = str((prospect.get('identity') or {}).get('position_group')) == 'G'
     for row in season_totals(prospect):
         gp = _games(row)
         goals, assists = row.get('goals'), row.get('assists')
+        # points whose goals and assists are not known (a CSV row with points alone) still count as points
+        points = row.get('points') or 0
+        unsplit = not goalie and points - (goals or 0) - (assists or 0) > 1e-6
         out.append({
+            **({'pts': points} if unsplit else {}),
             'season': row.get('season'),
             'league': _model_league(row.get('league_id'), row.get('league_name')),
             'team': row.get('team'),
@@ -1551,6 +1556,16 @@ def import_csv_folder(folder, base_dataset=None):
         points = check.int_(row, 'points', where, 0)
         if None not in (goals, assists, points) and points != goals + assists:
             check.bad(where, 'points', points, f'is not goals plus assists ({goals + assists})')
+        skater = str((p.get('identity') or {}).get('position_group')) != 'G'
+        if skater and points is not None and (goals is None) != (assists is None):
+            # one of the two is blank: the points say what it is
+            known = assists if goals is None else goals
+            if points < known:
+                check.bad(where, 'points', points, f'is less than his {"assists" if goals is None else "goals"} ({known})')
+            elif goals is None:
+                goals = points - known
+            else:
+                assists = points - known
         item = {
             'season': season, 'season_type': season_type, 'league_id': league_id,
             'league_name': _clean(row.get('league_name')), 'team': team,
@@ -1589,16 +1604,21 @@ def import_csv_folder(folder, base_dataset=None):
                 'league_name', 'team', 'team_abbrev', 'level', 'age', 'gp', 'pim', 'plus_minus', 'shots', 'ppg',
                 'source_id', 'as_of_date')}
         else:
+            if skater and points is None and (goals is None) != (assists is None) and not (
+                    old.get('goals') or old.get('assists')) and (old.get('points') or 0) >= (goals or assists or 0):
+                # the season has points alone so far: they give the one of the two that is still blank
+                given['assists' if assists is None else 'goals'] = (old.get('points') or 0) - (goals or assists or 0)
             merged = {**old, **given, 'league_id': old.get('league_id'), 'team': old.get('team')}
             if any(k in given for k in ('gp', 'goals', 'assists', 'points')) and 'ppg' not in given:
                 merged['ppg'] = None
         if points is None and (old is None or goals is not None or assists is not None):
             merged['points'] = (merged.get('goals') or 0) + (merged.get('assists') or 0)
-        elif (points is not None and None in (goals, assists)
-              and str((p.get('identity') or {}).get('position_group')) != 'G'
-              and points != (merged.get('goals') or 0) + (merged.get('assists') or 0)):
-            # a skater is rated on goals and assists: points without them would be read as none
-            check.bad(where, 'points', points, 'needs the goals and assists it is made of (the rating reads those)')
+        elif skater and old is not None and points is not None and goals is None and assists is None:
+            # points alone, for a season already here: they may not contradict its goals and assists. A row without
+            # that split (0 goals, 0 assists and points) just gets the new points.
+            split = (old.get('goals') or 0) + (old.get('assists') or 0)
+            if split and points != split:
+                check.bad(where, 'points', points, f'is not the goals plus assists already there ({split}); give those too')
         if 'sv_pct' not in given and merged.get('shots_against'):
             # the counts this row gives win over a stored percentage
             for column, sign in (('saves', 1), ('goals_against', -1)):

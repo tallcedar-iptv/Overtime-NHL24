@@ -56,8 +56,10 @@ Every row in the last three files names a `prospect_id` that is in `prospects.cs
 ### season_stats.csv
 
 - `season` as `YYYY-YY` (`2026-27`), `season_type` (`regular_season` rows are rated), `league_id`, `team`, `gp`.
-- Skaters: `goals`, `assists`, `points`. A blank `points` cell counts goals plus assists. Points without goals and
-  assists are refused: the rating reads goals and assists.
+- Skaters: `goals`, `assists`, `points`. A blank `points` cell counts goals plus assists. When only one of
+  `goals` and `assists` is blank, the points give it. Points alone are rated as they are; without the split he is a
+  two-way player unless his other stats say otherwise. Points alone that contradict goals and assists already there
+  for that season are refused.
 - Goalies: `sv_pct` as `0.918` or `91.8`; or leave it blank and give `saves` and `shots_against` (or
   `goals_against` and `shots_against`). `gaa`, `minutes`, `wins`, `losses`, `ot_losses`, `shutouts` are optional.
   Without a save percentage a goalie is rated at his league's average.
