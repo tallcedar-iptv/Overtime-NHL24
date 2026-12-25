@@ -345,6 +345,8 @@ def _nhl_games(player):
 
 
 def _season_points(season):
+    if season.get("pts") is not None:       # points whose goals and assists are not all known
+        return _num(season.get("pts"))
     return _num(season.get("g")) + _num(season.get("a"))
 
 
@@ -691,6 +693,9 @@ def ages_ok(age):
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Type
+NO_SPLIT_SHARE = {"F": 0.36, "D": 0.45}     # goals per point when only the points are known: a two-way player
+
+
 def _infer_type(player, group, seasons):
     if group == "G":
         return "HYB"
@@ -698,9 +703,10 @@ def _infer_type(player, group, seasons):
     prev = seasons[1] if len(seasons) > 1 else {}
     goals = _num(cur.get("g")) + _num(prev.get("g"))
     assists = _num(cur.get("a")) + _num(prev.get("a"))
-    pts = goals + assists
+    known = goals + assists
+    pts = _season_points(cur) + _season_points(prev)
     gp = _season_gp(cur) + (_season_gp(prev) if prev else 0.0)
-    gshare = goals / pts if pts > 0 else 0.5
+    gshare = goals / known if known > 0 else NO_SPLIT_SHARE[group] if pts > 0 else 0.5
     pim_pg = (_num(cur.get("pim")) + _num(prev.get("pim"))) / gp if gp > 0 else 0.0
     height, weight = _num(player.get("height_in")), _num(player.get("weight_lb"))
     big = height >= 74 and weight >= 205

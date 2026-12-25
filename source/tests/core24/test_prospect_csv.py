@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from nhl24_core import prospect_data as pd, prospect_model as pm
+from nhl24_core import prospect_data as pd, prospect_model as pm, prospect_update
 
 PROSPECT_COLS = ('prospect_id,name,first_name,last_name,birth_date,position,position_group,shoots,height_cm,'
                  'weight_kg,nationality,hometown,draft_class_year,roster_status,include_in_draft_pool_default,'
@@ -174,3 +174,63 @@ def test_shipped_templates_import_and_rate(tmp_path):
     assert sorted(e['prospect']['prospect_id'] for e in plan['entries']) == ['my-forward-2009', 'my-goalie-2009']
     goalie = next(e for e in plan['entries'] if e['prospect']['prospect_id'] == 'my-goalie-2009')
     assert goalie['result']['detail']['sv_pct_missing'] is False
+
+
+def _rated(folder):
+    data = pd.import_csv_folder(folder)
+    result = prospect_update.load_plan(dataset=data)['entries'][0]['result']
+    return data['prospects'][0]['seasons'], result
+
+
+@pytest.mark.parametrize('position, group, code', [('C', 'F', 'TWF'), ('D', 'D', 'TWD')])
+def test_a_season_given_as_points_alone_is_rated_on_its_points(tmp_path, position, group, code):
+    """35 points in 30 games with no goals and assists was rated as a season without a point (54 against 63)."""
+    rated = {}
+    for name, cells in (('split', {}), ('alone', {'goals': '', 'assists': ''}),
+                        ('none', {'goals': '0', 'assists': '0', 'points': '0'})):
+        (tmp_path / name).mkdir()
+        rated[name] = _rated(_folder(tmp_path / name, [_skater(position=position, position_group=group)],
+                                     [_season(**cells)]))[1]
+    for key in ('projected_current_ovr', 'projected_peak_ovr', 'potential_tier', 'potential_letter'):
+        assert rated['alone'][key] == rated['split'][key], key
+    assert rated['alone']['projected_current_ovr'] > rated['none']['projected_current_ovr']
+    assert rated['alone']['player_type']['code'] == code
+
+
+@pytest.mark.parametrize('cells', [{'goals': ''}, {'assists': ''}])
+def test_one_blank_of_goals_and_assists_is_worked_out_from_the_points(tmp_path, cells):
+    season = pd.import_csv_folder(_folder(tmp_path, [_skater()], [_season(**cells)]))['prospects'][0]['seasons'][0]
+    assert (season['goals'], season['assists'], season['points']) == (15, 20, 35)
+
+
+def test_fewer_points_than_goals_is_a_problem(tmp_path):
+    with pytest.raises(pd.CsvImportError, match='season_stats.csv:2: points: is less than his goals'):
+        pd.import_csv_folder(_folder(tmp_path, [_skater()], [_season(goals='20', assists='', points='15')]))
+
+
+def test_points_alone_correct_a_season_without_a_split_but_never_contradict_one(tmp_path):
+    split = pd.import_csv_folder(_folder(tmp_path, [_skater()], [_season()]))
+    alone = pd.import_csv_folder(_folder(tmp_path, [_skater()], [_season(goals='', assists='')]))
+    fix = tmp_path / 'fix'
+    fix.mkdir()
+
+    def correct(base, **cells):
+        _write(fix / 'season_stats.csv', SEASON_COLS, [_season(**{'goals': '', 'assists': '', **cells})])
+        return pd.import_csv_folder(fix, base_dataset=base)['prospects'][0]['seasons'][0]
+    assert correct(split, points='35') == split['prospects'][0]['seasons'][0]
+    with pytest.raises(pd.CsvImportError, match='goals plus assists already there'):
+        correct(split, points='40')
+    assert correct(alone, points='40')['points'] == 40
+    for cells in ({'goals': '15', 'assists': '20'}, {'goals': '15'}, {'assists': '20'}):
+        filled = correct(alone, points='', **cells)
+        assert (filled['goals'], filled['assists'], filled['points']) == (15, 20, 35), cells
+
+
+def test_points_alone_are_fine_for_playoffs_and_goalies(tmp_path):
+    rows = [_season(), _season(season_type='playoffs', goals='', assists='', points='4')]
+    seasons = pd.import_csv_folder(_folder(tmp_path, [_skater()], rows))['prospects'][0]['seasons']
+    assert sorted(s['points'] for s in seasons) == [4, 35]
+    (tmp_path / 'g').mkdir()
+    goalie = _folder(tmp_path / 'g', [_skater(position='G', position_group='G')],
+                     [_season(goals='', assists='', points='2', sv_pct='0.915')])
+    assert pd.import_csv_folder(goalie)['prospects'][0]['seasons'][0]['points'] == 2
