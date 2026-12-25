@@ -303,8 +303,26 @@ def _sk_z(feature, value, expo, role_const, gconst):
     return _clip_float((value - st['std_mean']) / st['std_sd'], -gconst['z_clip'], gconst['z_clip'])
 
 
+def card_groups(group, current):
+    """Group ratings read back from a player's card ({key: value}): the mean of each group's attributes with the
+    mapping offsets removed (the inverse of attribute_targets).  Groups with no readable attribute are left out."""
+    offsets, group_of = (GOALIE_ATTR_OFFSET, _GOALIE_ATTR_GROUP) if group == 'G' else (
+        SKATER_ATTR_OFFSET, _SKATER_ATTR_GROUP)
+    sums = {}
+    for key, name in group_of.items():
+        value = (current or {}).get(key)
+        if _whole(value, 1, 99):
+            sums.setdefault(name, []).append(value - offsets[key])
+    return {name: max(1, min(99, _round_half_up(sum(v) / len(v)))) for name, v in sums.items()}
+
+
 def _predict_skater(record):
-    """(groups, overall_final, formula_overall) for a skater record {role, gp, start, cur, prev, prev2}."""
+    """(groups, overall_final, formula_overall) for a skater record {role, gp, start, cur, prev, prev2}.
+
+    `record['card_skate']` (optional): the player's skate group read from his card.  NHL Edge (top speed and
+    20+ mph bursts) is the only real skating number the model has; without it the skate group fell back to the
+    league average for every player, so a fast player lost 5-10 skating points whenever Edge had no row for him.
+    With no Edge numbers this season, the skate group keeps the card's value instead."""
     gconst = _MODEL['skater']['global']
     role = record['role']
     role_const = _MODEL['skater']['roles'][role]
@@ -318,6 +336,9 @@ def _predict_skater(record):
         for feature, weight in spec['terms']:
             value += weight * _sk_z(feature, feats.get(feature), expo, role_const, gconst)
         raw[group] = value
+    card_skate = record.get('card_skate')
+    if not isinstance(feats.get('edge_skate'), tuple) and _whole(card_skate, 1, 99):
+        raw['skate'] = float(card_skate)
     gi = {g: max(1, min(99, _round_half_up(raw[g]))) for g in SKATER_GROUPS}
     ov = overall_of(role, gi)
     if gp <= gconst['low_gp_threshold']:
@@ -325,7 +346,21 @@ def _predict_skater(record):
         gi = {g: max(1, min(99, gi[g] + delta)) for g in SKATER_GROUPS}
         ov = overall_of(role, gi)
     ov_cap = max(ov, int(round(start)) - gconst['drop_cap'])
+    if ov_cap > ov:
+        # The drop cap holds the overall up; lift the groups with it so the card attributes (which the game plays
+        # with) are worth the overall that is written, instead of a card several points lower than its overall.
+        gi = _lift_groups(role, gi, ov_cap)
     return gi, ov_cap, ov
+
+
+def _lift_groups(role, groups, target):
+    """Raise every group by the same whole number (each capped at 99) until overall_of reaches `target`."""
+    lifted = dict(groups)
+    for _ in range(99):
+        if overall_of(role, lifted) >= target or all(v >= 99 for v in lifted.values()):
+            break
+        lifted = {g: min(99, v + 1) for g, v in lifted.items()}
+    return lifted
 
 
 def _goalie_season_metric(mp_row, nhl_row):
@@ -443,7 +478,10 @@ def _predict_goalie(features, start, gp, picked=False, stored_groups=None, store
         else:
             raw[group] = r
     gr = {g: max(1, min(99, _round_half_up(raw[g]))) for g in GOALIE_GROUPS}
-    return gr, _goalie_overall(gr, start_f), '', False
+    ovr = _goalie_overall(gr, start_f)
+    if ovr > overall_of('G', gr):
+        gr = _lift_groups('G', gr, ovr)
+    return gr, ovr, '', False
 
 
 def _record_skater_features(record):
@@ -1007,14 +1045,16 @@ def plan_estimated(world, placed, data, bases=None, edited=None):
                 cur_feat = skater_season_features(cur_mp, edge, club_rows[0], True)
                 prev_feat = skater_season_features(prev_mp, None, club_rows[1], False) if prev_mp is not None else None
                 prev2_feat = skater_season_features(prev2_mp, None, club_rows[2], False) if prev2_mp is not None else None
+                card = {key: world.rating(w, tag) for key, tag in players.tags(full_group).items()}
                 groups, ovr, _formula = _predict_skater(
-                    {'role': grp, 'gp': gp, 'start': start, 'cur': cur_feat, 'prev': prev_feat, 'prev2': prev2_feat})
+                    {'role': grp, 'gp': gp, 'start': start, 'cur': cur_feat, 'prev': prev_feat, 'prev2': prev2_feat,
+                     'card_skate': card_groups(full_group, card).get('skate')})
                 missing_edge = not isinstance(edge, dict) or edge.get('speed') is None
                 confidence = 'low' if (gp <= SKATER_PRIOR_GP or missing_edge or cur_mp is None) else 'high'
                 if gp <= SKATER_PRIOR_GP:
                     notes.append(f'few games played ({int(gp)}); previous-season/start kept')
                 if missing_edge:
-                    notes.append('no NHL Edge numbers')
+                    notes.append('no NHL Edge numbers; skating kept from the card')
                 if cur_mp is None:
                     notes.append('no current-season MoneyPuck.com statistics; prior season used')
                 if prev_mp is None and cur_mp is not None:
