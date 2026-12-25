@@ -1594,6 +1594,11 @@ def import_csv_folder(folder, base_dataset=None):
                 merged['ppg'] = None
         if points is None and (old is None or goals is not None or assists is not None):
             merged['points'] = (merged.get('goals') or 0) + (merged.get('assists') or 0)
+        elif (points is not None and None in (goals, assists)
+              and str((p.get('identity') or {}).get('position_group')) != 'G'
+              and points != (merged.get('goals') or 0) + (merged.get('assists') or 0)):
+            # a skater is rated on goals and assists: points without them would be read as none
+            check.bad(where, 'points', points, 'needs the goals and assists it is made of (the rating reads those)')
         if 'sv_pct' not in given and merged.get('shots_against'):
             # the counts this row gives win over a stored percentage
             for column, sign in (('saves', 1), ('goals_against', -1)):

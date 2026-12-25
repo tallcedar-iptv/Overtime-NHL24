@@ -174,3 +174,29 @@ def test_shipped_templates_import_and_rate(tmp_path):
     assert sorted(e['prospect']['prospect_id'] for e in plan['entries']) == ['my-forward-2009', 'my-goalie-2009']
     goalie = next(e for e in plan['entries'] if e['prospect']['prospect_id'] == 'my-goalie-2009')
     assert goalie['result']['detail']['sv_pct_missing'] is False
+
+
+
+def test_a_season_given_as_points_alone_is_refused_not_rated_as_no_points(tmp_path):
+    """The rating reads goals and assists. A row with points alone (35 in 30 games) was stored as 0 goals, 0 assists
+    and 35 points: the derived numbers read 35 points and the model a season without a point (54 against 63 for
+    15 + 20). It is now a problem with its file, line and column, like any cell that cannot be used."""
+    d = _folder(tmp_path, [_skater()], [_season(goals='', assists='', points='35')])
+    with pytest.raises(pd.CsvImportError) as err:
+        pd.import_csv_folder(d)
+    assert 'season_stats.csv:2: points:' in str(err.value) and 'goals and assists' in str(err.value)
+    # a correction that gives points alone and disagrees with the goals and assists already there, too
+    first = pd.import_csv_folder(_folder(tmp_path, [_skater()], [_season()]))
+    d2 = tmp_path / 'fix'
+    d2.mkdir()
+    _write(d2 / 'season_stats.csv', SEASON_COLS, [_season(goals='', assists='', points='40')])
+    with pytest.raises(pd.CsvImportError):
+        pd.import_csv_folder(d2, base_dataset=first)
+    # points that are the goals plus assists already there are fine
+    _write(d2 / 'season_stats.csv', SEASON_COLS, [_season(goals='', assists='', points='35')])
+    again = pd.import_csv_folder(d2, base_dataset=first)
+    assert again['prospects'][0]['seasons'] == first['prospects'][0]['seasons']
+    # a goalie's points are not rated, so they need no split
+    goalie = _folder(tmp_path / 'g', [_skater(position='G', position_group='G')],
+                     [_season(goals='', assists='', points='2', sv_pct='0.915')]) if (tmp_path / 'g').mkdir() is None else None
+    assert pd.import_csv_folder(goalie)['prospects'][0]['seasons'][0]['points'] == 2
