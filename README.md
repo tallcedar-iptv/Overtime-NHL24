@@ -11,9 +11,8 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.25**. Every version is on the
-[Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first. The screenshots use made-up
-players and a made-up game folder.
+Current version: **0.1.26**. Every version is on the
+[Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
 
@@ -229,20 +228,17 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
 
-## What's new in 0.1.25
+## What's new in 0.1.26
 
-- The Ratings Model rates every NHL and AHL player from raw stats (MoneyPuck.com, NHL Edge, NHL.com, AHL). Confidence is
-  high, medium or low, and AHL ratings are always low.
-- Utah colours are written to the game's databases and the Utah arena lights, and **Restore stock Utah files** undoes
-  every game folder it changed. Only Tallcedar-native updates automatically; **Apply Utah update to all builds** covers
-  hilals and HajDEO.
-- Overalls are Franchise-ready. **Check roster...** has a **Make Franchise-ready** button for rosters saved by older
-  versions.
-- The in-app update restarts cleanly and tells you once that it worked.
-- The scorebug live preview updates at once without reloading and pauses on other tabs.
-- Texture, Center Ice, scorebug and team database changes are several seconds faster, and texture previews load lighter.
-- The window uses less CPU when the graphics card is not doing the drawing.
-- The status line no longer stays on "Decoding texture..." after a preview.
+- **Four real draft classes.** The prospects update has 677 real players for the 2027 to 2030 drafts. A new Franchise gets
+  them as its 2024 to 2027 drafts, and they go to junior and European clubs that Franchise keeps.
+- **Franchise ages** on the Patch tab moves birth dates to the year Franchise starts in, so players are their real age
+  there. The app goes on showing real ages, and you can go back at any time.
+- Your own prospects can be added from a CSV folder.
+- One roster update is enough. Checking again no longer proposes the same goalies or ratings.
+- The Ratings Model keeps each player's own profile, and a skater with no NHL Edge numbers keeps his skating.
+- **Center Ice** puts new logos in the middle at the right size and shows the logo in the game next to the new one.
+- **Check Utah colours** in Setup says whether the Utah colours are in your game files.
 
 Older versions are in [source/CHANGELOG.md](source/CHANGELOG.md) and on the Releases page. If you are on 0.1.22 or older,
 expect the one-time box described under Updating.

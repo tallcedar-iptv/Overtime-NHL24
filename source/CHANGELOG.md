@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.1.26
+
+### Franchise
+- **Four real draft classes.** The prospects update now has 677 real players: 247 for the 2027 draft, 250 for 2028, 150
+  for 2029 and 30 for 2030. A new Franchise gets them as its 2024 to 2027 drafts.
+- **Prospects stay in Franchise.** They go to junior and European clubs. Franchise removes players on national teams,
+  where many of them used to be.
+- **New: Franchise ages** on the Patch tab. Franchise starts in 2023, so everybody was 3 years too young there. This moves
+  the birth dates in the open roster to match. The app goes on showing real ages, and you can go back at any time.
+- Prospects get their own country and, when the game has it, their own club. One who is in the game already under a
+  slightly different birth date is updated, not added again.
+- Prospects are rated on where scouts and drafts place them, with their scoring as a second opinion. There are fewer
+  inflated stars, and many depth players are rated lower than before.
+
+### Prospects from your own files
+- **Add a CSV folder** on the prospects card puts your own prospects on top of the bundled ones. **Save CSV templates**
+  puts the files to fill in into a folder you pick. Files saved by Excel work, and every problem is listed with its
+  file, line and column.
+- More leagues are rated with their own strength, among them the NHL, MHL, VHL, Slovak and ICE leagues.
+- Jr. and names such as Van Vliet stay with the surname. A player spelled differently in the game is matched by birth
+  date and first name.
+
+### Ratings Model
+- Each player keeps his own profile when the model writes his card: a sniper's wrist shot stays above his slap shot.
+- A skater with no NHL Edge numbers keeps the skating on his card.
+- Skating no longer reads low early in the season.
+
+### Roster
+- One roster update is now enough, also with ratings. Checking again no longer proposes to drop and sign the same goalies, and **Update &
+  save** is greyed out when nothing is left to change.
+- Rows you leave unticked stay that way after the update.
+- Undoing a typed overall puts the attributes back exactly, also when you edited another player after it.
+- The spreadsheet export has a Born column.
+
+### Suite and Setup
+- **Center Ice** places a new logo in the middle and at the right size. Before, blue in a logo or arena name could push it
+  off-centre and leave a strip of the red line. The logo in the game and the new one are now side by side.
+- **Textures** lists each file's name first, with its folder below.
+- **Check Utah colours** in Setup says whether the Utah team colours are in your game files. It changes nothing.
+
 ## 0.1.25
 
 ### Ratings Model
