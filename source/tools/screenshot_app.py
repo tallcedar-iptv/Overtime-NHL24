@@ -19,6 +19,7 @@ port, work = int(sys.argv[1]), pathlib.Path(sys.argv[2])
 work.mkdir(parents=True, exist_ok=True)
 
 from fake_builds import make_build          # noqa: E402
+import fake_mods                            # noqa: E402
 
 import fake_gen4b                           # noqa: E402
 from overtime_roster.app import suite_bc       # noqa: E402
@@ -54,11 +55,22 @@ def game_with_textures(root, count=8):
 hilals = game_with_textures(work / 'NHL24-PC-v1.0.2')
 (hilals / 'nhl24.exe').write_bytes(b'MZ')
 (hilals / 'bbport_dlss.dll').write_bytes(b'MZ')
+(hilals / 'nvngx_dlss.dll').write_bytes(b'MZ')
 (hilals / 'user' / 'home' / '1000' / 'savedata' / 'CUSA37933').mkdir(parents=True, exist_ok=True)
 hajdeo = make_build(work / 'NHL24-PC-v0.9.5', 'hajdeo', game=True)
 for b in (hilals, hajdeo):
     (b / 'user' / 'texture_override').mkdir(parents=True, exist_ok=True)
     (b / 'user' / 'texture_override' / 'placeholder.dds').write_bytes(b'dds')
+# a made-up Centre Ice package for the Mods page: three small files, stock copies written into the made-up game
+(work / 'packages').mkdir(exist_ok=True)
+PACKAGE = work / 'packages' / 'Demo roster pack.cimspkg'
+fake_mods.make_package(PACKAGE, [
+    {'path': 'game\\Data\\Gen4b\\a.bin', 'action': 'patch', 'stock_bytes': b'0123456789' * 20,
+     'mod_bytes': b'0123456789' + b'XXXX' + b'23456789' * 19 + b'TAIL'},
+    {'path': 'game-UPDATE\\Patch\\Gen4b\\new.bin', 'action': 'add', 'mod_bytes': b'a new file'},
+    {'path': 'game\\Data\\Gen4b\\b.bin', 'action': 'patch', 'stock_bytes': b'B' * 40, 'mod_bytes': b'C' * 40}],
+    name='Demo roster pack', version='2026.12.15')
+fake_mods.set_stock(hilals, PACKAGE)
 os.environ['OT24_HILALS_ROOT'] = str(hilals)
 os.environ['OT24_HAJDEO_ROOT'] = str(hajdeo)
 os.environ['OT24_VRAM_ROOT'] = str(work / 'none-vram')
@@ -122,8 +134,13 @@ def team_dict(number, code, name, colours, players):
             'dressed_goalies': 2, 'lines_editable': True, 'problems': []}
 
 
+BIO = {'height': 73, 'weight': 195}
+
+
 def field_value(f, p):
     k = f['key']
+    if k in BIO:
+        return BIO[k]
     if k in p:
         return p[k]
     if f['kind'] == 'int':
@@ -248,7 +265,12 @@ core.next_free_slot = lambda savedata: 'RosterCustom2'
 core.open_slot = lambda savedata, slot: Roster()
 core.game_running = lambda: False
 
-from overtime_roster.app import teamlook     # noqa: E402
+from overtime_roster.app import setup_ctl, teamlook     # noqa: E402
+
+# the made-up exe is not a real hilals file, so the Setup card would say so; show the plain "hilals' own" line instead
+GB = 1 << 30
+setup_ctl.pcinfo.memory = lambda: {'total': 32 * GB, 'free': 19 * GB, 'commit_free': 40 * GB}     # not this PC's memory
+setup_ctl.SetupCtl._hilals_exe_state = lambda self, build: ('stock', self._effective_version(build))
 
 teamlook.read = lambda roster: teamlook.Look({n: (c, '', col) for n, c, _name, col in TEAMS})
 

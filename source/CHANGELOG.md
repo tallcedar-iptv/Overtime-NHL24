@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.1.25
+
+### Utah colours
+- Utah team colours are now written to the game. Before, the colour step checked the wrong folder and skipped itself
+  every time. It now sets Utah blue in the game's databases and in the Utah arena lights, in one change that can be
+  undone. These colours need the US 1.60 update and the Oodle DLL.
+- Roster saves are not edited for Utah, neither by Apply nor by Restore.
+- **Restore stock Utah files** undoes every Utah change, says what it restored, and stays off until you press
+  **Apply Utah update to all builds** again. Looking at Setup, starting the app and the automatic update no longer put
+  the Utah files back.
+- A colour step that cannot work (for example the Oodle DLL is missing) shows a plain problem on Setup and is not
+  retried every few seconds. Press **Apply Utah update** to try again. **Check again** clears the stored problem.
+- A game without the 1.60 update gets a plain note instead of a warning. A missing or changed arena lighting file no
+  longer stops the database colours.
+- Installing a Centre Ice package replaces the roster databases, so press **Apply Utah update to all builds** again
+  afterwards.
+
+### Franchise-ready overalls
+- NHL 24 Franchise works out every overall from the attributes. Overtime now writes an overall only together with
+  attributes that give it, for card edits, new players, prospects and the Ratings Model. Typing an overall on a card
+  moves the attributes to match.
+- **Check roster...** has a **Make Franchise-ready** button that fixes players whose overall would change in Franchise,
+  as one Undo step. Rosters saved by older versions need it once. The button shows "Working..." and is disabled while
+  it runs.
+- The Ratings Model and the prospects update leave fighting, discipline, aggression and faceoffs as they are on an
+  existing player's card.
+- **My edits** lists the overall that was written, not the one you typed.
+
+### Scorebug preview
+- The live preview loads once. Each change is sent to the open preview and swapped in without a reload or flash. Show
+  boxes, Animate, Whole screen, Dark background and the score, period and clock boxes respond at once.
+- The preview pauses while another tab is showing and carries on when you come back.
+- Scorebug edits are handled one at a time, so two quick clicks no longer lose one. Typing in a box no longer sends the
+  same value twice.
+- If the live preview cannot start, the box says so in words. The rough picture is no longer drawn while the live
+  preview is available.
+- Preview and team choices are saved at most every 0.6 seconds, and when you close the app.
+
+### Speed
+- Applying a texture, Center Ice image, scorebug or team database change no longer reloads the large game index from
+  disk first. This saves several seconds per change, and texture changes start quicker.
+- The moving light band in the background stays still unless the window uses the graphics card, which lowers CPU use.
+- The settings file write is retried 3 times when another program holds the file, and settings are written when the
+  window closes. If the rating anchors file cannot be written, the anchors stay readable from settings.
+
+### Ratings
+- The Ratings Model is unchanged, apart from removing two unused constants.
+
 ## 0.1.24
 
 - Updater restart verification release: same prospect update as 0.1.23; helper also clears
