@@ -52,6 +52,7 @@ class Rating:
     S: float = None             # the frozen reference of the season (see rate); the caller stores it
     model_ovr: float = None     # the unblended model number
     prior: float = None
+    hours: float = None         # NHL ice time over the three seasons (skaters), hours
 
 
 def _f(x):
@@ -263,19 +264,22 @@ def groups_from(features, const):
     return [max(1, min(99, _round(x))) for x in out]
 
 
-ROSTER_OLD_GAP = 1.5     # the median "model minus roster rating" above which a roster counts as an old one
-ROSTER_OLD_MIN = 30      # ... judged on at least this many players
+STOCK_SEASON = 2023      # the app's stock rosters hold the ratings of the 2023-24 season: growth counts from there
+ROSTER_CURRENT_GAP = 0.75   # a roster is a current one when the median "model minus roster rating" is at or under this
+ROSTER_MIN = 100            # ... judged on at least this many players (fewer: no verdict, growth is added)
+ROSTER_MIN_HOURS = 20.0     # ... each with at least this much NHL ice time over three seasons (any time of year)
 
 
-def roster_is_old(diffs):
-    """True when the roster still holds old (2023) ratings: for the players with 20+ games the model's own numbers
-    (no prior) run above their roster ratings by `ROSTER_OLD_GAP` or more at the median.  A roster the model has
-    already written, or a current one, sits at about 0.  Too few players: False (no growth is invented)."""
+def roster_is_current(diffs):
+    """True only when the roster is demonstrably a current one: for at least `ROSTER_MIN` skaters who have no stored
+    first-seen rating, the model's own numbers (no prior, three seasons of data) sit at or under `ROSTER_CURRENT_GAP`
+    above their roster ratings at the median.  A 2023 roster sits about 2 above, so too few players or a doubtful
+    median both mean "not shown to be current": growth is added."""
     d = sorted(x for x in diffs if x is not None)
-    if len(d) < ROSTER_OLD_MIN:
+    if len(d) < ROSTER_MIN:
         return False
     mid = (d[(len(d) - 1) // 2] + d[len(d) // 2]) / 2.0
-    return mid >= ROSTER_OLD_GAP
+    return mid <= ROSTER_CURRENT_GAP
 
 
 def stock_growth(start, age, grow=True, shift=0.0):
@@ -421,7 +425,8 @@ def _rate(rec, ref, S=None):
     if not has_edge(rec):
         reasons.append('no NHL Edge numbers')
     return Rating(ovr=ovr, groups=shift_groups(role, groups, ovr) if groups else None, tier=tier,
-                  confidence=conf, reasons=reasons, S=None if S_used is None else round(S_used, 2), model_ovr=model, prior=prior)
+                  confidence=conf, reasons=reasons, S=None if S_used is None else round(S_used, 2), model_ovr=model, prior=prior,
+                  hours=hours)
 
 
 # --- goalies ------------------------------------------------------------------------------------------------------
@@ -493,7 +498,8 @@ def _rate_goalie(rec, ref, S):
         ovr = max(40, min(99, _round(_damp(prior, S_used))))
         return Rating(ovr=ovr, groups=shift_groups('G', groups, ovr) if groups else None, tier='prior',
                       confidence='low', prior=prior, S=round(S_used, 2),
-                      reasons=[f'few games played ({int(gp)}): rating from earlier seasons and age'])
+                      reasons=[f'few games played ({int(gp)}): rating from '
+                               + ('earlier seasons and age' if pgp > 0 else 'the roster rating and age')])
     g = dict(zip(GOALIE_GROUPS, groups_from(feats, const)))
     model = float(ci_overall('G', g))
     value, tier = model, 'model'
@@ -563,7 +569,7 @@ def rate_ahl(rec, ref, S=None):
         # The roster rating is already a current one (the model wrote it earlier, or the roster is up to date): the
         # numbers here would move it again on every run, so it stays.
         return Rating(ovr=_round(start), groups=None, tier='ahl', confidence='low',
-                      reasons=['AHL player: the roster rating is already a current one and stays'])
+                      reasons=['AHL player: rating already up to date, kept'])
     const = K.AHL['G' if role == 'G' else 'skater']
     value = 0.0     # what the AHL numbers add or take away, against the call-ups the model was fitted on
     for name, mu, sd, c in zip(const['features'], const['mu'], const['sd'], const['coef']):

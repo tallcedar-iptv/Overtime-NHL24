@@ -280,12 +280,28 @@ the overall.
 year under 25, `-0.50` per year over 31) and the same model run on the two earlier seasons only (a league-average player
 when there are none). Growth is added once, to the first-seen (original) rating: `bases.json` keeps that `start`, the
 season it was first seen in (`since`) and `grow` (False when growth was not added). The age terms of the growth use
-his age in that season, so the prior does not fall every year he gets older (what he does later is in the statistics). A player the bases do not vouch for
-(no entry, or `written` no longer equals his overall: a copied slot, a lost file, Franchise progression) has his
-current rating as the start; growth is added to it only when the whole roster still looks old, meaning the model's own
-numbers for the NHL skaters with 20+ games run at least 1.5 above their ratings at the median (30 players at least:
-`ratings_model.roster_is_old`), and the model's number replaces such a current rating only when it differs by more than
-2 (`HOLD`), so planning again after an Apply does not move the roster by rounding noise. `who` is a six-character tag of the NHL.com id and the name: an entry that does not match the player now holding that world id is ignored, and an Apply drops the entries of players no longer in the plan. AHL players of a current roster
+his age in that season, so the prior does not fall every year he gets older (what he does later is in the statistics). Growth is decided per player. A player with a stored entry (same name) keeps his first-seen `start`, `since` and
+`grow` whatever his rating is now, so a hand edit, Franchise progression or a restored save never adds growth again. A
+player without an entry starts from the rating in the roster, which is taken to be from `ratings_model.STOCK_SEASON`
+(2023, the stock rosters of the game): growth is added, unless the roster is shown to be a current one. That is decided
+from the model's own numbers (no prior, three seasons of data) for the NHL skaters who have no entry and at least
+20 hours of ice time over three seasons, so it works in preseason and October too: if there are at least 100 of them and
+the median "model minus roster" is 0.75 or less, the roster is current (a 2023 roster sits near +2, a roster the model
+wrote near 0); fewer players or a doubtful median never switch growth off (`ratings_model.roster_is_current`). The result is
+stored only through the entries: rows written under a "current" verdict keep `grow` False, and a slot whose entries are
+mostly `grow` False passes that on to its players without an entry (a partly applied slot does not change its other
+targets). A "stock" verdict is never stored, it costs nothing to work out again. A player whose stored entry no longer
+matches his rating (`written` differs) is held like a current-roster player (see below). `who` is a six-character tag of
+the name only (the NHL.com id is missing while he is in the AHL, so a call-up keeps his entry): an entry that does not match
+the player now holding that world id is ignored, an Apply drops the entries of players no longer in the plan, and of this
+build's slots that no longer exist on disk. **HOLD.** For a player whose rating is a current one but not vouched for
+(a roster judged current, or a rating moved since it was written), the model's number replaces the rating only when it
+differs by more than `HOLD` = 1. Measured on 796 dev rows and the 9,000-player test world: HOLD off, 1 and 2
+give, for three repeated lost-bases passes (MAE on the dev rows) 0.888/0.923/0.940, 0.884/0.903/0.906 and
+0.884/0.888/0.888; for a current roster that is the target plus or minus 3 (dev rows, MAE after the Check) 0.808, 0.957 and 1.283. HOLD 2 left
+a noisy current roster at MAE 1.27 against 0.81 without a hold, off lets repeated passes creep (0.94), 1 keeps both
+inside 0.92 and 0.96. N4 note: after Franchise progression of 2 or more points a Check pulls those players back toward the
+model's number (they are outside HOLD); untick them in the preview to keep the progression. AHL players of a current roster
 are kept as they are. A player with three games or fewer this season, or under 5 hours of NHL ice time in three
 seasons, gets the prior and never the shrunk new numbers (low confidence, with the reason). Otherwise the result is
 `gp / (gp + 3)` of the model plus the rest of the prior.
@@ -351,7 +367,7 @@ NHL/AHL row count (`len(rows)`), `total_rows` all rated roster players and `outs
 
 **CiRating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status,
 confidence, reason, attrs, notes, tier, S, season, grow}`. `tier` is `model`, `blend`, `prior` or `ahl` (empty on a kept row);
-`S` and `season` are the season's frozen reference and its label, kept in `rosterupdate/bases.json`; `grow` is False when the start was already a current rating, so no growth was added to it. `id` is the roster player id, `nhl_id` the NHL.com id for NHL rows (`None` for AHL),
+`S` and `season` are the season's frozen reference and its label, kept in `rosterupdate/bases.json`; `grow` is False when the roster was judged current, so no growth was added to the start. `id` is the roster player id, `nhl_id` the NHL.com id for NHL rows (`None` for AHL),
 `league` `'NHL'` or `'AHL'`, `overall` the current roster overall, `new_overall` the target, `status` one of
 `change`/`same`/`skipped`/`unmatched`, `confidence` `'high'`, `'medium'` or `'low'` (`low` for few games, little ice time, the prior path and every AHL player), `groups` the six skater or three goalie groups (empty when skipped), `attrs` entries `{key, label, old, new}`
 (changed attributes only, in card order), and `notes` plain notes (low games, prior season used, no Edge, changed by

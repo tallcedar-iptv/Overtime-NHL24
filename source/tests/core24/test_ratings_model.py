@@ -379,12 +379,12 @@ def test_the_frozen_reference_is_kept_for_the_season_and_dropped_after_a_hand_ed
     bases = {'1': {'start': 80, 'S': row['S'] + 5, 'season': row['season'], 'written': 80}}
     kept = {r['id']: r for r in ci.plan_estimated(world, placed, data, bases=bases, today=REF)['rows']}[1]
     assert kept['S'] == row['S'] + 5                                    # this season's frozen value is used
-    old = {'1': {'start': 80, 'S': 99.0, 'season': '2025-26', 'written': 80, 'grow': False}}
+    old = {'1': {'start': 80, 'S': 99.0, 'season': '2025-26', 'written': 80}}
     new = {r['id']: r for r in ci.plan_estimated(world, placed, data, bases=old, today=REF)['rows']}[1]
     assert new['S'] == row['S']                                         # another season's value is ignored
     hand = {'1': {'start': 50, 'S': 99.0, 'season': row['season'], 'written': 55}}      # the roster says 80, not 55
     reset = {r['id']: r for r in ci.plan_estimated(world, placed, data, bases=hand, today=REF)['rows']}[1]
-    assert reset['S'] == row['S']
+    assert reset['S'] != 99.0 and reset['S'] != row['S']     # the frozen value is dropped, his stored start of 50 stays
 
 
 def test_moneypuck_down_plan_uses_club_stats_and_says_so():
@@ -399,13 +399,13 @@ def test_moneypuck_down_plan_uses_club_stats_and_says_so():
 
 
 # --- growth is added once -------------------------------------------------------------------------------------------
-def stock_world(n=40, start=80):
+def stock_world(n=40, start=80, now_gp=None):
     """n made-up NHL skaters on an old (low) roster, three seasons of stats each, ages 19-34 and some thin players."""
     specs = [{'id': i, 'pos': 'C', 'club': 1 + i % 30, 'overall': start + i % 5} for i in range(1, n + 1)]
     world = FakeWorld(specs)
     rows = {2026: [], 2025: [], 2024: []}
     for i in range(1, n + 1):
-        gp = 3 if i % 9 == 0 else 60
+        gp = now_gp if now_gp is not None else 3 if i % 9 == 0 else 60
         for yr in rows:
             rows[yr].append(_mp_row(pid=9100 + i, season=yr, gp=gp if yr == 2026 else 60, ice=(gp if yr == 2026 else 60) * 900,
                                     goals=6 + i % 17, xg=7 + i % 11, shots=70 + i % 40))
@@ -426,7 +426,7 @@ def apply_rows(world, plan, bases=None):
         for a in r['attrs']:
             world.set_rating(w, tags[a['key']], a['new'])
         prev = bases.get(str(w)) or {}
-        valid = prev.get('written') == r['overall'] and 'start' in prev
+        valid = 'start' in prev
         bases[str(w)] = {'start': prev['start'] if valid else r['overall'], 'written': r['new_overall'], 'S': r['S'],
                          'season': r['season'], 'since': prev['since'] if valid else r['season'],
                          **({'grow': False} if (prev.get('grow') if valid else r['grow']) is False else {})}
@@ -438,10 +438,11 @@ def written(plan):
     return {r['id']: r['new_overall'] for r in plan['rows']}
 
 
-def test_a_roster_is_old_only_when_the_model_runs_clearly_above_it_for_enough_players():
-    assert not M.roster_is_old([3.0] * (M.ROSTER_OLD_MIN - 1))
-    assert M.roster_is_old([2.0] * M.ROSTER_OLD_MIN) and not M.roster_is_old([0.0] * 100)
-    assert not M.roster_is_old([0.4] * 100) and not M.roster_is_old([])
+def test_a_roster_is_current_only_when_the_model_agrees_with_it_for_enough_players():
+    assert not M.roster_is_current([0.0] * (M.ROSTER_MIN - 1))               # too few players: no verdict
+    assert M.roster_is_current([0.0] * M.ROSTER_MIN) and M.roster_is_current([-3.0] * 200)
+    assert not M.roster_is_current([2.0] * 500) and not M.roster_is_current([1.0] * 500) and not M.roster_is_current([])
+    assert M.STOCK_SEASON == 2023
 
 
 def test_growth_is_not_added_to_a_rating_that_is_already_current():
@@ -455,7 +456,7 @@ def test_growth_is_not_added_to_a_rating_that_is_already_current():
 
 
 def test_apply_then_plan_without_bases_changes_next_to_nothing_and_never_drifts_up():
-    world, placed, data = stock_world()
+    world, placed, data = stock_world(n=120)
     first = ci.plan_estimated(world, placed, data, today=REF)
     assert any(r['grow'] for r in first['rows'])                          # a roster this old gets growth once
     assert sum(1 for r in first['rows'] if r['status'] == 'change') >= 30
@@ -482,8 +483,11 @@ def test_a_copied_slot_or_franchise_progression_does_not_add_growth_again():
         world.set_rating(w, 'hFLF', world.overall(w) + 1 + w % 2)
     before = {w: world.overall(w) for w in world.ids()}
     plan = ci.plan_estimated(world, placed, data, bases=bases, today=REF)    # the stored written no longer matches
-    moved = [r['new_overall'] - before[r['id']] for r in plan['rows']]
-    assert all(not r['grow'] for r in plan['rows'])
+    # same start, same growth: the target is the one written before, unless the moved rating is within HOLD of it
+    assert all(r['new_overall'] in (written(first)[r['id']], before[r['id']]) for r in plan['rows'])
+    assert all(abs(r['new_overall'] - written(first)[r['id']]) <= M.HOLD for r in plan['rows'])
+    lost = ci.plan_estimated(world, placed, data, today=REF)              # a copied slot: no entries at all
+    moved = [r['new_overall'] - before[r['id']] for r in lost['rows']]
     assert max(moved) <= 4 and sum(moved) / len(moved) < 1.0, moved
 
 
@@ -497,7 +501,7 @@ def test_a_world_id_reused_for_another_player_does_not_inherit_the_stored_start(
     assert plan == ci.plan_estimated(world, placed, data, today=REF)        # the foreign entries are ignored
     mine = {str(r['id']): dict(bases[str(r['id'])], who=ci.base_tag(r['nhl_id'], r['name'])) for r in first['rows']}
     assert all(r['status'] != 'change' for r in ci.plan_estimated(world, placed, data, bases=mine, today=REF)['rows'])
-    assert ci.base_tag(1, 'Ünï Çode') == ci.base_tag(1, 'unicode') and ci.base_tag(1, 'a b') != ci.base_tag(2, 'a b')
+    assert ci.base_tag(1, 'Ünï Çode') == ci.base_tag(1, 'unicode') and ci.base_tag(1, 'a b') == ci.base_tag(None, 'a b')   # a call-up keeps his entry
 
 
 def test_the_prior_does_not_fall_every_year_a_player_gets_older():
@@ -606,3 +610,42 @@ def test_shipped_model_against_an_external_ratings_copy():
     assert sum(abs(e) for e in errs['F']) / len(errs['F']) <= 0.90
     assert sum(abs(e) for e in errs['D']) / len(errs['D']) <= 1.15
     assert sum(abs(e) for e in errs['G']) / len(errs['G']) <= 1.70
+
+
+def test_a_stock_roster_checked_before_anyone_has_20_games_still_gets_growth_and_keeps_it_later():
+    world, placed, data = stock_world(n=120, now_gp=5)                   # October: five games into the season
+    early = ci.plan_estimated(world, placed, data, today=REF)
+    assert all(r['grow'] for r in early['rows']) and sum(1 for r in early['rows'] if r['status'] == 'change') >= 30
+    assert not any(b.get('grow') is False for b in apply_rows(world, early).values())      # nothing stored as "current"
+    world2, placed2, data2 = stock_world(n=120)                          # the same roster, with a full season behind it
+    again = ci.plan_estimated(world2, placed2, data2, today=REF)
+    assert all(r['grow'] for r in again['rows'])                          # decided from three seasons, not this one
+
+
+def test_a_partly_applied_roster_does_not_retarget_the_players_left_out():
+    world, placed, data = stock_world(n=120)
+    first = ci.plan_estimated(world, placed, data, today=REF)
+    left = {r['id'] for r in first['rows'] if r['id'] % 4 == 0}           # 30 players unticked: too few to judge a roster
+    bases = apply_rows(world, {'rows': [r for r in first['rows'] if r['id'] not in left]})
+    again = ci.plan_estimated(world, placed, data, bases=bases, today=REF)
+    assert {r['id']: r['new_overall'] for r in again['rows'] if r['id'] in left} == \
+           {r['id']: r['new_overall'] for r in first['rows'] if r['id'] in left}
+    assert all(r['status'] != 'change' for r in again['rows'] if r['id'] not in left)
+
+
+def test_hand_lowering_many_players_adds_no_growth():
+    world, placed, data = stock_world(n=120)
+    first = ci.plan_estimated(world, placed, data, today=REF)
+    bases = apply_rows(world, first)
+    for w in range(1, 121):
+        if w % 2:
+            world.set_rating(w, 'hFLF', world.overall(w) - 3)             # 60 players toned down by hand
+    again = ci.plan_estimated(world, placed, data, bases=bases, today=REF)
+    assert written(again) == written(first) and all(r['grow'] == first_row['grow']
+                                                    for r, first_row in zip(again['rows'], first['rows']))
+
+
+def test_a_slot_whose_stored_entries_say_current_keeps_growth_off_for_the_rest():
+    bases = {str(i): {'start': 70, 'grow': False} for i in range(1, M.ROSTER_MIN + 1)}
+    assert ci._slot_is_current(bases) and not ci._slot_is_current({str(i): {'start': 70} for i in range(1, 300)})
+    assert not ci._slot_is_current({k: v for k, v in list(bases.items())[:M.ROSTER_MIN - 1]})

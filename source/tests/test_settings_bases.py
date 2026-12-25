@@ -5,6 +5,7 @@ import threading
 
 import pytest
 
+import nhl24_core as core
 from overtime_roster.app import paths, settings
 from overtime_roster.window import main as app_main
 
@@ -130,3 +131,15 @@ def test_bases_of_players_who_left_the_roster_are_dropped_but_only_for_a_whole_p
     assert set(part._bases(s)) == {'1', '2', '3'}
     part._keep_bases(s, [dict(rows[0], status='same'), rows[1]], prune=True)       # 3 is no longer in the plan
     assert set(part._bases(s)) == {'1', '2'}
+
+
+def test_a_hand_edit_or_a_call_up_keeps_the_first_seen_start(two_builds):
+    part = app_main.build(reopen=False)[1].parts['rosterupdate']
+    s = type('S', (), {'build_id': 'hilals', 'slot': 'RosterCustom0'})()
+    row = {'status': 'change', 'id': 5, 'overall': 70, 'new_overall': 74, 'groups': {}, 'league': 'AHL', 'name': 'A B',
+           'nhl_id': None, 'season': '2026-27'}
+    part._keep_bases(s, [row])
+    # he was lowered by hand to 71, then called up (the NHL.com id is known now): the start of 70 stays
+    part._keep_bases(s, [dict(row, overall=71, new_overall=73, league='NHL', nhl_id=77)])
+    assert part._bases(s)['5']['start'] == 70 and part._bases(s)['5']['since'] == '2026-27'
+

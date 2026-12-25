@@ -205,10 +205,10 @@ class RosterUpdateCtl(Part):
         return settings.save_text(settings.dumps(all_bases), self._bases_path())
 
     def _keep_bases(self, session, rows, skip=(), prune=False):
-        """Remember the bases after a Ratings Model apply: start is kept across weekly re-runs while the current
-        overall still equals what was written and the entry still belongs to the same player (`who`); a hand edit
-        makes the current rating the new base. `prune`: `rows` is the whole plan, so entries for players that are no
-        longer in the roster are dropped. Under ctl.lock."""
+        """Remember the bases after a Ratings Model apply: a player's first-seen start is kept across weekly re-runs
+        while the entry still belongs to the same player (`who`), also after a hand edit or a Franchise move.
+        `prune`: `rows` is the whole plan, so entries for players that are no longer in the roster are dropped.
+        Under ctl.lock."""
         skipped = {str(x) for x in skip}
         all_bases = dict(self._all_bases())
         place = self._place(session)
@@ -222,7 +222,7 @@ class RosterUpdateCtl(Part):
             k = str(r['id'])
             prev = here.get(k) if isinstance(here.get(k), dict) else {}
             who = base_tag(r.get('nhl_id'), r.get('name'))
-            valid = prev.get('written') == r.get('overall') and 'start' in prev and prev.get('who', who) == who
+            valid = 'start' in prev and prev.get('who', who) == who    # his first-seen start stays, however his rating moved
             base_start = prev.get('start') if valid else r.get('overall')
             here[k] = {'start': base_start, 'prior_g': dict(r.get('groups') or {}),
                        'written': r.get('new_overall'), 'league': r.get('league', ''),
@@ -233,7 +233,7 @@ class RosterUpdateCtl(Part):
                         here[k][key] = prev[key]
             else:
                 if r.get('grow') is False:
-                    here[k]['grow'] = False    # the start was already a current rating: no growth, ever
+                    here[k]['grow'] = False    # the roster was shown to be current when he was first rated: no growth
                 here[k]['since'] = r.get('season', '')   # the season the start was first seen in
         if here != (all_bases.get(place) or {}):
             all_bases[place] = here
