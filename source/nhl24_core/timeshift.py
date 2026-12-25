@@ -230,20 +230,24 @@ def _undrafted(world, w):
     return all(not (tag in world.fields['ubPc'] and world.bio(w, tag)) for tag in DRAFTED_BY)
 
 
-def added_shifted(world, w, born):
-    """A player the prospects update made, born on the game's calendar already (the draft class says how old he should
-    be): one nobody has a real birth date for, from a CSV file that is not at hand now. He looks like this: an id of a
-    made player, undrafted, a class the game has not drafted, the flags and generic head the update writes, and no year
-    first signed. Such a player is never moved."""
+def _update_made(world, w):
+    """Whether the prospects update wrote this player, by what it leaves on him: undrafted, a class the game has not
+    drafted, its flags and generic head, and no year first signed."""
     fields = world.fields['ubPc']
     tags = ('AEHM', 'QOur', 'dCnv', 'ywRO', 'BQVU', 'kKYN')
     if not all(tag in fields for tag in (*tags, 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
         return False
-    draft = world.bio(w, DRAFT_YEAR)
-    return (w > MADE_IDS and prospect_update.GAME_TARGET_DRAFT_YEAR - 1900 <= draft < UNDRAFTED
+    return (prospect_update.GAME_TARGET_DRAFT_YEAR - 1900 <= world.bio(w, DRAFT_YEAR) < UNDRAFTED
             and _undrafted(world, w)
             and all(world.bio(w, tag) == 1 for tag in tags) and world.bio(w, SIGNED_YEAR) == 0
-            and world.bio(w, 'pPaD') in players.HEADS.values() and 1900 + draft - int(born[:4]) >= 17)
+            and world.bio(w, 'pPaD') in players.HEADS.values())
+
+
+def added_shifted(world, w, born):
+    """A player the prospects update made, born on the game's calendar already (the draft class says how old he should
+    be): one nobody has a real birth date for, from a CSV file that is not at hand now. He has an id of a made player
+    and what the update leaves on one. Such a player is never moved."""
+    return w > MADE_IDS and _update_made(world, w) and 1900 + world.bio(w, DRAFT_YEAR) - int(born[:4]) >= 17
 
 
 def _move(world, w, delta, det):
@@ -295,19 +299,22 @@ def _move(world, w, delta, det):
     return out
 
 
-def _historic(world, w):
+def is_historic(world, w):
     try:
         return players.birth(world, w) < HISTORIC_BEFORE
     except (ValueError, KeyError):
         return False
 
 
-def plan(world, offset=None, *, refs=None, dataset=None, assume_current=None, today=None):
+def plan(world, offset=None, *, refs=None, dataset=None, assume_current=None, today=None, known=None):
     """Dry run: every change needed to put `world` on `offset` years back (default: the draft mapping).
 
     Nothing is written. The plan lists each player that moves with his birth date, in-game age and draft year before
     and after; `blocked` lists every value the save cannot hold (apply refuses then); `duplicates` names players who
-    would share a name and birth date afterwards."""
+    would share a name and birth date afterwards. `known` {player id: years} overrules what is measured for a player.
+
+    On the way back to real dates the players the prospects update wrote stay on the game's calendar: Franchise drafts
+    them by it, whatever calendar the rest are on."""
     target = default_offset(today, dataset) if offset is None else offset
     if not isinstance(target, int) or not 0 <= target <= MAX_OFFSET:
         raise EditError(f'The time shift must be a whole number of years from 0 to {MAX_OFFSET}.')
@@ -322,13 +329,17 @@ def plan(world, offset=None, *, refs=None, dataset=None, assume_current=None, to
         raise EditError(f'The current calendar must be a whole number of years from 0 to {MAX_OFFSET}.')
     changes, blocked, feb29, historic = [], [], [], 0
     for w in sorted(world.named()):
-        own = det['rows'].get(w)
-        delta = target - (current if own is None else own)
+        # the well-known players are on every roster, so another year on one was typed by hand
+        own = (known or {}).get(w, None if w in det['anchor_rows'] else det['rows'].get(w))
+        goal = target
+        if not target and w in det['prospect_rows'] and w not in det['anchor_rows'] and _update_made(world, w):
+            goal = default_offset()
+        delta = goal - (current if own is None else own)
         if not delta:
             continue
         move = _move(world, w, delta, det)
         if move is None:
-            historic += _historic(world, w)
+            historic += is_historic(world, w)
             continue
         blocked += move['blocked']
         born, new_born, bio = move['born'], move['new_born'], move['bio']
@@ -375,15 +386,17 @@ def plan(world, offset=None, *, refs=None, dataset=None, assume_current=None, to
 
 def _duplicates(world, changes):
     after = {c['id']: c['birth_after'] for c in changes}
-    seen = collections.defaultdict(list)
+    seen, now = collections.defaultdict(list), {}
     for w in world.named():
         try:
-            born = after.get(w) or players.birth(world, w)
+            now[w] = players.birth(world, w)
         except (ValueError, KeyError):
             continue
+        born = after.get(w) or now[w]
         seen[(update.norm(world.first(w)), update.norm(world.last(w)), born)].append(w)
     moved = set(after)
-    return [{'ids': ids, 'birth': key[2]} for key, ids in seen.items() if len(ids) > 1 and moved & set(ids)]
+    return [{'ids': ids, 'birth': key[2]} for key, ids in seen.items() if len(ids) > 1 and moved & set(ids)
+            and len({now[w] for w in ids}) > 1]              # two who share it today already are no news
 
 
 # --- applying ------------------------------------------------------------------------------------------------------
@@ -596,14 +609,15 @@ def _copy(world):
     return copy.deepcopy(world)
 
 
-def apply_all(world, offset=None, *, dataset=None, prospects=True, refs=None, assume_current=None, today=None):
+def apply_all(world, offset=None, *, dataset=None, prospects=True, refs=None, assume_current=None, today=None,
+              known=None):
     """Shift, then add/update the prospects. Returns {'shift': ..., 'prospects': ...}."""
     if dataset is None and (prospects or refs is None):
         from . import prospect_data
         dataset = prospect_data.load_dataset()
     prospects = _with_prospects(offset, dataset, prospects)
     refs = references(dataset if dataset is not None else False) if refs is None else refs
-    p = plan(world, offset, refs=refs, dataset=dataset, assume_current=assume_current, today=today)
+    p = plan(world, offset, refs=refs, dataset=dataset, assume_current=assume_current, today=today, known=known)
     shift = apply(world, p)
     target = p['target_offset']
     pros = import_prospects(world, dataset, offset=target, refs=refs,

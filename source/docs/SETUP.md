@@ -135,7 +135,8 @@ removes/restores the bundled textures in every build (only files matching the bu
 refuses and says to undo in Suite → Mods & restore first. Existing BeAGM franchise saves keep their own stored colours
 until a new Franchise is created. The app edits the game's databases and the arena lighting file only; it never writes `RosterCustom*` saves for the colours (existing saves keep their stored (Arizona) colours; the app has no way to update them yet).
 **Check Utah colours** (`setup_utah_check`) reads both databases and the arena lighting of each game folder and asks the same
-planner Apply uses (`utah_colours.check_game`, `plan_db`) what is left to change. It writes nothing, settings included.
+planner Apply uses (`utah_colours.check_game`, `plan_db`) what is left to change. It changes no game file and no
+setting; the list of the game's files it makes is kept in the app's own cache folder.
 
 ### The pinned rebuilt hilals exe
 

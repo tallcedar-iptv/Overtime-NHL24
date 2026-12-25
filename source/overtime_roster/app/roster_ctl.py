@@ -338,6 +338,8 @@ class RosterCtl(Part):
         """edit_player through ctl.edit. A birth date is the real one here: it is stored on the roster's calendar, and the
         edit says the real dates."""
         ages = self.ctl.parts['ages']
+        if set(changes) & {'birth', 'first', 'last'}:
+            ages.remember(pid)
         if 'birth' not in changes or not ages.calendar().years(pid):
             return self.ctl.edit(lambda r: r.edit_player(pid, changes), team=team, tab='roster')
         cal = ages.calendar()

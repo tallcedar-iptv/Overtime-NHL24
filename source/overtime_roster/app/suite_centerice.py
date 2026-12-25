@@ -262,6 +262,7 @@ def _find_ring(points, w, h):
     if len(thin) < 60:
         return None
     turns = [(math.cos(2 * math.pi * i / 180), math.sin(2 * math.pi * i / 180)) for i in range(180)]
+    turns = [t for t in turns if abs(t[0]) > 0.07]          # not where the red line cuts the ring
 
     def covered(x, y, r):
         hits = 0
@@ -273,7 +274,7 @@ def _find_ring(points, w, h):
         return hits
 
     pick = random.Random(24)                # the same picture always gives the same circle
-    best, found = 0, None
+    tried = []
     for _ in range(4000):
         (ax, ay), (bx, by), (cx, cy) = pick.sample(thin, 3)
         d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
@@ -285,9 +286,13 @@ def _find_ring(points, w, h):
         r = math.hypot(ax - x, ay - y)
         if not 0.2 * side < r < 0.55 * side or max(abs(x - w / 2.0), abs(y - h / 2.0)) > 0.15 * side:
             continue
-        hits = covered(x, y, r)
-        if hits > best:
-            best, found = hits, (x, y, r)
+        tried.append((covered(x, y, r), x, y, r))
+    best, found = 0, None
+    if tried:
+        best, *found = max(tried)
+        # a crest may have a whole ring of its own: the face-off circle is the outermost good one
+        while outer := [t for t in tried if t[3] > found[2] * 1.05 and t[0] >= 0.6 * best and t[0] >= 63]:
+            found = max(outer)[1:]
     if found is None or best < 63:          # under 35% of the outline (a logo may cover the rest): no ring
         return None
     x, y, r = found

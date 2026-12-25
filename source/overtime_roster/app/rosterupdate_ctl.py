@@ -288,17 +288,19 @@ class RosterUpdateCtl(Part):
             k = str(r['id'])
             prev = here.get(k) if isinstance(here.get(k), dict) else {}
             who = base_tag(r.get('nhl_id'), r.get('name'))
-            valid = 'start' in prev and prev.get('who', who) == who    # his first-seen start stays, however his rating moved
+            valid = 'start' in prev and prev.get('who', who) == who and not r.get('restart')    # his first-seen start stays, however his rating moved
             base_start = prev.get('start') if valid else r.get('overall')
             here[k] = {'start': base_start, 'prior_g': dict(r.get('groups') or {}),
                        'written': r.get('new_overall'), 'league': r.get('league', ''),
                        'S': r.get('S'), 'season': r.get('season', ''), 'who': who}
+            if r.get('held'):
+                here[k]['held'] = True
             if valid:                           # the same first-seen start: its growth flag and season stay
                 for key in ('grow', 'since'):
                     if key in prev:
                         here[k][key] = prev[key]
             else:
-                if r.get('grow') is False:
+                if r.get('grow') is False or r.get('restart'):
                     here[k]['grow'] = False    # the roster was shown to be current when he was first rated: no growth
                 here[k]['since'] = r.get('season', '')   # the season the start was first seen in
         if edit is not None:
@@ -550,6 +552,8 @@ class RosterUpdateCtl(Part):
                     plan = self.plan
                     chosen = self._chosen()
                     conflicts = sum(1 for x in plan['conflicts'] if x['key'] not in self.take)
+                    if not chosen and self._waiting(session):       # made here before, and not saved then
+                        return self._save_run(session, self.applied['count'], conflicts, len(self.applied['failed']))
                     if not chosen:
                         return {'chosen': 0, 'conflicts': conflicts, 'saved': False}
                     made = c.edit(lambda r: r.apply_update(skip=sorted(self.skip), take=sorted(self.take)),
@@ -567,9 +571,7 @@ class RosterUpdateCtl(Part):
                     self._leave_the_rest(self.skip)
                     if not made['changed']:
                         return {'chosen': 0, 'conflicts': conflicts, 'saved': False, 'unchanged': True}
-                    result = session.save()
-                    return {'chosen': sum(made['done'].values()), 'conflicts': conflicts, 'saved': True,
-                            'backup': result.get('backup'), 'failed': len(made['failed'])}
+                    return self._save_run(session, sum(made['done'].values()), conflicts, len(made['failed']))
             except Stopped:
                 return {'cancelled': True, 'saved': False}
             except core.SyncError as err:
@@ -584,6 +586,9 @@ class RosterUpdateCtl(Part):
                 build = c.builds.get(session.build_id)
                 self._note_saved()
             self._end()
+            if result.get('trouble'):
+                c.parts['save']._not_saved(result['trouble'], session, build, None)
+                return
             if not result['saved']:
                 n = result['conflicts']
                 if result.get('unchanged'):
@@ -618,6 +623,18 @@ class RosterUpdateCtl(Part):
             self.running = ''
             raise
         return None
+
+    def _waiting(self, session):
+        """The update made here is in the open roster and not saved yet. Under ctl.lock."""
+        return bool(self.applied) and any(e['id'] == self.applied['id'] for e in session.pending() if not e['undone'])
+
+    @staticmethod
+    def _save_run(session, chosen, conflicts, failed):
+        try:
+            result = session.save()
+        except core.SaveError as err:           # the Save bar's own question or box says what can be done
+            return {'saved': False, 'trouble': err}
+        return {'chosen': chosen, 'conflicts': conflicts, 'saved': True, 'backup': result.get('backup'), 'failed': failed}
 
     def _can_undo(self):
         """The update is the newest edit and is not saved yet. Under ctl.lock."""
@@ -686,7 +703,7 @@ class RosterUpdateCtl(Part):
                                 for o in core.update_options() if o['key'] != 'ratings']}
             if s is None:
                 return out
-            waiting = bool(self.applied) and any(e['id'] == self.applied['id'] for e in s.pending() if not e['undone'])
+            waiting = self._waiting(s)
             return {**out, 'state': self._words(s, waiting), 'plan': self._plan_view(), 'chosen': self._chosen(),
                     'waiting': waiting, 'done': self._done(waiting), 'can_undo': self._can_undo(), 'unsaved': len(s.pending()), 'now': self._now(s, waiting),
                     'failed': self.applied['failed'][:20] if self.applied else []}

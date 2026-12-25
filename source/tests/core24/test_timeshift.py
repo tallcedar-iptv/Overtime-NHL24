@@ -750,7 +750,9 @@ def test_real_slot_there_and_back(real_slot, savedata):
     ts.apply_to_roster(r, 0, assume_current=3)
     back = rows(r._world)
     differ = [w for w in start if back[w] != start[w]]
-    assert all(born[w][5:] == '02-29' for w in differ), [(born[w], start[w], back[w]) for w in differ[:5]]
+    # and at most one stock prospect who is stored just as the prospects update writes him
+    alike = [w for w in differ if born[w][5:] != '02-29']
+    assert len(alike) <= 1 and all(ts._update_made(r._world, w) for w in alike), [(born[w], start[w]) for w in alike[:5]]
 
 
 def test_real_slot_ratings_are_untouched_and_the_model_sees_real_ages(real_slot, savedata):

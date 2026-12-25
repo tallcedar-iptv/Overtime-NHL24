@@ -193,6 +193,18 @@ def test_update_and_save_does_check_apply_and_save_in_one_step(app, web):
     assert 'already' in ctl.status['text']
 
 
+def test_update_and_save_after_a_failed_save_asks_and_then_saves(app):
+    ctl, api, fake = app
+    fake.fail = core.SaveError('NHL 24 saved this roster after it was opened here.', 'changed')
+    run(ctl, api.rosterupdate_run)
+    assert view(ctl, 'question')['title'] == 'NHL 24 changed this roster'
+    assert ctl.session.roster.value == 10 and fake.disk['RosterCustom0'] != 10 and view(ctl)['waiting']
+    api.answer(view(ctl, 'question')['id'], 'back')
+    fake.fail = None
+    run(ctl, api.rosterupdate_run)          # nothing new to put in, but the update made before is written
+    assert fake.disk['RosterCustom0'] == 10 and not view(ctl)['waiting'] and 'saved' in ctl.status['text'].lower()
+
+
 def test_update_and_save_can_take_a_conflict_alone(app, web):
     """Update & save applies a hand-edit conflict when it is the only thing ticked."""
     ctl, api, fake = app

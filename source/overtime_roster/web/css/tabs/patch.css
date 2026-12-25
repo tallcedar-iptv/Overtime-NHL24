@@ -198,6 +198,7 @@
 /* 2027 prospects update card (Patch) */
 .gp-prospects { margin-top: 14px; }
 .gp-prospects-head { display: flex; align-items: center; gap: 14px; margin: 8px 0; flex-wrap: wrap; }
+.gp-prospects-csv { display: flex; align-items: center; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
 .gp-prospects-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 .gp-prospect-fold { margin-top: 8px; border-top: 1px solid #ffffff12; padding-top: 6px; }
 .gp-prospect-fold summary { cursor: pointer; color: #c8c8cc; font-size: 12px; margin-bottom: 4px; }

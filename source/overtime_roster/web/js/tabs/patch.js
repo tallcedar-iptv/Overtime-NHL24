@@ -255,7 +255,7 @@ function ProspectsCard({ u }) {
         <div class="gp-note">A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, put your own players in place of the example rows (the examples are never added), then add the folder and press Check. A blank cell keeps the bundled value, and every problem is listed with its file, line and column.</div>
         ${!u.roster_open && html`<div class="gp-note">Open a roster in Setup, then enable and Check the prospects update.</div>`}
         ${u.problem && html`<${Why} text=${u.problem}/>`}
-        ${busy && html`<div class="gp-note" role="status">${u.running === 'apply' ? 'Applying prospects…' : 'Checking prospects…'}</div>`}
+        ${u.running && html`<div class="gp-note" role="status">${u.running === 'apply' ? 'Applying prospects…' : 'Checking prospects…'}</div>`}
         ${u.checked && html`<div class="gp-prospects-summary">
           <${Tag} tone=${(counts.add || 0) + (counts.update || 0) ? 'good' : ''}>${counts.add || 0} new<//>
           <${Tag}>${counts.update || 0} updated<//>
@@ -267,7 +267,7 @@ function ProspectsCard({ u }) {
           ${u.classes.map((x) => html`<div key=${x.year} class="small-note"><b>${x.year} draft</b> (game ${x.game_year}): ${x.add} new, ${x.update} updated, ${x.same} already up to date, ${x.skip} skipped</div>`)}
         </div>`}
         ${(u.changes || []).length > 0 && html`<details class="gp-prospect-fold" open>
-          <summary>Prospects to ${counts.add ? 'add' : 'update'} (${u.changes.length})</summary>
+          <summary>Prospects to ${counts.add && counts.update ? 'add or update' : counts.add ? 'add' : 'update'} (${u.changes.length})</summary>
           <div class="gp-prospect-list">${u.changes.map((x) => html`<div key=${x.key} class="gp-prospect-row">
             <span class=${cls('gp-rtag', x.action === 'add' ? 'high' : 'low')}>${x.action}</span>
             <span class="gp-rname">${x.name}</span><span class="gp-rpos">${x.position || ''}${x.team ? ` · ${x.team}` : ''}</span>

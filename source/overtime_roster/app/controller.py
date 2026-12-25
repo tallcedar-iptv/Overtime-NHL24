@@ -122,7 +122,7 @@ class Controller:
         self._busy_changed()
 
     def _busy_changed(self):
-        self.changed('status', 'app', 'save', 'rosters', 'rosterupdate', 'ages',
+        self.changed('status', 'app', 'save', 'rosters', 'rosterupdate', 'ages', 'prospectupdate',
                      *(p.TAB for p in self.parts.values() if p.TAB))
 
     # --- the settings ------------------------------------------------------------------------------------------------
@@ -225,7 +225,7 @@ class Controller:
         """The open roster is another one than before (an edit, Undo, Save): push what shows it."""
         with self.lock:
             self.rail.edited()
-        self.changed('save', 'rail', 'ages', *TEAM_TABS, *slices)
+        self.changed('save', 'rail', 'ages', 'prospectupdate', *TEAM_TABS, *slices)
 
     def builds_changed(self):
         """A build was picked, found, moved or updated: every part hears of it."""

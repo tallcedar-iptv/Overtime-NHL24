@@ -60,7 +60,7 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
 - **Apply Utah update to all builds** adds the Utah Mammoth textures and colours to hilals, HajDEO and Tallcedar-native,
   with a line per build. **Restore stock Utah files** takes them out of every game folder the button changed, and the
-  update stays off until you press Apply again.
+  update stays off until you press Apply again. **Check Utah colours** says whether the colours are in your game files.
 - Press **Check again** if a warning (a missing DLL, low memory) is shown, then **Play NHL 24**.
 
 ### Patch
@@ -71,7 +71,11 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 - **Roster + ratings** adds the Ratings Model, which rates NHL and AHL players from raw stats.
 - Press **Check** to see what would change. Nothing is written until you press **Apply**, then **Save**.
   **Update & save** does all three.
-- Cards for the prospects update and for checking newer hilals and HajDEO builds are on the same tab.
+- **Franchise ages** moves birth dates 3 years back, because Franchise starts in 2023. Players then have their real ages
+  in a new Franchise. The app goes on showing real ages, and **Back to real birth dates** takes it back.
+- **Prospects update** adds real draft prospects. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
+  the files to fill in.
+- A card for checking newer hilals and HajDEO builds is on the same tab.
 
 ### Roster
 ![Roster tab](docs/screenshots/roster.png)

@@ -1209,7 +1209,7 @@ class SetupCtl(Part):
         return {'state': 'applied', 'root': root, 'result': res}
 
     def check_utah(self):
-        """Read the games' files and say whether the Utah team colours are really in them. Writes nothing."""
+        """Read the games' files and say whether the Utah team colours are really in them. Changes no game file."""
         c = self.ctl
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
@@ -1251,7 +1251,11 @@ class SetupCtl(Part):
                 suite_oodle.discover()
             if not suite_oodle.available():
                 return False, suite_oodle.status().get('problem') or 'the Oodle library is needed to read the colours.'
-            index = suite_gen4b.load_or_build_index(root, cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'))
+            def listing(_text, done=None, of=None):     # the first time the game's files are listed, half of the work
+                if step and of:
+                    step(done / 2, of)
+            index = suite_gen4b.load_or_build_index(root, cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'),
+                                                    progress=listing)
             got = utah_colours.check_game(root, index, step=step)
         except SuiteError as err:
             return False, f'the Utah colours could not be checked: {err}'

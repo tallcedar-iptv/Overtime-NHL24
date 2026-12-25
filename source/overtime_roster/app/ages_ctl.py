@@ -25,12 +25,13 @@ class Calendar:
     `others` {player id: years} the players who are not on it. `state`: 'real', 'moved', 'mixed' (moved, with players
     added since who still have real dates) or 'unknown'."""
 
-    def __init__(self, state='real', offset=0, others=None, refs=None):
+    def __init__(self, state='real', offset=0, others=None, refs=None, still=()):
         self.state, self.offset, self.others, self.refs = state, offset, others or {}, refs
+        self.still = frozenset(still)       # historical players: never moved, so their stored date is the real one
 
     def years(self, w=None):
         """Years to add to the stored birth date of player `w` (None: a player not made yet) for the real one."""
-        return self.others.get(w, self.offset)
+        return self.others.get(w, 0 if w in self.still else self.offset)
 
     @property
     def converts(self):
@@ -62,11 +63,11 @@ def measure(world, refs=None):
     moved = timeshift.default_offset()
     others = {}
     for w, years in found['rows'].items():
-        if years == offset:
+        if years == offset or w in found['anchor_rows']:       # a well-known player is on the roster's calendar always
             continue
         # A real date, or (a prospect, not one of the well-known players) the game's calendar. Any other difference is a
         # birth year typed by hand: that player is on the roster's calendar like everybody else.
-        if years == 0 or (years == moved and w in found['prospect_rows'] and w not in found['anchor_rows']):
+        if years == 0 or (years == moved and w in found['prospect_rows']):
             others[w] = years
     if offset != moved:
         # prospects nobody has a birth date for (a CSV that is gone, a birth year alone) that the update put on the
@@ -81,7 +82,8 @@ def measure(world, refs=None):
                     others[w] = moved
     if not offset:
         return Calendar('real', 0, others, refs)
-    return Calendar('mixed' if 0 in others.values() else 'moved', offset, others, refs)
+    still = [w for w in world.named() if w not in others and timeshift.is_historic(world, w)]
+    return Calendar('mixed' if 0 in others.values() else 'moved', offset, others, refs, still)
 
 
 def reword(roster, made, message, changes):
@@ -109,10 +111,12 @@ class AgesCtl(Part):
     def __init__(self, ctl):
         super().__init__(ctl)
         self._measured = (None, None, None)     # (session, (newest edit id, CSV folder), Calendar)
+        self._known = {}                        # {player id: (the roster's offset, his years)} of players edited here
         self.report = None                      # what Check found, with the state it was found in
 
     def roster_changed(self):
         self._measured = (None, None, None)
+        self._known = {}
         self.report = None
 
     # --- the calendar (under ctl.lock) ---------------------------------------------------------------------------------
@@ -127,8 +131,31 @@ class AgesCtl(Part):
         folder = str((self.ctl.prefs.get('prospectupdate') or {}).get('csv_folder') or '')
         key = self._version(), folder
         if self._measured[0] is not s or self._measured[1] != key:
-            self._measured = (s, key, measure(getattr(s.roster, '_world', None), self._refs(folder)))
+            self._measured = (s, key, self._with_known(measure(getattr(s.roster, '_world', None), self._refs(folder))))
         return self._measured[2]
+
+    def remember(self, w):
+        """Before an edit of player `w`: his calendar stays the one he is on, though a new name or birth date may make him
+        look like he is on another. Under ctl.lock."""
+        cal = self.calendar()
+        if cal.state != 'unknown':
+            self._known[w] = cal.offset, cal.years(w)
+
+    def _with_known(self, cal):
+        for w, (offset, years) in self._known.items():
+            if offset != cal.offset or cal.state == 'unknown':
+                continue                        # the roster moved since: he moved with it
+            if years == cal.offset:
+                cal.others.pop(w, None)
+            elif w not in cal.still:
+                cal.others[w] = years
+        if cal.state in ('moved', 'mixed'):
+            cal.state = 'mixed' if 0 in cal.others.values() else 'moved'
+        return cal
+
+    def _overrule(self, cal):
+        """What is remembered, for the engine's plan."""
+        return {w: years for w, (offset, years) in self._known.items() if offset == cal.offset}
 
     @staticmethod
     def _refs(folder):
@@ -181,7 +208,7 @@ class AgesCtl(Part):
         cal = self.calendar()
         if cal.state == 'unknown':
             raise core.EditError('The app cannot tell which calendar this roster is on, so nothing is moved.')
-        return timeshift.plan(self.ctl.session.roster._world, target, refs=cal.refs)
+        return timeshift.plan(self.ctl.session.roster._world, target, refs=cal.refs, known=self._overrule(cal))
 
     def check(self):
         c = self.ctl
@@ -282,7 +309,8 @@ class AgesCtl(Part):
             return self._refuse(why)
         c.shell.ask('Go back to real birth dates?', [
             "Every player in the open roster gets the real birth date and draft year again. In NHL 24's Franchise they "
-            'are then younger than in real life.',
+            'are then younger than in real life. Prospects the prospects update put in keep the dates Franchise drafts '
+            'them by.',
             'It is one step: Undo takes it back. Nothing is written until you press Save.'],
             [('Use real birth dates', 'go', 'primary'), ('Cancel', 'no', 'plain')],
             {'go': lambda: self._move(session, version, 0)})
@@ -299,19 +327,21 @@ class AgesCtl(Part):
                 plan = self._plan(target)
                 if plan['blocked']:
                     raise core.EditError(self._report(plan, target)['warnings'][0])
-                refs = self.calendar().refs
+                cal = self.calendar()
+                refs, known = cal.refs, self._overrule(cal)
 
                 def words(out):
                     n = _count(out['shift']['count'])
                     return (f'Franchise ages: birth dates of {n} moved to the calendar {target} years back.' if target
                             else f'Real birth dates again for {n}.')
-                return c.edit(lambda r: timeshift.apply_to_roster(r, target, prospects=False, refs=refs, message=words),
+                return c.edit(lambda r: timeshift.apply_to_roster(r, target, prospects=False, refs=refs, known=known,
+                                                                   message=words),
                               tab='patch', in_job=True)
 
         def done(made):
             self.report = None
             if 'error' not in made:
-                c.say(f"{made['message']} Press Save to keep it, then start a new Franchise." if made['changed']
+                c.say(f"{made['message']} Press Save to keep it{', then start a new Franchise' if target else ''}." if made['changed']
                       else 'Nothing had to be moved.', 'good')
             c.changed('ages')
         c.job('Moving the birth dates...', work, done, expected=(core.CoreError, ValueError))

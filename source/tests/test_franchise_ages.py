@@ -161,7 +161,11 @@ def test_back_puts_the_real_dates_back(app):
     answer(app)
     assert app.edits == 2 and app.view('ages')['calendar'] == 'real'
     changed = {w for w, born in births(app).items() if born != start[w]}
-    assert all(start[w].endswith('02-29') for w in changed)       # 28 February is what a move leaves of the 29th
+    # 28 February is what a move leaves of the 29th; a stock prospect stored just as the prospects update writes him
+    # stays where Franchise drafts him
+    world = app.roster._world
+    alike = {w for w in changed if not start[w].endswith('02-29')}
+    assert len(alike) <= 1 and all(timeshift._update_made(world, w) for w in alike)
     app.api.edits_undo()
     assert app.view('ages')['calendar'] == 'moved'
 
@@ -436,3 +440,73 @@ def test_an_edit_between_the_question_and_the_answer_moves_nothing(app):
     app.api.roster_apply(skater(app), {'speed': '61'})
     answer(app)
     assert app.edits == 1 and app.view('ages')['calendar'] == 'real'
+
+
+@real
+def test_back_leaves_the_updated_prospects_on_franchises_calendar(app):
+    app.api.prospectupdate_toggle(True)
+    app.api.prospectupdate_check()
+    app.settle()
+    app.api.prospectupdate_apply()
+    app.settle()
+    after_update = births(app)
+    move(app)
+    app.api.ages_back()
+    answer(app)
+    changed = {w for w, born in births(app).items() if born != after_update[w]}
+    assert all(after_update[w].endswith('02-29') for w in changed)
+    app.api.prospectupdate_check()
+    app.settle()
+    counts = app.view('prospectupdate')['counts']
+    assert counts['add'] == 0 and counts['update'] == 0
+
+
+@real
+@pytest.mark.parametrize('typed', ['2006-04-08', '2007-03-08', '2009-03-08', None])
+def test_an_edited_prospect_stays_on_his_calendar(app, typed):
+    """A new birth date or name must not make the app forget that his dates are stored 3 years back."""
+    app.api.prospectupdate_toggle(True)
+    app.api.prospectupdate_check()
+    app.settle()
+    app.api.prospectupdate_apply()
+    app.settle()
+    w = find(app, 'Miguel', 'Marques')
+    real_date = card(app, w)['values']['birth']
+    app.api.roster_apply(w, {'birth': typed} if typed else {'last': 'Markez'})
+    want = typed or real_date
+    assert card(app, w)['values']['birth'] == want and row(app, w)[5] == players.age(want)
+    assert stored(app, w) == timeshift.shift_date(want, -SHIFT)
+
+
+@real
+def test_a_well_known_player_with_a_typed_year_stays_on_the_rosters_calendar(app):
+    move(app)
+    w = find(app, 'Connor', 'McDavid')
+    app.api.roster_apply(w, {'birth': '2000-01-13'})
+    assert card(app, w)['values']['birth'] == '2000-01-13' and stored(app, w) == MCDAVID
+    assert app.view('ages')['calendar'] == 'moved' and check(app)['report']['move'] == 0
+    app.ctl.parts['ages'].roster_changed()                          # as after the roster is opened again
+    assert card(app, w)['values']['birth'] == '2000-01-13'
+
+
+@real
+def test_historical_players_show_their_own_dates_on_a_moved_roster(app):
+    start = {w: born for w, born in births(app).items() if born < timeshift.HISTORIC_BEFORE}
+    assert start
+    move(app)
+    real_date = app.ctl.parts['ages'].births()
+    assert {w: real_date(w) for w in start} == start and app.view('ages')['calendar'] == 'moved'
+
+
+@real
+def test_pairs_who_share_name_and_birthday_today_are_no_warning(app):
+    assert not any('same birth date' in w for w in check(app)['report']['warnings'])
+
+
+def test_the_prospects_card_hears_of_every_edit_and_job(two_builds, monkeypatch):
+    host, ctl, api = app_main.build(reopen=False)
+    pushed = []
+    monkeypatch.setattr(ctl, 'changed', lambda *names: pushed.append(names))
+    ctl._busy_changed()
+    ctl.edited()
+    assert len(pushed) == 2 and all('prospectupdate' in names for names in pushed)
