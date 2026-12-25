@@ -310,8 +310,9 @@ def rate(rec, ref, S=None):
     main = skater_features(rec, ref, kind=kind)
     if main is None:
         sg = stock_growth(rec.get('start'), _bio_features(rec.get('bio'), ref)[1])
-        if sg is None:
-            return Rating(reasons=['no NHL statistics for this player and no roster rating to start from'])
+        if sg is None or (rec.get('mp_down') and not any(rec.get('club') or ())):
+            return Rating(reasons=['no NHL statistics for this player' if sg is not None else
+                                   'no NHL statistics for this player and no roster rating to start from'])
         ovr = max(40, min(99, _round(_damp(sg, S if S is not None else sg))))
         return Rating(ovr=ovr, groups=None, tier='prior', confidence='low', prior=sg,
                       S=round(S if S is not None else sg, 2),
@@ -473,10 +474,17 @@ def rate_ahl(rec, ref, S=None):
     f = ahl_features(rec.get('ahl'), role, rec.get('start'), rec.get('bio'), ref)
     if f is None:
         return Rating(reasons=['no AHL numbers for this player'])
+    if sum(_f(r.get('games_played')) for r in _three(rec.get('ahl')) if isinstance(r, dict)) < K.AHL_MIN_GP:
+        return Rating(reasons=['few AHL games'])
     const = K.AHL['G' if role == 'G' else 'skater']
     value = const['intercept']
     for name, mu, sd, c in zip(const['features'], const['mu'], const['sd'], const['coef']):
         value += c * max(-K.Z_CLIP, min(K.Z_CLIP, (f[name] - mu) / (sd or 1.0)))
+    if f['has_sg']:
+        # The model saw only rated call-ups.  Below the lowest roster ratings of those, it is not used: the player
+        # keeps his roster rating plus the typical lift of a call-up, and it fades in over the range above.
+        t = max(0.0, min(1.0, (f['sg'] - const['sg_lo']) / max(const['sg_hi'] - const['sg_lo'], 1e-9)))
+        value = t * value + (1 - t) * (f['sg'] + const['lift'])
     lo, hi = K.AHL_CLIP
     ovr = max(lo, min(hi, _round(value)))
     return Rating(ovr=ovr, groups=None, tier='ahl', confidence='low', model_ovr=value,

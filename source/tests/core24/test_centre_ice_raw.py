@@ -4,6 +4,7 @@ Gated external validation runs only when OT24_CI_SNAPSHOT (baseline ratings.json
 (raw MoneyPuck CSVs + web cache copy) are set; no snapshot data is committed.
 """
 import csv
+import datetime
 import glob
 import hashlib
 import io
@@ -15,7 +16,7 @@ import re
 
 import pytest
 
-from nhl24_core import centre_ice as ci, players, sources, update
+from nhl24_core import centre_ice as ci, players, ratings_model, sources, update
 from nhl24_core import roster as roster_mod
 from nhl24_core.errors import EditError
 from nhl24_core.world import CODES, World, group as group_of
@@ -398,32 +399,31 @@ def _data(skater_rows=None, goalie_rows=None, edge=None, club_skaters=None, club
                         'edge': edge or {}}}
 
 
-def test_estimate_groups_skater_goalie_and_low_gp():
-    cur = ci.skater_season_features(_mp_row(), {'speed': 23.0, 'bursts': 50, 'shot': 92, 'avgshot': 55,
-                                                'dzone': 0.42}, {'gamesPlayed': 40, 'plusMinus': 4,
-                                                                 'powerPlayGoals': 3, 'shots': 90})
-    prev = ci.skater_season_features(_mp_row(season=2025, goals=8, xg=8.5), None, None, False)
-    groups, reason = ci.estimate_groups({'role': 'F', 'gp': 40, 'start': 80, 'cur': cur, 'prev': prev})
+REF = datetime.date(2026, 12, 21)
+BIO = {'birth': '2000-01-01', 'height': 73, 'weight': 200}
+EDGE = {'speed': 23.0, 'bursts': 50, 'shot': 92, 'avgshot': 55, 'dzone': 0.42}
+
+
+def test_estimate_groups_skater_goalie_and_thin_data():
+    rec = {'role': 'F', 'pos': 'C', 'gp': 40, 'start': 80, 'bio': BIO, 'edge': EDGE,
+           'mp': [_mp_row(), _mp_row(season=2025, goals=8, xg=8.5), None], 'club': [None, None, None]}
+    groups, reason = ci.estimate_groups(rec, today=REF)
     assert reason == '' and set(groups) == set(ci.SKATER_GROUPS)
     assert all(1 <= v <= 99 and isinstance(v, int) for v in groups.values())
-    # gp <= 3 shifts groups so the proven overall equals start
-    low, reason = ci.estimate_groups({'role': 'F', 'gp': 2, 'start': 84, 'cur': cur, 'prev': prev})
-    assert reason == '' and ci.overall_of('F', low) == 84
-    low_prev = ci.estimate_groups({'role': 'F', 'gp': 0, 'start': 70, 'cur': {}, 'prev': None, 'prev2': prev})
-    assert low_prev[0] is not None and ci.overall_of('F', low_prev[0]) == 70
-    # Goalie gp=0 -> prior offset vector, overall start
-    g, reason = ci.estimate_groups({'role': 'G', 'gp': 0, 'start': 82})
-    assert g == {'reflex': 83, 'control': 81, 'athletics': 80} and reason == ''
-    # Goalie with stats
-    gf = ci.goalie_features_from_seasons(_goalie_row(), None, None,
-                                         {'gamesPlayed': 30, 'gamesStarted': 28}, None, None, 30, 82)
-    g2, reason = ci.estimate_groups({'role': 'G', 'gp': 30, 'start': 82, 'goalie_features': gf})
+    assert ci.estimate_groups(rec, today=REF)[0] == groups                     # same input, same output
+    # three games or fewer: rated from the earlier seasons and the roster rating, never from the few new numbers
+    thin = dict(rec, gp=2, start=84)
+    low, reason = ci.estimate_groups(thin, today=REF)
+    assert reason == '' and ci.overall_of('F', low) == ratings_model.rate(thin, REF).ovr
+    # a goalie with no goalie games has only an overall: no groups, and the reason says so
+    g, reason = ci.estimate_groups({'role': 'G', 'gp': 0, 'start': 82, 'bio': BIO}, today=REF)
+    assert g is None and reason
+    # a goalie with numbers gets three groups that give the overall
+    gk = {'role': 'G', 'gp': 30, 'start': 82, 'bio': BIO, 'mp': [_goalie_row(), None, None],
+          'club': [{'gamesPlayed': 30, 'gamesStarted': 28}, None, None]}
+    g2, reason = ci.estimate_groups(gk, today=REF)
     assert reason == '' and set(g2) == set(ci.GOALIE_GROUPS)
-    assert ci.overall_of('G', g2) == ci._predict_goalie(gf, 82, 30)[1]
-    # Picked skater/goalie kept verbatim
-    picked = {'shoot': 90, 'puck': 90, 'sense': 90, 'skate': 90, 'physical': 90, 'defense': 90}
-    pg, _ = ci.estimate_groups({'role': 'F', 'gp': 82, 'start': 70, 'cur': cur, 'picked': True, 'groups': picked})
-    assert pg == picked
+    assert ci.overall_of('G', g2) == ratings_model.rate(gk, REF).ovr
 
 
 def _ahl_data(skaters=None, goalies=None, teams=None, seasons=(94, 90, 86)):
@@ -481,15 +481,14 @@ def test_plan_estimated_shapes_scope_nhl_ahl_and_counts():
     assert plan['feed']['row_count'] == 5 and plan['feed']['total_rows'] == 7 and plan['feed']['outside'] == 2
     by = {r['id']: r for r in plan['rows']}
     assert set(by[1]) == {'id', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
-                          'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes'}
+                          'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes',
+                          'tier', 'S', 'season'}
     assert set(by[1]['groups']) == set(ci.SKATER_GROUPS)
     assert by[1]['status'] == 'change' and by[1]['new_overall'] == ci.overall_of('F', by[1]['groups'])
     assert any('changed this player by hand' in n for n in by[1]['notes'])
-    assert set(by[2]['groups']) == set(ci.SKATER_GROUPS) and by[2]['new_overall'] > by[3]['new_overall'] + 5
-    assert 70 <= by[2]['new_overall'] <= 86 and 55 <= by[3]['new_overall'] <= 75
-    assert set(by[4]['groups']) == set(ci.GOALIE_GROUPS)
-    assert ci.overall_of('G', by[4]['groups']) == by[4]['new_overall']
-    assert 65 <= by[4]['new_overall'] <= 86
+    for w in (2, 3, 4):      # AHL numbers say little about NHL level: an overall only, low confidence, clipped
+        assert by[w]['tier'] == 'ahl' and by[w]['confidence'] == 'low' and by[w]['groups'] == {}
+        assert 62 <= by[w]['new_overall'] <= 80
     # Missing AHL raw data: kept unchanged, low confidence reason, not hidden or outside
     assert by[5]['status'] == 'skipped' and by[5]['confidence'] == 'low'
     assert by[5]['new_overall'] == 66 and by[5]['attrs'] == []
@@ -502,25 +501,23 @@ def test_plan_estimated_shapes_scope_nhl_ahl_and_counts():
     json.dumps(plan)
 
 
-def test_plan_estimated_goalie_high_save_and_low_gp_prior():
+def test_plan_estimated_ahl_goalies_are_rough_and_thin_samples_are_kept():
     world = FakeWorld([
         {'id': 1, 'first': 'Good', 'last': 'Starter', 'pos': 'G', 'club': 50, 'overall': 62},
-        {'id': 2, 'first': 'Weak', 'last': 'Backup', 'pos': 'G', 'club': 50, 'overall': 62},
         {'id': 3, 'first': 'Thin', 'last': 'Sample', 'pos': 'G', 'club': 50, 'overall': 68},
     ])
     gl = [_ahl_gl(1, 'Good Starter', gp=35, saves=920, shots=960, ga=50, minutes=2100.0, wins=26, so=4),
-          _ahl_gl(2, 'Weak Backup', gp=20, saves=420, shots=500, ga=80, minutes=1100.0, wins=3, so=0),
           _ahl_gl(3, 'Thin Sample', gp=2, saves=30, shots=34, ga=4, minutes=120.0, wins=1, so=0)]
     data = _data()
     data['ahl_stats'] = _ahl_data([], gl)
     plan = ci.plan_estimated(world, {}, data)
     by = {r['id']: r for r in plan['rows']}
-    assert by[1]['new_overall'] > by[2]['new_overall'] + 5
+    assert by[1]['tier'] == 'ahl' and by[1]['confidence'] == 'low' and 62 <= by[1]['new_overall'] <= 80
     assert by[3]['status'] == 'skipped' and by[3]['new_overall'] == 68 and by[3]['attrs'] == []
     assert by[3]['confidence'] == 'low' and 'AHL' in by[3]['reason']
 
 
-def test_plan_estimated_ahl_matches_accented_names_by_team_when_needed():
+def test_plan_estimated_ahl_matches_accented_names_by_team_when_needed(monkeypatch):
     world = FakeWorld([
         {'id': 1, 'first': 'Jean', 'last': 'Bélanger', 'pos': 'LD', 'club': 50, 'overall': 65},
     ], team_names={50: 'Laval', 51: 'Abbotsford'})
@@ -530,10 +527,13 @@ def test_plan_estimated_ahl_matches_accented_names_by_team_when_needed():
           _ahl_sk(11, 'Jean Belanger', 'D', team='ABB', gp=40, goals=15, assists=30, shots=140, pp=7, pm=20, pim=20)]
     data = _data()
     data['ahl_stats'] = _ahl_data(sk, [], teams=teams)
+    seen = []
+    real = ratings_model.rate_ahl
+    monkeypatch.setattr(ratings_model, 'rate_ahl', lambda rec, ref, S=None: (seen.append(rec), real(rec, ref, S))[1])
     plan = ci.plan_estimated(world, {}, data)
     row = plan['rows'][0]
     assert row['league'] == 'AHL' and row['status'] == 'change'
-    assert row['groups']['shoot'] < 75 and row['new_overall'] < 72     # matched the Laval low scorer, not Abbotsford's
+    assert seen[0]['ahl'][0]['team_code'] == 'LAV'                     # matched the Laval player, not Abbotsford's
 
 
 def test_nhl_missing_raw_and_picked_and_unplaced_are_kept():
@@ -552,10 +552,11 @@ def test_nhl_missing_raw_and_picked_and_unplaced_are_kept():
     bases = {'3': {'picked': True, 'start': 75, 'prior_g': {k: 80 for k in ci.SKATER_GROUPS}, 'written': 75}}
     plan = ci.plan_estimated(world, placed, data, bases=bases, edited={1})
     by = {r['id']: r for r in plan['rows']}
-    assert by[1]['confidence'] == 'low' and any('no NHL Edge' in n for n in by[1]['notes'])
+    assert by[1]['confidence'] in ('high', 'medium') and any('no NHL Edge' in n for n in by[1]['notes'])
     assert any('changed this player by hand' in n for n in by[1]['notes'])
-    assert by[2]['status'] == 'skipped' and by[2]['confidence'] == 'low'
-    assert 'no MoneyPuck' in by[2]['reason'] and by[2]['new_overall'] == 75 and by[2]['attrs'] == []
+    # no numbers yet: rated from the roster rating and age, low confidence, with the reason
+    assert by[2]['tier'] == 'prior' and by[2]['confidence'] == 'low' and by[2]['groups'] == {}
+    assert 'no NHL statistics yet' in by[2]['reason'] and by[2]['new_overall'] >= 75
     assert by[3]['status'] == 'skipped' and by[3]['groups'] == {k: 80 for k in ci.SKATER_GROUPS}
     assert by[4]['status'] == 'skipped' and by[4]['reason'] and world.ids() == {1, 2, 3, 4}
 

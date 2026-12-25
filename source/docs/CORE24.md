@@ -64,8 +64,8 @@ system said (`'URLError: ...'`, or `''`), for the log.
 | `create_options()` | choices and ranges for a new player, see Create |
 | `update_options()` | the switches of the update, see Update to today's NHL |
 | `overall_of(role, groups)` | `int`: the proven overall formula (`floor((sum(weights * groups) + 30) / 100)`, clipped 40-99; 791/799 exact and 799/799 within 1 on the 799-row snapshot); the only overall writer for the raw-stat engines |
-| `estimate_groups(record)` | `(groups or None, reason)`: raw-stat -> groups from one offline skater/goalie record (`cur`/`prev`/`prev2` features or raw season rows; see Ratings Model below); no network; honest `(None, reason)` when sources are missing |
-| `plan_estimated(world, placed, data, bases=None, edited=None)` | `FeedPlan` shape: raw-stat ratings plan against `world` from `sources.gather` data (`nhl`, `stats`, `ratings`, `moneypuck`, `ahl_stats`); rates every NHL and AHL player, leaves outside-scope players unchanged and counted separately; changes nothing and never fetches |
+| `estimate_groups(record, today=None)` | `(groups or None, reason)`: raw-stat -> groups from one offline skater/goalie record (`cur`/`prev`/`prev2` features or raw season rows; see Ratings Model below); no network; honest `(None, reason)` when sources are missing |
+| `plan_estimated(world, placed, data, bases=None, edited=None, today=None)` | `FeedPlan` shape: raw-stat ratings plan against `world` from `sources.gather` data (`nhl`, `stats`, `ratings`, `moneypuck`, `ahl_stats`); rates every NHL and AHL player, leaves outside-scope players unchanged and counted separately; changes nothing and never fetches |
 | `player_fields(group)` | the same field list `player()` gives, without values |
 
 `backups=None` means `%LOCALAPPDATA%\OvertimeNHL24\backups` (or `OT24_APP_DIR\backups`).

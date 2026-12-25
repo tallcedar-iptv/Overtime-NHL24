@@ -95,7 +95,7 @@ def test_ratings_file_is_not_exposed_or_read_by_runtime_code():
     assert not hasattr(core, 'load_ratings_feed')
     assert not hasattr(ci, 'load_ratings_feed')
     assert not hasattr(ci, 'plan_feed')
-    names = ('centre_ice.py', 'centre_ice_model.py', 'roster.py', 'update.py', '__init__.py', 'sources.py')
+    names = ('centre_ice.py', 'ratings_model.py', 'ratings_constants.py', 'roster.py', 'update.py', '__init__.py', 'sources.py')
     text = '\n'.join((ROOT / 'nhl24_core' / n).read_text(encoding='utf-8') for n in names)
     text += (ROOT / 'overtime_roster' / 'app' / 'rosterupdate_ctl.py').read_text(encoding='utf-8')
     text += (ROOT / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'patch.js').read_text(encoding='utf-8')

@@ -164,6 +164,7 @@
 .modal.gp-ratings-modal .gp-rrow.has { background: rgba(255, 255, 255, .02); }
 .modal.gp-ratings-modal .gp-rtag { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
 .modal.gp-ratings-modal .gp-rtag.high { color: var(--good); }
+.modal.gp-ratings-modal .gp-rtag.medium { color: var(--text-2); }
 .modal.gp-ratings-modal .gp-rtag.low { color: var(--caution); }
 .modal.gp-ratings-modal .gp-rtag.skipped { color: var(--text-3); }
 .modal.gp-ratings-modal .gp-rname { min-width: 0; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

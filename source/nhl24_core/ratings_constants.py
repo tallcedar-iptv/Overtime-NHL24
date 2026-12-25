@@ -32,6 +32,8 @@ GOALIE_GP_GATE = 10
 
 AHL_CLIP = (62, 80)
 
+AHL_MIN_GP = 5
+
 SKATER = {'F': {'features': ['g', 'xg', 'a1', 'a2', 'sog', 'hits', 'blk', 'tk', 'gv', 'pim', 'xgf', 'xga', 'gs', 'toi',
                     'xgpct', 'oz', 'fo', 'loghours', 'loghours3', 'toi3', 'pts3', 'e_speed', 'e_bursts60', 'e_shot',
                     'e_avgshot', 'e_has', 'age_young', 'age_old', 'height', 'weight', 'is_c'],
@@ -230,7 +232,10 @@ GOALIE = {'features': ['gsax_rate', 'sv', 'hd', 'reb', 'loggp', 'loggp3', 'start
           [0.0459, 0.1177, -0.2534]],
  'season_w': [0.6, 0.3, 0.1]}
 
-AHL = {'skater': {'features': ['loggp', 'sg', 'has_sg', 'g', 'a', 'sog', 'pm', 'pim', 'pts', 'age_young', 'age_old',
+AHL = {'skater': {'sg_lo': 69.08,
+            'sg_hi': 72.08,
+            'lift': 1.66,
+            'features': ['loggp', 'sg', 'has_sg', 'g', 'a', 'sog', 'pm', 'pim', 'pts', 'age_young', 'age_old',
                          'is_d'],
             'mu': [3.35562, 74.45443, 0.76415, 0.23057, 0.36091, 1.98246, 0.03866, 0.67234, 0.59147, 0.88848,
                    0.05464, 0.32075],
@@ -239,7 +244,10 @@ AHL = {'skater': {'features': ['loggp', 'sg', 'has_sg', 'g', 'a', 'sog', 'pm', '
             'intercept': 78.491,
             'coef': [-0.1119, 0.0436, -0.5378, -0.0078, 0.3451, 0.3025, -0.094, -0.3509, 0.2074, 0.3021, 0.0545,
                      0.0695]},
- 'G': {'features': ['loggp', 'sg', 'has_sg', 'sv', 'age_young', 'age_old'],
+ 'G': {'sg_lo': 71.7,
+       'sg_hi': 71.89,
+       'lift': 3.3,
+       'features': ['loggp', 'sg', 'has_sg', 'sv', 'age_young', 'age_old'],
        'mu': [3.10714, 73.84815, 0.83333, 0.9115, 2.39692, 0.0],
        'sd': [0.55383, 2.9838, 0.37268, 0.00682, 1.65435, 0.0],
        'intercept': 78.333,

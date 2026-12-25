@@ -28,7 +28,7 @@ RATINGS = [
      'type': 'Playmaker', 'overall': 70, 'new_overall': 70, 'confidence': 'skipped',
      'reason': 'no AHL statistics found for this player; prior rating kept', 'status': 'skipped', 'groups': {}, 'attrs': []},
 ]
-RATING_COUNTS = {'high': 1, 'low': 1, 'skipped': 1, 'changed': 1, 'nhl': 2, 'ahl': 1,
+RATING_COUNTS = {'high': 1, 'medium': 0, 'low': 1, 'skipped': 1, 'changed': 1, 'nhl': 2, 'ahl': 1,
                  'modeled': 3, 'nhl_ahl': 3, 'outside': 4, 'total': 7}
 
 
