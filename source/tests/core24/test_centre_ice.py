@@ -146,3 +146,59 @@ def test_snapshot_model_validation():
     postava = next(r for r in rows if r['picked'])
     assert postava['name'] == 'Michal Postava'
     assert ci.overall_of(postava['role'], postava['groups']) == postava['ovr']
+
+
+# --- attribute profile kept through the group mapping ---------------------------------------------------------------
+def _sniper_card():
+    card, _ = ci.attribute_targets('F', 'C', {g: 85 for g in ci.SKATER_GROUPS}, keep=0)
+    card = dict(card)
+    card.update(wristshotAccuracy=95, wristshotPower=92, slapshotAccuracy=78, slapshotPower=80,
+                fightingSkill=40, strength=88)
+    return card
+
+
+def test_flat_mapping_without_current_card_is_unchanged():
+    groups = {'shoot': 80, 'puck': 81, 'sense': 82, 'skate': 83, 'physical': 84, 'defense': 85}
+    flat, _ = ci.attribute_targets('F', 'C', groups)
+    for key, value in flat.items():
+        assert value == ci._clip_attr(groups[ci._SKATER_ATTR_GROUP[key]] + ci.SKATER_ATTR_OFFSET[key])
+    assert ci.attribute_targets('F', 'C', groups, _sniper_card(), keep=0)[0] == flat
+
+
+def test_profile_is_kept_and_group_means_are_unchanged():
+    card = _sniper_card()
+    groups = {'shoot': 88, 'puck': 84, 'sense': 84, 'skate': 84, 'physical': 80, 'defense': 80}
+    out, _ = ci.attribute_targets('F', 'C', groups, card)
+    assert out['wristshotAccuracy'] > out['slapshotAccuracy']
+    assert out['wristshotPower'] > out['slapshotPower']
+    assert out['fightingSkill'] < out['strength']
+    for group in ci.SKATER_GROUPS:
+        keys = [k for k, g in ci._SKATER_ATTR_GROUP.items() if g == group]
+        mean = sum(out[k] - ci.SKATER_ATTR_OFFSET[k] for k in keys) / len(keys)
+        assert abs(mean - groups[group]) <= 0.5, group
+
+
+def test_profile_gaps_are_capped_and_values_stay_in_range():
+    card = _sniper_card()
+    card['fightingSkill'] = 1
+    out, _ = ci.attribute_targets('F', 'C', {g: 98 for g in ci.SKATER_GROUPS}, card)
+    assert all(1 <= v <= 99 for v in out.values())
+    flat, _ = ci.attribute_targets('F', 'C', {g: 98 for g in ci.SKATER_GROUPS})
+    assert out['fightingSkill'] >= flat['fightingSkill'] - ci.PROFILE_MAX_GAP - 1
+
+
+def test_a_second_pass_on_its_own_output_asks_for_no_change():
+    groups = {'shoot': 88, 'puck': 84, 'sense': 83, 'skate': 86, 'physical': 79, 'defense': 81}
+    once, _ = ci.attribute_targets('F', 'C', groups, _sniper_card())
+    twice, _ = ci.attribute_targets('F', 'C', groups, once)
+    assert twice == once
+
+
+def test_goalie_profile_and_vision_gap_are_kept():
+    card, _ = ci.attribute_targets('G', 'G', {'reflex': 85, 'control': 85, 'athletics': 85}, keep=0)
+    card = dict(card, glovesideHigh=95, sticksideLow=78, vision=92)
+    out, _ = ci.attribute_targets('G', 'G', {'reflex': 88, 'control': 84, 'athletics': 80}, card)
+    assert out['glovesideHigh'] > out['sticksideLow']
+    assert out['vision'] > round(ci.VISION_MIX * 88 + (1 - ci.VISION_MIX) * 84)
+    twice, _ = ci.attribute_targets('G', 'G', {'reflex': 88, 'control': 84, 'athletics': 80}, out)
+    assert twice == out
