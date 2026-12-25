@@ -1144,6 +1144,9 @@ class SetupCtl(Part):
         if (state.get('applied') and state.get('root')
                 and os.path.normcase(os.path.abspath(str(state['root']))) == os.path.normcase(root)):
             return False
+        if state.get('applied') and any(isinstance(r, dict) and self._same_path(r.get('root'), root)
+                                        for r in state.get('roots') or []):
+            return False        # the button did this game folder too, whichever one it did last
         # A lasting problem for this same game folder is not retried by itself (it would start a full job on every
         # look); another folder, or the player's own Apply Utah update, tries again.
         if (state.get('state') == 'problem' and state.get('problem_root')

@@ -288,3 +288,15 @@ def test_an_automatic_success_clears_an_old_colour_problem_for_its_game(fresh, w
     settle(ctl)
     col = ctl.prefs['setup']['utah_colours']
     assert col.get('applied') and 'state' not in col and 'problem_root' not in col and 'last_problem' not in col, col
+
+
+@pytest.mark.colours
+def test_no_extra_automatic_colour_job_after_the_button_when_the_vram_game_was_not_last(fresh, web, monkeypatch):
+    home, _h, ctl, api = fresh
+    _all_three(home, ctl)
+    _games(monkeypatch, {'hilals': 'two', 'hajdeo': 'one', B.VRAM: 'two'})
+    monkeypatch.setattr(suite_engine, 'game_facts',
+                        lambda r: {'shape_ok': True, 'update_present': True, 'writable': True})
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.parts['setup']._utah_colours_need('/games/two') is False
