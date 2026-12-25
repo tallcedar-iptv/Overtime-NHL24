@@ -919,6 +919,14 @@ def _chunk(ctype, payload):
             + struct.pack('>I', zlib.crc32(ctype + payload) & 0xFFFFFFFF))
 
 
+FLAT = 6                                    # a channel that moves less than this is one plain value
+
+
+def is_flat(rgba):
+    """True when an RGBA picture is one plain colour: nothing to recognise in it."""
+    return all(max(plane) - min(plane) <= FLAT for plane in (rgba[c::4] for c in range(4)))
+
+
 def write_png(w, h, rgba):
     """8-bit RGBA PNG, filter 0 rows, zlib level 6."""
     w, h = int(w), int(h)

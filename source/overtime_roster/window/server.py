@@ -15,6 +15,8 @@ import os
 import queue
 import re
 import secrets
+import select
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -30,6 +32,7 @@ TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css'
 QUEUE = 64      # connections waiting to be taken: the page asks for its files at once (Python's 5 left it blank)
 PREVIEW_PREFIX = '/scorebug-preview/'
 LOGO_NAME = re.compile(r'^t(\d{1,4})\.png$')
+THUMB_NAME = re.compile(r'([0-9a-f]{16})\.png')
 
 
 def _loopback_host(handler):
@@ -117,9 +120,37 @@ def preview_etag(body):
     return '"' + hashlib.sha1(body).hexdigest()[:16] + '"'
 
 
-def preview_response(rel):
+def thumb_response(leaf, gone=None):
+    """tex-thumb/<key>.png: one small texture picture for the Textures grid; 404 with no body when there is none, 503
+    when too many are waiting. `no-cache`: the key is the slot's name, so the browser asks again (and gets a 304) after
+    the game files change."""
+    match = THUMB_NAME.fullmatch(leaf)
+    body = None
+    if match:
+        from ..app import suite_texthumb
+        try:
+            body = suite_texthumb.get(match.group(1), gone)
+        except suite_texthumb.Busy:
+            return 503, b'', 'text/plain', 'no-store'
+    if body is None:
+        return 404, b'', 'text/plain', 'no-store'
+    return 200, body, 'image/png', 'no-cache'
+
+
+def client_gone(handler):
+    """True when the browser has closed the request's connection (nobody is waiting for the answer)."""
+    try:
+        sock = handler.connection
+        return bool(select.select([sock], [], [], 0)[0]) and not sock.recv(1, socket.MSG_PEEK)
+    except (OSError, ValueError):
+        return True
+
+
+def preview_response(rel, gone=None):
     """(code, body, content_type, cache_control) for one /scorebug-preview/<rel> request."""
     rel = str(rel or '')
+    if rel.startswith('tex-thumb/'):
+        return thumb_response(rel[len('tex-thumb/'):], gone)
     if rel.startswith('logos/'):
         leaf = rel[len('logos/'):]
         if '/' in leaf or '\\' in leaf:
@@ -147,11 +178,12 @@ def preview_response(rel):
     return 200, body, ctype, preview_cache(rel, ext)
 
 
-def preview_reply(rel, if_none_match=''):
+def preview_reply(rel, if_none_match='', gone=None):
     """(code, body, content_type, cache_control, extra_headers) for the preview route: preview_response plus an ETag
-    on logos and a 304 when the browser already has them. Both servers (window and browser mode) use this."""
-    code, body, ctype, cache = preview_response(rel)
-    if code == 200 and str(rel or '').startswith(('logos/', 'images/')):
+    on logos and pictures and a 304 when the browser already has them. Both servers (window and browser mode) use
+    this."""
+    code, body, ctype, cache = preview_response(rel, gone)
+    if code == 200 and str(rel or '').startswith(('logos/', 'images/', 'tex-thumb/')):
         tag = preview_etag(body)
         if (if_none_match or '').strip() == tag:
             return 304, b'', ctype, cache, (('ETag', tag),)
@@ -207,8 +239,12 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path.startswith(PREVIEW_PREFIX):
             code, body, ctype, cache, extra = preview_reply(url.path[len(PREVIEW_PREFIX):],
-                                                            self.headers.get('If-None-Match') or '')
-            return self._send(code, body, ctype, extra=extra, cache=cache)
+                                                            self.headers.get('If-None-Match') or '',
+                                                            lambda: client_gone(self))
+            try:
+                return self._send(code, body, ctype, extra=extra, cache=cache)
+            except ConnectionError:         # the picture was no longer wanted
+                return None
         if url.path == '/api/events':
             token = parse_qs(url.query).get('token', [''])[0]
             if not secrets.compare_digest(token, self.server.token):
@@ -294,8 +330,12 @@ class PreviewHandler(BaseHTTPRequestHandler):
         if not url.path.startswith(PREVIEW_PREFIX):
             return self._send(404, b'not found')
         code, body, ctype, cache, extra = preview_reply(url.path[len(PREVIEW_PREFIX):],
-                                                        self.headers.get('If-None-Match') or '')
-        self._send(code, body, ctype, cache, extra)
+                                                        self.headers.get('If-None-Match') or '',
+                                                        lambda: client_gone(self))
+        try:
+            self._send(code, body, ctype, cache, extra)
+        except ConnectionError:             # the picture was no longer wanted
+            pass
 
     def do_POST(self):
         self._send(405, b'not allowed')

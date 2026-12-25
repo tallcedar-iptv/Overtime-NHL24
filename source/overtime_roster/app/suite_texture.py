@@ -371,7 +371,7 @@ def preview_png(root, index, slot, *, layer=0, oodle=None, progress=None, cancel
         scaled, w2, h2 = suite_image.schematic_scale(rgba, mw, mh, PREVIEW_SMALL_SIDE)
         png = suite_image.write_png(w2, h2, scaled)
     _progress(progress, 'Decoding texture…', 1, 1)
-    return {'png': png, 'w': w2, 'h': h2, 'note': PREVIEW_NOTE}
+    return {'png': png, 'w': w2, 'h': h2, 'note': PREVIEW_NOTE, 'flat': suite_image.is_flat(scaled)}
 
 
 def preview_data_url(root, index, slot, *, layer=0, oodle=None, progress=None, cancelled=None):
@@ -383,6 +383,7 @@ def preview_data_url(root, index, slot, *, layer=0, oodle=None, progress=None, c
         'h': out['h'],
         'note': out['note'],
         'png': out['png'],
+        'flat': out['flat'],
     }
 
 

@@ -22,7 +22,7 @@ import jobwait
 import fake_gen4b
 from overtime_roster.app import (about, paths, patch_ctl, procs, suite_bc, suite_common, suite_ctl,
                                  suite_engine, suite_gen4b, suite_image, suite_legacy, suite_modlib,
-                                 suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texture,
+                                 suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texthumb, suite_texture,
                                  suite_update)
 from overtime_roster.app.controller import Busy
 from overtime_roster.window import main as app_main
@@ -348,7 +348,7 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
                                 'suite_teams', 'suite_mods', 'suite_package'}
     assert all(k.startswith('suite') for k in part.SLICES)
     base = {'suite_page', 'suite_refresh', 'suite_cancel', 'suite_open_folder', 'suite_setting',
-            'suite_pick_setting', 'suite_tex_list', 'suite_tex_search', 'suite_tex_pick',
+            'suite_pick_setting', 'suite_tex_list', 'suite_tex_browse', 'suite_tex_pick',
             'suite_tex_layer', 'suite_tex_export', 'suite_tex_replace_pick', 'suite_tex_replace_path',
             'suite_tex_clear', 'suite_tex_add_mod', 'suite_scorebug_style', 'suite_scorebug_set',
             'suite_scorebug_reset', 'suite_scorebug_teams', 'suite_scorebug_colour',
@@ -392,7 +392,7 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
     assert 'Tallcedar-native' not in game['shared_with']  # nothing shares this temp root unless named
 
     assert set(view(app, 'suite_textures')) == {
-        'scan', 'query', 'count', 'rows', 'truncated', 'picked', 'replacement', 'exported',
+        'scan', 'gen', 'picked', 'replacement', 'exported',
         'mod_name', 'mod_names', 'can', 'busy'}
     assert set(view(app, 'suite_textures')['scan']) == {
         'state', 'done', 'total', 'error', 'key', 'skipped', 'note'}
@@ -562,6 +562,10 @@ def test_job_clears_progress_line_when_work_ends_without_a_final_say(make_app, t
     assert ctl.status['text'] == '' and ctl.status['progress'] is None
 
 
+def tex_rows(app):
+    return call(app, 'suite_tex_browse')['rows']
+
+
 def test_textures_scan_search_pick_export_and_mod(tmp_path, make_app, monkeypatch):
     root = _texture_root(tmp_path)
     app = make_app(root)
@@ -572,15 +576,15 @@ def test_textures_scan_search_pick_export_and_mod(tmp_path, make_app, monkeypatc
     settle(ctl)
     s = view(app, 'suite_textures')
     assert s['scan']['state'] == 'ready'
-    assert [r['slot'] for r in s['rows']] == ['content/demo']
-    assert s['count'] == 1 and s['rows'][0]['fmt'] == 'bc1' and s['rows'][0]['w'] == 16
+    found = call(app, 'suite_tex_browse', {})
+    assert found['ready'] and found['gen'] == s['gen'] == 1
+    assert [r['slot'] for r in found['rows']] == ['content/demo']
+    assert found['total'] == 1 and found['rows'][0]['fmt'] == 'bc1' and found['rows'][0]['w'] == 16
     assert s['scan']['key'] and s['scan']['skipped'] == {'not_texture': 0, 'damaged': 0, 'oodle': 0}
     assert s['can']['scan'] is True   # rescanning after a ready/partial scan is allowed
-    call(app, 'suite_tex_search', 'demo')
-    assert view(app, 'suite_textures')['count'] == 1
-    call(app, 'suite_tex_search', 'nothing-here')
-    assert view(app, 'suite_textures')['count'] == 0 and view(app, 'suite_textures')['rows'] == []
-    call(app, 'suite_tex_search', '')
+    assert call(app, 'suite_tex_browse', {'text': 'demo'})['total'] == 1
+    nothing = call(app, 'suite_tex_browse', {'text': 'nothing-here'})
+    assert nothing['total'] == 0 and nothing['rows'] == []
     assert call(app, 'suite_tex_pick', 'missing/slot') == {'error': 'Pick a texture slot first.'}
     assert call(app, 'suite_tex_pick', 'content/demo') == {'ok': True}
     assert view(app, 'suite_textures')['picked']['loading'] is True
@@ -660,20 +664,17 @@ def test_textures_lock_consistency_and_progress_ratio(tmp_path, make_app, monkey
     assert call(app, 'suite_tex_list') == {'ok': True}
     assert entered.wait(5)
     mid = view(app, 'suite_textures')
-    assert mid['scan']['state'] == 'scanning' and mid['rows'] == [] and mid['count'] == 0
+    assert mid['scan']['state'] == 'scanning' and tex_rows(app) == [] and call(app, 'suite_tex_browse')['ready'] is False
     violations = []
     stop = threading.Event()
 
     def reader():
         while not stop.is_set():
             snap = view(app, 'suite_textures')
-            st = snap['scan']['state']
-            if st == 'ready':
-                if not (snap['count'] == len(snap['rows']) == snap['scan']['done'] == 1):
-                    violations.append(('ready-mixed', snap['scan'], snap['count'], len(snap['rows'])))
-            elif st == 'scanning':
-                if snap['rows'] or snap['count']:
-                    violations.append(('scanning-old', snap['rows'], snap['count']))
+            found = call(app, 'suite_tex_browse')
+            # the list is never there before the scan says it is, and never missing once it says so
+            if snap['scan']['state'] == 'ready' and not (found['total'] == len(found['rows']) == 1):
+                violations.append(('ready-mixed', snap['scan'], found))
     t = threading.Thread(target=reader)
     t.start()
     release.set()
@@ -1784,16 +1785,16 @@ def test_texture_scan_retry_after_error_and_reset_on_oodle_change(tmp_path, make
     settle(ctl)
     tv = view(app, 'suite_textures')
     assert tv['scan']['state'] == 'error' and tv['scan']['error'] == 'The test scan failed on purpose.'
-    assert tv['can']['scan'] is True and tv['rows'] == []
+    assert tv['can']['scan'] is True and tex_rows(app) == []
     # The retry control works and rescans to ready.
     assert call(app, 'suite_tex_list') == {'ok': True}
     settle(ctl)
     tv = view(app, 'suite_textures')
-    assert tv['scan']['state'] == 'ready' and len(tv['rows']) == 1 and tv['can']['scan'] is True
+    assert tv['scan']['state'] == 'ready' and len(tex_rows(app)) == 1 and tv['can']['scan'] is True
     # Changing the Oodle setting resets the texture scan so the user can rescan with the new DLL.
     assert call(app, 'suite_setting', 'oodle', '') == {'ok': True}
     tv = view(app, 'suite_textures')
-    assert tv['scan']['state'] == 'idle' and tv['rows'] == [] and tv['can']['scan'] is True
+    assert tv['scan']['state'] == 'idle' and tex_rows(app) == [] and tv['can']['scan'] is True
 
 
 def test_texture_add_mod_allows_default_blank_name_and_meta_typed_picker(tmp_path, make_app, monkeypatch):
@@ -1802,7 +1803,7 @@ def test_texture_add_mod_allows_default_blank_name_and_meta_typed_picker(tmp_pat
     part, host, ctl = app['part'], app['host'], app['ctl']
     assert call(app, 'suite_tex_list') == {'ok': True}
     settle(ctl)
-    slot = view(app, 'suite_textures')['rows'][0]['slot']
+    slot = tex_rows(app)[0]['slot']
     assert call(app, 'suite_tex_pick', slot) == {'ok': True}
     settle(ctl)
     png = tmp_path / 'repl.png'
@@ -1821,23 +1822,29 @@ def test_texture_add_mod_allows_default_blank_name_and_meta_typed_picker(tmp_pat
     assert tv['meta']['loaded'] is True and tv['meta']['path'] == str(meta_file)
 
 
-def test_suite_detects_toc_cas_change_on_view_clears_caches_and_rechecks(tmp_path, make_app):
+def test_suite_detects_toc_cas_change_on_view_clears_caches_and_rechecks(tmp_path, make_app, monkeypatch):
     root = _texture_root(tmp_path, 'drift')
     app = make_app(root)
     part, ctl = app['part'], app['ctl']
     assert call(app, 'suite_tex_list') == {'ok': True}
     settle(ctl)
-    assert view(app, 'suite_textures')['rows']
+    assert tex_rows(app)
     s0 = view(app)
     assert s0['game']['checked'] is True and s0['game']['check_needed'] is False
     assert s0['check_state'] == 'confirmed' and s0['can']['refresh'] is False
     cas = next(root.rglob('*.cas'))
     cas.write_bytes(cas.read_bytes() + b'X')
+    pushed = []
+    monkeypatch.setattr(ctl.host, 'changed', lambda *names: pushed.extend(names))
     s1 = view(app)
+    assert 'suite_textures' in pushed                       # an open Textures page must drop its pictures too
+    pushed.clear()
+    part.build_changed()
+    assert 'suite_textures' in pushed
     assert s1['game']['checked'] is False and s1['game']['check_needed'] is True
     assert s1['check_state'] == 'needed' and s1['can']['refresh'] is True
     tv = view(app, 'suite_textures')
-    assert tv['rows'] == [] and tv['scan']['state'] == 'idle'
+    assert tex_rows(app) == [] and tv['scan']['state'] == 'idle'
     assert call(app, 'suite_refresh') == {'ok': True}
     settle(ctl)
     s2 = view(app)
@@ -1851,7 +1858,7 @@ def test_mods_changed_hook_clears_suite_caches_and_sets_sync_note(tmp_path, make
     part, ctl = app['part'], app['ctl']
     assert call(app, 'suite_tex_list') == {'ok': True}
     settle(ctl)
-    assert view(app, 'suite_textures')['rows']
+    assert tex_rows(app)
     with ctl.lock:
         part.backups_cache = {'entries': [{'dir': 'ghost'}], 'problem': ''}
     part.on_mods_changed('installed')
@@ -1859,7 +1866,7 @@ def test_mods_changed_hook_clears_suite_caches_and_sets_sync_note(tmp_path, make
     assert s['message'] == 'Mod package installed; Suite synced to current game files.'
     assert s['game']['check_needed'] is True and s['check_state'] == 'needed'
     tv = view(app, 'suite_textures')
-    assert tv['rows'] == [] and tv['scan']['state'] == 'idle'
+    assert tex_rows(app) == [] and tv['scan']['state'] == 'idle'
     with ctl.lock:
         assert part.index_cache is None and part.slots == []
         assert not any(e.get('dir') == 'ghost'
@@ -1925,3 +1932,86 @@ def test_keep_image_holds_at_most_eight_pictures_and_reuses_a_known_one():
         server.keep_image(b'\x89PNG-%d' % n)
     assert len(server._IMAGES) <= 8
     assert server.preview_reply(first)[0] == 404
+
+
+def test_texture_browse_answers_small_slices(tmp_path, make_app):
+    root = _texture_root(tmp_path)
+    app = make_app(root)
+    part, ctl = app['part'], app['ctl']
+    before = call(app, 'suite_tex_browse', {'text': 'demo'})
+    assert before['ready'] is False and before['rows'] == [] and before['total'] == 0
+    call(app, 'suite_tex_list')
+    settle(ctl)
+    every = call(app, 'suite_tex_browse')
+    row = every['rows'][0]
+    assert set(row) == set(suite_ctl.TEX_ROW_FIELDS)
+    assert set(every['facets']) == {'cats', 'groups', 'teams'}
+    assert every['suggest'] == [] and all(isinstance(c['pics'], list) for c in every['facets']['cats'])
+    assert 'pics' not in call(app, 'suite_tex_browse', {'text': 'demo'})['facets']['cats'][0]     # tiles only
+    assert part.catalog.by_key(row['key'])['slot'] == row['slot']
+    # what the page sends is cleaned: wrong kinds of value fall back, sizes stay in range, unknown names are ignored
+    odd = call(app, 'suite_tex_browse', {'offset': 'x', 'limit': 10 ** 9, 'team': None, 'junk': 1})
+    assert odd['offset'] == 0 and odd['total'] == 1
+    assert call(app, 'suite_tex_browse', {'offset': 1})['rows'] == []
+    root_out, index, slot_row, parts = part.texture_thumb_source(row['key'])
+    assert parts(slot_row) == ([], None)
+    assert slot_row['slot'] == row['slot'] and slot_row['index_key'] == part.slots_key and root_out and index
+    assert part.texture_thumb_source('0' * 16) is None
+    assert 'rows' not in view(app, 'suite_textures')       # the list stays out of the pushed state
+
+
+def test_texture_thumbnails_follow_the_scanned_list(tmp_path, make_app, monkeypatch):
+    sources = []
+    monkeypatch.setattr(suite_texthumb, 'set_source', sources.append)
+    app = make_app(_texture_root(tmp_path))
+    part, ctl = app['part'], app['ctl']
+    view(app, 'suite_textures')
+    assert sources == []                                   # nothing before the player scans
+    call(app, 'suite_tex_list')
+    settle(ctl)
+    assert sources == [None, part.texture_thumb_source]
+    key = call(app, 'suite_tex_browse')['rows'][0]['key']
+    root, index, row, _parts = sources[-1](key)
+    png = suite_texthumb.thumb_png(root, index, row)       # the looked up row is enough to make the picture
+    assert png.startswith(suite_image.PNG_SIG)
+    call(app, 'suite_setting', 'oodle', '')                # the list goes, so the lookup answers nothing
+    assert sources[-1](key) is None
+
+
+def test_a_picture_picked_during_a_preview_is_the_one_shown_next(tmp_path, make_app, monkeypatch):
+    app = make_app(_texture_root(tmp_path))
+    part, ctl = app['part'], app['ctl']
+    call(app, 'suite_tex_list')
+    settle(ctl)
+    row = part.slots[0]
+    with ctl.lock:
+        part.slots = [row] + [dict(row, slot=f'content/other{n}') for n in (1, 2)]
+    started, release, made = threading.Event(), threading.Event(), []
+
+    def slow(root, index, slot, **_more):
+        made.append(slot)
+        started.set()
+        assert release.wait(10)
+        return {'url': 'data:' + slot, 'w': 1, 'h': 1, 'note': '', 'png': b''}
+
+    monkeypatch.setattr(suite_ctl.suite_texture, 'preview_data_url', slow)
+    call(app, 'suite_tex_pick', 'content/demo')
+    assert started.wait(5)
+    assert call(app, 'suite_tex_pick', 'content/other1') == {'ok': True}
+    assert call(app, 'suite_tex_pick', 'content/other2') == {'ok': True}
+    now = view(app, 'suite_textures')['picked']                   # at once, so export and Add mean this one
+    assert now['slot'] == 'content/other2' and now['loading'] is True and now['preview'] is None
+    release.set()
+    deadline = time.monotonic() + 10
+    while (ctl.busy or part.picked['loading']) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert made == ['content/demo', 'content/other2']             # the one passed over is not made
+    now = view(app, 'suite_textures')['picked']
+    assert now['slot'] == 'content/other2' and now['preview']['url'] == 'data:content/other2' and not now['problem']
+    # another kind of job still refuses a pick
+    gate = threading.Event()
+    part._job('export', 'Exporting', gate.wait)
+    assert 'error' in call(app, 'suite_tex_pick', 'content/demo')
+    assert part.picked['slot'] == 'content/other2'
+    gate.set()
+    settle(ctl)
