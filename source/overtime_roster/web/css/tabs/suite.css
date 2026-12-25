@@ -171,11 +171,13 @@
 .tab-suite .cm-texsplit { display: grid; grid-template-columns: minmax(104px, 150px) minmax(0, 1fr); gap: 10px;
   flex: 1; min-height: 0; }
 .tab-suite .cm-teamlist, .tab-suite .cm-texmain { min-height: 0; overflow-y: auto; }
-.tab-suite .cm-teamlist { display: flex; flex-direction: column; gap: 1px; padding-right: 4px;
+.tab-suite .cm-teamlist { display: flex; flex-direction: column; gap: 1px; padding-right: 4px; overflow-x: hidden;
   border-right: 1px solid var(--line); }
 .tab-suite .cm-team { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px;
   border: 0; background: transparent; color: var(--text-soft); font: inherit; font-size: 13px; text-align: left;
   padding: 2px 8px; cursor: pointer; }
+.tab-suite .cm-team span { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.tab-suite .cm-teamlist .field-label { flex: none; }
 .tab-suite .cm-team i, .tab-suite .cm-group i { font-style: normal; font-size: 11.5px; color: var(--text-3); }
 .tab-suite .cm-texmain { display: flex; flex-direction: column; gap: 8px; padding: 2px 4px 4px 2px; }
 .tab-suite .cm-texmain > * { flex: none; }
@@ -213,3 +215,4 @@
 .compact .tab-suite .cm-grid { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
 .compact .tab-suite .cm-texsplit { grid-template-columns: 112px minmax(0, 1fr); }
 .compact .tab-suite .cm-tile { min-height: 58px; }
+.compact .tab-suite .cm-groups { max-height: 62px; overflow-y: auto; }      /* two lines, so pictures stay in view */

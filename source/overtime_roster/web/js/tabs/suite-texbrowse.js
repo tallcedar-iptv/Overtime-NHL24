@@ -11,6 +11,7 @@ const START = { cat: '', group: '', team: '', text: '', maps: false };
 let memory = { ...START };
 const names = { cat: {}, group: {}, team: {} };   // id -> label, so a choice keeps its name while a list is asked for
 
+const NHL = /^[A-Z]{3}$/;     // the catalog's NHL team ids; other leagues have longer ones and come after
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 const leaf = (slot) => slot.slice(slot.lastIndexOf('/') + 1);
 
@@ -195,10 +196,12 @@ export default function TextureBrowser({ u, previewBase }) {
       <div class="cm-teamlist" data-zone="teams" role="group" aria-label="Team">
         <div class="field-label">Team</div>
         ${teamButton('', 'All teams')}
-        ${teams.map((t) => teamButton(t.id, t.label, t.count))}
+        ${teams.map((t, i) => [
+          i > 0 && NHL.test(teams[i - 1].id) && !NHL.test(t.id) && html`<div key="others" class="field-label">Other leagues</div>`,
+          teamButton(t.id, t.label, t.count)])}
       </div>
       <div class="cm-texmain" data-zone="main" ref=${main}>
-        ${teamName === 'Utah' && html`<div class="cm-note">Utah uses the game's old Arizona team files, so their file names say arizona or t22.</div>`}
+        ${(filt.team === 'UTA' || filt.team === 'arizona') && html`<div class="cm-note">Utah uses the game's old Arizona team files, so their file names say arizona or t22.</div>`}
         ${chips && html`<div class="cm-groups" role="group" aria-label="Narrow down">
           ${filt.cat && html`<button type="button" data-nav class=${cls('cm-group', !filt.group && 'on')}
             aria-pressed=${!filt.group} onClick=${() => change({ group: '' })}>All</button>`}
