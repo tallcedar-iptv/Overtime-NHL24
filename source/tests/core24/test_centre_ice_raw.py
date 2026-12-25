@@ -481,7 +481,8 @@ def test_plan_estimated_shapes_scope_nhl_ahl_and_counts():
     assert plan['feed']['row_count'] == 5 and plan['feed']['total_rows'] == 7 and plan['feed']['outside'] == 2
     by = {r['id']: r for r in plan['rows']}
     assert set(by[1]) == {'id', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
-                          'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes'}
+                          'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes',
+                          'start'}
     assert set(by[1]['groups']) == set(ci.SKATER_GROUPS)
     assert by[1]['status'] == 'change' and by[1]['new_overall'] == ci.overall_of('F', by[1]['groups'])
     assert any('changed this player by hand' in n for n in by[1]['notes'])

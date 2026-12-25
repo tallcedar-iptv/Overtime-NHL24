@@ -42,6 +42,11 @@ const MODES = [
   { value: 'ratings', label: 'Roster + ratings', title: "Today's NHL rosters and lines plus ratings for every NHL and AHL player from raw stats." },
 ];
 
+const RATING_MODELS = [
+  { value: 'centre_ice', label: 'Calibrated', title: 'The calibrated preset (the ratings so far).' },
+  { value: 'realistic', label: 'Realistic (beta)', title: 'NHL skaters from three seasons of stats with per-stat shrinkage, centres, wingers and defencemen apart, an age curve and a blend with the card. Goalies and AHL players use the calibrated preset.' },
+];
+
 const n0 = (v) => (Number(v) || 0).toLocaleString('en');
 const scopeText = (c) => `${n0(c.total)} roster players evaluated: ${n0(c.modeled)} NHL/AHL modelled ` +
   `(${n0(c.nhl)} NHL, ${n0(c.ahl)} AHL), ${n0(c.outside)} other leagues unchanged`;
@@ -179,6 +184,14 @@ function RosterCard({ u, save, go }) {
         <span class="small-note">${u.mode.ratings
             ? "Today's NHL rosters and lines plus ratings for every NHL and AHL player from raw stats (MoneyPuck.com, NHL Edge, NHL.com, AHL). Already applied? Check says the roster is up to date."
             : "Today's NHL rosters and lines only. Existing ratings stay as they are."}</span>
+      </div>`}
+      ${u.mode && u.mode.ratings && html`<div class="gp-mode">
+        <span class="field-label">Ratings model</span>
+        <${Segmented} options=${RATING_MODELS} value=${u.rating_model || 'centre_ice'} disabled=${busy}
+          onChange=${(v) => call('rosterupdate_rating_model', v)}/>
+        <span class="small-note">${u.rating_model === 'realistic'
+            ? 'Realistic (beta): each changed player also shows what the calibrated preset would give. Press Check after switching.'
+            : 'Calibrated: the preset used so far.'}</span>
       </div>`}
       <div class="gp-layers-head">
         <span class="field-label">What the update puts in</span>

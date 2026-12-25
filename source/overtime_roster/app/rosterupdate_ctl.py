@@ -21,7 +21,8 @@ from .registry import Part
 from .shell import friendly_date
 
 ELSEWHERE = 'Other clubs'
-RATING_MODEL = 'centre_ice'
+RATING_MODEL = 'centre_ice'            # the default preset; the player can pick another (rosterupdate_rating_model)
+RATING_MODELS = ('centre_ice', 'realistic')
 WORDS = {'moves': 'on the move', 'create': 'new', 'releases': 'leaving', 'numbers': 'numbers', 'letters': 'letters',
          'lines': 'lines', 'ahl': 'AHL moves', 'ahl_create': 'new in the AHL', 'ratings': 'rating changes'}
 
@@ -37,7 +38,7 @@ class Stopped(Exception):
 class RosterUpdateCtl(Part):
     SLICES = {'rosterupdate': 'view', 'rosterupdate_list': 'list_view', 'rosterupdate_ratings': 'ratings_view'}
     CALLS = {'rosterupdate_check': 'check', 'rosterupdate_cancel': 'cancel', 'rosterupdate_option': 'set_option',
-             'rosterupdate_mode': 'set_mode', 'rosterupdate_club': 'pick_club', 'rosterupdate_pick': 'pick',
+             'rosterupdate_mode': 'set_mode', 'rosterupdate_rating_model': 'set_rating_model', 'rosterupdate_club': 'pick_club', 'rosterupdate_pick': 'pick',
              'rosterupdate_take': 'take_conflict', 'rosterupdate_list': 'open_list',
              'rosterupdate_ratings': 'open_ratings', 'rosterupdate_apply': 'apply',
              'rosterupdate_run': 'run', 'rosterupdate_undo': 'undo'}
@@ -55,7 +56,7 @@ class RosterUpdateCtl(Part):
         p = self._prefs()
         if not isinstance(p, dict) or not p:
             return
-        keep = {'mode', 'options', 'bases', 'done', 'version'}
+        keep = {'mode', 'options', 'bases', 'done', 'version', 'rating_model'}
         stale = bool(set(p) - keep)
         old_version = p.get('version') or 1
         if old_version < 2:
@@ -140,6 +141,26 @@ class RosterUpdateCtl(Part):
         self._push()
         return None
 
+    def rating_model(self):
+        value = self._prefs().get('rating_model')
+        return value if value in RATING_MODELS else RATING_MODEL
+
+    def set_rating_model(self, value):
+        """Pick the ratings preset: 'centre_ice' (the calibrated Centre Ice preset) or 'realistic' (beta)."""
+        if value not in RATING_MODELS:
+            return {'error': 'There is no such ratings model.'}
+        if self.ctl.busy:
+            return self._refuse(f'Wait for this to finish first: {self.ctl.busy}')
+        if value == self.rating_model():
+            self._push()
+            return None
+        self._remember(rating_model=value)
+        self.skip, self.take = set(), set()
+        self.problem = ''
+        self.plan = None                  # a new preset needs a new Check; nothing is fetched here
+        self._push()
+        return None
+
     def _state(self):
         """What tells one state of the open roster from another. Under ctl.lock."""
         s = self.ctl.session
@@ -202,7 +223,7 @@ class RosterUpdateCtl(Part):
                 if fresh:
                     sources = core.open_folder(folder).preview_update(
                         options, refresh=True, progress=progress, bases=bases,
-                        rating_model=RATING_MODEL)['sources']
+                        rating_model=self.rating_model())['sources']
                 with c.lock:
                     self._compare(session, options, sources)
                 return True
@@ -224,7 +245,7 @@ class RosterUpdateCtl(Part):
     def _compare(self, session, options, sources=None):
         """Compare the open roster with what is downloaded. Under ctl.lock, in a job."""
         plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session),
-                                             rating_model=RATING_MODEL)
+                                             rating_model=self.rating_model())
         plan['sources'] = sources or (self.plan or {}).get('sources') or plan['sources']
         plan['when'], plan['state'] = time.time(), self._state()
         self.plan = plan
@@ -403,7 +424,7 @@ class RosterUpdateCtl(Part):
             try:
                 sources = core.open_folder(session.folder).preview_update(
                     options, refresh=True, progress=progress, bases=bases,
-                    rating_model=RATING_MODEL)['sources']
+                    rating_model=self.rating_model())['sources']
                 with c.lock:
                     self._compare(session, options, sources)
                     plan = self.plan
@@ -535,7 +556,7 @@ class RosterUpdateCtl(Part):
             mode = {'ratings': m == 'ratings'}
             out = {'roster': {'id': s.slot, 'name': s.name, 'place': s.label} if s else None, 'busy': bool(c.busy),
                    'run': {'kind': self.running, 'can_cancel': self.running in ('check', 'run')} if self.running else None,
-                   'mode': mode,
+                   'mode': mode, 'rating_model': self.rating_model(),
                    'switches': [{'key': o['key'], 'title': o['label'], 'sub': o['note'], 'source': o['source'],
                                  'on': options[o['key']] and (o['key'] != 'ahl_create' or options['ahl']),
                                  'locked': o['key'] == 'ahl_create' and not options['ahl']}

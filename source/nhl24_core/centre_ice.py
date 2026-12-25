@@ -957,6 +957,7 @@ def plan_estimated(world, placed, data, bases=None, edited=None):
                 stored_ovr = int(round(p['ovr']))
             if isinstance(p.get('gp'), (int, float)) and not isinstance(p.get('gp'), bool):
                 gp_override = p['gp']
+        base['start'] = start
         if picked:
             groups = stored_groups
             want = GOALIE_GROUPS if grp == 'G' else SKATER_GROUPS

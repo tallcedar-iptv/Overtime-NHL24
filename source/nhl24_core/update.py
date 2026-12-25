@@ -681,14 +681,16 @@ class Run:
             lineups.refill(world, number, self.hurt.get(number, ()))
 
     def _ratings(self):
-        """Raw-stat ratings model (centre_ice.plan_estimated). Every NHL and AHL player in the open roster is
+        """Raw-stat ratings model (ratings_model.plan: the Centre Ice preset, or the realistic model when
+        rating_model is 'realistic'). Every NHL and AHL player in the open roster is
         planned; changed players have their card attributes written and the proven overall written straight to hFLF
         as one tickable change. Players outside the model scope were counted separately and not touched; any player
         whose raw data is missing or too thin keeps his prior/start rating with a low-confidence reason."""
         world = self.world
-        from . import centre_ice
+        from . import ratings_model
+        preset = self.rating_model if self.rating_model in ratings_model.PRESETS else ratings_model.DEFAULT_PRESET
         try:
-            plan = centre_ice.plan_estimated(world, self.place, self.data, bases=self.bases)
+            plan = ratings_model.plan(world, self.place, self.data, bases=self.bases, preset=preset)
         except (KeyError, TypeError, ValueError, AttributeError) as e:  # a roster this does not read: fail closed
             self.notes.append(f'Ratings model skipped: {e}. Nothing in it was changed.')
             return
