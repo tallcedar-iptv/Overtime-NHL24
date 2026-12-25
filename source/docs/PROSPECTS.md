@@ -52,10 +52,18 @@ Apply and Undo.
 The data may hold classes from 2027 to 2035; each is draft eligible under its own year. A record with only a published
 birth year keeps `birth_date` null, sets `birth_year` and is flagged `birth_year_only`; `birth_for_game()` gives the
 estimate (July 1) to anything that needs a date, and says that it is one. A player of 16 or younger with no games, fewer
-than 10 a season, or a league that has no NHLe factor (youth hockey) is rated on age and ranking only: current 40 to 52,
-peak 60 to 76, low likelihood. A youth league season never counts for a player of 16 or younger.
+than 10 a season, or a league that has no NHLe factor (youth hockey) is rated on his place only, with a low likelihood.
+So is an older player with fewer than 10 games who has a place. The place is his NHL pick, else his mean rank on the
+public lists, else his junior draft pick. A player of 16 or younger who does have readable stats is rated half on them
+and half on his place, never above the top of his class. The further away the draft, the lower the top.
 
-Model version: `prospects-0.2`; features version: `1.0.0`. Inputs are up to two regular seasons of box-score data
+A junior draft pick (`junior_draft`) is evidence of its own and never part of the consensus rank. Pick p counts as about
+place 3p, stretched a little for the WHL and QMJHL by their public scoring factors and more for import picks, and it
+carries half the bonus of a ranking. A player on no list and picked by nobody stops at 66 overall and 78 peak; a
+defenceman or goalie outside the first 32 places stays under the Elite role. A league with no factor counts as a weak
+one. All of these numbers (`PLACE_*`, `JUNIOR_*`, `NO_PLACE_*`) are set by hand, not fitted to results.
+
+Model version: `prospects-0.2.1`; features version: `1.0.0`. Inputs are up to two regular seasons of box-score data
 (GP/G/A/points), league NHLe factor, age, height/weight, draft slot and consensus ranking, and optional WJC
 roster/played flags. The model is deliberately conservative and flags low confidence; it does not pretend to replace
 the calibrated NHL/AHL Centre Ice ratings model, and NHL/AHL roster players are out of scope (`centre_ice` owns them).

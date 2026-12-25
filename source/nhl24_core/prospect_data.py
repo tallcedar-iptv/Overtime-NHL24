@@ -35,6 +35,7 @@ LEAGUE_ID_TO_MODEL = {
     'usntdp_u18': 'NTDP', 'j20_nationell': 'SWEDEN_J20', 'u20_sm_sarja': 'FINLAND_U20',
     'del': 'DEL', 'icehl': 'ICEHL', 'slovak': 'SLOVAK', 'nahl': 'NAHL', 'bchl': 'BCHL',
     'echl': 'ECHL', 'usports': 'USPORTS', 'ncaa_atlantic': 'NCAA_ATLANTIC', 'czech_u20': 'CZECH_U20',
+    'u18_nationell': 'SWEDEN_U18', 'u18_sm_sarja': 'FINLAND_U18', 'mestis': 'MESTIS', 'ajhl': 'AJHL',
 }
 # Other spellings of a schema league_id (or a league_name) that people and sources use.  Without these a
 # hand-filled 'lhjmq' (the QMJHL's French name) or 'Liiga' fell through to the UNKNOWN NHLe factor.
@@ -54,6 +55,7 @@ LEAGUE_ID_ALIASES = {
     'u20_sm_liiga': 'u20_sm_sarja', 'finland_u20': 'u20_sm_sarja', 'u20_smsarja': 'u20_sm_sarja',
     'hockeyallsvenskan': 'allsvenskan', 'ice_hockey_league': 'icehl', 'ebel': 'icehl', 'win2day_icehl': 'icehl',
     'slovakia': 'slovak', 'tipos_extraliga': 'slovak',
+    'swe_j18_nationell': 'u18_nationell', 'j18_nationell': 'u18_nationell', 'j18': 'u18_nationell',
 }
 # One NHLe table: the model's.  This used to be a copy with four extra leagues, so the derived features and the
 # model disagreed for MHL/VHL/Slovak/ICEHL players.
@@ -436,6 +438,27 @@ def _model_seasons(prospect):
     return out
 
 
+JUNIOR_LEAGUES = ('OHL', 'WHL', 'QMJHL', 'CHL_IMPORT')
+_JUNIOR_LIST_RE = re.compile(r'^(ohl|whl|qmjhl|lhjmq|chl_import)_draft_([0-9]{4})$')
+
+
+def junior_draft_list(source_id):
+    """(league, year) when a rankings source is really a junior league's own draft, such as whl_draft_2026."""
+    m = _JUNIOR_LIST_RE.match(str(source_id or '').strip().lower())
+    return ({'lhjmq': 'QMJHL'}.get(m[1], m[1].upper()), int(m[2])) if m else None
+
+
+def scout_ranks(prospect):
+    """{source_id: rank} of the public draft lists he is on; a junior league draft is not one."""
+    out = {}
+    for r in prospect.get('rankings', []):
+        rank = r.get('rank')
+        if isinstance(rank, int) and not isinstance(rank, bool) and rank > 0 \
+                and not junior_draft_list(r.get('source_id')):
+            out[r.get('source_id')] = rank
+    return out
+
+
 def canonical_to_model_player(prospect, derived=None):
     """Map one canonical prospect record to a prospect_model.evaluate_player input."""
     ident = prospect.get('identity') or {}
@@ -459,7 +482,7 @@ def canonical_to_model_player(prospect, derived=None):
         # class year for pool placement; the real round/pick and rights team stay as pedigree.
         year_out = target_year if (roster == 'drafted_amateur' and pool_default) else draft.get('year')
         draft = {'year': year_out, 'round': draft.get('round') or 0,
-                 'pick': draft.get('pick') or 0, 'team': draft.get('team') or ''}
+                 'pick': draft.get('overall') or draft.get('pick') or 0, 'team': draft.get('team') or ''}
     flags = {'wjc_gp': 0, 'wjc_pts': 0}
     wjc = [t for t in prospect.get('tournaments', []) if t.get('event_id') == WJC_EVENT]
     if wjc:
@@ -502,6 +525,8 @@ def canonical_to_model_player(prospect, derived=None):
     cons = (derived or {}).get('consensus_rank')
     if cons is not None:
         player['consensus_rank'] = max(1, int(round(cons)))
+    if prospect.get('junior_draft'):
+        player['junior_draft'] = dict(prospect['junior_draft'])
     return player
 
 
@@ -792,11 +817,7 @@ def _derive_one(prospect, as_of, stamp, cohorts):
         if new_league:
             flags.append(f'league_transition_{_model_league(pri_league).lower()}_to_{_model_league(cur_league).lower()}')
     transition = _transition_type(prior, current) if current else None
-    ranks = []
-    for r in prospect.get('rankings', []):
-        rv = r.get('rank')
-        if isinstance(rv, int) and not isinstance(rv, bool) and rv > 0:
-            ranks.append(rv)
+    ranks = list(scout_ranks(prospect).values())
     consensus = _round(sum(ranks) / len(ranks), 4) if ranks else None
     log_consensus = _round(math.log(consensus), 4) if consensus and consensus > 0 else None
     wjc = [t for t in prospect.get('tournaments', []) if t.get('event_id') == WJC_EVENT]
@@ -955,6 +976,8 @@ def merge_prospects(low, high):
                             ('tournaments', ('event_id', 'team', 'season')),
                             ('provenance', ('source_id', 'url', 'method'))):
             merged[field] = _merge_list(base.get(field, []), incoming.get(field, []), keys)
+        if incoming.get('junior_draft') or base.get('junior_draft'):
+            merged['junior_draft'] = incoming.get('junior_draft') or base.get('junior_draft')
         merged['notes'] = incoming.get('notes') or base.get('notes')
         by_id[pid] = merged
     out['prospects'] = sorted(by_id.values(), key=lambda p: str(p.get('prospect_id')))
@@ -1460,6 +1483,20 @@ def import_csv_folder(folder, base_dataset=None):
         for key in ('year', 'round', 'pick', 'overall', 'team'):
             draft.setdefault(key, None)
         status['draft'] = draft
+        league = _clean(row.get('junior_draft_league'))
+        junior = {'league': None if league is None else check.choice(
+                      {'junior_draft_league': {'LHJMQ': 'QMJHL'}.get(league.upper(), league.upper())},
+                      'junior_draft_league', where, JUNIOR_LEAGUES),
+                  'year': check.int_(row, 'junior_draft_year', where, 2015, 2035),
+                  'round': check.int_(row, 'junior_draft_round', where, 1, 20),
+                  'overall': check.int_(row, 'junior_draft_overall', where, 1, 400)}
+        junior = {**(p.get('junior_draft') or {}), **{k: v for k, v in junior.items() if v is not None}}
+        if junior:
+            for key in ('league', 'year', 'overall'):
+                if junior.get(key) is None and not _clean(row.get(f'junior_draft_{key}')):
+                    check.missing(where, f'junior_draft_{key}', 'missing; a junior draft pick needs its league, '
+                                                                'year and overall number')
+            p['junior_draft'] = {'league': None, 'year': None, 'overall': None, 'round': None, **junior}
         _set_if(status, 'roster_status', check.choice(row, 'roster_status', where, ROSTER_STATUSES))
         _set_if(status, 'include_in_draft_pool_default', check.bool_(row, 'include_in_draft_pool_default', where))
         _set_if(status, 'current_team', _clean(row.get('current_team')))
@@ -1589,6 +1626,10 @@ def import_csv_folder(folder, base_dataset=None):
         }
         if source is None:
             check.missing(where, 'source_id', 'missing; say whose ranking this is')
+            continue
+        junior = junior_draft_list(source)
+        if junior:                      # older files: a junior league's draft is his junior pick, never a ranking
+            p.setdefault('junior_draft', {'league': junior[0], 'year': junior[1], 'overall': rank, 'round': None})
             continue
         key = tuple(str(item[k] or '') for k in ('source_id', 'published_date', 'list_name'))
         if not once(('r', p['prospect_id'], *key), where, line, 'source_id', source, 'this player and ranking list'):
