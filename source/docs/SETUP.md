@@ -234,15 +234,14 @@ Patch has exactly two modes: **Roster update** and **Roster + ratings**. Roster 
 and lines and also computes ratings for every NHL and AHL player in the open roster: press Check and the
 app fetches current and prior season raw stats from MoneyPuck.com public `seasonSummary` CSVs (NHL; cached per user;
 listed public CSVs only, free for non-commercial use, no redistribution, credit **MoneyPuck.com**), NHL Edge current
-skater numbers, NHL.com club stats and the AHL hockeytech feed (AHL skaters and goalies), estimates group ratings with a
-model calibrated against the 799-row calibration snapshot, maps them to card attributes and writes the proven
-overall. Nothing is fetched at startup or tab show and nothing is applied until you press Apply; roster moves, line
+skater numbers, NHL.com club stats and the AHL hockeytech feed (AHL skaters and goalies), works out group ratings with a
+model fitted offline to those numbers, maps them to card attributes and writes the overall they give. Nothing is fetched at startup or tab show and nothing is applied until you press Apply; roster moves, line
 changes and rating changes share one preview/apply/undo/save step. ECHL, European, junior, legacy and free-agent players
-are left unchanged and counted separately as outside the model scope; missing or thin stats keep the prior rating with a
-low-confidence reason. This is not an exact reproduction (offline validation: skater ~0.84 MAE, 99% within
-+/-3; goalie ~0.81 MAE, 99% within +/-3). There is no third ratings mode and no local ratings-file picker/import; the app
-never reads or exposes `ratings.json` (calibration-only, never read, imported or shipped by the app). Credit: **MoneyPuck.com** and
-the **AHL hockeytech feed**. External 799-row validation runs only when `OT24_CI_SNAPSHOT`/`OT24_CI_RAW_DIR` names an
+are left unchanged and counted separately as outside the model scope; a player with few games is rated from earlier
+seasons and age (low confidence) and a player with no usable stats keeps the rating. This is not an exact reproduction
+(measured against the rating list it was fitted on, held out by player: average miss about 1 point, 97% within 3). There is no third ratings mode and no local ratings-file picker/import; the app
+never reads or exposes `ratings.json` or any ratings list (calibration-only: only dev tools and a gated test read one, as an answer key). Credit: **MoneyPuck.com**, **NHL.com / NHL Edge**, the
+**AHL hockeytech feed** and **Centre Ice** for the rating idea. External 799-row validation runs only when `OT24_CI_SNAPSHOT`/`OT24_CI_RAW_DIR` names an
 external snapshot (skipped when unset; no snapshot data is in the repo).
 
 ## Mods

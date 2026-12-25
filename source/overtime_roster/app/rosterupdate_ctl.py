@@ -171,7 +171,7 @@ class RosterUpdateCtl(Part):
 
     # --- rating bases: the rating each player had before the ratings model first wrote his new one, per slot
     def _bases(self, session):
-        """{str(player id): {start, prior_g, written}} remembered for this roster. Under ctl.lock."""
+        """{str(player id): {start, prior_g, S, season, written}} remembered for this roster. Under ctl.lock."""
         return dict(self._all_bases().get(self._place(session)) or {})
 
     @staticmethod
@@ -218,7 +218,8 @@ class RosterUpdateCtl(Part):
             base_start = prev.get('start') if prev.get('written') == r.get('overall') and 'start' in prev \
                 else r.get('overall')
             here[k] = {'start': base_start, 'prior_g': dict(r.get('groups') or {}),
-                       'written': r.get('new_overall'), 'league': r.get('league', '')}
+                       'written': r.get('new_overall'), 'league': r.get('league', ''),
+                       'S': r.get('S'), 'season': r.get('season', '')}
         if here != (all_bases.get(place) or {}):
             all_bases[place] = here
             self._bases_cache = all_bases
@@ -378,6 +379,7 @@ class RosterUpdateCtl(Part):
         total = max(modeled + outside, int(scope.get('ratings_total', 0) or 0))
         return {
             'high': sum(1 for r in rows if r['confidence'] == 'high'),
+            'medium': sum(1 for r in rows if r['confidence'] == 'medium' and r.get('status') != 'skipped'),
             'low': sum(1 for r in rows if r['confidence'] == 'low' and r.get('status') != 'skipped'),
             'skipped': sum(1 for r in rows if r['confidence'] == 'skipped' or r.get('status') == 'skipped'),
             'changed': sum(1 for r in rows if r['attrs']),

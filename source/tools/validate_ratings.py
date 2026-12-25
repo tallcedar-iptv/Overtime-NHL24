@@ -5,6 +5,7 @@ No network, no repo writes. The baseline and raw snapshot are read from outside 
 
 Usage:
   python validate_ratings.py --self-test
+  python validate_ratings.py --model [--allow-baseline-drift]      (see "Model mode" below)
   python validate_ratings.py --predictions pred.json [--baseline PATH] [--report report.json]
                              [--strict] [--max-missing 0] [--max-mae 2.0] [--min-within3 0.88]
                              [--allow-baseline-drift]
@@ -23,6 +24,15 @@ With --strict also enforces final-engine behaviour:
   - the picked (hand-set) row is preserved unchanged or explicitly marked preserved;
   - goalies with gp < 10 either fall back to prior/start or are flagged low confidence.
 Exit code 0 = all enabled gates pass, 1 = a gate failed, 2 = usage/input error.
+
+Model mode (dev only): `--model` runs the SHIPPED ratings model (`nhl24_core/ratings_model.py`) over the players of an
+external ratings.json copy and gates the result.  The file is only the target: the app never reads it.
+  OT24_CI_SNAPSHOT   folder with (or path of) the ratings.json copy; with this unset, `--model` skips (exit 0)
+  OT24_CI_RAW_DIR    a COPY of the app's web cache (%LOCALAPPDATA%/OvertimeNHL24/cache/web); never the live folder
+  OT24_CI_STOCK      optional JSON {NHL id: the roster's own overall}: the prior the app reads from the roster
+  OT24_CI_ROWS       optional joined rows file instead of RAW_DIR + SNAPSHOT (see tools/ratings_data.py)
+The shipped constants are the full fit, so the numbers are in-sample (a regression guard).  Held-out numbers come from
+`tools/fit_ratings_model.py --cv`.
 """
 import argparse
 import collections
@@ -250,6 +260,100 @@ def run_gates(metrics, gates, max_mae, min_within3, max_missing, strict):
     return out
 
 
+# --- model mode -------------------------------------------------------------------------------------------------------
+MODEL_GATES = {'all_mae': 0.95, 'all_within3': 97.5, 'F_mae': 0.90, 'D_mae': 1.15, 'G_mae': 1.70,
+               'club_F_mae': 0.80, 'club_D_mae': 1.15}
+
+
+def model_predictions(rows, club_only=False):
+    """{id: prediction} from the shipped model for the non-picked rows (kept rows are left out and counted)."""
+    sys.path.insert(0, os.path.dirname(HERE))
+    sys.path.insert(0, HERE)
+    import datetime
+    from nhl24_core import ratings_model
+    import ratings_data
+    preds, kept = {}, 0
+    for r in rows:
+        if r.get("picked"):
+            continue
+        rec = ratings_data.record_of(r)
+        if club_only:
+            rec["mp"], rec["mp_down"] = [None, None, None], True
+        out = ratings_model.rate(rec, datetime.date(*ratings_data.REF_DATE))
+        if out.ovr is None:
+            kept += 1
+            continue
+        preds[int(r["id"])] = {"id": int(r["id"]), "ovr": out.ovr, "groups": out.groups, "status": out.tier}
+    return preds, kept
+
+
+def run_model(args):
+    snap = os.environ.get("OT24_CI_SNAPSHOT", "")
+    if not snap:
+        print("model mode skipped: OT24_CI_SNAPSHOT is not set")
+        return 0
+    sys.path.insert(0, HERE)
+    import ratings_data
+    target = os.path.join(snap, "ratings.json") if os.path.isdir(snap) else snap
+    if not os.path.exists(target):
+        print(f"error: ratings copy not found: {target}", file=sys.stderr)
+        return 2
+    baseline, info = load_baseline(target)
+    if not info["snapshot_exact"] and not args.allow_baseline_drift:
+        print("error: the ratings copy is not the stage-01 snapshot; pass --allow-baseline-drift for another one.",
+              file=sys.stderr)
+        return 2
+    rows_path = os.environ.get("OT24_CI_ROWS", "")
+    if rows_path:
+        rows = json.load(open(rows_path, encoding="utf-8"))
+    else:
+        raw = os.environ.get("OT24_CI_RAW_DIR", "")
+        if not raw or not os.path.isdir(raw):
+            print("error: OT24_CI_RAW_DIR (a copy of the web cache) is not set", file=sys.stderr)
+            return 2
+        stock = None
+        if os.environ.get("OT24_CI_STOCK"):
+            stock = {str(k): v for k, v in json.load(open(os.environ["OT24_CI_STOCK"], encoding="utf-8")).items()}
+        rows = ratings_data.build_rows(raw, target, stock)
+    by_id = {int(p["id"]): p for p in baseline}
+    scored = [r for r in rows if int(r["id"]) in by_id]
+    results = {}
+    for label, club in (("model", False), ("club_only", True)):
+        preds, kept = model_predictions(scored, club_only=club)
+        metrics, _gates = evaluate([by_id[i] for i in preds], preds)
+        results[label] = (metrics, kept)
+        # by role, and the gp > 3 slice the fallback is gated on
+        results[label + "_gp4"] = evaluate([by_id[i] for i in preds if by_id[i]["gp"] > 3],
+                                           {i: p for i, p in preds.items() if by_id[i]["gp"] > 3})[0]
+    m, kept = results["model"]
+    ov, roles = m["overall"], m["by_role"]
+    c = results["club_only_gp4"]["by_role"]
+    gates = [("all MAE", ov["mae"] <= MODEL_GATES["all_mae"], f"{ov['mae']} <= {MODEL_GATES['all_mae']}"),
+             ("all within 3", ov["within3_pct"] >= MODEL_GATES["all_within3"],
+              f"{ov['within3_pct']}% >= {MODEL_GATES['all_within3']}%")]
+    for role in ("F", "D", "G"):
+        gates.append((f"{role} MAE", roles[role]["mae"] <= MODEL_GATES[f"{role}_mae"],
+                      f"{roles[role]['mae']} <= {MODEL_GATES[f'{role}_mae']}"))
+    for role in ("F", "D"):
+        gates.append((f"club-only {role} MAE (gp>3)", c[role]["mae"] <= MODEL_GATES[f"club_{role}_mae"],
+                      f"{c[role]['mae']} <= {MODEL_GATES[f'club_{role}_mae']}"))
+    print("Ratings model against the external ratings copy (shipped constants = full fit, in-sample)")
+    print(f"players scored {ov['n']} (kept by the model without a number: {kept}); picked rows are not scored")
+    print(f"overall: MAE {ov['mae']}  within1 {ov['within1_pct']}%  within3 {ov['within3_pct']}%  "
+          f"exact {ov['exact_pct']}%  bias {ov['bias']}")
+    for role, s in roles.items():
+        print(f"  {role}: n={s['n']} MAE {s['mae']} within1 {s['within1_pct']}% within3 {s['within3_pct']}%")
+    for pos, s in ((p, v) for p, v in m["by_pos"].items() if p in ("C", "LW", "RW")):
+        print(f"  {pos}: n={s['n']} MAE {s['mae']} within1 {s['within1_pct']}% within3 {s['within3_pct']}%")
+    print("club stats only (MoneyPuck.com down), gp>3:",
+          {r: (c[r]["mae"], c[r]["within3_pct"]) for r in ("F", "D")})
+    for name, ok, detail in gates:
+        print(f"  [{'ok' if ok else 'FAIL'}] {name}: {detail}")
+    failed = [g for g in gates if not g[1]]
+    print("RESULT:", "PASS" if not failed else f"FAIL ({len(failed)} gates)")
+    return 0 if not failed else 1
+
+
 def self_test():
     """Synthetic offline tests for harness arithmetic and gates (no baseline/network needed)."""
     checks = []
@@ -326,6 +430,8 @@ def main():
     ap.add_argument("--predictions")
     ap.add_argument("--report")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--model", action="store_true",
+                    help="run the shipped ratings model against OT24_CI_SNAPSHOT (dev only; skipped when unset)")
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--allow-baseline-drift", action="store_true")
     ap.add_argument("--max-missing", type=int, default=0)
@@ -335,6 +441,8 @@ def main():
 
     if args.self_test:
         return self_test()
+    if args.model:
+        return run_model(args)
     if not args.predictions:
         ap.print_usage()
         print("error: --predictions PATH or --self-test is required", file=sys.stderr)

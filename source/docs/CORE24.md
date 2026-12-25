@@ -64,8 +64,8 @@ system said (`'URLError: ...'`, or `''`), for the log.
 | `create_options()` | choices and ranges for a new player, see Create |
 | `update_options()` | the switches of the update, see Update to today's NHL |
 | `overall_of(role, groups)` | `int`: the proven overall formula (`floor((sum(weights * groups) + 30) / 100)`, clipped 40-99; 791/799 exact and 799/799 within 1 on the 799-row snapshot); the only overall writer for the raw-stat engines |
-| `estimate_groups(record)` | `(groups or None, reason)`: raw-stat -> groups from one offline skater/goalie record (`cur`/`prev`/`prev2` features or raw season rows; see Ratings Model below); no network; honest `(None, reason)` when sources are missing |
-| `plan_estimated(world, placed, data, bases=None, edited=None)` | `FeedPlan` shape: raw-stat ratings plan against `world` from `sources.gather` data (`nhl`, `stats`, `ratings`, `moneypuck`, `ahl_stats`); rates every NHL and AHL player, leaves outside-scope players unchanged and counted separately; changes nothing and never fetches |
+| `estimate_groups(record, today=None)` | `(groups or None, reason)`: raw-stat -> groups from one offline skater/goalie record (`cur`/`prev`/`prev2` features or raw season rows; see Ratings Model below); no network; honest `(None, reason)` when sources are missing |
+| `plan_estimated(world, placed, data, bases=None, edited=None, today=None)` | `FeedPlan` shape: raw-stat ratings plan against `world` from `sources.gather` data (`nhl`, `stats`, `ratings`, `moneypuck`, `ahl_stats`); rates every NHL and AHL player, leaves outside-scope players unchanged and counted separately; changes nothing and never fetches |
 | `player_fields(group)` | the same field list `player()` gives, without values |
 
 `backups=None` means `%LOCALAPPDATA%\OvertimeNHL24\backups` (or `OT24_APP_DIR\backups`).
@@ -224,7 +224,7 @@ rating the new base. Write it with `save()` as any other edit (backup, read back
 | `lines` | on | The real lines, pairs, goalies, PP1-2 and PK1-2. Spots nobody real is found for, and the units the site does not list, are dealt. Clubs with no usable page get dealt lines. | Daily Faceoff |
 | `ahl` | on | Puts players who are in the game on the AHL club that lists them; AHL players on no AHL list (when most AHL clubs were read) go to free agents | theahl.com's feed |
 | `ahl_create` | on | Also makes the AHL players the game does not have (a few hundred, estimated ratings); needs `ahl` | same |
-| `ratings` | off | **Ratings Model.** Roster + ratings: rates every NHL and AHL player in the open roster from raw stats with the calibrated ratings model (MoneyPuck.com + NHL Edge + NHL.com club stats for NHL; AHL hockeytech stats for AHL), maps groups to card attributes and writes the proven overall directly to `hFLF`. Players outside the NHL/AHL scope (ECHL, European, junior, legacy, free agents) stay unchanged and are counted separately; missing or thin raw data keeps the prior rating with a low-confidence reason. See Ratings Model below. | MoneyPuck.com, NHL Edge, NHL.com, AHL hockeytech |
+| `ratings` | off | **Ratings Model.** Roster + ratings: rates every NHL and AHL player in the open roster from raw stats with the fitted ratings model (MoneyPuck.com + NHL Edge + NHL.com club stats for NHL; AHL hockeytech stats for AHL), maps groups to card attributes and writes the overall the attributes give to `hFLF`. Players outside the NHL/AHL scope (ECHL, European, junior, legacy, free agents) stay unchanged and are counted separately; players with few games are rated from earlier seasons and age with a low-confidence reason, and players with no usable numbers keep their rating. See Ratings Model below. | MoneyPuck.com, NHL Edge, NHL.com, AHL hockeytech |
 
 **Update**: `{options, sources: [{key, name, as_of, saved, problem, detail}], changes: [Change], conflicts: [Change], notes: [str],
 teams: [{code, name, game, real, matching, after}], counts: {switch: n}, ratings: [Rating]}`. `matching` is how many of the `real` players are on
@@ -234,7 +234,7 @@ evaluated by the model, NHL/AHL plus outside scope) and `ratings_outside` (ECHL/
 left unchanged), so the app can show total evaluated, NHL/AHL modelled and other leagues unchanged without inflating
 the skipped count; the plan's outside-scope note is included in `notes`.
 
-**Rating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status, confidence, reason, attrs, notes}`. One raw-stat rating row (the same shape as **CiRating** below): `league` is `'NHL'` or `'AHL'`, `overall` the current overall, `new_overall` the model target, `groups` the six skater or three goalie groups, `status` `change`/`same`/`skipped`, `confidence` `high`/`low`, `attrs` the changed card attributes in card order, `notes` the plain notes. A `change` row is one tickable `Change` with key `rating:<id>`.
+**Rating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status, confidence, reason, attrs, notes, tier, S, season}`. One raw-stat rating row (the same shape as **CiRating** below): `league` is `'NHL'` or `'AHL'`, `overall` the current overall, `new_overall` the model target, `groups` the six skater or three goalie groups, `status` `change`/`same`/`skipped`, `confidence` `high`/`medium`/`low`, `attrs` the changed card attributes in card order, `notes` the plain notes. A `change` row is one tickable `Change` with key `rating:<id>`.
 
 **Change**: `{key, switch, kind, id, name, position, team, text, reason}`. `team` is the NHL code it concerns, `text` the
 whole change in words (`'Toronto -> Montreal'`), `id` is `None` for a player to be made. `kind`: `move create release number letter
@@ -246,45 +246,71 @@ with the slot between sessions (in the cache folder).
 
 ### Ratings Model (raw stats)
 
-Part of Roster + ratings, behind the `ratings` switch (off by default). `nhl24_core/centre_ice.py` holds the engine and
-attribute mapping; its calibrated constants are embedded in `nhl24_core/centre_ice_model.py` (no calibration data,
-baseline, raw CSVs or backup is committed or shipped). It runs inside `update.Run` on the copy that is previewed and on
-the real roster when applied, so roster moves/lines and rating changes are one preview, one undo step and one save.
-There is **no** runtime ratings-file loader, picker, import or third Patch mode; `ratings.json` is calibration-only and
-is read solely by offline env-gated tests/tools.
+Part of Roster + ratings, behind the `ratings` switch (off by default). `nhl24_core/centre_ice.py` holds the plan and
+the attribute mapping; `nhl24_core/ratings_model.py` is the model (pure standard library, no I/O); its fitted constants
+are in `nhl24_core/ratings_constants.py` (generated, aggregate coefficients only: no player data, no ratings list, no
+statistics). It runs inside `update.Run` on the copy that is previewed and on the real roster when applied, so roster
+moves/lines and rating changes are one preview, one undo step and one save. There is **no** runtime ratings-file loader,
+picker, import or third Patch mode; a ratings list (`ratings.json`) is calibration-only and the app never reads it, and does not need one: the model is worked out from raw numbers
+and applies to every player the sources cover, including players no list has ever rated.
 
-**Scope and counts.** Every rated player on an NHL club (1-32) is rated with the calibrated MoneyPuck.com + NHL Edge +
-NHL.com model; every rated player on an AHL club (37-68) is rated with the AHL hockeytech raw-stat model. Players outside
-those leagues (ECHL, European, junior, legacy, free agents) are left unchanged and counted separately as `outside`; they
-are not listed as skipped rows. For NHL/AHL players whose raw data is missing or too thin, the prior/start rating is kept
-unchanged with `status='skipped'`, `confidence='low'` and a clear `reason` (no hidden skip). The plan's `counts` is
-`{change, same, skipped, unmatched, outside, total, nhl_ahl}` with `change + same + skipped + unmatched == nhl_ahl` and
-`nhl_ahl + outside == total`; `feed.row_count` is the number of NHL/AHL rows in `plan['rows']` (the modeled scope), with
-`feed.total_rows` and `feed.outside` alongside.
+**What the model is.** A least-squares model fitted once, offline, on public statistics against a published Centre Ice
+rating list that stayed on the developer's computer (the rating idea is Centre Ice's; this is an independent
+reimplementation; see `NOTICE.md`). The fit is `tools/fit_ratings_model.py` (stdlib; takes the developer's own copies of
+the web cache and the list through `--raw`/`--snapshot`; `--cv` prints held-out numbers, `--write` rewrites the constants).
+`tools/validate_ratings.py --model` rates the players of such a list with the shipped model and gates the result; it is
+skipped without `OT24_CI_SNAPSHOT` and the app never reads the file.
 
-**NHL model.** The engine joins placed NHL players by NHL id to current/prior/prior2 MoneyPuck.com public `seasonSummary`
-CSVs (`situation=all`), NHL Edge current-season skater numbers, and NHL.com club-stat rows (split clubs aggregated), then
-applies the calibrated constants embedded in `centre_ice_model.py`: 70/30 current/prior per-60/per-game rates with
-exposure shrinkage (`K_min=150`, `K_gp=8`), role z-scores clipped +/-2.5, non-negative ridge group models plus `start`,
-half-up rounding/clamping 1..99; goalies use pooled shrunk save%, GSAA, save% above expected, rebound difference, workload
-starts and `start` with GP shrinkage (`K=15` reflex, `K=8` control) and prior offsets for `gp=0`. Skater `gp <= 3` uses
-previous-season features and shifts groups so the proven overall equals the player's start; the drop cap is
-`max(start-6, overall)`; `picked`/hand-set rows are preserved. Missing Edge drops Edge terms (z=0, low confidence);
-missing current season falls back to prior/start; players with no MoneyPuck season rows keep their prior rating with a
-low-confidence reason. Offline validation: skater 5-fold OOF MAE ~0.84 (99.2% within +/-3), goalie LOO MAE ~0.81 (98.6%
-within +/-3), 799/799 coverage; baseline stored-group formula 791/799 exact, 799/799 within +/-1; not an exact
-reproduction (hidden prior group vectors and prior-season Edge are approximated, top-end saturation compressed).
+**Scope and counts.** Every player on an NHL club (1-32) is rated by `ratings_model.rate`, every player on an AHL club
+(37-68) by `ratings_model.rate_ahl`. Players outside those leagues (ECHL, European, junior, legacy, free agents) are left
+unchanged and counted separately as `outside`; they are not listed as skipped rows. A player with no usable numbers keeps
+his rating (`status='skipped'`, `confidence='low'`, a plain `reason`). The plan's `counts` is `{change, same, skipped,
+unmatched, outside, total, nhl_ahl}` with `change + same + skipped + unmatched == nhl_ahl` and `nhl_ahl + outside ==
+total`; `feed.row_count` is the number of NHL/AHL rows in `plan['rows']`, with `feed.total_rows` and `feed.outside`.
 
-**AHL model.** `sources.gather` adds the `ahl_stats` part (bootstrap seasons/teams + `view=players&season=<id>&position=
-skaters` and `position=goalies&qualified=all` for the current + prior regular seasons) using the existing `Web` cache and
-user-triggered Check only; no fetch at app start/tab show/Apply/Undo/Save. Players are matched to the game's AHL clubs by
-normalised name + role (F/D/G), with team/club and position disambiguating same-name players and accented names handled
-by `update.norm`; birthdates/roster rows are not needed for matching. The same proven overall formulas and attribute
-mapping are used; AHL constants are calibrated to the game AHL distribution (mean ~70.5, median ~71, range ~54-82; top
-scorers/starters high 70s/low 80s, depth mid-60s/low 70s). Skaters use blended 70/30 current/prior (prior-only fallback
-when current GP <= 3) goals/assists/points/shots/PP/plus-minus/PIM rates with GP shrinkage; goalies use shrunk save%,
-GAA and win% from AHL saves/shots/goals-against/minutes plus workload, with low-GP/shift-to-prior fallback anchored to
-the player's prior rating. Missing or too-thin AHL raw data keeps the prior rating with a low-confidence reason.
+**NHL skaters (C/LW/RW as F, D separately).** Per-season rates per 60 minutes of ice time from MoneyPuck.com
+(`situation=all`: goals, expected goals, primary and secondary assists, shots, hits, blocks, takeaways, giveaways,
+penalty minutes, on-ice expected goals for and against, game score, zone starts, faceoffs), blended over the current and
+two earlier seasons with weights 0.6/0.3/0.1 (by ice time) and shrunk toward the role mean by `hours / (hours + 4)`;
+volume (log ice hours, this season and over three), TOI and points per game; NHL Edge top speed, bursts, shot speeds (a
+missing value takes the role mean and a flag); age, height, weight from the roster's own bio. The 31 features go through
+a ridge model on z-scores clipped at +/-3 to the six groups; each group is rounded to 1..99 and the proven formula gives
+the overall.
+**Prior and thin data.** `prior` is the mean of the roster's first-seen rating plus a growth term (`+2.08`, `+2.18` per
+year under 25, `-0.50` per year over 31) and the same model run on the two earlier seasons only (a league-average player
+when there are none). A player with three games or fewer this season, or under 5 hours of NHL ice time in three
+seasons, gets the prior and never the shrunk new numbers (low confidence, with the reason). Otherwise the result is
+`gp / (gp + 3)` of the model plus the rest of the prior.
+**Weekly behaviour.** `S`, the season's reference, is the prior at the first run of a season; it is kept in
+`rosterupdate/bases.json` next to `start`, `written` and `season`, and is dropped when the season changes or the
+roster rating was changed by hand. A rise over `S` counts in full, a fall counts 0.8 of the way, and nobody ends more than
+6 below `S`. Every run is worked out again from the raw numbers, so the same input always gives the same result.
+**Goalies.** MoneyPuck.com goals saved above expected per shot, shrunk save percentage, high-danger and rebound control,
+games, start share and wins from NHL.com, AHL save percentage and games, age: ridge (lambda 15) to reflex, control and
+athletics. A goalie with no games in three seasons gets the prior (roster rating plus growth), no groups.
+**Confidence.** high: 20+ games and 15+ ice hours (goalies 10+ games); medium: more than 3 games and 5+ hours, or the
+club-stats fallback; low: the prior path, any AHL player, a thin sample. `groups` is empty when only an overall could be
+worked out; the player's own attributes are then moved to it and keep their shape.
+**When a source is down.** MoneyPuck.com missing: skaters are rated from NHL.com club stats alone (its own fitted
+constants, confidence at most medium) and goalies keep the roster rating plus age. Edge missing: Edge terms take the role
+mean and the overall barely changes. AHL stats missing: AHL players keep their rating. Every source missing: nobody gets
+an invented number.
+**Measured accuracy** against the rating list used for the fit (one weekly snapshot, 2026-12-21; 5-fold by player, 3
+seeds; the stock NHL 24 roster rating as the prior): all 796 players MAE 0.96, within 1 79.6%, within 3 97.5%; F 0.84, D
+1.05, G 1.45; players with 20+ games 0.79; low confidence about 2.2 (within 3 82%). Club-stats-only fallback, more than 3
+games: F 0.83, D 1.16. The full fit on the same data: MAE 0.86. Where it does not match: players with three games or
+fewer and prospects (the list uses information we do not have), injured or returning stars, exact rounding (about 40%
+exact), goalies, AHL players.
+
+**AHL players.** `sources.gather` adds the `ahl_stats` part (bootstrap seasons/teams + `view=players&season=<id>&position=
+skaters` and `position=goalies&qualified=all` for the current and two earlier regular seasons) using the existing `Web`
+cache and user-triggered Check only. Players are matched to the game's AHL clubs by normalised name + role (F/D/G), with
+team/club and position disambiguating same-name players. `rate_ahl` gives an overall only (no groups), clipped to
+62-80, always low confidence. It is fitted on the 106 skaters the list rates who have AHL numbers and little NHL time
+(held-out MAE 2.47, within 3 73%; a constant gives 2.68): AHL box scores say little about NHL level and no ice time is
+published. Below the lowest roster ratings those players had, the model is not used: the player keeps his roster
+rating plus the typical lift. Players with fewer than 5 AHL games keep their rating. AHL players who are not close to
+the NHL have no published target, so that part is untested.
 
 The overall formula is PROVEN against the 799-row calibration snapshot: F weights shoot 16, puck 16, sense 16, skate 20,
 physical 10, defense 22; D shoot 9, puck 11, sense 10, skate 11, physical 9, defense 50; G reflex 60, control 20,
@@ -299,7 +325,8 @@ role, potential, position, number, letter and X-Factors are left alone. A change
 
 Credit: **MoneyPuck.com** for the public
 seasonSummary CSVs (free for non-commercial use, listed public CSVs only, local per-user cache, no redistribution),
-NHL Edge and NHL.com club stats, and the **AHL hockeytech feed** (theahl.com's statviewfeed). Credit shown in
+**NHL.com and NHL Edge** (api-web.nhle.com: rosters, club stats and Edge numbers, user-triggered, per-user cache,
+nothing redistributed), the **AHL hockeytech feed** (theahl.com's statviewfeed) and **Centre Ice** for the rating idea. Credit shown in
 About/CORE24/README/CHANGELOG/SETUP.
 
 **FeedPlan**: `{rows, counts, unmatched, notes, feed}`. `rows` contains every NHL and AHL player in the open roster
@@ -310,10 +337,10 @@ is `{season, weeks, source, row_count, total_rows, outside, warning_count, warni
 NHL/AHL row count (`len(rows)`), `total_rows` all rated roster players and `outside` the out-of-scope count.
 
 **CiRating**: `{id, nhl_id, name, team, team_name, position, league, type, overall, new_overall, groups, weeks, status,
-confidence, reason, attrs, notes}`. `id` is the roster player id, `nhl_id` the NHL.com id for NHL rows (`None` for AHL),
+confidence, reason, attrs, notes, tier, S, season}`. `tier` is `model`, `blend`, `prior` or `ahl` (empty on a kept row);
+`S` and `season` are the season's frozen reference and its label, kept in `rosterupdate/bases.json`. `id` is the roster player id, `nhl_id` the NHL.com id for NHL rows (`None` for AHL),
 `league` `'NHL'` or `'AHL'`, `overall` the current roster overall, `new_overall` the target, `status` one of
-`change`/`same`/`skipped`/`unmatched`, `confidence` `'high'` or `'low'` (`low` for missing/thin data or an anchored
-sample), `groups` the six skater or three goalie groups (empty when skipped), `attrs` entries `{key, label, old, new}`
+`change`/`same`/`skipped`/`unmatched`, `confidence` `'high'`, `'medium'` or `'low'` (`low` for few games, little ice time, the prior path and every AHL player), `groups` the six skater or three goalie groups (empty when skipped), `attrs` entries `{key, label, old, new}`
 (changed attributes only, in card order), and `notes` plain notes (low games, prior season used, no Edge, changed by
 hand, set by hand). Each row's per-row key is `rating:<roster player id>`.
 

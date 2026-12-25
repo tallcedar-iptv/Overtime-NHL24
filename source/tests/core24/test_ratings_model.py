@@ -1,0 +1,374 @@
+"""The ratings model (nhl24_core/ratings_model.py) on synthetic players only.
+
+No ratings list, no per-player rating from anywhere and no real statistics are used: every record below is made up.
+The accuracy against an external rating list is checked only by the gated test at the end (OT24_CI_SNAPSHOT).
+"""
+import datetime
+import json
+import os
+import pathlib
+
+import pytest
+
+from nhl24_core import centre_ice as ci, overall, players
+from nhl24_core import ratings_constants as K
+from nhl24_core import ratings_model as M
+from test_centre_ice_raw import FakeWorld, _data, _goalie_row, _mp_row
+
+REF = datetime.date(2026, 12, 21)
+BIO = {'birth': '2000-01-01', 'height': 73, 'weight': 200}
+
+
+ROOT = pathlib.Path(__file__).parents[2]
+EDGE = {'speed': 23.0, 'bursts': 50, 'shot': 92, 'avgshot': 55, 'dzone': 0.42}
+
+
+def skater(gp=60, pos='C', role='F', seasons=3, start=78, edge=EDGE, ice=40000, cur=None, **row):
+    """A made-up NHL skater record: `seasons` MoneyPuck seasons of 60 games each unless `gp` says otherwise."""
+    mp = [_mp_row(season=2026 - i, gp=gp if i == 0 else 60, ice=ice, **({**row, **(cur or {})} if i == 0 else row))
+          if i < seasons else None for i in range(3)]
+    return {'role': role, 'pos': pos, 'gp': gp, 'mp': mp, 'club': [None, None, None], 'edge': edge, 'bio': BIO,
+            'ahl': [], 'start': start}
+
+
+def goalie(gp=40, seasons=3, start=80, **row):
+    mp = [_goalie_row(season=2026 - i, gp=gp if i == 0 else 40, **row) if i < seasons else None for i in range(3)]
+    club = [{'gamesPlayed': 40, 'gamesStarted': 36, 'wins': 20}] * 3
+    return {'role': 'G', 'pos': 'G', 'gp': gp, 'mp': mp, 'club': club, 'bio': BIO, 'start': start}
+
+
+def ahl_row(gp=40, goals=10, assists=14, shots=100, pm=2, pim=20, **extra):
+    return {'games_played': gp, 'goals': goals, 'assists': assists, 'shots': shots, 'plus_minus': pm,
+            'penalty_minutes': pim, **extra}
+
+
+# --- AHL ------------------------------------------------------------------------------------------------------------
+def test_ahl_rating_is_rough_clipped_low_confidence_and_has_no_groups():
+    rec = {'role': 'F', 'pos': 'C', 'bio': BIO, 'start': 74, 'ahl': [ahl_row(), ahl_row(gp=50), None]}
+    r = M.rate_ahl(rec, REF)
+    assert r.tier == 'ahl' and r.confidence == 'low' and r.groups is None
+    assert K.AHL_CLIP[0] <= r.ovr <= K.AHL_CLIP[1] and r.reasons
+    assert M.rate_ahl(rec, REF) == r                                       # same input, same output
+    for start in (30, 99):
+        out = M.rate_ahl(dict(rec, start=start), REF).ovr
+        assert K.AHL_CLIP[0] <= out <= K.AHL_CLIP[1]
+
+
+def test_ahl_low_roster_rating_is_not_lifted_to_the_call_up_scale():
+    rec = {'role': 'D', 'pos': 'D', 'bio': BIO, 'ahl': [ahl_row(), None, None]}
+    deep = M.rate_ahl(dict(rec, start=58), REF).ovr
+    regular = M.rate_ahl(dict(rec, start=76), REF).ovr
+    assert deep <= 58 + 2.08 + 2.18 + K.AHL['skater']['lift'] + 3          # the roster rating plus a call-up's lift
+    assert regular > deep + 5
+
+
+def test_ahl_needs_numbers_and_enough_games():
+    assert M.rate_ahl({'role': 'F', 'start': 70, 'bio': BIO}, REF).ovr is None
+    assert M.rate_ahl({'role': 'F', 'start': 70, 'bio': BIO, 'ahl': [ahl_row(gp=2), None, None]}, REF).ovr is None
+    assert M.rate_ahl({'role': 'X', 'ahl': [ahl_row()]}, REF).ovr is None
+
+
+def test_ahl_goalie_and_missing_start():
+    g = {'role': 'G', 'bio': BIO, 'start': 70, 'ahl': [{'games_played': 30, 'saves': 800, 'shots': 880}, None, None]}
+    r = M.rate_ahl(g, REF)
+    assert r.tier == 'ahl' and K.AHL_CLIP[0] <= r.ovr <= K.AHL_CLIP[1] and r.confidence == 'low'
+    no_start = M.rate_ahl({'role': 'F', 'bio': BIO, 'ahl': [ahl_row(), None, None]}, REF)
+    assert no_start.ovr is not None and no_start.confidence == 'low'
+
+
+# --- the model ----------------------------------------------------------------------------------------------------------
+def test_more_production_never_lowers_the_matching_group_and_groups_stay_in_range():
+    base = M.rate(skater(), REF)
+    assert base.tier in ('model', 'blend') and base.confidence == 'high' and base.reasons == []
+    assert set(base.groups) == set(M.SKATER_GROUPS) and all(1 <= g <= 99 for g in base.groups.values())
+    assert 40 <= base.ovr <= 99 and ci.overall_of('F', base.groups) == base.ovr
+    low = M.groups_from(M.skater_features(skater(I_F_goals=2), REF)[0], K.SKATER['F'])
+    high = M.groups_from(M.skater_features(skater(I_F_goals=40), REF)[0], K.SKATER['F'])
+    assert high[0] > low[0]                                         # shoot follows goals
+    lo_hits = M.groups_from(M.skater_features(skater(I_F_hits=5), REF)[0], K.SKATER['F'])
+    hi_hits = M.groups_from(M.skater_features(skater(I_F_hits=200), REF)[0], K.SKATER['F'])
+    assert hi_hits[4] > lo_hits[4]                                  # physical follows hits
+    extreme = M.groups_from(M.skater_features(skater(I_F_goals=10000), REF)[0], K.SKATER['F'])
+    assert all(1 <= g <= 99 for g in extreme)
+    clipped = M.groups_from(M.skater_features(skater(I_F_goals=40000), REF)[0], K.SKATER['F'])
+    assert extreme == clipped                                       # a wild outlier counts the same as the z-clip
+
+
+def test_the_same_inputs_give_the_same_rating_and_nothing_else_is_read():
+    rec = skater()
+    first = M.rate(rec, REF)
+    assert M.rate(json.loads(json.dumps(rec)), REF) == first
+    assert M.rate(rec, REF, S=first.S) == first                     # a second weekly run with the frozen S changes nothing
+
+
+def test_slump_damping_a_fall_counts_eighty_percent_and_a_rise_in_full(monkeypatch):
+    rec = skater(gp=60)
+    monkeypatch.setattr(K, 'SLUMP', 1.0)
+    monkeypatch.setattr(K, 'DROP_CAP', 99)
+    plain = M.rate(rec, REF, S=70.0)                                 # S far under: a rise
+    assert M.rate(skater(gp=60, I_F_goals=1, I_F_hits=1), REF, S=95.0).ovr < 95
+    monkeypatch.undo()
+    full = M.rate(rec, REF, S=70.0)
+    assert full.ovr == plain.ovr                                     # a rise is never damped
+    fall_rec = skater(gp=60, I_F_goals=2, I_F_primaryAssists=1, I_F_secondaryAssists=1)
+    monkeypatch.setattr(K, 'SLUMP', 1.0)
+    monkeypatch.setattr(K, 'DROP_CAP', 99)
+    raw_fall = M.rate(fall_rec, REF, S=84.0).ovr
+    monkeypatch.undo()
+    damped = M.rate(fall_rec, REF, S=84.0).ovr
+    d = raw_fall - 84.0
+    assert d < -2 and damped == max(round(84.0 + 0.8 * d), 84 - 6) and damped > raw_fall
+
+
+def test_nobody_drops_more_than_six_below_the_season_reference():
+    bad = skater(I_F_goals=0, I_F_primaryAssists=0, I_F_secondaryAssists=0, I_F_hits=0, I_F_shotsOnGoal=3,
+                 OnIce_F_xGoals=5, OnIce_A_xGoals=60)
+    for S in (85.0, 90.0, 95.0):
+        assert M.rate(bad, REF, S=S).ovr >= S - K.DROP_CAP
+    assert M._damp(60.0, 90.0) == 84.0 and M._damp(95.0, 90.0) == 95.0 and M._damp(88.0, 90.0) == 88.4 - 0.0
+    assert M._damp(70.0, None) == 70.0
+
+
+def test_three_games_or_fewer_use_earlier_seasons_and_the_roster_rating_only():
+    quiet = M.rate(skater(gp=2, cur=dict(I_F_goals=0, I_F_hits=0)), REF)
+    loud = M.rate(skater(gp=2, cur=dict(I_F_goals=3, I_F_hits=5)), REF)
+    assert quiet.tier == loud.tier == 'prior' and quiet.confidence == 'low'
+    assert quiet.ovr == loud.ovr and 'few NHL games' in quiet.reasons[0]
+    assert M.rate(skater(gp=3), REF).tier == 'prior' and M.rate(skater(gp=4), REF).tier != 'prior'
+    # the roster rating moves the prior: a higher stored rating gives a higher number
+    assert M.rate(skater(gp=1, start=88), REF).ovr > M.rate(skater(gp=1, start=70), REF).ovr
+
+
+def test_thin_data_goes_to_the_prior_not_to_a_shrunk_model_number():
+    thin = skater(gp=30, seasons=1, ice=3000)                         # about 0.8 hours in the only season
+    r = M.rate(thin, REF)
+    assert r.tier == 'prior' and r.confidence == 'low' and 'little NHL ice time' in r.reasons[0]
+    assert r.ovr == M.rate(skater(gp=30, seasons=1, ice=3600, cur=dict(I_F_goals=20)), REF).ovr
+    # no earlier rating to lean on: the model number is used, flagged
+    bare = M.rate(dict(thin, start=None), REF)
+    assert bare.tier == 'model' and bare.confidence == 'low' and bare.reasons
+
+
+def test_no_statistics_at_all_keeps_the_roster_rating_unless_there_is_a_prior():
+    none = {'role': 'D', 'pos': 'D', 'gp': 0, 'mp': [None] * 3, 'club': [None] * 3, 'bio': BIO}
+    assert M.rate(none, REF).ovr is None and M.rate(none, REF).reasons
+    young = M.rate(dict(none, start=60), REF)
+    assert young.tier == 'prior' and young.groups is None and young.ovr > 60
+    assert M.rate(dict(none, start=60, mp_down=True), REF).ovr is None   # every source down: nothing is invented
+
+
+def test_moneypuck_down_rates_from_club_stats_only_and_caps_confidence():
+    club = {'gamesPlayed': 60, 'goals': 20, 'assists': 30, 'shots': 160, 'penaltyMinutes': 20, 'powerPlayGoals': 5,
+            'plusMinus': 4, 'avgTimeOnIcePerGame': 1100.0, 'avgShiftsPerGame': 22.0, 'faceoffWinPctg': 0.5}
+    rec = {'role': 'F', 'pos': 'C', 'gp': 60, 'mp': [None] * 3, 'club': [club, club, club], 'edge': EDGE, 'bio': BIO,
+           'start': 78, 'mp_down': True}
+    r = M.rate(rec, REF)
+    assert r.ovr is not None and r.groups and r.confidence in ('medium', 'low')
+    assert any('MoneyPuck.com was not available' in x for x in r.reasons)
+    assert M.rate(rec, REF) == r
+    better = dict(rec, club=[dict(club, goals=45, assists=55)] * 3)
+    assert M.rate(better, REF).ovr >= r.ovr
+    # goalies need MoneyPuck.com: without it they keep the roster rating plus age, low confidence
+    g = M.rate({'role': 'G', 'gp': 30, 'mp': [None] * 3, 'club': [None] * 3, 'start': 80, 'bio': BIO, 'mp_down': True}, REF)
+    assert g.tier == 'prior' and g.groups is None and g.confidence == 'low'
+
+
+def test_missing_edge_numbers_do_not_break_the_rating():
+    with_edge = M.rate(skater(), REF)
+    without = M.rate(skater(edge=None), REF)
+    assert without.ovr is not None and abs(without.ovr - with_edge.ovr) <= 3
+    assert 'no NHL Edge numbers' in without.reasons
+
+
+def test_shift_groups_hits_every_target_from_60_to_99():
+    for role, keys in (('F', M.SKATER_GROUPS), ('D', M.SKATER_GROUPS), ('G', M.GOALIE_GROUPS)):
+        for target in range(60, 100):
+            groups = M.shift_groups(role, {k: 70 + i for i, k in enumerate(keys)}, target)
+            assert M.ci_overall(role, groups) == target and all(1 <= v <= 99 for v in groups.values())
+
+
+def test_the_overall_formula_here_is_the_proven_one():
+    assert M.WEIGHTS == ci.ROLE_WEIGHTS and M.OFFSET == ci.OFFSET
+    groups = {'shoot': 80, 'puck': 70, 'sense': 90, 'skate': 85, 'physical': 60, 'defense': 75}
+    assert M.ci_overall('F', groups) == ci.overall_of('F', groups) == 78
+
+
+def test_an_average_player_gets_the_intercepts():
+    const = K.SKATER['F']
+    feats = dict(zip(const['features'], const['mu']))
+    assert M.groups_from(feats, const) == [max(1, min(99, round(x))) for x in const['intercept']]
+
+
+# --- goalies ------------------------------------------------------------------------------------------------------------
+def test_goalie_path_better_saves_rate_higher_and_the_groups_give_the_overall():
+    good = M.rate(goalie(goals=55, ongoal=1000, xg=75), REF)
+    poor = M.rate(goalie(goals=100, ongoal=1000, xg=75), REF)
+    assert good.tier == poor.tier == 'model' and good.confidence == 'high'
+    assert set(good.groups) == set(M.GOALIE_GROUPS) and ci.overall_of('G', good.groups) == good.ovr
+    assert good.ovr > poor.ovr + 3
+    assert M.rate(goalie(goals=55, ongoal=1000, xg=75), REF) == good
+
+
+def test_goalie_without_games_uses_the_roster_rating_and_age_and_has_no_groups():
+    r = M.rate({'role': 'G', 'gp': 0, 'mp': [None] * 3, 'club': [None] * 3, 'start': 82, 'bio': BIO}, REF)
+    assert r.tier == 'prior' and r.groups is None and r.confidence == 'low' and r.ovr >= 82
+    assert M.rate({'role': 'G', 'gp': 0, 'mp': [None] * 3, 'bio': BIO}, REF).ovr is None
+    few = M.rate(goalie(gp=4), REF)
+    assert few.confidence == 'low' and few.reasons
+
+
+# --- plan_estimated on a made-up world ------------------------------------------------------------------------------------
+def fake_world_and_data():
+    specs = [
+        {'id': 1, 'pos': 'C', 'club': 1, 'overall': 80}, {'id': 2, 'pos': 'LW', 'club': 1, 'overall': 72},
+        {'id': 3, 'pos': 'RW', 'club': 2, 'overall': 66}, {'id': 4, 'pos': 'D', 'club': 2, 'overall': 74},
+        {'id': 5, 'pos': 'LD', 'club': 3, 'overall': 70}, {'id': 6, 'pos': 'G', 'club': 3, 'overall': 79},
+        {'id': 7, 'pos': 'C', 'club': 4, 'overall': 64},        # three games: the prior path
+        {'id': 8, 'pos': 'C', 'club': 4, 'overall': 60},        # never rated by any list, no games at all
+        {'id': 9, 'pos': 'G', 'club': 4, 'overall': 74},        # a goalie with no games
+        {'id': 10, 'pos': 'RD', 'club': 50, 'overall': 66}, {'id': 11, 'pos': 'G', 'club': 50, 'overall': 62},
+        {'id': 12, 'pos': 'C', 'club': 70, 'overall': 55},      # another league: left alone
+    ]
+    world = FakeWorld([{'first': 'P', 'last': str(s['id']), **s} for s in specs])
+    cur, prev = {}, {}
+    rows = {2026: [], 2025: []}
+    spec = {9001: (60, dict(I_F_goals=30)), 9002: (60, dict(I_F_goals=4, I_F_hits=120)), 9003: (60, dict(I_F_goals=1)),
+            9004: (60, dict(I_F_goals=3, I_F_shotsOnGoal=60)), 9005: (60, dict(I_F_goals=2, shotsBlockedByPlayer=90)),
+            9007: (3, dict(I_F_goals=5))}
+    for pid, (gp, extra) in spec.items():
+        rows[2026].append(_mp_row(pid=pid, season=2026, gp=gp, ice=gp * 800, **extra))
+        rows[2025].append(_mp_row(pid=pid, season=2025, gp=70, ice=70 * 800, **extra))
+    grows = {2026: [_goalie_row(pid=9006, season=2026)], 2025: [_goalie_row(pid=9006, season=2025)]}
+    club = {str(pid): {20262027: {'gamesPlayed': gp, 'plusMinus': 3, 'powerPlayGoals': 2, 'shots': 80}}
+            for pid, (gp, _x) in spec.items()}
+    data = _data(skater_rows=rows, goalie_rows=grows, edge={str(p): EDGE for p in spec}, club_skaters=club)
+    data['ahl_stats'] = {'seasons': [94], 'current_season': '94', 'teams': [],
+                         'players': {'94': {'skaters': {'season': 94, 'players': {'1': {
+                             'player_id': 1, 'name': 'P 10', 'position': 'D', 'team_code': 'X', 'games_played': 40,
+                             'goals': 4, 'assists': 14, 'points': 18, 'shots': 70, 'plus_minus': 3,
+                             'penalty_minutes': 20, 'power_play_goals': 1, 'short_handed_goals': 0}}},
+                             'goalies': {'season': 94, 'players': {'2': {
+                                 'player_id': 2, 'name': 'P 11', 'team_code': 'X', 'games_played': 30,
+                                 'minutes_played': 1700.0, 'saves': 800, 'shots_against': 880,
+                                 'save_percentage': 0.909, 'goals_against': 80, 'goals_against_average': 2.8,
+                                 'wins': 15, 'losses': 10, 'ot_losses': 2, 'shutouts': 1}}}}}}
+    pos = {1: 'C', 2: 'LW', 3: 'RW', 4: 'D', 5: 'D', 6: 'G', 7: 'C', 8: 'C', 9: 'G'}
+    nhl = {1: 9001, 2: 9002, 3: 9003, 4: 9004, 5: 9005, 6: 9006, 7: 9007, 8: 9008, 9: 9009}
+    placed = {w: ({'nhl': nhl[w], 'first': 'P', 'last': str(w), 'position': pos[w], 'birth': '1998-05-05',
+                   'height': 73, 'weight': 200}, world.club(w)) for w in nhl}
+    return world, placed, data
+
+
+def test_franchise_invariant_holds_for_every_rated_player_on_the_fake_world():
+    """Every stored overall equals NHL 24's own formula over the attributes written, and only the attributes the
+    overall formula can move are moved."""
+    world, placed, data = fake_world_and_data()
+    plan = ci.plan_estimated(world, placed, data, today=REF)
+    rated = [r for r in plan['rows'] if r['status'] == 'change']
+    assert len(rated) >= 9
+    tags_of = {}
+    for row in rated:
+        w = row['id']
+        group = world.group(w)
+        kind = overall.kind_of(group)
+        tags = tags_of.setdefault(group, players.tags(group))
+        attrs = dict(players.attrs_of(world, w))
+        movable = set(overall.default_movable(kind, world.position(w)))
+        for a in row['attrs']:
+            assert a['key'] in movable, (w, a)
+            attrs[a['key']] = a['new']
+        assert overall.value(kind, attrs) == row['new_overall'], row['name']
+        assert row['new_overall'] == row['weeks'][0]
+    assert {r['id'] for r in plan['rows']} == set(range(1, 12))
+    assert plan['counts']['outside'] == 1 and plan['counts']['total'] == 12
+
+
+def test_a_player_no_rating_list_knows_is_rated_from_raw_numbers_alone():
+    world, placed, data = fake_world_and_data()
+    plan = ci.plan_estimated(world, placed, data, today=REF)
+    by = {r['id']: r for r in plan['rows']}
+    assert by[1]['tier'] in ('model', 'blend') and by[1]['confidence'] == 'high' and by[1]['groups']
+    assert by[1]['new_overall'] > by[3]['new_overall'] > 40 and by[1]['new_overall'] != by[1]['overall']
+    assert by[7]['tier'] == 'prior' and by[7]['confidence'] == 'low' and 'few NHL games' in by[7]['reason']
+    assert by[8]['tier'] == 'prior' and by[8]['groups'] == {} and by[8]['confidence'] == 'low'
+    assert by[9]['tier'] == 'prior' and by[6]['tier'] == 'model'
+    assert by[10]['tier'] == by[11]['tier'] == 'ahl' and by[10]['confidence'] == 'low'
+    assert all(r['season'] == '2026-27' for r in plan['rows'])
+    assert ci.plan_estimated(world, placed, data, today=REF) == plan          # deterministic
+
+
+def test_the_frozen_reference_is_kept_for_the_season_and_dropped_after_a_hand_edit():
+    world, placed, data = fake_world_and_data()
+    first = {r['id']: r for r in ci.plan_estimated(world, placed, data, today=REF)['rows']}
+    row = first[1]
+    assert isinstance(row['S'], float)
+    bases = {'1': {'start': 80, 'S': row['S'] + 5, 'season': row['season'], 'written': 80}}
+    kept = {r['id']: r for r in ci.plan_estimated(world, placed, data, bases=bases, today=REF)['rows']}[1]
+    assert kept['S'] == row['S'] + 5                                    # this season's frozen value is used
+    old = {'1': {'start': 80, 'S': 99.0, 'season': '2025-26', 'written': 80}}
+    new = {r['id']: r for r in ci.plan_estimated(world, placed, data, bases=old, today=REF)['rows']}[1]
+    assert new['S'] == row['S']                                         # another season's value is ignored
+    hand = {'1': {'start': 50, 'S': 99.0, 'season': row['season'], 'written': 55}}      # the roster says 80, not 55
+    reset = {r['id']: r for r in ci.plan_estimated(world, placed, data, bases=hand, today=REF)['rows']}[1]
+    assert reset['S'] == row['S']
+
+
+def test_moneypuck_down_plan_uses_club_stats_and_says_so():
+    world, placed, data = fake_world_and_data()
+    data = dict(data)
+    data.pop('moneypuck')
+    plan = ci.plan_estimated(world, placed, data, today=REF)
+    by = {r['id']: r for r in plan['rows']}
+    assert by[1]['tier'] in ('model', 'blend', 'prior') and by[1]['confidence'] != 'high'
+    assert any('MoneyPuck.com was not available' in n for n in plan['notes'])
+    assert by[6]['tier'] == 'prior'
+
+
+# --- the app never reads or ships a ratings list --------------------------------------------------------------------------
+def test_no_rating_list_or_per_player_rating_is_in_the_repository_or_the_build():
+    names = {'ratings.json', 'weeks.json', 'rows_DEV_ONLY.json'}
+    repo = ROOT.parent
+    for folder, dirs, files in os.walk(repo):
+        dirs[:] = [d for d in dirs if d not in ('.git', '__pycache__', 'node_modules')]
+        assert not names & set(files), folder
+    build = (ROOT / 'packaging' / 'build.ps1').read_text(encoding='utf-8')
+    assert 'ratings.json' not in build and 'tools' not in build
+    runtime = ''.join(p.read_text(encoding='utf-8') for p in (ROOT / 'nhl24_core').glob('*.py'))
+    assert 'ratings.json' not in runtime and 'OT24_CI' not in runtime
+    text = (ROOT / 'nhl24_core' / 'ratings_constants.py').read_text(encoding='utf-8')
+    assert len(text) < 40000 and 'name' not in text.lower().replace('names', '')
+
+
+# --- gated: the shipped model against an external ratings copy (dev only) -----------------------------------------------
+SNAP = os.environ.get('OT24_CI_SNAPSHOT', '')
+RAW = os.environ.get('OT24_CI_RAW_DIR', '')
+
+
+@pytest.mark.skipif(not (SNAP and RAW), reason='OT24_CI_SNAPSHOT / OT24_CI_RAW_DIR not set')
+def test_shipped_model_against_an_external_ratings_copy():
+    """Dev only.  The copy is read here as the answer key; the app never reads it.  The shipped constants are the full
+    fit, so this is a regression guard (in-sample): MAE <= 1.05 and within 3 >= 96.5% are the held-out gates of the
+    research, the full fit has to stay inside them with room.  Held-out numbers: tools/fit_ratings_model.py --cv."""
+    import sys
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import ratings_data
+    target = pathlib.Path(SNAP) / 'ratings.json'
+    stock = None
+    if os.environ.get('OT24_CI_STOCK'):
+        stock = {str(k): v for k, v in json.load(open(os.environ['OT24_CI_STOCK'], encoding='utf-8')).items()}
+    rows = ratings_data.build_rows(RAW, str(target), stock)
+    errs = {'F': [], 'D': [], 'G': []}
+    for r in rows:
+        if r['picked']:
+            continue
+        out = M.rate(ratings_data.record_of(r), datetime.date(*ratings_data.REF_DATE))
+        if out.ovr is not None:
+            errs[r['role']].append(out.ovr - r['ovr'])
+    every = [e for v in errs.values() for e in v]
+    mae = sum(abs(e) for e in every) / len(every)
+    within3 = sum(abs(e) <= 3 for e in every) / len(every)
+    print(f'model vs external copy: n={len(every)} MAE {mae:.3f} within3 {within3:.3f}')
+    assert mae <= 1.05 and within3 >= 0.965
+    assert sum(abs(e) for e in errs['F']) / len(errs['F']) <= 0.90
+    assert sum(abs(e) for e in errs['D']) / len(errs['D']) <= 1.15
+    assert sum(abs(e) for e in errs['G']) / len(errs['G']) <= 1.70
