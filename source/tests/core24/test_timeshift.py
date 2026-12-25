@@ -478,6 +478,36 @@ def test_on_real_dates_guards_the_roster_update(monkeypatch):
         ts.on_real_dates(mixed, work, refs=REFS)
 
 
+def test_roster_update_plans_on_real_dates(monkeypatch):
+    """Roster._plan (preview and apply of the NHL update) runs update.Run on real dates on a shifted roster: its
+    matcher allows one year between birth dates, so on shifted dates it would make a second copy of everybody."""
+    from nhl24_core import roster as R, update
+    seen = {}
+
+    class Run:
+        def __init__(self, w, *a, **k):
+            self.w = w
+
+        def run(self):
+            seen['birth'] = players.birth(self.w, 1)
+            self.w.add(80, 'New', 'Callup', '2005-05-05', club=40)
+            return self
+
+    monkeypatch.setattr(update, 'Run', Run)
+    monkeypatch.setattr(ts, '_DEFAULT_REFS', list(REFS))
+
+    class Self:
+        _update = ({}, {}, [])
+        _bases = None
+
+        def _hand_now(self):
+            return {}
+    w = roster(3)
+    R.Roster._plan(Self(), w)
+    assert seen['birth'] == '1997-01-13'
+    assert players.birth(w, 1) == '1994-01-13' and players.birth(w, 80) == '2002-05-05'
+
+
 def test_unmeasurable_roster_goes_ahead_when_told():
     seed = prospect_data.load_dataset()
     w = FakeWorld()
