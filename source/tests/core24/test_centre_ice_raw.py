@@ -781,8 +781,8 @@ def test_preview_update_ratings_gathers_moneypuck_ahl_stats_and_replans_offline(
         return data
 
     class CapturingRun:
-        def __init__(self, w, d, options, clubs, hand, skip=(), take=(), bases=None, rating_model='centre_ice'):
-            calls.append({'bases': bases, 'rating_model': rating_model, 'options': dict(options)})
+        def __init__(self, w, d, options, clubs, hand, skip=(), take=(), bases=None):
+            calls.append({'bases': bases, 'options': dict(options)})
             self.changes, self.conflicts, self.notes, self.failed, self.ratings = [], [], [], [], []
 
         def run(self):
@@ -807,7 +807,7 @@ def test_preview_update_ratings_gathers_moneypuck_ahl_stats_and_replans_offline(
                             progress=lambda *a: None, bases=bases)
     assert {'nhl', 'stats', 'ratings', 'moneypuck', 'ahl_stats'} <= calls[0]['parts']
     assert calls[0]['clubs'] == list(sources.CLUBS) and calls[0]['refresh'] is True and calls[0]['progress'] is not None
-    assert calls[1]['bases'] == bases and calls[1]['rating_model'] == 'centre_ice'
+    assert calls[1]['bases'] == bases
     assert set(plan) >= {'options', 'sources', 'changes', 'conflicts', 'notes', 'teams', 'counts', 'ratings'}
     assert plan['options']['ratings'] is True and plan['ratings'] == []
     assert bytes(r._db) == before

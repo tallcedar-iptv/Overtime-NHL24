@@ -201,7 +201,7 @@ Apply, Undo or Save). There is no third mode and no ratings-file picker or impor
 so a second Check after Apply plans no rating change (idempotent) and a hand edit or restored backup makes the current
 rating the new base. Write it with `save()` as any other edit (backup, read back, verify).
 
-`preview_update(options=None, refresh=True, teams=None, progress=None, bases=None, rating_model='centre_ice')` -> `Update`
+`preview_update(options=None, refresh=True, teams=None, progress=None, bases=None)` -> `Update`
 `apply_update(skip=(), take=(), progress=None)` -> Edit plus `done: {switch: count}` and `failed: [str]`
 
 - `options`: `{switch: bool}`; a switch left out has its default. `core.update_options()` ->

@@ -24,7 +24,6 @@ from .registry import Part
 from .shell import friendly_date
 
 ELSEWHERE = 'Other clubs'
-RATING_MODEL = 'centre_ice'
 WORDS = {'moves': 'on the move', 'create': 'new', 'releases': 'leaving', 'numbers': 'numbers', 'letters': 'letters',
          'lines': 'lines', 'ahl': 'AHL moves', 'ahl_create': 'new in the AHL', 'ratings': 'rating changes'}
 
@@ -286,8 +285,7 @@ class RosterUpdateCtl(Part):
                 sources = None
                 if fresh:
                     sources = core.open_folder(folder).preview_update(
-                        options, refresh=True, progress=progress, bases=bases,
-                        rating_model=RATING_MODEL)['sources']
+                        options, refresh=True, progress=progress, bases=bases)['sources']
                 with c.lock:
                     self._compare(session, options, sources)
                 return True
@@ -308,8 +306,7 @@ class RosterUpdateCtl(Part):
 
     def _compare(self, session, options, sources=None):
         """Compare the open roster with what is downloaded. Under ctl.lock, in a job."""
-        plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session),
-                                             rating_model=RATING_MODEL)
+        plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session))
         plan['sources'] = sources or (self.plan or {}).get('sources') or plan['sources']
         plan['when'], plan['state'] = time.time(), self._state()
         self.plan = plan
@@ -488,8 +485,7 @@ class RosterUpdateCtl(Part):
         def work():
             try:
                 sources = core.open_folder(session.folder).preview_update(
-                    options, refresh=True, progress=progress, bases=bases,
-                    rating_model=RATING_MODEL)['sources']
+                    options, refresh=True, progress=progress, bases=bases)['sources']
                 with c.lock:
                     self._compare(session, options, sources)
                     plan = self.plan

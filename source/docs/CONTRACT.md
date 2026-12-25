@@ -255,7 +255,7 @@ watched; `tests/conftest.py` fails any test that reaches outside this PC.
 
 Patch has exactly two modes: **Roster update** (`mode='roster'`) and **Roster + ratings** (`mode='ratings'`). They are
 app-level choices over the update switches; `ratings` is not shown in the parts list. Roster + ratings runs the normal
-roster/line update and `update.Run(..., rating_model='centre_ice')` together in the same preview/apply/undo/save step.
+roster/line update and `update.Run` together in the same preview/apply/undo/save step.
 Check calls `roster.preview_update(options, refresh=True, bases=...)` -> `sources.gather({'nhl','stats','ratings',
 'moneypuck','ahl_stats'}, ...)` -> `centre_ice.plan_estimated`; only Check may fetch (never at start/tab show/Apply/Undo/
 Save/re-plan). The model rates every NHL (clubs 1-32) and AHL (clubs 37-68) player in the open roster; ECHL, European,
@@ -273,7 +273,7 @@ slice `rosterupdate_ratings` carries the modal rows and metadata. Settings key `
 dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_counts` with confidence (high, medium, low) plus scope counts
 (`nhl`, `ahl`, `modeled`/`nhl_ahl`, `outside`, `total`), and rating rows with `league`, `groups`, `confidence`, `reason`,
 `status` and `attrs`; the modal title is "Ratings Model (MoneyPuck.com + NHL Edge + NHL.com + AHL stats)".
-The controller passes `rating_model='centre_ice'` to `preview_update` and never fetches except on Check. MoneyPuck.com
+The controller never fetches except on Check. MoneyPuck.com
 CSVs and AHL stats use the existing per-user web cache (listed public `seasonSummary` CSVs only, free for non-commercial
 use, no redistribution, credit MoneyPuck.com; AHL hockeytech feed credited). Credited: MoneyPuck.com, NHL Edge, NHL.com, AHL hockeytech and Centre Ice (the rating idea).
 

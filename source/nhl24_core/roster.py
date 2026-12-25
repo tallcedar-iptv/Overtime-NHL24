@@ -50,7 +50,6 @@ class Roster:
         self._start = None                          # problems that were in the file when it was opened
         self._kept_hand = self._read_hand()
         self._update = None                         # (data, options, clubs) of the last preview
-        self._rating_model = 'centre_ice'
 
     # --- state
     @property
@@ -643,7 +642,7 @@ class Roster:
                 out[k] = (out[k] - s.unhand[k]) | s.hand[k]
         return out
 
-    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None, rating_model='centre_ice'):
+    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None):
         on = dict(update.DEFAULTS)
         for k, v in (options or {}).items():
             if k not in on:
@@ -661,7 +660,6 @@ class Roster:
         data = sources.gather(parts, clubs, refresh, progress)
         sources.check_clubs(data['nhl'])
         self._update = data, on, clubs
-        self._rating_model = rating_model or 'centre_ice'
         if bases is not None:
             self._bases = bases
         run = self._plan(World(bytearray(self._db)))
@@ -680,8 +678,7 @@ class Roster:
         hand = self._hand_now()
         # a time-shifted roster is matched to the real NHL on real dates and put back on its calendar after
         return timeshift.on_real_dates(world, lambda w: update.Run(
-            w, data, on, clubs, hand, skip, take, bases=self._bases,
-            rating_model=getattr(self, '_rating_model', 'centre_ice')).run())
+            w, data, on, clubs, hand, skip, take, bases=self._bases).run())
 
     def apply_update(self, skip=(), take=(), progress=None):
         if self._update is None:

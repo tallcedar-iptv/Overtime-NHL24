@@ -139,9 +139,8 @@ class Matcher:
 
 
 class Run:
-    def __init__(self, world, data, options, clubs, hand, skip=(), take=(), bases=None, rating_model='centre_ice'):
+    def __init__(self, world, data, options, clubs, hand, skip=(), take=(), bases=None):
         self.world, self.data, self.on, self.clubs = world, data, {**DEFAULTS, **options}, list(clubs)
-        self.rating_model = rating_model or 'centre_ice'
         self.hand, self.skip, self.take = hand, set(skip), set(take)
         self.bases = bases            # {str(player id): [rating before the first refresh, what it wrote]}
         self.changes, self.conflicts, self.notes, self.failed = [], [], [], []

@@ -38,7 +38,6 @@ class Web:
     def __init__(self):
         self.downloads, self.problem, self.error, self.gate, self.at = 0, '', None, None, None
         self.options, self.thread = None, None
-        self.rating_models = []
         self.raw_calls, self.raw_replans, self.raw_downloads = [], 0, 0
         self.raw_error = None
 
@@ -64,10 +63,9 @@ class Roster(fake_core.Roster):
         mine = [{**rows[0], 'key': 'letter:1', 'reason': 'You moved him'}] if hand and rows else []
         return rows, mine
 
-    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None, rating_model=None):
+    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None):
         w = self.web
         w.options = options
-        w.rating_models.append(rating_model)
         if refresh:
             w.downloads += 1
             w.at = threading.current_thread()
@@ -447,7 +445,6 @@ def test_ratings_mode_check_apply_save_up_to_date_without_extra_network(app, web
     assert s['mode'] == {'ratings': True} and web.downloads == 0       # tab show/mode change never downloads
     run(ctl, api.rosterupdate_check)
     assert web.downloads == 1 and web.options['ratings'] is True
-    assert set(web.rating_models) == {'centre_ice'}       # Roster + ratings uses the raw-stat Ratings Model
     s = view(ctl)
     assert s['plan']['rating_counts']['changed'] == 1
     assert s['plan']['rating_counts']['nhl'] == 2 and s['plan']['rating_counts']['ahl'] == 1
