@@ -272,6 +272,7 @@ class SuiteCtl(Part):
         self.texture_gen = 0            # changes with every finished scan: the page asks for its pictures again
         self.texture_scan = dict(_EMPTY_SCAN, skipped=_skipped_zero())
         self.picked = None
+        self._pick_waits = False        # picked while the last preview is still being made: shown next
         self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': ''}
         self.layer = None
         self.exported = ''
@@ -487,7 +488,7 @@ class SuiteCtl(Part):
             self._reconcile_update_state(root)
         except Exception as err:  # noqa: BLE001
             c.host.log(_sanitize_log_text(f'Suite: build change failed: {err}'))
-        c.changed('suite')
+        c.changed('suite', 'suite_textures')
 
     def roster_changed(self):
         c = self.ctl
@@ -1291,7 +1292,8 @@ class SuiteCtl(Part):
     def view(self):
         c = self.ctl
         try:
-            self._sync_if_game_changed()
+            if self._sync_if_game_changed():
+                c.changed('suite_textures')         # its list went with the old files
         except Exception:  # noqa: BLE001 (a read never takes the page down)
             pass
         with c.lock:
@@ -1575,10 +1577,15 @@ class SuiteCtl(Part):
     def tex_pick(self, slot):
         c = self.ctl
         slot = str(slot or '')
-        busy = self._recheck_busy()
+        with c.lock:
+            waits = bool(getattr(c, 'busy', None)) and self.run == 'preview'
+        busy = None if waits else self._recheck_busy()
         if busy:
             return busy
         with c.lock:
+            # Going through the pictures quickly: the picked one changes at once, and its preview is made as soon as
+            # the running one is done (only the last picked one's).
+            waits = bool(getattr(c, 'busy', None)) and self.run == 'preview'
             row = self._find_row(self.slots, slot)
             if row is None:
                 return self._refuse('Pick a texture slot first.')
@@ -1590,8 +1597,17 @@ class SuiteCtl(Part):
             self.picked = picked
             self.layer = None
             self.exported = ''
+            self._pick_waits = waits
         c.changed('suite_textures')
-        return self._start_preview(slot, 0)
+        return None if waits else self._start_preview(slot, 0)
+
+    def _preview_waiting(self):
+        """After a preview: start the one of the picture that was picked meanwhile."""
+        with self.ctl.lock:
+            picked = self.picked if self._pick_waits else None
+            self._pick_waits = False
+        if picked:
+            self._start_preview(picked['slot'], 0)
 
     def _start_preview(self, slot, layer):
         c = self.ctl
@@ -1628,18 +1644,22 @@ class SuiteCtl(Part):
                     new['problem'] = ''
                     self.picked = new
             c.changed('suite_textures')
+            self._preview_waiting()
 
         def failed(message):
             with c.lock:
                 picked = self.picked
-                if picked and picked.get('slot') == slot:
+                mine = bool(picked and picked.get('slot') == slot)
+                if mine:
                     new = dict(picked)
                     new['loading'] = False
                     new['preview'] = None
                     new['problem'] = str(message)
                     self.picked = new
-            c.say(message, 'bad')
+            if mine:
+                c.say(message, 'bad')
             c.changed('suite_textures')
+            self._preview_waiting()
 
         return self._job('preview', 'Making the texture preview…', work, done, failed)
 

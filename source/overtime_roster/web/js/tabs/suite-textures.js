@@ -62,7 +62,7 @@ export default function SuiteTextures({ go, active }) {
             <div class="cm-problem" role="status">${scan.error || 'The texture scan failed.'}</div>
             <${Button} disabled=${!u.can.scan} onClick=${() => call('suite_tex_list')}>Try scanning again<//>
           </div>`}
-          ${scan.state === 'ready' && html`<${TextureBrowser} u=${u} previewBase=${previewBase}/>`}
+          ${scan.state === 'ready' && (scan.total > 0 || !(scan.skipped && scan.skipped.oodle)) && html`<${TextureBrowser} u=${u} previewBase=${previewBase}/>`}
         </div>
       <//>
     </div>

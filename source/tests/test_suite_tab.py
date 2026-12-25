@@ -1822,7 +1822,7 @@ def test_texture_add_mod_allows_default_blank_name_and_meta_typed_picker(tmp_pat
     assert tv['meta']['loaded'] is True and tv['meta']['path'] == str(meta_file)
 
 
-def test_suite_detects_toc_cas_change_on_view_clears_caches_and_rechecks(tmp_path, make_app):
+def test_suite_detects_toc_cas_change_on_view_clears_caches_and_rechecks(tmp_path, make_app, monkeypatch):
     root = _texture_root(tmp_path, 'drift')
     app = make_app(root)
     part, ctl = app['part'], app['ctl']
@@ -1834,7 +1834,13 @@ def test_suite_detects_toc_cas_change_on_view_clears_caches_and_rechecks(tmp_pat
     assert s0['check_state'] == 'confirmed' and s0['can']['refresh'] is False
     cas = next(root.rglob('*.cas'))
     cas.write_bytes(cas.read_bytes() + b'X')
+    pushed = []
+    monkeypatch.setattr(ctl.host, 'changed', lambda *names: pushed.extend(names))
     s1 = view(app)
+    assert 'suite_textures' in pushed                       # an open Textures page must drop its pictures too
+    pushed.clear()
+    part.build_changed()
+    assert 'suite_textures' in pushed
     assert s1['game']['checked'] is False and s1['game']['check_needed'] is True
     assert s1['check_state'] == 'needed' and s1['can']['refresh'] is True
     tv = view(app, 'suite_textures')
@@ -1970,3 +1976,42 @@ def test_texture_thumbnails_follow_the_scanned_list(tmp_path, make_app, monkeypa
     assert png.startswith(suite_image.PNG_SIG)
     call(app, 'suite_setting', 'oodle', '')                # the list goes, so the lookup answers nothing
     assert sources[-1](key) is None
+
+
+def test_a_picture_picked_during_a_preview_is_the_one_shown_next(tmp_path, make_app, monkeypatch):
+    app = make_app(_texture_root(tmp_path))
+    part, ctl = app['part'], app['ctl']
+    call(app, 'suite_tex_list')
+    settle(ctl)
+    row = part.slots[0]
+    with ctl.lock:
+        part.slots = [row] + [dict(row, slot=f'content/other{n}') for n in (1, 2)]
+    started, release, made = threading.Event(), threading.Event(), []
+
+    def slow(root, index, slot, **_more):
+        made.append(slot)
+        started.set()
+        assert release.wait(10)
+        return {'url': 'data:' + slot, 'w': 1, 'h': 1, 'note': '', 'png': b''}
+
+    monkeypatch.setattr(suite_ctl.suite_texture, 'preview_data_url', slow)
+    call(app, 'suite_tex_pick', 'content/demo')
+    assert started.wait(5)
+    assert call(app, 'suite_tex_pick', 'content/other1') == {'ok': True}
+    assert call(app, 'suite_tex_pick', 'content/other2') == {'ok': True}
+    now = view(app, 'suite_textures')['picked']                   # at once, so export and Add mean this one
+    assert now['slot'] == 'content/other2' and now['loading'] is True and now['preview'] is None
+    release.set()
+    deadline = time.monotonic() + 10
+    while (ctl.busy or part.picked['loading']) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert made == ['content/demo', 'content/other2']             # the one passed over is not made
+    now = view(app, 'suite_textures')['picked']
+    assert now['slot'] == 'content/other2' and now['preview']['url'] == 'data:content/other2' and not now['problem']
+    # another kind of job still refuses a pick
+    gate = threading.Event()
+    part._job('export', 'Exporting', gate.wait)
+    assert 'error' in call(app, 'suite_tex_pick', 'content/demo')
+    assert part.picked['slot'] == 'content/other2'
+    gate.set()
+    settle(ctl)

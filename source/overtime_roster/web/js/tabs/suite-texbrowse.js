@@ -65,9 +65,9 @@ function Thumb({ row, src }) {
   return html`<img ref=${img} loading="lazy" decoding="async" fetchpriority="low" alt="" src=${now.tries ? `${src}&again=${now.tries}` : src} onError=${onError}/>`;
 }
 
-function Picture({ row, on, waiting, src, onPick }) {
+function Picture({ row, on, src, onPick }) {
   return html`<button type="button" data-nav class=${cls('cm-pic', on && 'on')} title=${row.slot}
-      aria-pressed=${on} aria-busy=${waiting || null} onClick=${() => onPick(row.slot)}>
+      aria-pressed=${on} onClick=${() => onPick(row.slot)}>
     <span class="cm-picbox"><${Thumb} row=${row} src=${src}/></span>
     <b class="cm-picname">${row.label || leaf(row.slot)}</b>
     <i class="cm-picfile"><bdi>${leaf(row.slot)}</bdi></i>
@@ -83,7 +83,6 @@ export default function TextureBrowser({ u, previewBase }) {
   const focusMain = useRef(null);   // after a choice removed the focused button: where focus goes
   const root = useRef(null);
   const main = useRef(null);
-  const [next, setNext] = useState('');     // picked while the last preview is still being made
   const sig = JSON.stringify(filt);
   const searching = !!filt.text.trim();
   const tiles = !filt.cat && !searching;
@@ -177,19 +176,7 @@ export default function TextureBrowser({ u, previewBase }) {
   };
 
   const src = (key) => `${previewBase}tex-thumb/${key}.png?v=${encodeURIComponent((u.scan && u.scan.key) || '')}`;
-  const picked = next || (u.picked && u.picked.slot);
-
-  // One preview is made at a time. A picture clicked meanwhile is the one shown next (only the last one clicked).
-  const pick = (slot) => {
-    if (u.busy && u.picked && u.picked.loading) { setNext(slot === u.picked.slot ? '' : slot); return; }
-    setNext('');
-    call('suite_tex_pick', slot);
-  };
-  useEffect(() => {
-    if (!next || u.busy) return;
-    setNext('');
-    call('suite_tex_pick', next);
-  }, [next, u.busy]);
+  const picked = u.picked && u.picked.slot;
 
   return html`<div class="cm-browse" ref=${root} onKeyDown=${onKey}>
     <div class="cm-findrow">
@@ -240,7 +227,7 @@ export default function TextureBrowser({ u, previewBase }) {
         </div>`}
         ${rows.length > 0 && html`<div class="cm-grid">
           ${rows.map((row) => html`<${Picture} key=${row.key} row=${row} on=${picked === row.slot} src=${src(row.key)}
-            waiting=${next === row.slot} onPick=${pick}/>`)}
+            onPick=${(slot) => call('suite_tex_pick', slot)}/>`)}
         </div>`}
         ${fresh && (tiles ? facets.cats.length === 0 : res.total === 0) && html`<${Empty} small>
           ${searching ? `Nothing matches "${filt.text.trim()}"${where ? ` in ${where}` : ''}.` : 'Nothing here.'}
