@@ -235,7 +235,9 @@ def skater_features(rec, ref, w=None, kind='mp', mu=None, const=None, use_edge=T
         e = rec.get('edge') if has_edge(rec) else {}
         mean = dict(zip(const.get('features') or (), const.get('mu') or ()))
         f['e_speed'] = _opt(e.get('speed')) or mean.get('e_speed', 22.2)
-        f['e_bursts60'] = (math.log1p(_f(e.get('bursts')) / max(h if w[0] else 1, 1)) if e
+        # Edge counts this season's bursts only, so they are rated per hour of this season, whatever the blend
+        now = seasons[0]['hours'] if seasons[0] else 0.0
+        f['e_bursts60'] = (math.log1p(_f(e.get('bursts')) / max(now, 1.0)) if e and now
                            else mean.get('e_bursts60', 1.6))
         f['e_shot'] = _opt(e.get('shot')) or mean.get('e_shot', 86.0)
         f['e_avgshot'] = _opt(e.get('avgshot')) or mean.get('e_avgshot', 58.0)

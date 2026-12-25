@@ -272,7 +272,7 @@ total`; `feed.row_count` is the number of NHL/AHL rows in `plan['rows']`, with `
 (`situation=all`: goals, expected goals, primary and secondary assists, shots, hits, blocks, takeaways, giveaways,
 penalty minutes, on-ice expected goals for and against, game score, zone starts, faceoffs), blended over the current and
 two earlier seasons with weights 0.6/0.3/0.1 (by ice time) and shrunk toward the role mean by `hours / (hours + 4)`;
-volume (log ice hours, this season and over three), TOI and points per game; NHL Edge top speed, bursts, shot speeds (a
+volume (log ice hours, this season and over three), TOI and points per game; NHL Edge top speed, bursts per hour of this season (Edge counts this season only), shot speeds (a
 player with no Edge row is rated by a second fit without them); age, height, weight from the roster's own bio. The 31 features go through
 a ridge model on z-scores clipped at +/-3 to the six groups; each group is rounded to 1..99 and the proven formula gives
 the overall.
