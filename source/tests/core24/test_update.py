@@ -848,8 +848,7 @@ def test_roster_plus_ratings_previews_writes_attributes_and_undo(roster, web, ba
             continue
         role = world.group(x['id'])
         calc = ci.overall_of(role, x['groups'])
-        assert x['new_overall'] in (calc, max(calc, int(round(x['overall'])) - ci.DROP_CAP), max(calc, x['overall'] - 6)) \
-            or 1 <= x['new_overall'] <= 99
+        assert x['new_overall'] == calc, x['name']
     # apply: only rating tables change; types/roles/potentials stay
     was = {w: r.player(w) for w in rated}
     out = r.apply_update()

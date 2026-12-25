@@ -38,7 +38,6 @@ class Web:
     def __init__(self):
         self.downloads, self.problem, self.error, self.gate, self.at = 0, '', None, None, None
         self.options, self.thread = None, None
-        self.rating_models = []
         self.raw_calls, self.raw_replans, self.raw_downloads = [], 0, 0
         self.raw_error = None
 
@@ -64,10 +63,9 @@ class Roster(fake_core.Roster):
         mine = [{**rows[0], 'key': 'letter:1', 'reason': 'You moved him'}] if hand and rows else []
         return rows, mine
 
-    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None, rating_model=None):
+    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None):
         w = self.web
         w.options = options
-        w.rating_models.append(rating_model)
         if refresh:
             w.downloads += 1
             w.at = threading.current_thread()
@@ -193,6 +191,18 @@ def test_update_and_save_does_check_apply_and_save_in_one_step(app, web):
     run(ctl, api.rosterupdate_run)
     assert web.downloads == 2 and ctl.session.roster.value == 10
     assert 'already' in ctl.status['text']
+
+
+def test_update_and_save_after_a_failed_save_asks_and_then_saves(app):
+    ctl, api, fake = app
+    fake.fail = core.SaveError('NHL 24 saved this roster after it was opened here.', 'changed')
+    run(ctl, api.rosterupdate_run)
+    assert view(ctl, 'question')['title'] == 'NHL 24 changed this roster'
+    assert ctl.session.roster.value == 10 and fake.disk['RosterCustom0'] != 10 and view(ctl)['waiting']
+    api.answer(view(ctl, 'question')['id'], 'back')
+    fake.fail = None
+    run(ctl, api.rosterupdate_run)          # nothing new to put in, but the update made before is written
+    assert fake.disk['RosterCustom0'] == 10 and not view(ctl)['waiting'] and 'saved' in ctl.status['text'].lower()
 
 
 def test_update_and_save_can_take_a_conflict_alone(app, web):
@@ -391,10 +401,11 @@ def test_after_a_rating_update_the_next_check_says_already_applied_up_to_date(ap
     assert part.applied['had_ratings'] is True
     place = part._place(ctl.session)
     assert 'bases' not in ctl.prefs.get('rosterupdate', {})
+    assert part._load_bases_file() == {}                    # nothing is kept of an update that may be thrown away
+    run(ctl, api.save)
     bases = part._load_bases_file().get(place)
     assert bases['11']['start'] == 84 and bases['11']['written'] == 86 and bases['11']['league'] == 'NHL'
     assert bases['11']['prior_g'] == RATINGS[0]['groups']
-    run(ctl, api.save)
     run(ctl, api.rosterupdate_check)
     s = view(ctl)
     assert s['plan']['total'] == 0 and s['plan']['rating_counts']['changed'] == 0
@@ -447,7 +458,6 @@ def test_ratings_mode_check_apply_save_up_to_date_without_extra_network(app, web
     assert s['mode'] == {'ratings': True} and web.downloads == 0       # tab show/mode change never downloads
     run(ctl, api.rosterupdate_check)
     assert web.downloads == 1 and web.options['ratings'] is True
-    assert set(web.rating_models) == {'centre_ice'}       # Roster + ratings uses the raw-stat Ratings Model
     s = view(ctl)
     assert s['plan']['rating_counts']['changed'] == 1
     assert s['plan']['rating_counts']['nhl'] == 2 and s['plan']['rating_counts']['ahl'] == 1
@@ -495,7 +505,7 @@ def test_prospect_update_card_off_by_default_check_apply_and_undo(app, monkeypat
             'changes': [{'key': 'prospect:test-2009', 'action': 'add', 'name': 'Test Prospect', 'position': 'C',
                          'team': 'Saginaw', 'text': 'New: F overall 62'}],
             'skipped': [{'prospect_id': 'skip-2009', 'name': 'No DOB', 'reason': 'missing exact birth date'}]}
-    monkeypatch.setattr(prospectupdate_ctl.prospect_update, 'preview', lambda world: plan)
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None: plan)
     reply = api.prospectupdate_check()
     assert reply == {'ok': True}
     settle(ctl)
@@ -513,3 +523,80 @@ def test_prospect_update_card_off_by_default_check_apply_and_undo(app, monkeypat
     settle(ctl)
     assert ctl.session.dirty is False
     assert ctl.host.sources['prospectupdate']()['can']['undo'] is False
+
+
+# --- one update is enough --------------------------------------------------------------------------
+def test_after_an_update_the_one_step_button_has_nothing_to_do(app, web):
+    ctl, api, fake = app
+    assert view(ctl)['done'] == ''
+    run(ctl, api.rosterupdate_run)
+    text = view(ctl)['done']
+    assert re.fullmatch(r'Roster updated at \d\d:\d\d\. Nothing left to change\.', text), text
+    run(ctl, api.rosterupdate_check)                            # still nothing: it stays off
+    assert view(ctl)['done'] == text
+    ctl.edit(lambda r: r.add(1))                                # an edit opens it again
+    assert view(ctl)['done'] == ''
+    run(ctl, api.edits_undo)
+    run(ctl, api.rosters_open, 'RosterCustom1')                 # and so does another roster
+    assert view(ctl)['done'] == ''
+
+
+def test_a_check_that_finds_something_new_opens_the_button_again(app, web):
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_run)
+    ctl.session.roster.value -= 1                               # the NHL moved on: one more difference
+    run(ctl, api.rosterupdate_check)
+    s = view(ctl)
+    assert s['done'] == '' and s['chosen'] == 1
+
+
+def test_the_button_says_what_it_waits_for(app, web):
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_check)
+    assert view(ctl)['done'] == ''
+    run(ctl, api.rosterupdate_apply)
+    assert view(ctl)['done'] == 'Nothing left to change. Press Save to keep the update.'
+    run(ctl, api.rosterupdate_undo)
+    assert view(ctl)['done'] == ''
+    api.rosterupdate_club('ANA', False)
+    api.rosterupdate_club('WPG', False)
+    assert view(ctl)['done'] == ''                              # unticked rows are still to do
+
+
+def test_what_an_update_left_out_stays_unticked(app, web):
+    ctl, api, fake = app
+    run(ctl, api.rosterupdate_check)
+    api.rosterupdate_club('WPG', False)
+    real = type(ctl.session.roster).apply_update
+
+    def partial(self, skip=(), take=(), progress=None):         # the made-up roster takes all: put the rest back
+        out = real(self, skip, take, progress)
+        self.value = 6
+        return out
+    type(ctl.session.roster).apply_update = partial
+    try:
+        run(ctl, api.rosterupdate_apply)
+    finally:
+        type(ctl.session.roster).apply_update = real
+    s = view(ctl)
+    assert s['plan']['total'] == 4 and s['chosen'] == 0
+
+
+def test_rating_anchors_are_kept_only_for_an_update_that_is_saved(app, web):
+    ctl, api, fake = app
+    part = ctl.parts['rosterupdate']
+    api.rosterupdate_mode('ratings')
+    run(ctl, api.rosterupdate_check)
+    run(ctl, api.rosterupdate_apply)
+    assert part._bases(ctl.session)['11']['written'] == 86 and part._all_bases() == {}
+    run(ctl, api.rosterupdate_undo)
+    assert part._bases(ctl.session) == {}                       # taken back: as if it was never written
+    fake.ratings_applied = False
+    run(ctl, api.rosterupdate_check)
+    run(ctl, api.rosterupdate_apply)
+    run(ctl, api.save)
+    view(ctl)
+    place = part._place(ctl.session)
+    assert part._all_bases()[place]['11']['written'] == 86
+    part._bases_cache = None
+    assert part._all_bases()[place]['11']['start'] == 84       # in the file

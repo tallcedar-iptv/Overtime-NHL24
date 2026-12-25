@@ -190,7 +190,7 @@ id, first and last name match the open roster.
 ## Update to today's NHL
 
 One pair of calls brings the open roster up to today's real rosters: `preview_update` downloads, works everything out and
-changes nothing; `apply_update` does it as one undo step. On the default path nobody's ratings are changed; the
+changes nothing; `apply_update` does it as one undo step. On a time-shifted roster (docs/TIMESHIFT.md) both match players on real dates and put the roster back on its calendar afterwards. On the default path nobody's ratings are changed; the
 `ratings` switch (off by default) is the one exception. The app presents exactly two modes: **Roster update** and
 **Roster + ratings**. Roster + ratings runs today's roster/line update and the calibrated Raw-stat Ratings
 model for every NHL and AHL player in the same preview/apply/undo step (MoneyPuck.com public `seasonSummary` CSVs +
@@ -201,7 +201,7 @@ Apply, Undo or Save). There is no third mode and no ratings-file picker or impor
 so a second Check after Apply plans no rating change (idempotent) and a hand edit or restored backup makes the current
 rating the new base. Write it with `save()` as any other edit (backup, read back, verify).
 
-`preview_update(options=None, refresh=True, teams=None, progress=None, bases=None, rating_model='centre_ice')` -> `Update`
+`preview_update(options=None, refresh=True, teams=None, progress=None, bases=None)` -> `Update`
 `apply_update(skip=(), take=(), progress=None)` -> Edit plus `done: {switch: count}` and `failed: [str]`
 
 - `options`: `{switch: bool}`; a switch left out has its default. `core.update_options()` ->
@@ -272,7 +272,7 @@ total`; `feed.row_count` is the number of NHL/AHL rows in `plan['rows']`, with `
 (`situation=all`: goals, expected goals, primary and secondary assists, shots, hits, blocks, takeaways, giveaways,
 penalty minutes, on-ice expected goals for and against, game score, zone starts, faceoffs), blended over the current and
 two earlier seasons with weights 0.6/0.3/0.1 (by ice time) and shrunk toward the role mean by `hours / (hours + 4)`;
-volume (log ice hours, this season and over three), TOI and points per game; NHL Edge top speed, bursts, shot speeds (a
+volume (log ice hours, this season and over three), TOI and points per game; NHL Edge top speed, bursts per hour of this season (Edge counts this season only), shot speeds (a
 player with no Edge row is rated by a second fit without them); age, height, weight from the roster's own bio. The 31 features go through
 a ridge model on z-scores clipped at +/-3 to the six groups; each group is rounded to 1..99 and the proven formula gives
 the overall.

@@ -198,6 +198,7 @@
 /* 2027 prospects update card (Patch) */
 .gp-prospects { margin-top: 14px; }
 .gp-prospects-head { display: flex; align-items: center; gap: 14px; margin: 8px 0; flex-wrap: wrap; }
+.gp-prospects-csv { display: flex; align-items: center; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
 .gp-prospects-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 .gp-prospect-fold { margin-top: 8px; border-top: 1px solid #ffffff12; padding-top: 6px; }
 .gp-prospect-fold summary { cursor: pointer; color: #c8c8cc; font-size: 12px; margin-bottom: 4px; }
@@ -205,3 +206,8 @@
 .gp-prospect-row { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 12px; border-bottom: 1px solid #ffffff0a; }
 .gp-prospect-row.skipped { opacity: .72; }
 .gp-prospect-row .gp-rnote { flex: 1; color: #a8a8ad; }
+.gp-ages { margin-top: 14px; }
+.gp-ages-table { border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+.gp-ages-table th { text-align: left; color: #a8a8ad; font-weight: 600; }
+.gp-ages-table th, .gp-ages-table td { padding: 2px 16px 2px 0; border-bottom: 1px solid #ffffff0a; }
+.gp-prospects .why p { white-space: pre-line; max-height: 260px; overflow: auto; }

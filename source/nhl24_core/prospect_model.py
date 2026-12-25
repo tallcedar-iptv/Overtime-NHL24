@@ -12,15 +12,16 @@ size, draft/consensus pedigree and optional WJC flags, and produces:
   - draft-pool fields (isdraftable / draftyear) for created prospects
 
 Deliberately conservative and deterministic.  No network and no I/O.  Group and
-attribute mappings mirror centre_ice.attribute_targets / overall_of so ratings stay
+attribute mappings match centre_ice.attribute_targets (without `current`) / overall_of so ratings stay
 compatible with the Overtime card model.
 """
 from __future__ import annotations
 
 import datetime as _dt
 import math
+import re
 
-MODEL_VERSION = "prospects-0.2"
+MODEL_VERSION = "prospects-0.3"
 AS_OF = "2026-12-23"
 # Current-overall calibration: stock draft-class players top out around 70-75 OVR (2024 class mean ~57), and the
 # game's draft ranking follows current overall. The original prototype formula topped out in the mid-60s, so the
@@ -36,6 +37,8 @@ CURRENT_OVR_CALIBRATION = 6
 # the public calculator does not list; they are not validated and must be replaced by hockeystats/frozenpool data or a
 # versioned calibration table before production.
 LEAGUE_FACTORS = {
+    # By definition: an NHL point rate is its own NHL equivalent (it used to fall to UNKNOWN 0.30).
+    "NHL": 1.0,
     # Public Frozen Tools table (observed 2026-12-23)
     "AHL": 0.486,
     "NCAA_BIG10": 0.333,
@@ -65,7 +68,22 @@ LEAGUE_FACTORS = {
     "MESTIS": 0.35,
     "ECHL": 0.40,
     "USPORTS": 0.35,
-    "UNKNOWN": 0.30,
+    # ESTIMATE fallbacks from the canonical data module's league_strength seed (they used to live only in
+    # prospect_data.LEAGUE_FACTORS, so the model rated these leagues at UNKNOWN 0.30 while the derived NHLe
+    # features used the values below).
+    "MHL": 0.22,
+    "VHL": 0.36,
+    "SLOVAK": 0.35,
+    "ICEHL": 0.38,
+    # ESTIMATE: Atlantic Hockey America is the weakest NCAA D-I conference in the public table's family
+    # (ECAC 0.280, CCHA 0.319), and Czech U20 sits below Sweden J20 / Finland U20 (0.25 estimates).
+    "NCAA_ATLANTIC": 0.24,
+    "CZECH_U20": 0.22,
+    # ESTIMATE: under-18 leagues sit well below the under-20 ones (0.25).
+    "SWEDEN_U18": 0.12,
+    "FINLAND_U18": 0.12,
+    # A league nobody listed is taken as a weak one, so its scoring cannot lift a player.
+    "UNKNOWN": 0.10,
 }
 LEAGUE_FACTOR_SOURCE = {
     "public": ["AHL", "NCAA_BIG10", "NCAA_CCHA", "CZE", "NCAA_ECAC", "NCAA_HOCKEY_EAST", "KHL", "NCAA_NCHC",
@@ -105,7 +123,6 @@ SKATER_GROUPS = ("shoot", "puck", "sense", "skate", "physical", "defense")
 GOALIE_GROUPS = ("reflex", "control", "athletics")
 OVERALL_MIN, OVERALL_MAX = 40, 99
 ZERO_NHL_GAMES_OVR_CAP = 85        # pre-NHL current overall caps in the 80s; potential stays the limit
-PROSPECT_PEAK_CAP = 94             # the top of the scale for the prospect pool: nobody in it may touch the very best
 OFFSET = 30
 
 # Existing Overtime role words (players.ROLES).  The game stores QoMA values 1..10; Overtime currently edits 1..7 F,
@@ -115,15 +132,6 @@ ROLE_WORDS = {
     "D": {1: "Franchise", 2: "Elite", 3: "Top 4 D", 4: "Top 6 D", 5: "7th D", 6: "AHL Top 2 D"},
     "G": {1: "Franchise", 2: "Elite", 3: "Starter", 4: "Fringe Starter", 5: "Backup"},
 }
-# Peak-overall thresholds for each tier (design targets; calibrate against historical cohorts).
-TIER_THRESHOLDS = {
-    "F": [(1, 93), (2, 86), (3, 79), (4, 74), (5, 69), (6, 63), (7, -999)],
-    "D": [(1, 92), (2, 84), (3, 79), (4, 74), (5, 69), (6, 63)],
-    "G": [(1, 91), (2, 85), (3, 79), (4, 73), (5, 67)],
-}
-POTENTIAL_VALUE = {"HIGH": 1, "MED": 3, "LOW": 5}
-POTENTIAL_WORD = {"HIGH": "High", "MED": "Med", "LOW": "Low"}
-
 # Player style codes mirror players.TYPES / GOALIE_TYPES (game QgFs integer values).
 TYPE_VALUES = {
     "F": {"GRN": 5, "PLY": 6, "SNP": 7, "PWF": 8, "TWF": 9, "ENF": 10},
@@ -192,6 +200,103 @@ GOALIE_GROUP_OFFSETS = {
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# Potential: the game's tier (QoMA, 1 best) and likelihood (mBef, 1 best to 6).  The Franchise draft board sorts by the
+# tier first, then the likelihood and the overall.  A fitted replacement only has to keep these two signatures.
+
+# Everybody is put on one scale first: his place, as a pick in an ordinary NHL draft (1 best).  It comes from his NHL
+# pick, a public ranking or a junior draft pick, moved by how much he scores for that place and age.  The place then
+# gives the current overall, the role and the likelihood for the years left to his draft.
+
+# FITTED on the 2008 to 2019 NHL drafts: draft tables and career tables from the players' en.wikipedia.org articles
+# (text CC BY-SA 4.0, read 2026-12-25) with the published league factors above.  x = ln(points a game x factor), the
+# season before at half weight.
+#   typical: x of a drafted player = a + b ln(place) + c age;   guess: ln(place) = a + b x + c age;
+#   move: steps of ln(place) for one step of x above typical.
+PLACE_FIT = {
+    "F": {"typical": (-4.176, -0.210, 0.194), "guess": (-8.416, -1.203, 0.586), "move": 0.52},
+    "D": {"typical": (-4.762, -0.216, 0.197), "guess": (-7.762, -0.760, 0.566), "move": 0.48},
+}
+# The same fit for players still outside the NHL one, two and three seasons after their draft: (typical, move).
+PLACE_FIT_AFTER = {
+    "F": {1: ((-2.322, -0.206, 0.096), 1.03), 2: ((-0.566, -0.193, 0.005), 1.79), 3: ((-1.653, -0.175, 0.049), 2.17)},
+    "D": {1: ((-3.741, -0.216, 0.144), 0.74), 2: ((-3.622, -0.223, 0.138), 0.77), 3: ((-4.836, -0.417, 0.227), 0.71)},
+}
+# ESTIMATE, set by hand from here on.  The overall by place is the spread of the game's own classes one to four years
+# out; it is written as the value before CURRENT_OVR_CALIBRATION.
+PLACE_POINTS = (1, 5, 10, 32, 64, 100, 200)
+PLACE_OVERALL = {0: (70, 66, 64, 61, 56, 52, 48), 1: (65, 60, 57, 54, 51, 49, 46), 2: (62, 60, 57, 53, 50, 48, 44),
+                 3: (57, 56, 55, 51, 49, 47, 44)}
+PLACE_ROLE = {0: ((2, 4), (3, 39), (4, 89), (5, 199)), 1: ((2, 5), (3, 20), (4, 55), (5, 145)),
+              2: ((2, 6), (3, 14), (4, 40), (5, 165)), 3: ((2, 2), (3, 10), (4, 55), (5, 165))}
+# What the game itself shows as the peak for each role and likelihood 1 to 6.
+GAME_PEAK = {1: (95, 95, 95, 95, 95, 95), 2: (93, 91, 89, 88, 87, 87), 3: (86, 85, 83, 82, 81, 80),
+             4: (80, 80, 79, 78, 78, 76), 5: (77, 77, 76, 75, 73, 65), 6: (74, 73, 71, 70, 69, 69)}
+NO_PLACE = 250.0                        # a player with nothing to go on: the bottom of the scale
+NO_PLACE_STEP = 0.7                     # on no list though scouts look at his age group: his scoring place, later by e^0.7
+NO_PLACE_BEST = {0: 33.0, 1: 20.0, 2: 8.0, 3: 8.0}
+GOALIE_STEP = 20.0                      # steps of ln(place) for 1.000 of save percentage above the league
+OLDER_STEP, OLDER_MOST = 1.0, 4.0       # current overall for each year past 18
+
+
+def potential_tier(place, to_draft):
+    """The role code (QoMA) for a place, this many years before the draft."""
+    return next((code for code, last in PLACE_ROLE[to_draft] if place < last + 0.5), 6)
+
+
+def potential_likelihood(tier, place, to_draft, sure):
+    """How likely he is to reach the role: 1 (best) to 6.  One step lower when his place or his stats are thin."""
+    if tier == 2 and place < 1.5 and sure and to_draft == 0:
+        return 1
+    if tier >= 6:
+        return 5 if sure else 6
+    first = {2: 1}.get(tier) or dict(PLACE_ROLE[to_draft])[tier - 1] + 1
+    share = math.log(place / first) / math.log((dict(PLACE_ROLE[to_draft])[tier] + 0.5) / first)
+    return int(_clip(2 + math.floor(3 * _clip(share, 0.0, 0.999)) + (0 if sure else 1), 2, 6))
+
+
+# A junior league's draft is evidence of its own, never an NHL ranking.  Three leagues of like size draft the same
+# age group, so pick p is worth about place 3p, stretched by the league's public scoring factor against the OHL's.
+# Import picks are older players from many countries and get a longer stretch.
+JUNIOR_PLACE = 3.0
+JUNIOR_STRETCH = {"OHL": 1.0, "WHL": 0.323 / 0.302, "QMJHL": 0.323 / 0.284, "CHL_IMPORT": 1.5}
+JUNIOR_WEIGHT = 0.5                     # its share of the bonus an NHL ranking of that place gives
+
+
+def junior_place(player):
+    """(place, label) of his junior draft pick on the scale of a public list, or (None, "")."""
+    junior = player.get("junior_draft") or {}
+    pick, league = junior.get("overall"), str(junior.get("league") or "").upper()
+    if not isinstance(pick, int) or isinstance(pick, bool) or pick < 1 or league not in JUNIOR_STRETCH:
+        return None, ""
+    return max(1.0, JUNIOR_PLACE * pick * JUNIOR_STRETCH[league]), f"{league} {junior.get('year')} draft pick {pick}"
+
+
+def _place(player):
+    """(place, label): his NHL pick, else his place on the public lists, else his junior draft pick."""
+    pick, rank = (player.get("draft") or {}).get("pick"), player.get("consensus_rank")
+    for value, label in ((pick, "NHL draft pick"), (rank, "public ranking")):
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            return float(value), label
+    return junior_place(player)
+
+
+def _place_bonus(place):
+    return (4.0 if place <= 5 else 3.0 if place <= 15 else 2.0 if place <= 32 else 1.0 if place <= 62
+            else 0.0 if place <= 125 else -1.0)
+
+
+def _years_to_draft(player, as_of):
+    eligible = re.fullmatch(r"eligible_([0-9]{4})", str(player.get("status") or "").lower())
+    return int(_clip(int(eligible.group(1)) - int(_season_of(as_of)[:4]) - 1, 0, 3)) if eligible else 0
+
+
+def _likelihood_block(value):
+    value = int(_clip(value, 1, 6))
+    letter = "HIGH" if value == 1 else "MED" if value <= 4 else "LOW"      # as players.potential() reads mBef
+    return {"value": letter, "word": letter.capitalize(), "raw_field_value": value, "raw_field": "mBef"}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Helpers
 def group_of(position: str) -> str:
     return "G" if position == "G" else "D" if position in ("LD", "RD", "D") else "F"
@@ -251,7 +356,7 @@ def _season_ppg(season):
 def _factor(league: str):
     key = str(league or "UNKNOWN").upper()
     if key in LEAGUE_FACTORS:
-        return LEAGUE_FACTORS[key], key in LEAGUE_FACTOR_SOURCE["public"]
+        return LEAGUE_FACTORS[key], key == "NHL" or key in LEAGUE_FACTOR_SOURCE["public"]
     return LEAGUE_FACTORS["UNKNOWN"], False
 
 
@@ -289,6 +394,10 @@ def _pedigree(player):
     elif isinstance(rnd, int) and not isinstance(rnd, bool) and rnd > 0 and not known:
         known, label = True, f"{year} round {rnd}"
         bonus = 2.0 if rnd == 1 else 1.0 if rnd == 2 else 0.0 if rnd <= 4 else -1.0
+    junior, junior_label = junior_place(player)
+    if not known and junior is not None:
+        known, label = True, junior_label
+        bonus = JUNIOR_WEIGHT * max(0.0, _place_bonus(junior))
     if not known and status not in ("eligible", "undrafted", ""):
         known = True
         label = status
@@ -296,9 +405,10 @@ def _pedigree(player):
     if not known:
         bonus = -1.5 if status in ("undrafted", "overage", "created") else 0.0
         label = "undrafted/no ranking"
-    draftable = status in ("eligible", "draftable", "eligible_2027", "eligible_2028")
+    eligible = re.fullmatch(r"eligible_([0-9]{4})", status)       # any draft class: eligible_2027 to eligible_2031
+    draftable = bool(eligible) or status in ("eligible", "draftable")
     if draftable:
-        dy = 127 if "2027" in status else 128 if "2028" in status else (int(year) - 1900 if isinstance(year, int) else 127)
+        dy = int(eligible.group(1)) - 1900 if eligible else (int(year) - 1900 if isinstance(year, int) else 127)
     elif isinstance(year, int) and year > 1900:
         dy = year - 1900
     else:
@@ -580,33 +690,7 @@ def ages_ok(age):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Tier, letter, type
-def _tier(group, peak_ovr, confidence, ped_bonus):
-    table = TIER_THRESHOLDS[group]
-    tier = table[-1][0]
-    for code, threshold in table:
-        if peak_ovr >= threshold:
-            tier = code
-            break
-    max_tier = max(table)[0]
-    tier = min(tier, max_tier)
-    # D/G: box scores cannot see defence or hockey sense; cap at Elite unless a top-5 pick/rank has high confidence.
-    if group in ("D", "G") and tier == 1 and not (confidence == "high" and ped_bonus >= 4.0):
-        tier = 2
-    # Low confidence / older overager cannot jump straight to Franchise.
-    if confidence in ("low", "skipped") and tier == 1:
-        tier = 2
-    return _clip(tier, 1, max_tier)
-
-
-def _potential_letter(tier, confidence, age):
-    if tier == 1 and confidence == "high" and age <= 19:
-        return "HIGH"
-    if tier >= 6 or confidence in ("low", "skipped"):
-        return "LOW"
-    return "MED"
-
-
+# Type
 def _infer_type(player, group, seasons):
     if group == "G":
         return "HYB"
@@ -669,7 +753,7 @@ def groups_for_projection(group, position, current_ovr, type_code, confidence):
 
 
 def attribute_targets(group, pos, groups):
-    """Mirror of centre_ice.attribute_targets (ESTIMATED offsets); production should call the repo function."""
+    """Same as centre_ice.attribute_targets without `current` (ESTIMATED offsets); production should call the repo function."""
     raw = {}
     if group == "G":
         for key in GOALIE_ATTR_OFFSET:
@@ -684,6 +768,108 @@ def attribute_targets(group, pos, groups):
                 continue
             raw[key] = max(1, min(99, _round_half_up(groups[_SKATER_ATTR_GROUP[key]] + SKATER_ATTR_OFFSET[key])))
     return raw
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The youngest players
+YOUNG_AGE = 16                  # age in the season's first year, as _season_age counts it
+
+
+def _season_of(as_of: str) -> str:
+    day = _dt.date.fromisoformat(str(as_of)[:10])
+    start = day.year if day.month >= 7 else day.year - 1
+    return f"{start}-{(start + 1) % 100:02d}"
+
+
+def _scoring(seasons, group):
+    """ln of his points a game on the NHL scale, this season and the one before at half weight, or None."""
+    games = points = 0.0
+    for weight, row in zip((1.0, 0.5), seasons):
+        if str(row.get("league") or "").upper() in LEAGUE_FACTORS and str(row.get("league")).upper() != "UNKNOWN":
+            games += weight * _season_gp(row)
+            points += weight * _season_points(row) * _factor(row.get("league"))[0]
+    return math.log(max(points / games, 0.01)) if games >= 10 and group != "G" else None
+
+
+def _placed(player, group, seasons, age, as_of):
+    """(current, peak, tier, likelihood, detail) from his place and his scoring."""
+    to_draft = _years_to_draft(player, as_of)
+    place, label = _place(player)
+    years = age
+    if player.get("birth_date"):
+        years = (_dt.date.fromisoformat(str(as_of)[:10]) - _dt.date.fromisoformat(player["birth_date"])).days / 365.25
+    x, base = _scoring(seasons, group), math.log(place or NO_PLACE)
+    junior = label not in ("NHL draft pick", "public ranking")
+    if group == "G":
+        rows = [r for r in seasons if _season_gp(r) >= 5 and _num(r.get("sv_pct")) > 0]
+        if rows:
+            base -= _clip(GOALIE_STEP * (_num(rows[0]["sv_pct"]) - _goalie_sv_base(rows[0].get("league"))), -0.5, 0.5)
+    elif x is not None:
+        fit = PLACE_FIT[group]
+        if junior:
+            guess = _clip(sum(k * v for k, v in zip(fit["guess"], (1.0, x, years))), 0.0, 5.7)
+            base = guess + NO_PLACE_STEP if place is None else (base + guess) / 2
+        else:
+            typical, move = fit["typical"], fit["move"]
+            drafted = int(_num((player.get("draft") or {}).get("real_year"))) if label == "NHL draft pick" else 0
+            if drafted:
+                after = int(_season_of(as_of)[:4]) + 1 - drafted
+                typical, move = PLACE_FIT_AFTER[group].get(min(after, 3), (typical, move))
+            base -= move * _clip(x - sum(k * v for k, v in zip(typical, (1.0, base, years))), -1.0, 1.0)
+    value = _clip(math.exp(base), 1.0, NO_PLACE)
+    if place is None:
+        value = max(value, NO_PLACE_BEST[to_draft])
+    sure = not junior and (x is not None or (group == "G" and bool(seasons)))
+    tier = potential_tier(value, to_draft)
+    likely = potential_likelihood(tier, value, to_draft, sure)
+    if group == "G":
+        tier = min(tier, max(ROLE_WORDS["G"]))         # the game has no goalie role below Backup
+    points, spread = PLACE_POINTS, PLACE_OVERALL[to_draft]
+    k = next((n for n in range(1, len(points)) if value <= points[n]), len(points) - 1)
+    share = min(1.0, math.log(value / points[k - 1]) / math.log(points[k] / points[k - 1]))
+    current = spread[k - 1] + (spread[k] - spread[k - 1]) * share + CURRENT_OVR_CALIBRATION
+    current += min(OLDER_MOST, max(0.0, OLDER_STEP * (years - 19.0)))
+    current = int(_clip(_round_half_up(current), OVERALL_MIN, ZERO_NHL_GAMES_OVR_CAP))
+    return current, max(current, GAME_PEAK[tier][likely - 1]), tier, likely, {
+        "place": round(value, 1), "place_from": label or ("scoring" if x is not None else "nothing: age baseline"),
+        "years_to_draft": to_draft, "scoring": None if x is None else round(x, 3)}
+
+
+def _rated_on_place(player, name, position, group, age, seasons, as_of):
+    """A player whose stats cannot be read: 16 or younger with little or only youth hockey, or older with fewer than
+    10 games but a known place.  A modest rating and low likelihood; his stats are not used."""
+    bonus, label, _known, draftable, draft_year = _pedigree(player)
+    current, peak, tier, likely, placed = _placed(player, group, [], age, as_of)
+    likelihood = _likelihood_block(likely)
+    type_code = str(player.get("type_override") or ("HYB" if group == "G" else "TWD" if group == "D" else "TWF"))
+    groups = groups_for_projection(group, position, current, type_code, "low")
+    pool = bool(player.get("draftable_override", True if player.get("created") else draftable))
+    draft = player.get("draft") or {}
+    reason = ("16 or younger with too little hockey to read" if age <= YOUNG_AGE else "too few games to read") \
+        + ": rated on age and draft place only"
+    return {
+        "id": player.get("id"), "name": name, "position": position, "group": group,
+        "age": _age(player["birth_date"], as_of),
+        "status": "ok", "confidence": "low", "confidence_reason": reason,
+        "projected_current_ovr": current, "projected_peak_ovr": peak,
+        "potential_tier": {"code": tier, "name": ROLE_WORDS[group].get(tier, f"Role {tier}"), "raw_field": "QoMA"},
+        "potential_letter": likelihood,
+        "player_type": {"code": type_code, "name": TYPE_NAMES.get(type_code, type_code), "raw_field": "QgFs",
+                        "raw_field_value": TYPE_VALUES[group][type_code], "source": "default"},
+        "draftable_pool": {"isdraftable": pool, "draft_year_field": int(draft_year),
+                           "draft_year_calendar": int(draft_year) + 1900 if draft_year != 255 else None,
+                           "draft_round": int(draft.get("round") or 0), "draft_position": int(draft.get("pick") or 0),
+                           "draft_team": draft.get("team") or ""},
+        "groups": groups, "attribute_targets": attribute_targets(group, position, groups),
+        "game_fields": {"overall": current, "role": tier, "potential": likelihood["value"], "type": type_code,
+                        "isdraftable": pool, "draftyear": int(draft_year)},
+        "detail": {**placed, "young_rule": True, "age_at_season": age, "pedigree": label, "pedigree_bonus": bonus,
+                   "gp_cur": _season_gp(seasons[0]) if seasons else 0.0, "nhl_games": 0.0,
+                   "league": str(seasons[0].get("league")) if seasons else "", "league_factor_known": False,
+                   "draftable_default": draftable, "draft_year_value": draft_year},
+        "notes": [reason], "warnings": ["low confidence: little hockey to go on"],
+        "model_version": MODEL_VERSION,
+    }
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -706,6 +892,17 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
     seasons = [s for s in (player.get("seasons") or []) if isinstance(s, dict) and _season_gp(s) > 0]
     seasons.sort(key=lambda s: str(s.get("season") or ""), reverse=True)
     seasons = seasons[:2]
+    if player.get("birth_date"):
+        young_age = _season_age(player["birth_date"], str(seasons[0].get("season")) if seasons else _season_of(as_of))
+        if young_age <= YOUNG_AGE:
+            listed = [s for s in seasons if str(s.get("league") or "").upper() in LEAGUE_FACTORS
+                      and str(s.get("league")).upper() != "UNKNOWN"]
+            if (not listed or listed[0] is not seasons[0]
+                    or all(_season_gp(s) < 10 for s in listed)):
+                return _rated_on_place(player, name, position, group, young_age, seasons, as_of)
+            seasons = listed            # a youth league's scoring says nothing on this scale
+    if not seasons and player.get("birth_date") and _place(player)[0] is not None:
+        return _rated_on_place(player, name, position, group, young_age, seasons, as_of)
     if not seasons:
         return {"id": player.get("id"), "name": name, "position": position, "group": group, "status": "skipped",
                 "confidence": "skipped", "reason": "no usable season stats",
@@ -714,6 +911,8 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
     confidence, conf_reason = _confidence(player, group, seasons, group, league_known)
     age = _age(player["birth_date"], as_of) if player.get("birth_date") else _season_age("2000-01-01", seasons[0].get("season", ""))
     notes, warnings = [], []
+    if confidence == "skipped" and _place(player)[0] is not None:
+        return _rated_on_place(player, name, position, group, age, seasons, as_of)
     if confidence == "skipped":
         _pb, _pl, _pk, draftable_s, draft_year_s = _pedigree(player)
         pool_s = bool(player.get("created") and draftable_s) or bool(player.get("isdraftable_override", draftable_s))
@@ -732,15 +931,13 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
         current_ovr, peak_ovr, detail = _skater(player, group, seasons, confidence)
     nhl_games = _nhl_games(player)
     detail["nhl_games"] = nhl_games
+    detail["scoring_model"] = [current_ovr, peak_ovr]       # the older reading of the stats alone, for comparison
+    current_ovr, peak_ovr, tier, likely, placed = _placed(player, group, seasons, age, as_of)
+    detail.update(placed)
     if nhl_games <= 0:
-        # Before he plays an NHL game his current overall tops out in the 80s; peak/potential is the ceiling.
-        current_ovr = max(OVERALL_MIN, min(current_ovr, ZERO_NHL_GAMES_OVR_CAP))
         detail["zero_nhl_games_ovr_cap"] = ZERO_NHL_GAMES_OVR_CAP
-    if peak_ovr > PROSPECT_PEAK_CAP:
-        peak_ovr = PROSPECT_PEAK_CAP
-        detail["prospect_peak_cap"] = PROSPECT_PEAK_CAP
-    tier = _tier(group, peak_ovr, confidence, ped_bonus)
-    letter = _potential_letter(tier, confidence, detail.get("age_at_season", age))
+    likelihood = _likelihood_block(likely)
+    letter = likelihood["value"]
     type_code = str(player.get("type_override") or _infer_type(player, group, seasons))
     if type_code not in TYPE_VALUES[group]:
         type_code = "HYB" if group == "G" else ("TWD" if group == "D" else "TWF")
@@ -749,10 +946,8 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
     # Low confidence: cap potential tier and warn; do not pretend certainty.
     if confidence == "low":
         warnings.append("low confidence: shrunk toward prior; cap attribute movement (see apply rules)")
-        if tier <= 2:
-            notes.append("low confidence keeps tier at Elite or lower")
     if group in ("D", "G"):
-        warnings.append(f"{group}: box-score model does not observe defence/goaltending technique; tier capped at Elite unless top-5 pick/rank + high confidence")
+        warnings.append(f"{group}: box-score model does not observe defence/goaltending technique")
     if group == "G" and detail.get("sv_pct_missing"):
         warnings.append("goalie save percentage missing; league baseline used")
     if not league_known:
@@ -786,10 +981,7 @@ def evaluate_player(player: dict, as_of: str = AS_OF) -> dict:
             "raw_field": "QoMA",
             "note": "game growthtier; lower tiers beyond the Overtime editable range are clamped in this prototype",
         },
-        "potential_letter": {
-            "value": letter, "word": POTENTIAL_WORD[letter], "raw_field_value": POTENTIAL_VALUE[letter],
-            "raw_field": "mBef", "note": "existing players.potential() maps 1 HIGH, 2-4 MED, 5-6 LOW; prototype writes 1/3/5",
-        },
+        "potential_letter": likelihood,
         "player_type": {
             "code": type_code, "name": TYPE_NAMES.get(type_code, type_code),
             "raw_field": "QgFs", "raw_field_value": TYPE_VALUES[group][type_code],

@@ -235,7 +235,9 @@ def skater_features(rec, ref, w=None, kind='mp', mu=None, const=None, use_edge=T
         e = rec.get('edge') if has_edge(rec) else {}
         mean = dict(zip(const.get('features') or (), const.get('mu') or ()))
         f['e_speed'] = _opt(e.get('speed')) or mean.get('e_speed', 22.2)
-        f['e_bursts60'] = (math.log1p(_f(e.get('bursts')) / max(h if w[0] else 1, 1)) if e
+        # Edge counts this season's bursts only, so they are rated per hour of this season, whatever the blend
+        now = seasons[0]['hours'] if seasons[0] else 0.0
+        f['e_bursts60'] = (math.log1p(_f(e.get('bursts')) / max(now, 1.0)) if e and now
                            else mean.get('e_bursts60', 1.6))
         f['e_shot'] = _opt(e.get('shot')) or mean.get('e_shot', 86.0)
         f['e_avgshot'] = _opt(e.get('avgshot')) or mean.get('e_avgshot', 58.0)
@@ -296,14 +298,15 @@ def stock_growth(start, age, grow=True, shift=0.0):
     return start + c0 + c1 * max(0.0, 25 - a) - c2 * max(0.0, a - 31)
 
 
-def shift_groups(role, groups, target):
-    """`groups` moved by the smallest equal amount so that `ci_overall` equals `target` (or as near as 1..99 allows)."""
+def shift_groups(role, groups, target, fixed=()):
+    """`groups` moved by the smallest equal amount so that `ci_overall` equals `target` (or as near as 1..99 allows).
+    The groups named in `fixed` stay as they are."""
     keys = SKATER_GROUPS if role in ('F', 'D') else GOALIE_GROUPS
     base = [groups[k] for k in keys]
     best, best_err = None, None
     for step in range(0, 99):
         for delta in ((0,) if step == 0 else (step, -step)):
-            cand = dict(zip(keys, (max(1, min(99, g + delta)) for g in base)))
+            cand = {k: g if k in fixed else max(1, min(99, g + delta)) for k, g in zip(keys, base)}
             err = abs(ci_overall(role, cand) - target)
             if best is None or err < best_err:
                 best, best_err = cand, err

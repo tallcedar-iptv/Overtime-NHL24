@@ -231,6 +231,7 @@ class SaveCtl(Part):
                        + (f" The one before it is in the backups folder: {result['backup']}." if result['backup'] else ''))
             c.say(f"Saved {name} as {result['label']}." if name else f'Saved {session.name}.', 'good')
             c.edited('rosters')
+            c.parts['rosterupdate'].roster_saved()      # before then(), which may close the window
             if then:
                 then()
         c.job('Saving...', work, done)

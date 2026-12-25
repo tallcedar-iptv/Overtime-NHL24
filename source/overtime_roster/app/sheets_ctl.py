@@ -11,6 +11,7 @@ import io
 import os
 
 import nhl24_core as core
+from nhl24_core import players
 
 from . import durable, roster_check as check, sheets_xlsx as xlsx
 from .registry import Part
@@ -19,7 +20,7 @@ from .roster_ctl import norm
 KINDS = ('Spreadsheets (*.xlsx;*.csv)',)
 ABILITIES = ('gold', *(f'silver{n}' for n in range(1, 6)))
 WHO = {'id': 'ID', 'first': 'First name', 'last': 'Last name'}
-READ_ONLY = {'club': 'Club', 'level': 'League', 'pos': 'Position', 'age': 'Age'}        # there to read, not taken back
+READ_ONLY = {'club': 'Club', 'level': 'League', 'pos': 'Position', 'age': 'Age', 'birth': 'Born'}        # there to read, not taken back
 CARD = {'ovr': 'Overall', 'role': 'Role', 'pot': 'Potential', 'gold': 'Gold X-Factor',
         **{f'silver{n}': f'Silver X-Factor {n}' for n in range(1, 6)}}
 ENCODINGS = ('utf-8-sig', 'cp1252')
@@ -27,7 +28,7 @@ SHOWN = 400         # lines of each list in the window; the counts are whole
 HELP = [['How to use this file'],
         ['Change ratings on the sheets Skaters and Goalies, save the file, then press Import spreadsheet on the Roster tab.'],
         ['Taken: Overall, Role, Potential, the X-Factors and every rating. Ratings go from 1 to 99, Overall from 40 to 99.'],
-        ['Not taken: names, club, league, position and age. Players are found by ID and name, so leave those as they are.'],
+        ['Not taken: names, club, league, position, age and birth date. Players are found by ID and name, so leave those as they are.'],
         ['An empty rating stays as it is. An empty X-Factor means none.'],
         ['Rows you do not need can be deleted: their players stay as they are.']]
 
@@ -41,9 +42,14 @@ def attributes(group):
     return {f['key']: f for f in core.player_fields(group) if f['section'] == 'attributes'}
 
 
-def base_rows(roster):
-    """[{core column: text}] of every player with ratings, as the roster has them."""
-    return list(csv.DictReader(io.StringIO(roster.export_csv())))
+def base_rows(roster, born):
+    """[{core column: text}] of every player with ratings, as the roster has them, with the real birth date `born(id)`
+    and the real age."""
+    rows = list(csv.DictReader(io.StringIO(roster.export_csv())))
+    for r in rows:
+        r['birth'] = born(int(r['id']))
+        r['age'] = str(players.age(r['birth']))
+    return rows
 
 
 def club(row):
@@ -62,7 +68,7 @@ def book(rows):
         sheet = [[*WHO.values(), *READ_ONLY.values(), *CARD.values(), *(f['label'] for f in rated.values())]]
         for r in rows:
             if (r['pos'] == 'G') == (group == 'G'):
-                sheet.append([int(r['id']), r['first'], r['last'], club(r), r['level'], r['pos'], number(r['age']),
+                sheet.append([int(r['id']), r['first'], r['last'], club(r), r['level'], r['pos'], number(r['age']), r['birth'],
                               number(r['ovr']), r['role_name'], r['pot'].title(), *(r[k] for k in ABILITIES),
                               *(number(r[prefix + k]) for k in rated)])
         out.append((name, sheet))
@@ -107,7 +113,7 @@ def columns(head):
     'attr:' or 'gattr:'. None when the sheet has no players."""
     known = {norm(label): key for key, label in {**WHO, **READ_ONLY, **CARD}.items()}
     labels = {norm(f['label']): f"rating:{norm(f['label'])}" for g in 'FG' for f in attributes(g).values()}
-    mine = {'id', 'first', 'last', 'club', 'team', 'level', 'pos', 'age', 'ovr', 'role', 'role_name', 'pot', *ABILITIES}
+    mine = {'id', 'first', 'last', 'club', 'team', 'level', 'pos', 'age', 'birth', 'ovr', 'role', 'role_name', 'pot', *ABILITIES}
     out = {}
     for i, cell in enumerate(head):
         text = str(cell or '').strip()
@@ -130,7 +136,7 @@ def read(sheets, rows):
     names = {g: _ability_names(g) for g in 'FG'}
     fields = {g: {f['key']: f for f in core.player_fields(g)} for g in 'FDG'}
     refused, notes, changed, seen, read_rows, at = [], [], [], {}, 0, {}
-    moved = 0
+    moved = dated = 0
     found = False
     for sheet, table in sheets.items():
         if not table:
@@ -218,6 +224,9 @@ def read(sheets, rows):
             if any(k in where and text_of(cell(k)) and norm(cell(k)) != norm(has)
                    for k, has in (('club', club(now)), ('pos', now['pos'])) if not (k == 'club' and 'team' in where)):
                 moved += 1
+            born = text_of(cell('birth'))
+            if len(born) == 10 and born[4] == born[7] == '-' and born != now['birth']:
+                dated += 1
             if wrong:
                 refuse(' '.join(wrong))
             elif new != now:
@@ -229,6 +238,9 @@ def read(sheets, rows):
     if moved:
         notes.append(f"{moved} {'row has' if moved == 1 else 'rows have'} another club or position than this roster. Those are "
                      'not taken from a spreadsheet: use Move / trade, or the card.')
+    if dated:
+        notes.append(f"{dated} {'row has' if dated == 1 else 'rows have'} another birth date than this roster. Birth dates "
+                     'are not taken from a spreadsheet: change them on the card.')
     out = io.StringIO()
     w = csv.DictWriter(out, list(rows[0]) if rows else ['id', 'first', 'last'], lineterminator='\n')
     w.writeheader()
@@ -238,7 +250,6 @@ def read(sheets, rows):
 
 def _ability_names(group):
     """{compared name: the name nhl24_core's CSV uses} of the X-Factors a kind of player can have."""
-    from nhl24_core import players
     return {norm(a['name']): a['name'] for a in players.abilities(group)}
 
 
@@ -307,7 +318,7 @@ class SheetsCtl(Part):
 
         def work():
             with c.lock:
-                name, rows = c.session.name, base_rows(c.session.roster)
+                name, rows = c.session.name, base_rows(c.session.roster, c.parts['ages'].births())
             data = xlsx.write(io.BytesIO(), book(rows))
             safe = ''.join(ch if ch.isalnum() or ch in ' -_()' else ' ' for ch in name).strip() or 'Roster'
             path = free_path(folder, f'{safe} {datetime.date.today().isoformat()}', '.xlsx')
@@ -360,7 +371,7 @@ class SheetsCtl(Part):
         sheets = read_book(data)
         with c.lock:
             r = c.session.roster
-            got = read(sheets, base_rows(r))
+            got = read(sheets, base_rows(r, c.parts['ages'].births()))
             seen, version = r.preview_csv(got['csv']), c.parts['roster'].version()
         for text in seen['errors']:
             who = text.split(':')[0]

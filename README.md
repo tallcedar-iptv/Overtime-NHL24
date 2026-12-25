@@ -60,7 +60,7 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
 - **Apply Utah update to all builds** adds the Utah Mammoth textures and colours to hilals, HajDEO and Tallcedar-native,
   with a line per build. **Restore stock Utah files** takes them out of every game folder the button changed, and the
-  update stays off until you press Apply again.
+  update stays off until you press Apply again. **Check Utah colours** says whether the colours are in your game files.
 - Press **Check again** if a warning (a missing DLL, low memory) is shown, then **Play NHL 24**.
 
 ### Patch
@@ -71,7 +71,11 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 - **Roster + ratings** adds the Ratings Model, which rates NHL and AHL players from raw stats.
 - Press **Check** to see what would change. Nothing is written until you press **Apply**, then **Save**.
   **Update & save** does all three.
-- Cards for the prospects update and for checking newer hilals and HajDEO builds are on the same tab.
+- **Franchise ages** moves birth dates 3 years back, because Franchise starts in 2023. Players then have their real ages
+  in a new Franchise. The app goes on showing real ages, and **Back to real birth dates** takes it back.
+- **Prospects update** adds real draft prospects. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
+  the files to fill in.
+- A card for checking newer hilals and HajDEO builds is on the same tab.
 
 ### Roster
 ![Roster tab](docs/screenshots/roster.png)
@@ -157,8 +161,8 @@ rating that moves by at most 3 points, always low confidence. If MoneyPuck.com i
 most. Other leagues are left unchanged. The model is built on the Centre Ice rating model ideas (see
 [NOTICE.md](NOTICE.md)). It is an estimate, not an exact copy of any other ratings set.
 
-**Prospects update.** Adds about 235 credited prospects for the 2027 and 2028 classes to the game's 2024 and 2025
-draft years, on visible teams, so they appear in Franchise and the draft ranking.
+**Prospects update.** Adds 677 real prospects from the 2027, 2028, 2029 and 2030 draft classes to the game's 2024 to 2027
+drafts, so a new Franchise has real players to draft for four years. They play for junior and European clubs until then.
 
 **Utah Mammoth.** The included build renames Arizona to Utah in game. The Tallcedar-native build gets the Utah textures
 and colours by itself. For hilals and HajDEO, press **Apply Utah update to all builds**: it adds 64 bundled Utah logos and

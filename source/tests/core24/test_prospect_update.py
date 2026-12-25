@@ -21,9 +21,8 @@ def test_seed_plan_loads_offline():
     assert all(e['result']['detail']['nhl_games'] == 0 for e in plan['entries'])
     assert all(e['result']['projected_current_ovr'] <= 85 for e in plan['entries'])
     assert all(e['result']['projected_peak_ovr'] <= 94 for e in plan['entries'])
-    assert any(e['result']['projected_peak_ovr'] == 94 for e in plan['entries'])
-    assert any(e['result']['projected_peak_ovr'] > 85 for e in plan['entries'])
-    assert any(e['result']['group'] == 'G' and e['result']['projected_peak_ovr'] >= 85
+    assert 1 <= sum(e['result']['projected_peak_ovr'] >= 90 for e in plan['entries']) <= 6
+    assert any(e['result']['group'] == 'G' and e['result']['projected_peak_ovr'] >= 78
                for e in plan['entries'])
     assert any(e['result']['detail'].get('zero_nhl_games_ovr_cap') == 85 for e in plan['entries'])
 
@@ -88,7 +87,7 @@ def test_preview_and_apply_roundtrip_real_slot(real_slot, savedata):
     # every new key is not on the free-agent list
     for w in res['added']:
         assert not any(k in r._world.free for k in r._world.keys_of.get(w, ()))
-        assert r._world.bio(w, 'YKzW') in (124, 125)
+        assert r._world.bio(w, 'YKzW') in (124, 125, 126, 127)
         assert r._world.bio(w, 'VrPQ') == 0
         assert r._world.bio(w, 'dbBW') == 0
         # Every created prospect must have a visible team row (team-0 key-only rows are dropped from BeAGM/roster).

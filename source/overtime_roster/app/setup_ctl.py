@@ -65,6 +65,7 @@ class SetupCtl(Part):
              'setup_settings_save': 'settings_save', 'setup_input': 'input', 'setup_input_save': 'input_save',
              'setup_perf': 'set_perf', 'setup_vram_gc': 'set_vram_gc', 'setup_vram': 'setup_vram',
              'setup_download': 'download', 'setup_utah': 'install_utah', 'setup_utah_restore': 'restore_utah',
+             'setup_utah_check': 'check_utah',
              'setup_copy_targets': 'copy_targets', 'setup_copy': 'copy', 'setup_play': 'play'}
     TAB = 'setup'
 
@@ -1206,6 +1207,73 @@ class SetupCtl(Part):
         if res.get('noop') or res.get('already'):
             return {'state': 'already', 'root': root, 'result': res}
         return {'state': 'applied', 'root': root, 'result': res}
+
+    def check_utah(self):
+        """Read the games' files and say whether the Utah team colours are really in them. Changes no game file."""
+        c = self.ctl
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        games = {}
+        for b in self._button_targets():
+            root = self._utah_game_root(b)
+            if root:
+                games.setdefault(os.path.normcase(os.path.abspath(root)), (root, []))[1].append(b.name)
+        if not games:
+            return self._refuse('No game folder was found for a build here, so there are no Utah colours to check.')
+
+        def work():
+            out = []
+            for number, (root, names) in enumerate(games.values()):
+                def step(done, of, number=number, names=names):
+                    c.say(f"Checking the Utah colours: {' and '.join(names)}...", 'info',
+                          (number + done / of) / len(games), f'game {number + 1} of {len(games)}')
+                step(0, 1)
+                out.append((names, *self._check_utah_game(root, step)))
+            return out
+
+        def done(lines):
+            text = ' '.join(f"{' and '.join(names)}: {line}" for names, _ok, line in lines)
+            c.say(text, 'good' if all(ok for _names, ok, _line in lines) else 'caution')
+            c.host.log(f'Utah colours check: {text}')
+        c.job('Checking the Utah colours...', work, done)
+        return None
+
+    def _check_utah_game(self, root, step=None):
+        """(True when everything is in place, one plain sentence) for one game folder."""
+        from . import suite_engine, suite_gen4b, suite_oodle, utah_colours
+        try:
+            facts = suite_engine.game_facts(root)
+            if not facts.get('shape_ok'):
+                return False, 'the game folder layout was not recognised.'
+            if not facts.get('update_present'):
+                return False, 'this game does not have the 01.60 update, which the Utah colours need.'
+            if not suite_oodle.available():
+                suite_oodle.discover()
+            if not suite_oodle.available():
+                return False, suite_oodle.status().get('problem') or 'the Oodle library is needed to read the colours.'
+            def listing(_text, done=None, of=None):     # the first time the game's files are listed, half of the work
+                if step and of:
+                    step(done / 2, of)
+            index = suite_gen4b.load_or_build_index(root, cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'),
+                                                    progress=listing)
+            got = utah_colours.check_game(root, index, step=step)
+        except SuiteError as err:
+            return False, f'the Utah colours could not be checked: {err}'
+        except Exception as err:  # noqa: BLE001 (one game never hides the others' lines)
+            self.ctl.host.log(f'Utah colours check failed: {type(err).__name__}: {err}')
+            return False, f'the Utah colours could not be checked ({err or type(err).__name__}).'
+        light = {'applied': '', 'missing': ' The arena lights are still Arizona red.',
+                 'other': ' The arena lighting file is not one Overtime knows, so it was not checked.'}[got['lighting']]
+        press = ' Press Apply Utah update to all builds.'
+        if got['state'] == 'applied':
+            return got['lighting'] == 'applied', ('the Utah team colours are in the game databases'
+                                                  + (' and the arena lighting.' if not light else '.' + light)
+                                                  + (press if got['lighting'] == 'missing' else ''))
+        if got['state'] == 'other':
+            return False, 'some team colours are neither the stock ones nor the Utah ones; another mod may have changed them.' + light
+        if got['state'] == 'missing':
+            return False, 'the Utah team colours are not in the game databases.' + light + press
+        return False, f"{got['left']} of {got['total']} Utah team colour values are missing from the game databases." + light + press
 
     def restore_utah(self):
         """Remove the bundled Utah textures and undo the Utah team-colour DB change (reversible)."""

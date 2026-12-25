@@ -6,6 +6,10 @@ what is shown is what is done. The rules follow Overtime's rosterupdate.py for N
 - a matched player moves with his ratings as they are; nobody's ratings change
 - a player on a club here but on no real list leaves, unless he is hurt (Daily Faceoff still lists him with the club)
 - a newcomer keeps his real number; whoever wore it gives way
+
+One update is enough: planning again on the result proposes nothing but what was left unticked. So the steps decide
+from the roster as it is at that moment, never from what they expect to happen: arrivals and new players come first,
+departures and fill-ins after them, and a change that cannot be made is only noted.
 """
 import re
 import unicodedata
@@ -139,15 +143,17 @@ class Matcher:
 
 
 class Run:
-    def __init__(self, world, data, options, clubs, hand, skip=(), take=(), bases=None, rating_model='centre_ice'):
+    def __init__(self, world, data, options, clubs, hand, skip=(), take=(), bases=None):
         self.world, self.data, self.on, self.clubs = world, data, {**DEFAULTS, **options}, list(clubs)
-        self.rating_model = rating_model or 'centre_ice'
         self.hand, self.skip, self.take = hand, set(skip), set(take)
         self.bases = bases            # {str(player id): [rating before the first refresh, what it wrote]}
         self.changes, self.conflicts, self.notes, self.failed = [], [], [], []
         self.touched = set()            # teams that lost or won a player
         self.unhand = {'club': set(), 'number': set(), 'letter': set(), 'lines': set()}
         self.new = set()                # ids of players made here
+        self.stays = set()              # ids of players whose offered move was declined
+        self.held = set()               # free agents offered to a club that did not take them: nobody else gets them
+        self.blocked = []                # moves into a full club: (player id, team number, change key, why)
         self.missing, self.farm_missing = [], []    # real players not in the game yet
         self.hurt = {}                  # club number -> ids out hurt
         self.ratings = []               # raw-stat rows the ratings model looked at
@@ -169,8 +175,11 @@ class Run:
             self.changes.append(change)
         return key not in self.skip
 
-    def _fail(self, w, e, name=None):
+    def _fail(self, w, e, name=None, key=None):
+        """Note what could not be made. It is not a change: the roster would refuse it the next time too."""
         self.failed.append(f'{name or self.world.name(w)}: {e}')
+        for found in (self.changes, self.conflicts):
+            found[:] = [c for c in found if c['key'] != key]
 
     def _where(self, number):
         return self.world.where(number)
@@ -182,11 +191,31 @@ class Run:
             return
         spare = [w for w in world.members(number) if w not in self.place and w not in self.farm and w not in self.new
                  and w not in self.hand['club'] and (number > 32 or CODES[number] in self.data['lines'])]
-        if not spare:
-            raise EditError(f'{self._where(number)} is full')
-        w = min(spare, key=lambda w: (world.overall(w), w))
-        self.notes.append(f'{world.name(w)}: {self._where(number)} -> Free agents, to make room.')
-        world.leave(w)
+        for w in sorted(spare, key=lambda w: (world.overall(w), w)):
+            if self._go('releases' if number <= 32 else 'ahl', 'release', w, number,
+                        f'{self._where(number)} -> Free agents', reason='To make room on a full club'):
+                world.leave(w)
+                return
+        raise EditError(f'{self._where(number)} is full')
+
+    def _send(self, w, number, key):
+        """Move him, or keep the move for later when the club is full: others may still be leaving it."""
+        try:
+            self._move(w, number)
+        except EditError as e:
+            self.blocked.append((w, number, key, e))
+
+    def _unblock(self, last=False):
+        while True:
+            waiting, self.blocked = self.blocked, []
+            for w, number, key, _why in waiting:
+                self._send(w, number, key)
+            if len(self.blocked) == len(waiting):
+                break
+        if last:
+            for w, _number, key, why in self.blocked:
+                self._fail(w, why, key=key)
+            self.blocked = []
 
     def _move(self, w, number):
         old = self.world.club(w)
@@ -232,20 +261,25 @@ class Run:
         self.missing, self.farm_missing = missing, farm_missing
         self._hurt()
         numbers = {NUMBERS[c] for c in self.clubs}
-        if self.on['releases']:
-            self._releases(numbers)
         if self.on['moves']:
             self._moves(numbers)
+            self._unblock()
         if self.on['create']:
             self._create(missing, numbers)
+        if self.on['releases']:
+            self._releases(numbers)
         if self.on['ahl']:
-            self._farm_releases()
-            self._farm_moves()
+            self._farm_moves(numbers)
             if self.on['ahl_create']:
                 self._farm_create(farm_missing)
-        for number in sorted(self.touched - {0}):
+            self._unblock()
+            self._farm_releases()
+        self._unblock(last=True)
+        # every club the update looks after, so a fill-in or a number left unticked is offered again
+        covered = (numbers if self.on['moves'] else set()) | (self.ahl_team_numbers if self.on['ahl'] else set())
+        for number in sorted((self.touched | covered) - {0}):
             self._man(number)
-        self._settle(numbers)
+        self._settle(numbers | (self.ahl_team_numbers if self.on['ahl'] and self.on['numbers'] else set()))
         if self.on['ratings']:
             self._ratings()
         if self.on['letters']:
@@ -319,40 +353,32 @@ class Run:
             out.update(ws[:extra])
         return out
 
+    def _departures(self, number, cands, listed=()):
+        """Which of `cands`, the players of a club who are on no list for it, the update takes off it: those in `listed`
+        are somewhere else for certain, the others only beyond what the club needs to dress. What was done by hand is
+        offered as a conflict and keeps its place. An unticked row sends nobody else in its stead: a player whose move
+        away was declined does not count towards what the club needs."""
+        world, hand = self.world, self.hand['club']
+        base = {g: 0 for g in NEED}
+        for w in world.members(number):
+            if w in hand or (w not in cands and w not in self.stays):
+                base[world.group(w)] += 1
+        plan = self._release_plan(world, [w for w in cands if w not in hand and w not in listed], base)
+        return [w for w in cands if w in hand or w in listed or w in plan]
+
     def _releases(self, numbers):
         world = self.world
         for number in sorted(numbers):
-            base = {g: 0 for g in NEED}
-            for w, (_p, n) in self.place.items():
-                if n == number:
-                    base[world.group(w)] += 1
-            if self.on['create']:
-                for p, n in self.missing:
-                    if n == number and self.matcher.twin(p) is None:
-                        base[group(players.position_of(p))] += 1
-            members = list(world.members(number))
-            cands = [w for w in members if w not in self.place]
-            fixed = set()
-            for w in cands:
-                key = f'release:{w}'
-                if (w in self.hand['club'] and key not in self.take) or key in self.skip:
-                    fixed.add(w)
-                    base[world.group(w)] += 1
-            releasable = [w for w in cands if w not in fixed]
-            release = self._release_plan(world, releasable, base)
-            for w in cands:
-                if w in releasable and w not in release:
-                    continue
+            cands = [w for w in world.members(number) if w not in self.place]
+            for w in self._departures(number, cands, self.farm):
                 farm = self.farm.get(w, (None, 0))[1]
                 by_hand = 'You put him on this club.' if w in self.hand['club'] else ''
                 if not by_hand and not farm and CODES[number] not in self.data['lines']:
                     by_hand = 'Held back: Daily Faceoff could not be read, so he may only be hurt.'
-                if self._go('releases', 'release', w, number, f'{self._where(number)} -> {self._where(farm)}',
-                            reason="On no NHL club's list today", by_hand=by_hand):
-                    try:
-                        self._move(w, farm)
-                    except EditError as e:
-                        self._fail(w, e)
+                if not self._go('releases', 'release', w, number, f'{self._where(number)} -> {self._where(farm)}',
+                                reason="On no NHL club's list today", by_hand=by_hand):
+                    continue
+                self._send(w, farm, f'release:{w}')
 
     def _moves(self, numbers):
         world = self.world
@@ -362,10 +388,9 @@ class Run:
         for w, n in todo:
             by_hand = 'You moved him.' if w in self.hand['club'] else ''
             if self._go('moves', 'move', w, n, f'{self._where(world.club(w))} -> {self._where(n)}', by_hand=by_hand):
-                try:
-                    self._move(w, n)
-                except EditError as e:
-                    self._fail(w, e)
+                self._send(w, n, f'move:{w}')
+            else:
+                self.stays.add(w)
 
     # --- new players
     def _estimator(self):
@@ -422,7 +447,7 @@ class Run:
                 self._names.setdefault(norm(p['last']), []).append(w)
             (self.farm if number > 32 else self.place)[w] = (p, number)
         except EditError as e:
-            self._fail(None, e, name)
+            self._fail(None, e, name, key)
 
     def _create(self, missing, numbers):
         guess = self._estimator()
@@ -430,44 +455,19 @@ class Run:
             if number in numbers:
                 self._make(p, number, guess(p), 'create', f"create:{p['nhl']}")
 
-    def _farm_moves(self):
+    def _farm_moves(self, numbers):
         world = self.world
         for w, (p, n) in sorted(self.farm.items(), key=lambda t: (t[1][1], t[0])):
             now = world.club(w)
-            if now == n or w in self.new or w in self.place or (1 <= now <= 32 and not self.on['releases']):
+            # leaving an NHL club that is being updated is a departure, decided above
+            if now == n or w in self.new or w in self.place or \
+                    (1 <= now <= 32 and (not self.on['releases'] or now in numbers)):
                 continue
             by_hand = 'You moved him.' if w in self.hand['club'] else ''
             if self._go('ahl', 'move', w, n, f'{self._where(now)} -> {self._where(n)}', by_hand=by_hand):
-                try:
-                    self._move(w, n)
-                except EditError as e:
-                    self._fail(w, e)
-
-    def _farm_base(self, number, world):
-        """Group counts of the AHL players who will be on this club after its moves and newcomers, before filler."""
-        base = {g: 0 for g in NEED}
-        for w, (_p, n) in self.farm.items():
-            if w in self.place:
-                continue
-            now = world.club(w)
-            moves = (now != n and w not in self.new
-                     and not (1 <= now <= 32 and not self.on['releases']))
-            if n == number:
-                if now == number or moves:
-                    base[world.group(w)] += 1
-            elif now == number and not moves:
-                base[world.group(w)] += 1
-        for w, (_p, n) in self.place.items():
-            if w not in self.farm and world.club(w) == number:
-                base[world.group(w)] += 1
-        for w in self.new:
-            if w not in self.farm and w not in self.place and world.club(w) == number:
-                base[world.group(w)] += 1
-        if self.on['ahl_create']:
-            for p, n in self.farm_missing:
-                if n == number and len(p['birth']) == 10 and p['last'] and self.matcher.twin(p) is None:
-                    base[group(players.position_of(p))] += 1
-        return base
+                self._send(w, n, f'move:{w}')
+            else:
+                self.stays.add(w)
 
     def _farm_releases(self):
         """AHL players on no AHL list (and on no NHL list here) leave the AHL club for free agents, except those
@@ -482,25 +482,14 @@ class Run:
             cands = [w for w in members if w not in self.farm and w not in self.place and w not in self.new]
             if not cands:
                 continue
-            base = self._farm_base(number, world)
-            fixed = set()
-            for w in cands:
-                key = f'release:{w}'
-                if (w in self.hand['club'] and key not in self.take) or key in self.skip:
-                    fixed.add(w)
-                    base[world.group(w)] += 1
-            releasable = [w for w in cands if w not in fixed]
-            release = self._release_plan(world, releasable, base)
-            for w in cands:
-                if w in releasable and w not in release:
-                    continue
+            for w in self._departures(number, cands):
                 by_hand = 'You put him on this club.' if w in self.hand['club'] else ''
                 if self._go('ahl', 'release', w, number, f'{self._where(number)} -> Free agents',
                             reason='On no AHL list today', by_hand=by_hand):
                     try:
                         self._move(w, 0)
                     except EditError as e:
-                        self._fail(w, e)
+                        self._fail(w, e, key=f'release:{w}')
 
     def _farm_create(self, missing):
         rows = {}
@@ -532,13 +521,18 @@ class Run:
                 self._spare = [w for w in world.named() if world.club(w) == 0 and w in world.rated
                                and w not in self.hand['club'] and players.age(players.birth(world, w)) <= 36]
             pool = [w for w in self._spare if world.group(w) == g and world.club(w) == 0 and w not in self.place
-                    and w not in self.farm]
+                    and w not in self.farm and w not in self.held]
             junior = world.league(number).key in ('ohl', 'qmjhl', 'whl')
             pool.sort(key=lambda w: (junior and players.age(players.birth(world, w)) > 21, abs(world.overall(w) - level), w))
             for w in pool[:short]:
                 if self._go('moves', 'move', w, number, f'Free agents -> {self._where(number)}', key=f'fill:{w}',
                             reason='The club was short of players'):
-                    self._move(w, number)
+                    try:
+                        self._move(w, number)
+                    except EditError as e:
+                        self._fail(w, e, key=f'fill:{w}')
+                else:
+                    self.held.add(w)
 
     # --- numbers and letters
     def _settle(self, numbers):
@@ -583,12 +577,10 @@ class Run:
                 if n in taken or not 1 <= n <= 99:
                     if not self.on['numbers'] and number not in self.touched:
                         continue
-                    n = next(x for x in SPARE if x not in taken
-                             and x not in {world.bio(o, 'sVRt') for o in rest})
-                    self.changes.append({'key': f'number:{w}', 'switch': 'numbers', 'kind': 'number', 'id': w,
-                                         'name': world.name(w), 'position': world.position(w), 'team': CODES.get(number, ''),
-                                         'text': f"#{world.bio(w, 'sVRt')} -> #{n}", 'reason': 'His number is taken'})
-                    final[w] = n
+                    free = next(x for x in SPARE if x not in taken
+                                and x not in {world.bio(o, 'sVRt') for o in rest})
+                    if self._go('numbers', 'number', w, number, f'#{n} -> #{free}', reason='His number is taken'):
+                        final[w] = n = free
                 taken.add(n)
             for w, n in final.items():
                 if world.bio(w, 'sVRt') != n or world.club_row(w)['sVRt'] != n:
@@ -713,7 +705,7 @@ class Run:
                     players.set_attributes(world, w, attrs)
                 world.set_rating(w, 'hFLF', res['new_overall'])
             except EditError as e:
-                self._fail(w, e)
+                self._fail(w, e, key=f'rating:{w}')
 
     # --- what it came to
     def sorted_changes(self):

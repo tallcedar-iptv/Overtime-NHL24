@@ -10,9 +10,11 @@ The windows are trade_ctl, newplayer_ctl and sheets_ctl; checks of typed values 
 import unicodedata
 
 import nhl24_core as core
+from nhl24_core import players as core_players
 from nhl24_core.world import ROW_LIMIT      # how many players fit on a team
 
 from . import roster_check as check, teamlook
+from .ages_ctl import reword
 from .registry import Part
 
 SCOPES = ('team', 'league', 'all')
@@ -143,6 +145,9 @@ class RosterCtl(Part):
             if self.ctl.rail.why():
                 return {'key': '', 'teams': {}, 'rows': []}
             found = self.players()
+            cal = self.ctl.parts['ages'].calendar()
+            if cal.converts:                    # the real age: the years the birth date was moved come off again
+                found = [{**x, 'age': x['age'] - cal.years(x['id'])} for x in found]
             teams, look = {p['team']: p['team_name'] for p in found}, teamlook.read(self.ctl.session.roster)
             return {'key': self.rows_key(), 'teams': {n: self.chip(n, name) if n == 0 or look.knows(n) else name for n, name in teams.items()},
                     'rows': [[p['id'], p['position'], p['number'], p['name'], p['letter'], p['age'], p['type'],
@@ -171,9 +176,9 @@ class RosterCtl(Part):
         self._fresh()
 
     def _player(self, pid):
-        """The Player, or None when he is not in the roster (his making was taken back)."""
+        """The Player with real age and birth date, or None when he is not in the roster (his making was taken back)."""
         try:
-            return self.ctl.session.roster.player(pid)
+            return self.ctl.parts['ages'].player(self.ctl.session.roster.player(pid))
         except core.CoreError:
             return None
 
@@ -224,7 +229,7 @@ class RosterCtl(Part):
         if c.player is None:
             return None
         try:
-            p = c.session.roster.player(c.player)
+            p = c.parts['ages'].player(c.session.roster.player(c.player))
         except core.CoreError as err:
             return {'id': c.player, 'why': str(err)}
         values = self.values(p)
@@ -329,6 +334,28 @@ class RosterCtl(Part):
             warning = 'The ratings will move to give this overall.'
         return {'problems': wrong, 'overall': overall, 'warning': warning}
 
+    def _edit_card(self, pid, changes, team):
+        """edit_player through ctl.edit. A birth date is the real one here: it is stored on the roster's calendar, and the
+        edit says the real dates."""
+        ages = self.ctl.parts['ages']
+        if set(changes) & {'birth', 'first', 'last'}:
+            ages.remember(pid)
+        if 'birth' not in changes or not ages.calendar().years(pid):
+            return self.ctl.edit(lambda r: r.edit_player(pid, changes), team=team, tab='roster')
+        cal = ages.calendar()
+        stored = {**changes, 'birth': cal.stored(pid, changes['birth'])}
+
+        def work(roster):
+            was = core_players.birth(roster._world, pid)
+            made = roster.edit_player(pid, stored)
+            if not made['changed']:
+                return made
+            said = f"{was} -> {stored['birth']}"
+            real = f"{cal.real(pid, was)} -> {changes['birth']}"
+            return reword(roster, made, made['message'].replace(said, real),
+                          [line.replace(said, real) for line in made['changes']])
+        return self.ctl.edit(work, team=team, tab='roster')
+
     def _newer(self, seq):
         """False for a message of the page that a newer one overtook."""
         if not isinstance(seq, (int, float)):
@@ -419,13 +446,16 @@ class RosterCtl(Part):
                 c.changed('roster')
                 return {'applied': False, 'problems': wrong}
             before = self.values(p)
-            made = c.edit(lambda r: r.edit_player(pid, changes), team=p['team'], tab='roster')
+            made = self._edit_card(pid, changes, p['team'])
             if 'error' in made:
                 return {'applied': False, 'problems': [{'key': '', 'text': made['error']}]}
             self.typed.pop(pid, None)
             self.reset += 1
             if made['changed']:
-                self.mine.setdefault(pid, []).append((made['edit_id'], {k: before[k] for k in {*changes, 'overall'}}))
+                keys = {*changes, 'overall'}
+                if 'overall' in changes:        # a typed overall moves the attributes: Undo puts those back as well
+                    keys |= {f['key'] for f in p['fields'] if f['section'] == 'attributes'}
+                self.mine.setdefault(pid, []).append((made['edit_id'], {k: before[k] for k in keys}))
         c.changed('roster', 'rail')
         return {'applied': True, 'problems': []}
 
@@ -469,7 +499,7 @@ class RosterCtl(Part):
             if p['team'] == 0 or p['group'] == 'G':
                 changes.pop('letter', None)         # he left the club he wore it for
             if changes:
-                made = c.edit(lambda r: r.edit_player(pid, changes), team=p['team'], tab='roster')
+                made = self._edit_card(pid, changes, p['team'])
                 if 'error' in made:
                     return {'problems': [{'key': '', 'text': made['error']}]}
                 self.gone[back['id']] = made['edit_id']

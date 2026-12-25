@@ -480,7 +480,7 @@ def test_plan_estimated_shapes_scope_nhl_ahl_and_counts():
     assert {r['league'] for r in plan['rows']} == {'NHL', 'AHL'}
     assert plan['feed']['row_count'] == 5 and plan['feed']['total_rows'] == 7 and plan['feed']['outside'] == 2
     by = {r['id']: r for r in plan['rows']}
-    assert set(by[1]) == {'id', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
+    assert set(by[1]) == {'id', 'held', 'nhl_id', 'name', 'team', 'team_name', 'position', 'league', 'type', 'overall',
                           'new_overall', 'groups', 'weeks', 'status', 'confidence', 'reason', 'attrs', 'notes',
                           'tier', 'S', 'season', 'grow'}
     assert set(by[1]['groups']) == set(ci.SKATER_GROUPS)
@@ -781,8 +781,8 @@ def test_preview_update_ratings_gathers_moneypuck_ahl_stats_and_replans_offline(
         return data
 
     class CapturingRun:
-        def __init__(self, w, d, options, clubs, hand, skip=(), take=(), bases=None, rating_model='centre_ice'):
-            calls.append({'bases': bases, 'rating_model': rating_model, 'options': dict(options)})
+        def __init__(self, w, d, options, clubs, hand, skip=(), take=(), bases=None):
+            calls.append({'bases': bases, 'options': dict(options)})
             self.changes, self.conflicts, self.notes, self.failed, self.ratings = [], [], [], [], []
 
         def run(self):
@@ -807,7 +807,7 @@ def test_preview_update_ratings_gathers_moneypuck_ahl_stats_and_replans_offline(
                             progress=lambda *a: None, bases=bases)
     assert {'nhl', 'stats', 'ratings', 'moneypuck', 'ahl_stats'} <= calls[0]['parts']
     assert calls[0]['clubs'] == list(sources.CLUBS) and calls[0]['refresh'] is True and calls[0]['progress'] is not None
-    assert calls[1]['bases'] == bases and calls[1]['rating_model'] == 'centre_ice'
+    assert calls[1]['bases'] == bases
     assert set(plan) >= {'options', 'sources', 'changes', 'conflicts', 'notes', 'teams', 'counts', 'ratings'}
     assert plan['options']['ratings'] is True and plan['ratings'] == []
     assert bytes(r._db) == before

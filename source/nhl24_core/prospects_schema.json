@@ -92,6 +92,7 @@
         },
         "identity": { "$ref": "#/$defs/identity" },
         "draft_class_year": { "type": "integer", "minimum": 2020, "maximum": 2035 },
+        "junior_draft": { "$ref": "#/$defs/junior_draft" },
         "status": { "$ref": "#/$defs/status" },
         "seasons": {
           "type": "array",
@@ -131,6 +132,18 @@
       "required": ["name", "position", "position_group"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
+        "first_name": {
+          "description": "Optional given name(s) as the game should show them. Give first_name and last_name for double surnames such as Vilmer + Salen Forsberg.",
+          "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+        },
+        "last_name": {
+          "description": "Optional family name as the game should show it, generational suffix included (Daley Jr.).",
+          "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+        },
+        "birth_year": {
+          "description": "Set when only the birth year is published; birth_date stays null. No day is made up in the record.",
+          "anyOf": [{"type": "integer", "minimum": 1980, "maximum": 2020}, {"type": "null"}]
+        },
         "birth_date": {
           "anyOf": [
             { "type": "string", "format": "date" },
@@ -230,6 +243,18 @@
             { "type": "null" }
           ]
         }
+      }
+    },
+    "junior_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A junior league's own draft (OHL, WHL, QMJHL, CHL Import). Not an NHL ranking.",
+      "required": ["league", "year", "overall"],
+      "properties": {
+        "league": { "type": "string", "enum": ["OHL", "WHL", "QMJHL", "CHL_IMPORT"] },
+        "year": { "type": "integer", "minimum": 2015, "maximum": 2035 },
+        "round": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 20 }, { "type": "null" }] },
+        "overall": { "type": "integer", "minimum": 1, "maximum": 400 }
       }
     },
     "draft": {

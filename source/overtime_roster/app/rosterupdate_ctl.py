@@ -24,7 +24,6 @@ from .registry import Part
 from .shell import friendly_date
 
 ELSEWHERE = 'Other clubs'
-RATING_MODEL = 'centre_ice'
 WORDS = {'moves': 'on the move', 'create': 'new', 'releases': 'leaving', 'numbers': 'numbers', 'letters': 'letters',
          'lines': 'lines', 'ahl': 'AHL moves', 'ahl_create': 'new in the AHL', 'ratings': 'rating changes'}
 
@@ -101,6 +100,8 @@ class RosterUpdateCtl(Part):
         self.problem = ''
         self.listing = None             # the club whose changes are shown
         self.ratings_open = False       # the ratings window is open
+        self._unsaved_bases = {}        # {edit id: (session, the place's bases after it)}: kept once it is saved
+        self._at = (None, '')           # the open roster and the place it is saved in
 
     def _push(self):
         self.ctl.changed('rosterupdate', 'rosterupdate_list', 'rosterupdate_ratings', 'patch')
@@ -108,6 +109,12 @@ class RosterUpdateCtl(Part):
     def roster_changed(self):
         self._forget()
         self._push()
+
+    def roster_saved(self):
+        """The open roster was written: keep what goes with the update in it."""
+        with self.ctl.lock:
+            self._settle_bases(self.ctl.session)
+            self._note_saved()
 
     def tab_shown(self):
         """The Patch tab shows: a comparison made before other edits is made again, from what was downloaded."""
@@ -172,8 +179,48 @@ class RosterUpdateCtl(Part):
 
     # --- rating bases: the rating each player had before the ratings model first wrote his new one, per slot
     def _bases(self, session):
-        """{str(player id): {start, prior_g, S, season, written, since, grow, who}} remembered for this roster. Under ctl.lock."""
-        return dict(self._all_bases().get(self._place(session)) or {})
+        """{str(player id): {start, prior_g, S, season, written, since, grow, who}} remembered for this roster: what is
+        saved, and what the updates in it that are not saved yet wrote. An update taken back counts for nothing, or the
+        next Check would read the old ratings as the player's own edits. Under ctl.lock."""
+        self._settle_bases(session)
+        out = self._all_bases().get(self._place(session)) or {}
+        if self._unsaved_bases:
+            here = {e['id'] for e in session.roster.edits()}
+            for ident, (owner, bases) in sorted(self._unsaved_bases.items()):
+                if owner is session and ident in here:
+                    out = bases
+        return dict(out)
+
+    def _settle_bases(self, session):
+        """Carry the bases along when the open roster was saved as a new one, and keep those of updates that are saved
+        now. Under ctl.lock."""
+        if session is None:
+            return
+        place, (owner, was) = self._place(session), self._at
+        self._at = session, place
+        moved = owner is session and was != place
+        if not moved and not self._unsaved_bases:
+            return
+        all_bases = dict(self._all_bases())
+        changed = False
+        if moved and all_bases.get(was):
+            all_bases[place] = dict(all_bases[was])
+            changed = True
+        if self._unsaved_bases:
+            here = {e['id'] for e in session.roster.edits()}
+            waiting = {e['id'] for e in session.pending()}
+            for ident, (mine, bases) in sorted(self._unsaved_bases.items()):
+                if mine is session and ident in here and ident not in waiting:
+                    all_bases[place] = bases
+                    del self._unsaved_bases[ident]
+                    changed = True
+        if changed:
+            self._store_bases(all_bases)
+
+    def _store_bases(self, all_bases):
+        self._bases_cache = all_bases
+        if not self._save_bases_file(all_bases):
+            self.ctl.host.log('Rating anchors could not be saved to rosterupdate/bases.json; they stay in memory.')
 
     @staticmethod
     def _merge_bases(old, new):
@@ -220,15 +267,16 @@ class RosterUpdateCtl(Part):
             del all_bases[place]
         return bool(gone)
 
-    def _keep_bases(self, session, rows, skip=(), prune=False):
+    def _keep_bases(self, session, rows, skip=(), prune=False, edit=None):
         """Remember the bases after a Ratings Model apply: a player's first-seen start is kept across weekly re-runs
         while the entry still belongs to the same player (`who`), also after a hand edit or a Franchise move.
         `prune`: `rows` is the whole plan, so entries for players that are no longer in the roster are dropped.
-        Under ctl.lock."""
+        `edit`: the update that wrote the ratings; they are kept once it is saved. Under ctl.lock."""
         skipped = {str(x) for x in skip}
         all_bases = dict(self._all_bases())
         place = self._place(session)
-        here = dict(all_bases.get(place) or {})
+        was = all_bases.get(place) or {}
+        here = dict(was if edit is None else self._bases(session))
         dropped = False
         if prune and rows:
             alive = {str(r.get('id')) for r in rows}
@@ -240,24 +288,28 @@ class RosterUpdateCtl(Part):
             k = str(r['id'])
             prev = here.get(k) if isinstance(here.get(k), dict) else {}
             who = base_tag(r.get('nhl_id'), r.get('name'))
-            valid = 'start' in prev and prev.get('who', who) == who    # his first-seen start stays, however his rating moved
+            valid = 'start' in prev and prev.get('who', who) == who and not r.get('restart')    # his first-seen start stays, however his rating moved
             base_start = prev.get('start') if valid else r.get('overall')
             here[k] = {'start': base_start, 'prior_g': dict(r.get('groups') or {}),
                        'written': r.get('new_overall'), 'league': r.get('league', ''),
                        'S': r.get('S'), 'season': r.get('season', ''), 'who': who}
+            if r.get('held'):
+                here[k]['held'] = True
             if valid:                           # the same first-seen start: its growth flag and season stay
                 for key in ('grow', 'since'):
                     if key in prev:
                         here[k][key] = prev[key]
             else:
-                if r.get('grow') is False:
+                if r.get('grow') is False or r.get('restart'):
                     here[k]['grow'] = False    # the roster was shown to be current when he was first rated: no growth
                 here[k]['since'] = r.get('season', '')   # the season the start was first seen in
-        if dropped or here != (all_bases.get(place) or {}):
+        if edit is not None:
+            self._unsaved_bases[edit] = session, here
+            if dropped:                 # slots that are gone from the disk
+                self._store_bases(all_bases)
+        elif dropped or here != was:
             all_bases[place] = here
-            self._bases_cache = all_bases
-            if not self._save_bases_file(all_bases):
-                self.ctl.host.log('Rating anchors could not be saved to rosterupdate/bases.json; they stay in memory.')
+            self._store_bases(all_bases)
 
     # --- looking
     def check(self):
@@ -286,8 +338,7 @@ class RosterUpdateCtl(Part):
                 sources = None
                 if fresh:
                     sources = core.open_folder(folder).preview_update(
-                        options, refresh=True, progress=progress, bases=bases,
-                        rating_model=RATING_MODEL)['sources']
+                        options, refresh=True, progress=progress, bases=bases)['sources']
                 with c.lock:
                     self._compare(session, options, sources)
                 return True
@@ -308,11 +359,16 @@ class RosterUpdateCtl(Part):
 
     def _compare(self, session, options, sources=None):
         """Compare the open roster with what is downloaded. Under ctl.lock, in a job."""
-        plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session),
-                                             rating_model=RATING_MODEL)
+        plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session))
         plan['sources'] = sources or (self.plan or {}).get('sources') or plan['sources']
         plan['when'], plan['state'] = time.time(), self._state()
         self.plan = plan
+
+    def _leave_the_rest(self, skipped):
+        """After an update with unticked rows, what is still different is what the player left out, or follows from it
+        (the fill-in who would go again, a number that is free again). All of it stays unticked. Under ctl.lock."""
+        if skipped:
+            self.skip |= {x['key'] for x in self.plan['changes']}
 
     def _job(self, kind, text, work, done, on_failed=None):
         c = self.ctl
@@ -451,10 +507,12 @@ class RosterUpdateCtl(Part):
                 if made['changed']:
                     self.applied = {'id': made['edit_id'], 'count': sum(made['done'].values()),
                                     'failed': list(made['failed']), 'saved': False, 'before': None,
-                                    'had_ratings': bool(made['done'].get('ratings'))}
+                                    'had_ratings': bool(made['done'].get('ratings')), 'when': time.time()}
                     if self.applied['had_ratings']:
-                        self._keep_bases(session, (self.plan or {}).get('ratings'), skip, prune=True)
+                        self._keep_bases(session, (self.plan or {}).get('ratings'), skip, prune=True,
+                                         edit=made['edit_id'])
                 self._compare(session, self.plan['options'])
+                self._leave_the_rest(skip)
             return made
 
         def done(made):
@@ -488,13 +546,14 @@ class RosterUpdateCtl(Part):
         def work():
             try:
                 sources = core.open_folder(session.folder).preview_update(
-                    options, refresh=True, progress=progress, bases=bases,
-                    rating_model=RATING_MODEL)['sources']
+                    options, refresh=True, progress=progress, bases=bases)['sources']
                 with c.lock:
                     self._compare(session, options, sources)
                     plan = self.plan
                     chosen = self._chosen()
                     conflicts = sum(1 for x in plan['conflicts'] if x['key'] not in self.take)
+                    if not chosen and self._waiting(session):       # made here before, and not saved then
+                        return self._save_run(session, self.applied['count'], conflicts, len(self.applied['failed']))
                     if not chosen:
                         return {'chosen': 0, 'conflicts': conflicts, 'saved': False}
                     made = c.edit(lambda r: r.apply_update(skip=sorted(self.skip), take=sorted(self.take)),
@@ -504,15 +563,15 @@ class RosterUpdateCtl(Part):
                     if made['changed']:
                         self.applied = {'id': made['edit_id'], 'count': sum(made['done'].values()),
                                         'failed': list(made['failed']), 'saved': False, 'before': None,
-                                        'had_ratings': bool(made['done'].get('ratings'))}
+                                        'had_ratings': bool(made['done'].get('ratings')), 'when': time.time()}
                         if self.applied['had_ratings']:
-                            self._keep_bases(session, plan.get('ratings'), sorted(self.skip), prune=True)
+                            self._keep_bases(session, plan.get('ratings'), sorted(self.skip), prune=True,
+                                             edit=made['edit_id'])
                     self._compare(session, options)
+                    self._leave_the_rest(self.skip)
                     if not made['changed']:
                         return {'chosen': 0, 'conflicts': conflicts, 'saved': False, 'unchanged': True}
-                    result = session.save()
-                    return {'chosen': sum(made['done'].values()), 'conflicts': conflicts, 'saved': True,
-                            'backup': result.get('backup'), 'failed': len(made['failed'])}
+                    return self._save_run(session, sum(made['done'].values()), conflicts, len(made['failed']))
             except Stopped:
                 return {'cancelled': True, 'saved': False}
             except core.SyncError as err:
@@ -527,6 +586,9 @@ class RosterUpdateCtl(Part):
                 build = c.builds.get(session.build_id)
                 self._note_saved()
             self._end()
+            if result.get('trouble'):
+                c.parts['save']._not_saved(result['trouble'], session, build, None)
+                return
             if not result['saved']:
                 n = result['conflicts']
                 if result.get('unchanged'):
@@ -561,6 +623,18 @@ class RosterUpdateCtl(Part):
             self.running = ''
             raise
         return None
+
+    def _waiting(self, session):
+        """The update made here is in the open roster and not saved yet. Under ctl.lock."""
+        return bool(self.applied) and any(e['id'] == self.applied['id'] for e in session.pending() if not e['undone'])
+
+    @staticmethod
+    def _save_run(session, chosen, conflicts, failed):
+        try:
+            result = session.save()
+        except core.SaveError as err:           # the Save bar's own question or box says what can be done
+            return {'saved': False, 'trouble': err}
+        return {'chosen': chosen, 'conflicts': conflicts, 'saved': True, 'backup': result.get('backup'), 'failed': failed}
 
     def _can_undo(self):
         """The update is the newest edit and is not saved yet. Under ctl.lock."""
@@ -615,6 +689,7 @@ class RosterUpdateCtl(Part):
         c = self.ctl
         with c.lock:
             s = c.session
+            self._settle_bases(s)
             self._note_saved()
             options = self.options()
             m = self.mode()
@@ -628,10 +703,26 @@ class RosterUpdateCtl(Part):
                                 for o in core.update_options() if o['key'] != 'ratings']}
             if s is None:
                 return out
-            waiting = bool(self.applied) and any(e['id'] == self.applied['id'] for e in s.pending() if not e['undone'])
+            waiting = self._waiting(s)
             return {**out, 'state': self._words(s, waiting), 'plan': self._plan_view(), 'chosen': self._chosen(),
-                    'waiting': waiting, 'can_undo': self._can_undo(), 'unsaved': len(s.pending()), 'now': self._now(s, waiting),
+                    'waiting': waiting, 'done': self._done(waiting), 'can_undo': self._can_undo(), 'unsaved': len(s.pending()), 'now': self._now(s, waiting),
                     'failed': self.applied['failed'][:20] if self.applied else []}
+
+    def _done(self, waiting):
+        """The words beside Update & save while the last comparison leaves it nothing to do, else ''. A new comparison,
+        an edit, an undo, another mode or another roster opens the button again. Under ctl.lock."""
+        p = self.plan
+        if self.running or self.problem or not p or p['changes'] or self._chosen() or p['state'] != self._state():
+            return ''
+        if waiting:
+            return 'Nothing left to change. Press Save to keep the update.'
+        if self.applied and self.applied['saved']:
+            text = f"Roster updated at {_clock(self.applied['when'])}. Nothing left to change."
+        else:
+            text = f"Checked at {_clock(p['when'])}. Nothing left to change."
+        if p['conflicts']:
+            text += f" {_count(len(p['conflicts']), 'change')} of yours left as you made {'it' if len(p['conflicts']) == 1 else 'them'}."
+        return text
 
     def _words(self, s, waiting):
         if self.running == 'check':
@@ -713,6 +804,10 @@ class RosterUpdateCtl(Part):
             return {'open': True, 'code': code, 'name': name, 'busy': bool(self.ctl.busy),
                     'rows': [{**{k: x[k] for k in ('key', 'switch', 'name', 'position', 'text', 'reason')},
                               'on': x['key'] not in self.skip} for x in self.plan['changes'] if x['team'] == code]}
+
+
+def _clock(when):
+    return time.strftime('%H:%M', time.localtime(when))
 
 
 def _count(n, word):

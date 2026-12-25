@@ -66,9 +66,9 @@ export default function SuiteTextures({ go, active }) {
           ${scan.skipped && scan.skipped.oodle > 0 && html`<div class="cm-note">${scan.note}</div>`}
           <div class="cm-rows">
             ${(u.rows || []).map((row) => html`<button key=${row.slot} type="button"
-                class=${cls('cm-row', picked && picked.slot === row.slot && 'on')}
+                class=${cls('cm-row cm-row-tex', picked && picked.slot === row.slot && 'on')}
                 title=${row.slot} onClick=${() => call('suite_tex_pick', row.slot)}>
-              <span class="cm-rowpath">${row.slot}</span>
+              <span class="cm-rowname"><b>${row.slot.slice(row.slot.lastIndexOf('/') + 1)}</b><i>${row.slot.slice(0, Math.max(0, row.slot.lastIndexOf('/')))}</i></span>
               <span class="cm-chips">
                 <${Tag}>${row.w}×${row.h}<//>
                 <${Tag}>${row.fmt}<//>

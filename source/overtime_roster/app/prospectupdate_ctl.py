@@ -5,17 +5,42 @@ Apply creates/updates the default-pool prospects in the open roster as one edit 
 The dataset/model and headless game-apply engine live in nhl24_core (prospect_data.py, prospect_model.py,
 prospect_update.py); this part only exposes them in Patch.
 """
+import os
+
 import nhl24_core as core
-from nhl24_core import prospect_update
+from nhl24_core import prospect_data, prospect_update, timeshift
 
 from .registry import Part
 from .shell import friendly_date
 
 
+def _class_counts(plan, folder):
+    """One row per draft class in the plan: its real year, the year the game gets, and how many prospects are new,
+    updated, unchanged or skipped."""
+    actions = {x.get('prospect_id'): x.get('action') for x in plan.get('skipped') or [] if x.get('prospect_id')}
+    actions = {key: 'skip' for key in actions}
+    actions.update({x.get('prospect_id'): x.get('action') for x in plan.get('changes') or []})
+    if not actions:
+        return []
+    target = int(plan.get('target_year') or 2027)
+    shift = int(plan.get('game_target_year') or prospect_update.GAME_TARGET_DRAFT_YEAR) - target
+    out = {}
+    for p in prospect_update.load_dataset_with_csv(csv_folder=folder or None).get('prospects', []):
+        action = actions.get(p.get('prospect_id'))
+        if not action:
+            continue
+        year = prospect_update._draft_class_year(p, {'target_year': target})
+        row = out.setdefault(year, {'year': year, 'game_year': year + shift, 'add': 0, 'update': 0, 'same': 0,
+                                    'skip': 0})
+        row[action] += 1
+    return [out[year] for year in sorted(out)]
+
+
 class ProspectUpdateCtl(Part):
     SLICES = {'prospectupdate': 'view'}
     CALLS = {'prospectupdate_toggle': 'set_enabled', 'prospectupdate_check': 'check',
-             'prospectupdate_apply': 'apply', 'prospectupdate_undo': 'undo'}
+             'prospectupdate_apply': 'apply', 'prospectupdate_undo': 'undo',
+             'prospectupdate_csv': 'set_csv_folder', 'prospectupdate_templates': 'save_templates'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -62,6 +87,39 @@ class ProspectUpdateCtl(Part):
         self._push()
         return None
 
+    def csv_folder(self):
+        return str(self._prefs().get('csv_folder') or '')
+
+    def set_csv_folder(self, path=''):
+        """Use your own hand-filled prospects CSV folder on top of the bundled seed ('' stops using it)."""
+        if self.ctl.busy:
+            return self._refuse(f'Wait for this to finish first: {self.ctl.busy}')
+        path = os.path.normpath(str(path or '').strip().strip('"')) if str(path or '').strip() else ''
+        if path and not os.path.isfile(os.path.join(path, 'prospects.csv')) \
+                and not os.path.isfile(os.path.join(path, 'season_stats.csv')):
+            return self._refuse('That folder has no prospects.csv or season_stats.csv in it.')
+        self._remember(csv_folder=path)
+        self.plan = None
+        self.plan_state = None
+        self.problem = ''
+        self._push()
+        return None
+
+    def save_templates(self, folder=''):
+        """Put the four CSV templates into a folder the player picked; a file that is already there is never replaced."""
+        folder = os.path.normpath(str(folder or '').strip().strip('"')) if str(folder or '').strip() else ''
+        if not folder or not os.path.isdir(folder):
+            return self._refuse('That folder is not there.')
+        try:
+            prospect_data.save_csv_templates(folder)
+        except FileExistsError as err:
+            return self._refuse(f'{os.path.basename(str(err))} is already in that folder. Pick an empty folder.')
+        except OSError as err:
+            return self._refuse(f'The templates could not be saved there: {err.strerror or err}')
+        self.ctl.say(f'The CSV templates are in {folder}. Put your own rows in place of the example ones, then press '
+                     'Add a CSV folder.', 'good')
+        return None
+
     def _refuse(self, why):
         self.ctl.say(why, 'caution')
         return {'error': why}
@@ -81,12 +139,23 @@ class ProspectUpdateCtl(Part):
             return self._refuse('Pick a roster in Setup first.')
         if not self.enabled():
             return self._refuse('Switch on the prospects update first.')
+        folder = self.csv_folder()
+        if folder and not os.path.isdir(folder):
+            return self._refuse(f'Your prospects CSV folder is not there any more: {folder}')
         self.running = 'check'
         self.problem = ''
 
         def work():
             with c.lock:
-                return prospect_update.preview(session.roster._world)
+                # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
+                plan = timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None)
+            for row in prospect_data.template_example_rows(folder) if folder else []:
+                where, name = row.split(' (', 1)
+                plan['skipped'] = list(plan.get('skipped') or []) + [{
+                    'prospect_id': where, 'name': name.rstrip(')'),
+                    'reason': f"{where} is still the template's example row, so it was left out."}]
+            plan['classes'] = _class_counts(plan, folder)
+            return plan
 
         def done(plan):
             self.running = ''
@@ -106,7 +175,8 @@ class ProspectUpdateCtl(Part):
             self.problem = str(message)
             self.plan = None
             self._push()
-            c.say(message, 'bad')
+            lines = str(message).split('\n')
+            c.say(f'{lines[0]} {lines[1]} The card lists the rest.' if len(lines) > 2 else ' '.join(lines), 'bad')
 
         try:
             c.job('Checking the prospects...', work, done, failed, expected=(core.CoreError, ValueError))
@@ -222,8 +292,14 @@ class ProspectUpdateCtl(Part):
             counts = plan.get('counts') or counts
             for item in plan.get('changes') or []:
                 row = {k: item.get(k) for k in ('key', 'action', 'name', 'position', 'team', 'text', 'reason')}
-                (changes if item.get('action') in ('add', 'update') else skipped).append(row)
+                if item.get('action') in ('add', 'update'):
+                    changes.append(row)
+                elif item.get('action') == 'skip':
+                    skipped.append(row)
+            listed = {x.get('prospect_id') for x in plan.get('changes') or [] if x.get('action') == 'skip'}
             for item in plan.get('skipped') or []:
+                if item.get('prospect_id') in listed:       # the plan repeats its skipped changes here
+                    continue
                 skipped.append({'key': f"skip:{item.get('prospect_id', '')}", 'action': 'skip',
                                 'name': item.get('name', ''), 'position': '', 'team': '',
                                 'text': item.get('reason', ''), 'reason': item.get('reason', '')})
@@ -231,8 +307,10 @@ class ProspectUpdateCtl(Part):
                     'source': plan.get('source', ''), 'target_year': plan.get('target_year', 2027),
                     'draft_classes': plan.get('draft_classes', [])}
         return {'enabled': enabled, 'roster': roster_name if roster_open else '', 'roster_open': roster_open,
+                'csv_folder': self.csv_folder(),
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,
                 'counts': counts, 'changes': changes, 'skipped': skipped,
+                'classes': (plan or {}).get('classes') or [],
                 'can': {'check': bool(enabled and roster_open and not busy),
                         'apply': bool(enabled and plan and self._chosen_count() and not busy),
                         'undo': bool(applied and not busy)},

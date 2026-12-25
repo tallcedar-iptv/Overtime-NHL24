@@ -5,6 +5,7 @@ The accuracy against an external rating list is checked only by the gated test a
 """
 import datetime
 import json
+import math
 import os
 import pathlib
 import re
@@ -235,11 +236,13 @@ def test_an_average_player_gets_the_intercepts():
 # --- NHL Edge missing ---------------------------------------------------------------------------------------------------
 def test_a_missing_edge_row_does_not_push_the_rating_up_or_down():
     """The first model read a missing Edge row as 'no bursts at all' and rated 1 higher on average."""
-    avg_edge = {'speed': 22.2, 'bursts': 43, 'shot': 84.3, 'avgshot': 52.5, 'dzone': 0.4}
     moves = []
     for goals in (3, 8, 14, 20, 30):
         for pos, role in (('C', 'F'), ('D', 'D')):
             kw = dict(pos=pos, role=role, I_F_goals=goals)
+            const = K.SKATER[role]
+            rate = math.expm1(dict(zip(const['features'], const['mu']))['e_bursts60'])      # bursts per hour
+            avg_edge = {'speed': 22.2, 'bursts': round(rate * 40000 / 3600), 'shot': 84.3, 'avgshot': 52.5, 'dzone': 0.4}
             with_edge = M.rate(skater(edge=avg_edge, **kw), REF)
             without = M.rate(skater(edge=None, **kw), REF)
             assert without.ovr is not None and 'no NHL Edge numbers' in without.reasons
@@ -649,3 +652,55 @@ def test_a_slot_whose_stored_entries_say_current_keeps_growth_off_for_the_rest()
     bases = {str(i): {'start': 70, 'grow': False} for i in range(1, M.ROSTER_MIN + 1)}
     assert ci._slot_is_current(bases) and not ci._slot_is_current({str(i): {'start': 70} for i in range(1, 300)})
     assert not ci._slot_is_current({k: v for k, v in list(bases.items())[:M.ROSTER_MIN - 1]})
+
+
+# --- a player held up by the drop floor --------------------------------------------------------------------------------
+def test_a_capped_player_has_groups_that_give_the_written_overall():
+    """The floor holds the overall up, so the groups are lifted with it (the card must not be worth less than hFLF)."""
+    bad = dict(I_F_goals=0, I_F_xGoals=1, I_F_shotsOnGoal=20, I_F_primaryAssists=0, I_F_secondaryAssists=1,
+               OnIce_F_xGoals=8, OnIce_A_xGoals=45)
+    for pos, role in (('C', 'F'), ('D', 'D')):
+        free = M.rate(skater(pos=pos, role=role, **bad), REF)
+        rating = M.rate(skater(pos=pos, role=role, **bad), REF, S=95.0)
+        assert free.ovr < 95 - K.DROP_CAP == rating.ovr
+        assert M.ci_overall(role, rating.groups) == rating.ovr
+
+
+def test_the_written_overall_of_a_capped_player_is_the_one_his_attributes_give():
+    world, placed, data = fake_world_and_data()
+    season = ci.plan_estimated(world, placed, data, today=REF)['rows'][0]['season']
+    bases = {str(w): {'start': world.overall(w), 'written': world.overall(w), 'S': 95.0, 'season': season}
+             for w in (1, 2, 3, 4, 5, 6)}
+    rows = {r['id']: r for r in ci.plan_estimated(world, placed, data, bases=bases, today=REF)['rows']}
+    for w in (1, 2, 3, 4, 5, 6):
+        row = rows[w]
+        kind = overall.kind_of(world.group(w))
+        attrs = {**players.attrs_of(world, w), **{a['key']: a['new'] for a in row['attrs']}}
+        assert row['new_overall'] == 95 - K.DROP_CAP
+        assert ci.overall_of(kind, row['groups']) == row['new_overall'] == overall.value(kind, attrs)
+
+
+# --- NHL Edge bursts count this season only ----------------------------------------------------------------------------
+def test_edge_bursts_are_rated_per_hour_of_this_season():
+    """Edge counts this season's bursts, so the same skating early and late in a season must read the same."""
+    rates = []
+    for share in (0.15, 0.5, 1.0):
+        rec = skater(cur={'icetime': 80000 * share}, edge=dict(EDGE, bursts=round(200 * share)))
+        rates.append(M.skater_features(rec, REF, const=K.SKATER['F'])[0]['e_bursts60'])
+        # the prior-season blend leaves this season's statistics out, not the season the bursts were counted in
+        rates.append(M.skater_features(rec, REF, w=(0.0, 0.7, 0.3), const=K.SKATER['F'])[0]['e_bursts60'])
+    assert max(rates) - min(rates) < 0.02, rates
+
+
+def test_edge_bursts_without_ice_time_this_season_count_as_unknown():
+    mean = dict(zip(K.SKATER['F']['features'], K.SKATER['F']['mu']))['e_bursts60']
+    rec = skater()
+    rec['mp'][0] = None
+    assert M.skater_features(rec, REF, const=K.SKATER['F'])[0]['e_bursts60'] == mean
+
+
+def test_club_stats_only_bursts_are_rated_per_hour_of_this_season():
+    row = {'gamesPlayed': 40, 'avgTimeOnIcePerGame': 900, 'goals': 10, 'assists': 15, 'shots': 90}
+    rec = dict(skater(), mp=[None] * 3, club=[row, dict(row, gamesPlayed=82), None], mp_down=True)
+    got = M.skater_features(rec, REF, kind='club', const=K.SKATER_CLUB_ONLY['F'])[0]['e_bursts60']
+    assert got == pytest.approx(math.log1p(EDGE['bursts'] / 10.0))

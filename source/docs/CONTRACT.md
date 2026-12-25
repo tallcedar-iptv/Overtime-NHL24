@@ -11,7 +11,7 @@ with the same class names looks the same at once.
 | Tab | Python (`overtime_roster/app/`) | Page (`overtime_roster/web/`) |
 |---|---|---|
 | **Setup** (`docs/SETUP.md`) | `setup_ctl.py`, `builds.py`, `configfile.py`, `emusettings.py`, `emuinput.py`, `launch.py`, `pcinfo.py`, `rostercopy.py`, `gpuinfo.py` | `js/tabs/setup.js`, `js/tabs/emusettings.js`, `css/tabs/setup.css` |
-| **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update + Ratings Model), `ghrelease.py` | `js/tabs/patch.js`, `css/tabs/patch.css` |
+| **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update + Ratings Model), `prospectupdate_ctl.py`, `ages_ctl.py` (Franchise ages), `ghrelease.py` | `js/tabs/patch.js`, `css/tabs/patch.css` |
 | **Roster** | `roster_ctl.py`, `roster_check.py`, `roster_trial.py`, `trade_ctl.py`, `newplayer_ctl.py`, `sheets_ctl.py`, `sheets_xlsx.py`, `session.py`, `save_ctl.py`, `myedits.py`, `teamlook.py` | `js/tabs/roster.js`, `js/tabs/roster-*.js`, `js/savebar.js`, `css/tabs/roster.css` |
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
@@ -255,7 +255,7 @@ watched; `tests/conftest.py` fails any test that reaches outside this PC.
 
 Patch has exactly two modes: **Roster update** (`mode='roster'`) and **Roster + ratings** (`mode='ratings'`). They are
 app-level choices over the update switches; `ratings` is not shown in the parts list. Roster + ratings runs the normal
-roster/line update and `update.Run(..., rating_model='centre_ice')` together in the same preview/apply/undo/save step.
+roster/line update and `update.Run` together in the same preview/apply/undo/save step.
 Check calls `roster.preview_update(options, refresh=True, bases=...)` -> `sources.gather({'nhl','stats','ratings',
 'moneypuck','ahl_stats'}, ...)` -> `centre_ice.plan_estimated`; only Check may fetch (never at start/tab show/Apply/Undo/
 Save/re-plan). The model rates every NHL (clubs 1-32) and AHL (clubs 37-68) player in the open roster; ECHL, European,
@@ -273,9 +273,18 @@ slice `rosterupdate_ratings` carries the modal rows and metadata. Settings key `
 dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_counts` with confidence (high, medium, low) plus scope counts
 (`nhl`, `ahl`, `modeled`/`nhl_ahl`, `outside`, `total`), and rating rows with `league`, `groups`, `confidence`, `reason`,
 `status` and `attrs`; the modal title is "Ratings Model (MoneyPuck.com + NHL Edge + NHL.com + AHL stats)".
-The controller passes `rating_model='centre_ice'` to `preview_update` and never fetches except on Check. MoneyPuck.com
+The controller never fetches except on Check. MoneyPuck.com
 CSVs and AHL stats use the existing per-user web cache (listed public `seasonSummary` CSVs only, free for non-commercial
 use, no redistribution, credit MoneyPuck.com; AHL hockeytech feed credited). Credited: MoneyPuck.com, NHL Edge, NHL.com, AHL hockeytech and Centre Ice (the rating idea).
+
+## Franchise ages (Patch)
+
+`AgesCtl` (`ages_ctl.py`): slice `ages`, calls `ages_check`, `ages_apply`, `ages_back`. Apply and Back ask first and are
+one step for Undo (`timeshift.apply_to_roster` without prospects). It never saves and never runs by itself.
+
+A moved roster stores earlier birth dates, and the app shows and takes real ones. Every place that shows an age or a birth
+date, or takes one, goes through the part: `ctl.parts['ages'].calendar()` (`Calendar.real`, `.stored`, `.span`),
+`.births()`, `.player(Player)`. The calendar is measured once for each state of the open roster.
 
 ## Mods
 

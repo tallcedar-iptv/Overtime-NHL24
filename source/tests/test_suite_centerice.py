@@ -365,6 +365,39 @@ def test_slots_labels_redline_and_template_validation():
     assert len(cell) == w * h * 4 and cell[3] == 255
 
 
+def test_blue_logo_and_lettering_do_not_pull_the_circle():
+    w = h = 300
+    px = bytearray(bytes((245, 248, 250, 255)) * (w * h))
+
+    def paint(x, y):
+        px[(y * w + x) * 4:(y * w + x) * 4 + 3] = bytes((60, 100, 220))
+    for y in range(h):
+        for x in range(w):
+            far = ((x - 150) ** 2 + (y - 148) ** 2) ** 0.5
+            if abs(far - 110) < 1.5 or (150 < x < 225 and 110 < y < 190) or (264 < x < 292 and 90 < y < 170):
+                paint(x, y)             # the ring, a blue logo on one side, blue lettering outside the ring
+    got = suite_centerice.find_circle(bytes(px), w, h)
+    assert abs(got.x - 150) < 0.5 and abs(got.y - 148) < 0.5 and abs(got.r - 110) < 1
+
+
+def test_a_whole_blue_ring_in_the_crest_is_not_the_face_off_circle():
+    w = h = 400
+    px = bytearray(bytes((245, 248, 250, 255)) * (w * h))
+    for y in range(h):
+        for x in range(w):
+            far = ((x - 200) ** 2 + (y - 200) ** 2) ** 0.5
+            if (abs(far - 148) < 1.5 and not 192 < x < 208) or abs(far - 105) < 1.5:    # the red line cuts the outer one
+                px[(y * w + x) * 4:(y * w + x) * 4 + 3] = bytes((60, 100, 220))
+    got = suite_centerice.find_circle(bytes(px), w, h)
+    assert abs(got.r - 148) < 1 and abs(got.x - 200) < 0.5
+
+
+def test_a_stock_slot_without_a_blue_ring_takes_the_shared_place():
+    got = suite_centerice.stock_circle(bytes((200, 30, 30, 255)) * (256 * 256), 256, 256)
+    ref = suite_centerice.reference_circle(256, 256)
+    assert (got.x, got.y) == (ref.x, ref.y) and abs(got.r - ref.r) < 1
+
+
 def test_read_stock_bc7_requirement_and_preview(tmp_path):
     rgba = _ring_rgba(32, 32)
     good = _spec(SLOT_NAME_22, rgba, guid=G1)

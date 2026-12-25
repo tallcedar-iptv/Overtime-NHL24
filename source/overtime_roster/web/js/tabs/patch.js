@@ -1,5 +1,5 @@
 // Patch. Left: 1 Roster update (today's NHL rosters into the open roster: Check, Apply, Save). Right: 2 What's in your
-// roster now, 3 Game builds (newer versions of the two builds from GitHub). Patch's builder owns this file.
+// roster now, then Franchise ages (ages_ctl.py, slice `ages`), 3 Game builds (newer versions of the two builds from GitHub). Patch's builder owns this file.
 // Slices: `rosterupdate`, `rosterupdate_list` (rosterupdate_ctl.py), `patch`, `patch_notes` (patch_ctl.py), and `save`
 // with its calls for where it is saved (save_ctl.py).
 import { html, cls, useState } from '../lib.js';
@@ -157,7 +157,7 @@ function RosterCard({ u, save, go }) {
             onClick=${() => call('rosterupdate_apply')}>Apply ${u.chosen.toLocaleString('en')} ${(u.chosen === 1 ? 'change' : 'changes')}<//>`
           : html`<${Button} kind=${checked ? 'ghost' : 'featured'} big className="gp-patch" disabled=${busy}
             onClick=${() => call('rosterupdate_check')}>${(p ? 'Check again' : 'Check')}<//>`}
-        <${Button} big kind="primary" className="gp-patch-run" disabled=${busy}
+        <${Button} big kind="primary" className="gp-patch-run" disabled=${busy || Boolean(u.done)}
           onClick=${() => call('rosterupdate_run')}
           title="One step: check today's NHL, apply the ticked changes and save the roster (a backup is made). Changes you made by hand stay for review.">
           Update & save<//>
@@ -168,6 +168,7 @@ function RosterCard({ u, save, go }) {
         <span class="gp-from" title=${u.roster.place}><span class="field-label">Roster</span><b>${u.roster.name}</b></span>
         <${Button} small onClick=${() => go('setup')}>Change it in Setup<//>
       </div>
+      ${u.done && html`<div class="small-note gp-done">${u.done}</div>`}
       <${SaveRow} u=${u} save=${save}/>
       <div class="gp-note gp-load-hint">After saving: in NHL 24 open <b>Customize Rosters → Load Custom Roster</b> and pick <b>${u.roster.name}</b>. Start a new Franchise or Season after loading it; existing Franchise saves keep the roster they were created with.</div>
     </div>
@@ -214,14 +215,25 @@ function RosterCard({ u, save, go }) {
   <//>`;
 }
 
+async function pickProspectsCsv() {
+  const reply = await call('pick_folder', '');
+  const path = reply && reply.type ? window.prompt('The full path of your prospects CSV folder (with prospects.csv):', '') : reply && reply.path;
+  if (path && path.trim()) await call('prospectupdate_csv', path.trim());
+}
+
+async function saveProspectsTemplates() {
+  const reply = await call('pick_folder', '');
+  const path = reply && reply.type ? window.prompt('The full path of an empty folder for the templates:', '') : reply && reply.path;
+  if (path && path.trim()) await call('prospectupdate_templates', path.trim());
+}
+
 function ProspectsCard({ u }) {
   const busy = !!u.busy;
   const meta = u.meta || {};
   const counts = u.counts || {};
-  const classes = (meta.draft_classes && meta.draft_classes.length ? meta.draft_classes : [meta.target_year || 2027]);
   return html`<${Card} title="Prospects update (experimental)" className="gp-prospects">
     <div class="card-body gp-layers">
-      <div class="gp-note">Off by default. Adds the bundled, credited draft-class seed to the open roster in the game's fixed calendar: the real 2027 class (undrafted 2027 prospects plus unsigned drafted amateurs folded into it) is written as the game's <b>2024</b> draft class, and the 2028 class as <b>2025</b>. Every prospect gets a visible team row (matching club when known, otherwise national junior/worlds/senior team or Top Prospects) so Franchise and the draft rankings include him. No network; Check only compares, Apply makes one edit you can Undo/Save, and nothing is written to disk until Save. Prospects with no exact birth date in the seed are skipped rather than guessed.</div>
+      <div class="gp-note">Off by default. Adds the bundled, credited draft prospects to the open roster in the game's fixed calendar: each real draft class is written as the game's draft class three years earlier (2027 as <b>2024</b>, 2028 as <b>2025</b>, up to 2030 as <b>2027</b>), and unsigned drafted amateurs join the 2027 class. Every prospect is put on a club Franchise keeps: their own junior or European club when the game has it, otherwise another one with room. A prospect no such club has room for is left out. No network; Check only compares, Apply makes one edit you can Undo/Save, and nothing is written to disk until Save. When only a birth year is known, the day is set to 1 July and the list says it is an estimate; with no year either, the prospect is skipped.</div>
       <div class="gp-prospects-head">
         <${Switch} on=${!!u.enabled} disabled=${busy}
           onChange=${(on) => call('prospectupdate_toggle', on)}>Enable prospects update<//>
@@ -234,18 +246,28 @@ function ProspectsCard({ u }) {
             Apply ${(counts.add || 0) + (counts.update || 0)} ${((counts.add || 0) + (counts.update || 0)) === 1 ? 'change' : 'changes'}<//>
           <${Button} kind="gold-line" disabled=${!u.can.undo} onClick=${() => call('prospectupdate_undo')}>Undo prospects edit<//>
         </div>
+        <div class="gp-prospects-csv">
+          <span class="small-note">Your own prospects: ${u.csv_folder ? html`<b>${u.csv_folder}</b>` : 'none (bundled prospects only)'}</span>
+          <${Button} kind="gold-line" disabled=${busy} onClick=${pickProspectsCsv}>${u.csv_folder ? 'Change CSV folder' : 'Add a CSV folder'}<//>
+          ${u.csv_folder && html`<${Button} kind="gold-line" disabled=${busy} onClick=${() => call('prospectupdate_csv', '')}>Stop using it<//>`}
+          <${Button} kind="gold-line" disabled=${busy} onClick=${saveProspectsTemplates}>Save CSV templates<//>
+        </div>
+        <div class="gp-note">A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, put your own players in place of the example rows (the examples are never added), then add the folder and press Check. A blank cell keeps the bundled value, and every problem is listed with its file, line and column.</div>
         ${!u.roster_open && html`<div class="gp-note">Open a roster in Setup, then enable and Check the prospects update.</div>`}
         ${u.problem && html`<${Why} text=${u.problem}/>`}
-        ${busy && html`<div class="gp-note" role="status">${u.running === 'apply' ? 'Applying prospects…' : 'Checking prospects…'}</div>`}
+        ${u.running && html`<div class="gp-note" role="status">${u.running === 'apply' ? 'Applying prospects…' : 'Checking prospects…'}</div>`}
         ${u.checked && html`<div class="gp-prospects-summary">
           <${Tag} tone=${(counts.add || 0) + (counts.update || 0) ? 'good' : ''}>${counts.add || 0} new<//>
           <${Tag}>${counts.update || 0} updated<//>
           <${Tag}>${counts.same || 0} already up to date<//>
           <${Tag} tone=${counts.skip ? 'caution' : ''}>${counts.skip || 0} skipped<//>
-          ${meta.dataset_id && html`<span class="small-note">${meta.dataset_id}${meta.as_of ? ` · as of ${meta.as_of}` : ''} · classes ${classes.join(' + ')}</span>`}
+          ${meta.dataset_id && html`<span class="small-note">${meta.dataset_id}${meta.as_of ? ` · as of ${meta.as_of}` : ''}</span>`}
+        </div>`}
+        ${u.checked && (u.classes || []).length > 0 && html`<div class="gp-prospects-classes">
+          ${u.classes.map((x) => html`<div key=${x.year} class="small-note"><b>${x.year} draft</b> (game ${x.game_year}): ${x.add} new, ${x.update} updated, ${x.same} already up to date, ${x.skip} skipped</div>`)}
         </div>`}
         ${(u.changes || []).length > 0 && html`<details class="gp-prospect-fold" open>
-          <summary>Prospects to ${counts.add ? 'add' : 'update'} (${u.changes.length})</summary>
+          <summary>Prospects to ${counts.add && counts.update ? 'add or update' : counts.add ? 'add' : 'update'} (${u.changes.length})</summary>
           <div class="gp-prospect-list">${u.changes.map((x) => html`<div key=${x.key} class="gp-prospect-row">
             <span class=${cls('gp-rtag', x.action === 'add' ? 'high' : 'low')}>${x.action}</span>
             <span class="gp-rname">${x.name}</span><span class="gp-rpos">${x.position || ''}${x.team ? ` · ${x.team}` : ''}</span>
@@ -258,8 +280,34 @@ function ProspectsCard({ u }) {
             <span class="gp-rname">${x.name || '(unknown)'}</span><span class="gp-rnote">${x.reason || x.text || ''}</span>
           </div>`)}</div>
         </details>`}
-        <div class="gp-note">After Apply press <b>Save</b> (the Save bar under the team tabs), then in NHL 24 load this custom roster under <b>Customize Rosters</b> and start a new Franchise/Season for the draft pool. Existing Franchise saves keep their old draft class. Run the update again on an older prospects save: it moves previous 2027/2028 entries into the 2024/2025 classes and adds team rows to players that were team-0 only.</div>
+        <div class="gp-note">After Apply press <b>Save</b> (the Save bar under the team tabs), then in NHL 24 load this custom roster under <b>Customize Rosters</b> and start a new Franchise/Season for the draft pool. Existing Franchise saves keep their old draft class. Run the update again on an older prospects save: it moves prospects written under their real year into the game's years and adds team rows to players that were team-0 only.</div>
       `}
+    </div>
+  <//>`;
+}
+
+// birth dates moved to the calendar NHL 24's Franchise starts on
+function AgesCard({ u }) {
+  const busy = !!u.busy;
+  const r = u.report;
+  return html`<${Card} title="Franchise ages" className="gp-ages">
+    <div class="card-body gp-layers">
+      <div class=${cls('gp-now-state', u.tone)} role="status"><span class=${cls('gp-dot', u.tone)}></span><span>${u.text}</span></div>
+      <div class="gp-buttons">
+        <${Button} kind="featured" disabled=${!u.can.check} onClick=${() => call('ages_check')}>Check ages<//>
+        <${Button} kind="primary" disabled=${!u.can.apply} onClick=${() => call('ages_apply')}>Apply...<//>
+        <${Button} kind="gold-line" disabled=${!u.can.back} onClick=${() => call('ages_back')}>Back to real birth dates<//>
+      </div>
+      ${r && html`<div class="gp-prospects-summary">
+        <${Tag} tone=${r.move ? 'good' : ''}>${r.move.toLocaleString('en')} ${r.move === 1 ? 'player moves' : 'players move'}<//>
+        <${Tag}>Under 18 in a new Franchise: ${r.young_now.toLocaleString('en')} now, ${r.young_after.toLocaleString('en')} after<//>
+      </div>`}
+      ${r && r.samples.length > 0 && html`<table class="gp-ages-table">
+        <thead><tr><th>Player</th><th>Franchise now</th><th>After</th><th>Real age</th></tr></thead>
+        <tbody>${r.samples.map((x) => html`<tr key=${x.id}><td>${x.name}</td><td>${x.before}</td><td>${x.after}</td><td>${x.real}</td></tr>`)}</tbody>
+      </table>`}
+      ${r && r.warnings.map((w, i) => html`<div key=${i} class="gp-note">${w}</div>`)}
+      <div class="gp-note">Only new Franchise saves get the new dates: after Apply press <b>Save</b>, load this custom roster in NHL 24 and start a new Franchise. Nothing moves by itself.</div>
     </div>
   <//>`;
 }
@@ -332,6 +380,7 @@ export default function Patch({ go }) {
   const pr = useSlice('prospectupdate');
   const save = useSlice('save');
   const r = useSlice('rosters');
+  const ages = useSlice('ages');
   if (!s || !u) return null;
   return html`<div class="columns gp">
     <div class="col">${u.roster ? html`<${RosterCard} u=${u} save=${save} go=${go}/>`
@@ -346,6 +395,7 @@ export default function Patch({ go }) {
             ${(!r || !r.rows || !r.rows.length) && html`<p>${(r && r.empty) || 'No saved rosters in this build yet.'}</p>`}
             <${Button} kind="primary" onClick=${() => go('setup')}>Go to Setup<//>
           </div><//>`}
+      ${ages && ages.open && html`<${AgesCard} u=${ages}/>`}
       ${pr && html`<${ProspectsCard} u=${pr}/>`}</div>
     <div class="col gp-side">
       ${u.roster && html`<${NowCard} u=${u}/>`}

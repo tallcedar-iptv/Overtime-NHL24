@@ -116,7 +116,7 @@ def test_enrich_writes_valid_model_outputs_and_is_deterministic():
     assert m['nhl_equivalency_ppg'] is not None
 
 
-def test_zero_nhl_games_caps_current_overall_at_85_but_not_peak():
+def test_wild_scoring_stays_on_the_scale_of_the_games_first_picks():
     player = {
         'id': 'test-zero-nhl', 'name': 'Test Zero NHL', 'position': 'C', 'birth_date': '2008-01-01',
         'height_in': 72, 'weight_lb': 185,
@@ -129,19 +129,15 @@ def test_zero_nhl_games_caps_current_overall_at_85_but_not_peak():
     }
     res = prospect_model.evaluate_player(player)
     assert res['status'] == 'ok'
-    assert res['projected_current_ovr'] == 85
-    assert 85 < res['projected_peak_ovr'] <= prospect_model.PROSPECT_PEAK_CAP
+    # However many points: the first pick of a class is on the scale of the game's own first picks, no higher.
+    assert res['projected_current_ovr'] == 76 and res['projected_peak_ovr'] == 93
     assert res['detail']['nhl_games'] == 0 and res['detail']['zero_nhl_games_ovr_cap'] == 85
-    # High-end peaks are capped at 94, while the mid-80s are still preserved.
-    assert res['projected_peak_ovr'] == 94 and res['detail']['prospect_peak_cap'] == 94
     player['position'] = 'D'
-    def_res = prospect_model.evaluate_player(player)
-    assert def_res['projected_peak_ovr'] == 94
-    # Once he has played an NHL game the pre-NHL current-overall cap no longer applies.
+    assert prospect_model.evaluate_player(player)['projected_peak_ovr'] == 93
     player['seasons'][0]['league'] = 'NHL'
     after = prospect_model.evaluate_player(player)
     assert after['detail']['nhl_games'] == 60
-    assert after['projected_current_ovr'] > 85
+    assert 'zero_nhl_games_ovr_cap' not in after['detail']
     player['seasons'][0]['league'] = 'OHL'
     player['seasons'][0]['g'] = player['seasons'][0]['a'] = 20
     player['seasons'][1]['g'] = player['seasons'][1]['a'] = 20

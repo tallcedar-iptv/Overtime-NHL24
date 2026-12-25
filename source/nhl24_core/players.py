@@ -280,7 +280,7 @@ def set_attributes(world, w, new):
     if change:
         mean = sum(change) / len(change)
         for tag in GOALIE_BEHIND if group == 'G' else SKATER_BEHIND:
-            world.set_rating(w, tag, max(1, min(99, int(world.rating(w, tag) + mean))))
+            world.set_rating(w, tag, max(1, min(99, round(world.rating(w, tag) + mean))))
 
 
 def set_letter(world, w, letter):
