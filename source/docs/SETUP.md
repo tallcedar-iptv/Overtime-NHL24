@@ -24,11 +24,11 @@ or beside that folder is searched, so the app stays self-contained if other fold
 
 ## Writing a build's files
 
-Looking writes nothing except the once-per-session automatic Utah update (`_auto_utah` in `SetupCtl.look()`): it may copy
-the bundled Utah textures into `user\texture_override`, apply the the reversible Utah team-colour edits to the pointed
-game's `nhl_game.db`/`initial_experience.db` through the Suite transaction (US 01.00 + 1.60 gate, backup/undo), and, for a
-hilals build on APP_VER 01.00 whose `nhl24.exe` is hilals' shipped v1.0.2 file, replace `nhl24.exe` with the pinned
-rebuilt hilals 1.0.2 (keeping `nhl24.exe.hilals-1.0.2.stock`). Every other write goes through
+Looking writes nothing except the once-per-session automatic Utah update (`_auto_utah` in `SetupCtl.look()`), which
+touches **only the Tallcedar-native build**: it may copy the bundled Utah textures into its `user\texture_override` and
+apply the reversible Utah team-colour edits to the game it plays (`nhl_game.db`/`initial_experience.db` through the Suite
+transaction; US 01.00 + 1.60 gate, backup/undo). Hilals and HajDEO, and the hilals `nhl24.exe` swap, are never touched by a
+look; they change only when the player presses Apply Utah update to all builds. Every other write goes through
 `configfile.write(build, path, bytes, rev)`:
 
 1. refused while any `nhl24.exe` runs, and when Windows does not say;
@@ -103,14 +103,18 @@ again (`Emulator::Relaunch`): the new process is followed, its exit code is not 
 still show red/Arizona in game. Setup still applies the reversible team-colour edits described below, but those edits
 did not resolve the red backgrounds; the working Utah changes are the naming and logos/textures.
 
-`setup_ctl.install_utah` (`setup_utah`) applies the Utah update to **all** hilals-based builds in one step (the hilals
-build and the Tallcedar-native build) with **no network for textures**:
+`setup_ctl.install_utah` (`setup_utah`, the button **Apply Utah update to all builds**) applies the Utah update to **every**
+build found (hilals, HajDEO and the Tallcedar-native build) in one step, with **no network for textures**. Decision D8: the
+Tallcedar-native build gets the textures and the colours **automatically** (once per session, from `look`/startup); hilals
+and HajDEO, and the hilals exe swap, change only when the player presses the button. A build with no user folder, no game, a
+game folder that is not laid out right or a game without the 01.60 update gets its own plain line in the message; the other
+builds are still done.
 
 1. **Bundled textures first.** `overtime_roster/assets/utah/` contains 64 DDS files (hilals' Utah pack plus Overtime's
    missing Coyotes logo tiers, including the division-realignment `extrasmall/t22` slot, and a Utah-blue team-select
    city background) with `manifest.json` (sizes and SHA-256, pinned by `MANIFEST_SHA256` in `utah_bundle.py`).
    `setup_ctl` verifies the manifest and every source hash, then atomically copies/repairs those files into every
-   hilals/Tallcedar-native build's `user\texture_override` (created if missing). Existing differing files are backed up
+   build's `user\texture_override` (created if missing). Existing differing files are backed up
    under `backups/utah/<build>/` before replacement; unrelated `.dds` files are left alone. Roster saves are never
    read or written.
 2. **Utah team-colour edits in the game database (reversible; red backgrounds remain).** When the pointed game is US 01.00 + 1.60 and writable,
@@ -119,15 +123,15 @@ build and the Tallcedar-native build) with **no network for textures**:
    snapshot/undo entry, backup/readback; preflight refuses unexpected cell values from other mods), and the arena lighting file. Roster saves are not written. Requires the user's Oodle DLL;
    base-only, running game, Oodle missing or conflicts leave textures applied and report the colour note. Existing
    BeAGM franchise saves are separate and need a new Franchise.
-3. **The hilals build's `nhl24.exe`** (hilals build only; the Tallcedar-native exe is never touched). hilals' shipped
+3. **The hilals build's `nhl24.exe`** (hilals build only, button only; the HajDEO and Tallcedar-native exes are never touched). hilals' shipped
    v1.0.2 exe only has the Utah hook for APP_VER 01.60, so on 01.00 the app replaces it with the pinned rebuilt hilals
    1.0.2 (hook tries 01.00 then 01.60; see below); this is the only remaining download in the Utah step.
 
 Without a hilals or Tallcedar-native build the action is refused; nothing is written while NHL 24 runs or the app is
 busy; `game\` is never touched by the texture copy itself (only the explicit Utah team-colour transaction writes game
 DBs). The result is remembered in `setup.utah` (`tag, textures, builds, when, source, exe, colours`) and
-`setup.utah_colours` (`applied, root, when, backup_dir, counts`). **Restore stock Utah files** (`setup_utah_restore`)
-removes/restores the bundled textures (only files matching the bundle or with a saved backup), undoes every `utah-colours` Suite transaction in a row (database and lighting steps alike) and records `setup.utah_restored`: no automatic path (look, start, update, install) applies Utah again until the player presses Apply Utah update, which clears it; if a newer Suite change is on top it
+`setup.utah_colours` (`applied, root, when, backup_dir, counts, roots`; `roots` has one entry per game folder the colours were applied to, as builds can play different folders). **Restore stock Utah files** (`setup_utah_restore`)
+removes/restores the bundled textures in every build (only files matching the bundle or with a saved backup), undoes every `utah-colours` Suite transaction in a row in each recorded game folder (never the folder pointed at now; a folder it cannot undo is named and the record is kept so Restore can be pressed again) (database and lighting steps alike) and records `setup.utah_restored`: no automatic path (look, start, update, install) applies Utah again until the player presses Apply Utah update, which clears it; if a newer Suite change is on top it
 refuses and says to undo in Suite → Mods & restore first. Existing BeAGM franchise saves keep their own stored colours
 until a new Franchise is created. The app edits the game's databases and the arena lighting file only; it never writes `RosterCustom*` saves for the colours (existing saves keep their stored (Arizona) colours; the app has no way to update them yet).
 

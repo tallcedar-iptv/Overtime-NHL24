@@ -233,3 +233,11 @@ def test_restore_without_a_recorded_game_never_acts_on_the_current_one(fresh, we
     settle(ctl)
     assert seen == []
     assert 'did not record which game folder' in ctl.status['text'] and ctl.status['tone'] == 'caution'
+
+
+def test_the_button_tooltip_says_what_it_does():
+    js = (pathlib.Path(__file__).resolve().parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'setup.js').read_text(encoding='utf-8')
+    tip = js[js.index("title=\"Puts the Utah Mammoth update"):js.index('>Apply Utah update to all builds<//>')]
+    for words in ('hilals, HajDEO and Tallcedar-native', "swapped for our rebuilt 1.0.2", 'version 01.00', 'on its own, without this button',
+                  'roster saves are never changed', 'its own line'):
+        assert words in tip
