@@ -12,7 +12,7 @@ size, draft/consensus pedigree and optional WJC flags, and produces:
   - draft-pool fields (isdraftable / draftyear) for created prospects
 
 Deliberately conservative and deterministic.  No network and no I/O.  Group and
-attribute mappings mirror centre_ice.attribute_targets / overall_of so ratings stay
+attribute mappings match centre_ice.attribute_targets (without `current`) / overall_of so ratings stay
 compatible with the Overtime card model.
 """
 from __future__ import annotations
@@ -669,7 +669,7 @@ def groups_for_projection(group, position, current_ovr, type_code, confidence):
 
 
 def attribute_targets(group, pos, groups):
-    """Mirror of centre_ice.attribute_targets (ESTIMATED offsets); production should call the repo function."""
+    """Same as centre_ice.attribute_targets without `current` (ESTIMATED offsets); production should call the repo function."""
     raw = {}
     if group == "G":
         for key in GOALIE_ATTR_OFFSET:

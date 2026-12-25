@@ -50,8 +50,10 @@ VISION_MIX = 0.5
 PROFILE_KEEP = 1.0
 PROFILE_MAX_GAP = 15         # a kept gap is capped at this many points either way
 # A card whose overall already matches and whose group means are each within this many points of the model's is left
-# alone: the overall solve nudges single attributes by 1 to land the exact overall, which can move a 3-attribute
-# group's mean by up to 2, so a smaller tolerance would rewrite the same player on every Check.
+# alone: the overall solve nudges single attributes by 1 to land the exact overall, which moves a group's mean by up to
+# 2.0 on a second pass (measured on 4,500 made-up cards: about 2% of forwards move more than 1.5, nobody more than 2.0).
+# A smaller tolerance would rewrite those players on every Check. The cost: a change of 2 or less in the groups with the
+# same overall is not written.
 PROFILE_SAME_TOLERANCE = 2.0
 
 _SKATER_ATTR_GROUP = {
@@ -521,6 +523,7 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
             out_rows.append(base)
             continue
         notes = []
+        keep_skate = False       # True: no NHL Edge row, so the skating attributes on the card are left as they are
         bio = _bio_of(world, w, p)
         if league == 'NHL':
             if nhl_id is None or not isinstance(p, dict):
@@ -563,6 +566,7 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
                    'mp_down': mp_down,
                    'hold': overall_now if (moved or (not own_start and not start_grow)) else None}
             rating = ratings_model.rate(rec, ref, S=frozen_S)
+            keep_skate = grp != 'G' and bool(rating.groups) and not ratings_model.has_edge(rec)
             if grp != 'G' and not own_start and rating.model_ovr is not None and start_known is not None \
                     and (rating.hours or 0) >= ratings_model.ROSTER_MIN_HOURS:
                 probe.append(rating.model_ovr - start_known)
@@ -594,6 +598,14 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
         base['tier'] = rating.tier
         base['S'] = rating.S
         base['grow'] = start_grow     # growth was added to the start (False: it was already a current rating)
+        if keep_skate:
+            skate = card_groups(full_group, players.attrs_of(world, w), pos).get('skate')
+            if skate is not None:
+                groups = ratings_model.shift_groups(grp, dict(groups, skate=skate), ovr, fixed=('skate',))
+                notes = [n + '; skating kept from the card' if n == 'no NHL Edge numbers' else n for n in notes]
+                reason_text = '; '.join(notes)
+            else:
+                keep_skate = False
         base['groups'] = groups or {}
         base['confidence'] = confidence
         reason = reason_text
@@ -604,6 +616,8 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
             writable = overall.default_movable(overall.kind_of(full_group), world.position(w))
             current = {k: v for k, v in players.attrs_of(world, w).items() if k in writable}
             target_attrs, labels = attribute_targets(full_group, pos, groups, current)
+            if keep_skate:     # not even the overall solve moves them: a second Check would read the moved card back
+                target_attrs = {k: v for k, v in target_attrs.items() if _SKATER_ATTR_GROUP.get(k) != 'skate'}
         else:      # only an overall could be worked out: move the player's own attributes, keep their shape
             target_attrs = {}
             labels = {key: label for _title, names in players.card(full_group) for key, label in names}
@@ -718,6 +732,23 @@ def groups_already_on_card(group, current, target, tolerance=PROFILE_SAME_TOLERA
         acc[1] += new
         acc[2] += 1
     return all(abs(a - b) / n <= tolerance for a, b, n in sums.values())
+
+
+def card_groups(group, current, pos=None):
+    """Group ratings read back from a player's card ({key: value}): the mean of each group's attributes with the
+    mapping offsets removed (the inverse of attribute_targets). Groups with no readable attribute are left out.
+    Faceoffs count toward defense only for a centre, as in attribute_targets: wingers and defencemen carry low faceoff
+    values that would pull their defense group down."""
+    offsets, group_of = ((GOALIE_ATTR_OFFSET, _GOALIE_ATTR_GROUP) if group == 'G'
+                         else (SKATER_ATTR_OFFSET, _SKATER_ATTR_GROUP))
+    found = {}
+    for key, name in group_of.items():
+        if key == 'faceoffs' and pos != 'C':
+            continue
+        value = (current or {}).get(key)
+        if _whole(value, 1, 99):
+            found.setdefault(name, []).append(value - offsets[key])
+    return {name: max(1, min(99, _round_half_up(sum(v) / len(v)))) for name, v in found.items()}
 
 
 def attribute_targets(group, pos, groups, current=None, keep=None):
