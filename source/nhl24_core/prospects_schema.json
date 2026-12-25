@@ -131,6 +131,14 @@
       "required": ["name", "position", "position_group"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
+        "first_name": {
+          "description": "Optional given name(s) as the game should show them. Give first_name and last_name for double surnames such as Vilmer + Salen Forsberg.",
+          "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+        },
+        "last_name": {
+          "description": "Optional family name as the game should show it, generational suffix included (Daley Jr.).",
+          "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+        },
         "birth_date": {
           "anyOf": [
             { "type": "string", "format": "date" },

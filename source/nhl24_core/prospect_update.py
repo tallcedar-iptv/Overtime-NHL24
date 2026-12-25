@@ -53,10 +53,16 @@ def load_plan(dataset=None, dataset_path=None, as_of=None):
     enriched = prospect_data.enrich_dataset(dataset)
     date = as_of or enriched.get('as_of_date') or enriched.get('generated_at_utc', '')[:10]
     entries, skipped = [], []
+    duplicate_of = {dup: kept for kept, dup in prospect_data.find_duplicates(enriched)}
     for prospect in enriched.get('prospects', []):
         ident = prospect.get('identity') or {}
         status = prospect.get('status') or {}
         name = ident.get('name') or prospect.get('prospect_id')
+        if prospect.get('prospect_id') in duplicate_of:
+            skipped.append({'prospect_id': prospect.get('prospect_id'), 'name': name,
+                            'reason': f"same player as {duplicate_of[prospect.get('prospect_id')]} "
+                                      '(same birth date and name); only that record is used'})
+            continue
         if not status.get('include_in_draft_pool_default'):
             skipped.append({'prospect_id': prospect.get('prospect_id'), 'name': name,
                             'reason': 'not in the default draft pool (non-target class or NHL/AHL)'})
@@ -261,27 +267,41 @@ def _game_position(prospect):
     return pos
 
 
-def _split_name(name):
-    parts = str(name or '').strip().split()
-    if not parts:
-        return 'Prospect', 'Player'
-    if len(parts) == 1:
-        return parts[0], parts[0]
-    return ' '.join(parts[:-1]), parts[-1]
+def _split_name(name, first_name=None, last_name=None):
+    """(first, last) for the game; suffixes and surname particles stay with the surname (see name_parts)."""
+    return prospect_data.name_parts(name, first_name, last_name)
+
+
+def _ident_names(ident):
+    return _split_name(ident.get('name'), ident.get('first_name'), ident.get('last_name'))
 
 
 
-def _existing_index(world):
+def _existing_index(world, by_birth=None):
+    """(surname key, birth date) -> game players; also fills `by_birth` (birth date -> players) when given."""
     out = {}
     for w in world.named():
-        last = _norm(world.last(w))
+        last = prospect_data.surname_key(world.last(w))
         try:
             birth = players.birth(world, w)
         except Exception:
             birth = ''
         if last and birth:
             out.setdefault((last, birth), []).append(w)
+            if by_birth is not None:
+                by_birth.setdefault(birth, []).append(w)
     return out
+
+
+def _match_existing(world, existing, by_birth, first, last, birth):
+    """Game players who are this prospect: same surname and birth date first, then (when none) any player born the
+    same day whose name is a transliteration/suffix/compound variant of his (Yegorov/Egorov, Daley Jr./Daley)."""
+    matches = [w for w in existing.get((prospect_data.surname_key(last), birth), ())
+               if update.same_first(_norm(world.first(w)), _norm(first.split()[0] if first.split() else first))]
+    if not matches and by_birth:
+        matches = [w for w in by_birth.get(birth, ())
+                   if prospect_data.same_person_names(first, last, world.first(w), world.last(w))]
+    return sorted(matches)
 
 
 def _draft_class_year(prospect, meta):
@@ -306,7 +326,7 @@ def _game_draft_year(canonical_year, meta):
 
 def _desired_bio(prospect, result, meta):
     ident = prospect.get('identity') or {}
-    first, last = _split_name(ident.get('name'))
+    first, last = _ident_names(ident)
     birth = ident.get('birth_date')
     birth_year = int(birth[:4])
     draft_year = _game_draft_year(_draft_class_year(prospect, meta), meta)
@@ -399,7 +419,7 @@ def _write_prospect(world, w, prospect, result, desired, created=False):
 
 def _create(world, prospect, result, desired, team):
     ident = prospect.get('identity') or {}
-    first, last = _split_name(ident.get('name'))
+    first, last = _ident_names(ident)
     position = _game_position(prospect)
     if position not in ('C', 'LW', 'RW', 'LD', 'RD', 'G'):
         position = 'C'
@@ -458,17 +478,13 @@ def _plan_meta(preview):
             'game_target_year': preview.get('game_target_year') or GAME_TARGET_DRAFT_YEAR}
 
 
-def _plan_entry(world, preview, prospect, result, lookup, existing, planned=None):
+def _plan_entry(world, preview, prospect, result, lookup, existing, planned=None, by_birth=None):
     ident = prospect.get('identity') or {}
     status = prospect.get('status') or {}
     name = ident.get('name') or prospect.get('prospect_id')
-    first, last = _split_name(name)
+    first, last = _ident_names(ident)
     birth = ident.get('birth_date')
-    matches = []
-    for w in existing.get((_norm(last), birth), ()):
-        if update.same_first(_norm(world.first(w)), _norm(first)):
-            matches.append(w)
-    matches.sort(key=lambda w: w)
+    matches = _match_existing(world, existing, by_birth, first, last, birth)
     if matches:
         w = matches[0]
         club = world.club(w)
@@ -522,7 +538,8 @@ def preview(world, dataset=None, dataset_path=None, as_of=None):
     """Plan the prospects update against `world` without changing it."""
     loaded = load_plan(dataset=dataset, dataset_path=dataset_path, as_of=as_of)
     lookup = _team_lookup(world)
-    existing = _existing_index(world)
+    by_birth = {}
+    existing = _existing_index(world, by_birth)
     planned = {number: len(rows) for number, rows in world.teams.items()}
     changes, skipped = [], list(loaded.get('skipped') or [])
     target_year = (loaded.get('scope') or {}).get('target_draft_year') or 2027
@@ -531,7 +548,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None):
         try:
             row = _plan_entry(world, {'scope': loaded.get('scope'), 'target_year': target_year,
                                       'game_target_year': GAME_TARGET_DRAFT_YEAR},
-                              entry['prospect'], entry['result'], lookup, existing, planned)
+                              entry['prospect'], entry['result'], lookup, existing, planned, by_birth)
         except EditError as exc:
             row = {'key': f"prospect:{entry['prospect'].get('prospect_id')}", 'action': 'skip', 'id': None,
                    'name': (entry['prospect'].get('identity') or {}).get('name'), 'position': '',

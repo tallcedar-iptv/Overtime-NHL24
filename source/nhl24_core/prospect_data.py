@@ -412,6 +412,136 @@ def canonical_to_model_player(prospect, derived=None):
     return player
 
 
+# --- names and duplicate detection -------------------------------------------------------------------------------
+NAME_SUFFIXES = ('jr', 'sr', 'ii', 'iii', 'iv', 'v')
+SURNAME_PARTICLES = ('van', 'von', 'der', 'den', 'de', 'da', 'di', 'del', 'della', 'des', 'du', 'la', 'le',
+                     'st', 'ste', 'af', 'av', 'ter', 'ten', 'dos', 'das', 'el', 'al', 'bin', 'ben')
+
+
+def _plain(text):
+    text = str(text or '')
+    for old, new in (('ø', 'o'), ('Ø', 'O'), ('æ', 'ae'), ('Æ', 'AE'), ('ß', 'ss'), ('ł', 'l'), ('Ł', 'L'),
+                     ('đ', 'd'), ('Đ', 'D'), ('œ', 'oe'), ('Œ', 'OE')):
+        text = text.replace(old, new)
+    return unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode('ascii').lower()
+
+
+def _token_key(token):
+    return re.sub(r'[^a-z0-9]', '', _plain(token))
+
+
+def name_parts(name, first_name=None, last_name=None):
+    """(first, last) for the game from a full name, honouring explicit first_name/last_name.
+
+    A generational suffix stays with the surname ('Trevor Daley Jr.' -> 'Trevor', 'Daley Jr.') and lower-case
+    style particles join it ('Lucas Van Vliet' -> 'Lucas', 'Van Vliet'; 'Ryan de la Cruz' -> 'Ryan', 'de la Cruz').
+    Double surnames without a particle ('Vilmer Salén Forsberg') cannot be told from a middle name: give
+    first_name/last_name in the dataset for those.
+    """
+    full = ' '.join(str(name or '').replace(',', ' ').split())
+    first_name = ' '.join(str(first_name or '').split()) or None
+    last_name = ' '.join(str(last_name or '').split()) or None
+    if first_name and last_name:
+        return first_name, last_name
+    parts = full.split()
+    if last_name and not first_name:
+        rest = full[:-len(last_name)].strip() if full.endswith(last_name) else ''
+        return (rest or last_name), last_name
+    if first_name and not last_name:
+        rest = full[len(first_name):].strip() if full.startswith(first_name) else ''
+        return first_name, (rest or first_name)
+    if not parts:
+        return 'Prospect', 'Player'
+    if len(parts) == 1:
+        return parts[0], parts[0]
+    end = len(parts)
+    suffix = []
+    while end > 2 and _token_key(parts[end - 1]) in NAME_SUFFIXES:
+        end -= 1
+        suffix.insert(0, parts[end])
+    start = end - 1
+    while start > 1 and _token_key(parts[start - 1]) in SURNAME_PARTICLES:
+        start -= 1
+    return ' '.join(parts[:start]), ' '.join(parts[start:end] + suffix)
+
+
+def surname_key(last):
+    """Normalised surname for matching: no suffix, no particles' spacing or punctuation ('Daley Jr.' -> 'daley')."""
+    tokens = [t for t in str(last or '').replace(',', ' ').split()]
+    while len(tokens) > 1 and _token_key(tokens[-1]) in NAME_SUFFIXES:
+        tokens.pop()
+    return ''.join(_token_key(t) for t in tokens)
+
+
+def translit_key(key):
+    """A surname spelt the way any transliteration would collapse to (Yegorov/Egorov, Nikolayev/Nikolaev,
+    Ryabkin/Rjabkin, Demidov/Demidow).  Only used together with an exact birth date and a matching first name."""
+    k = _token_key(key)
+    if k.startswith('ye') or k.startswith('je'):
+        k = 'e' + k[2:]
+    for old, new in (('sch', 'sh'), ('tch', 'ch'), ('kh', 'h'), ('ks', 'x'), ('ck', 'k'), ('ph', 'f'),
+                     ('tz', 'c'), ('ts', 'c'), ('w', 'v'), ('y', 'i'), ('j', 'i')):
+        k = k.replace(old, new)
+    k = re.sub(r'(?<=[aeiou])i(?=[aeiou])', '', k)
+    return re.sub(r'(.)\1+', r'\1', k)
+
+
+def same_person_names(first_a, last_a, first_b, last_b):
+    """True when two (first, last) pairs can name one man, assuming the birth dates already agree."""
+    from .update import same_first
+    la, lb = surname_key(last_a), surname_key(last_b)
+    if not la or not lb:
+        return False
+    if not (la == lb or translit_key(la) == translit_key(lb)
+            or (min(len(la), len(lb)) >= 4 and (la.endswith(lb) or lb.endswith(la)))):
+        return False
+    fa = _token_key(str(first_a or '').split()[0] if str(first_a or '').split() else '')
+    fb = _token_key(str(first_b or '').split()[0] if str(first_b or '').split() else '')
+    return same_first(fa, fb)
+
+
+def _record_weight(p):
+    rows = [r for r in p.get('seasons', []) if r.get('season_type') == 'regular_season']
+    latest = max((str(r.get('season') or '') for r in rows), default='')
+    return (bool((p.get('identity') or {}).get('birth_date')), latest, sum(int(r.get('gp') or 0) for r in rows),
+            len(p.get('rankings', [])))
+
+
+def find_duplicates(dataset):
+    """[(kept_id, duplicate_id)] for records that are one player under two prospect_ids.
+
+    Two records are one player when their birth dates are equal and their names can be one man's (accents,
+    suffixes, transliterations and first-name nicknames allowed).  The kept record is the one with a birth date,
+    the latest season, the most games and the most rankings, then the lowest prospect_id.
+    """
+    by_birth = {}
+    for p in dataset.get('prospects', []):
+        ident = p.get('identity') or {}
+        born = ident.get('birth_date')
+        if born:
+            by_birth.setdefault(born, []).append(p)
+    out = []
+    for group in by_birth.values():
+        if len(group) < 2:
+            continue
+        group = sorted(group, key=lambda p: str(p.get('prospect_id')))
+        group.sort(key=_record_weight, reverse=True)
+        kept = []
+        for p in group:
+            ident = p.get('identity') or {}
+            first, last = name_parts(ident.get('name'), ident.get('first_name'), ident.get('last_name'))
+            owner = None
+            for k, (kf, kl) in kept:
+                if same_person_names(first, last, kf, kl):
+                    owner = k
+                    break
+            if owner is None:
+                kept.append((p.get('prospect_id'), (first, last)))
+            else:
+                out.append((owner, p.get('prospect_id')))
+    return sorted(out, key=lambda pair: str(pair[1]))
+
+
 # --- derived features --------------------------------------------------------------------------------------------
 def _age_decimal(born, on_year, on_month=9, on_day=15):
     if not born:
