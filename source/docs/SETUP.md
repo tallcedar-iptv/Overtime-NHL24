@@ -103,6 +103,12 @@ again (`Emulator::Relaunch`): the new process is followed, its exit code is not 
 still show red/Arizona in game. Setup still applies the reversible team-colour edits described below, but those edits
 did not resolve the red backgrounds; the working Utah changes are the naming and logos/textures.
 
+If any team-select, favourite-team or menu background still shows Arizona red after the colour step has run,
+`python tools/find_arizona_leftovers.py --game "<game folder>"` (and `--saves "<savedata\CUSA37933 folder>"`) lists every database cell outside the bundled edits that still holds one of
+Arizona's stock colours (RGB, ARGB or BGR order; greys left out) or the words Arizona, Coyotes or Tempe. It only reads.
+Exit code 0 means no database cell still holds one of those Arizona colours, which points the search at textures or
+the UI movies.
+
 `setup_ctl.install_utah` (`setup_utah`, the button **Apply Utah update to all builds**) applies the Utah update to **every**
 build found (hilals, HajDEO and the Tallcedar-native build) in one step, with **no network for textures**. Decision D8: the
 Tallcedar-native build gets the textures and the colours **automatically** (once per session, from `look`/startup); hilals
