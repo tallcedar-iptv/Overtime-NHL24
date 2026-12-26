@@ -948,6 +948,8 @@ class ModsCtl(Part):
             return self._refuse(self._why_cannot_apply(d))
         snap = self.package
         root = d['root']
+        if not d['check'].get('own') and mods_own.half_done(root):      # with own edits named, taking them off repairs it
+            return self._refuse(HINT_UNFINISHED)
         n = len(snap['entries'])
         lines = [f'This installs the mod into {root}. It replaces {n} game files. '
                  f'Original bytes are backed up first.']

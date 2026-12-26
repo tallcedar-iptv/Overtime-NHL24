@@ -12,6 +12,7 @@ import fake_modscan as fm
 from overtime_roster.app import mods_ctl, mods_engine, mods_own, mods_part, mods_pkg, paths, suite_engine, suite_legacy, suite_gen4b as g4
 from overtime_roster.app.mods_pkg import ModsError
 from overtime_roster.app.suite_common import SuiteError
+from jobwait import settle
 from test_mods_scan import (app, ask_answer, do_check, do_import, do_revert, install, loose, own_edit, run,  # noqa: F401
                             scan_of, table_bytes, view)
 from test_mods_scan_odd import custom, locked, only_text
@@ -524,6 +525,7 @@ def test_a_repair_of_another_file_is_never_thrown_away(app, monkeypatch):
     do_check(app)
     with monkeypatch.context() as m:
         m.setattr(mods_own, 'interrupted', lambda *a: False)
+        m.setattr(mods_own, 'half_done', lambda *a: False)
         go(app)
     do_revert(app)
     assert view(app['ctl'])['item']['status'] == 'stock'
@@ -550,8 +552,86 @@ def test_a_kept_record_is_never_replayed_over_an_installed_package(app):
     s = go(app)
     assert s['item']['status'] == 'installed', s['message']
     installed = fake_mods.tree_hashes(root / 'game')
-    with pytest.raises(suite_engine.SuiteError, match='revert it on the Mods tab first'):
+    with pytest.raises(suite_engine.SuiteError, match='on the Mods tab first'):
         suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
     assert fake_mods.tree_hashes(root / 'game') == installed
     do_revert(app)
     assert fake_mods.tree_hashes(root / 'game') == stock
+
+
+def test_install_asks_for_the_repair_of_a_change_outside_the_package(app):
+    ctl, root = app['ctl'], app['root']
+    path, toc = second_table(root)
+    half_on_second(root, path)
+    do_import(app)
+    do_check(app)
+    assert 'asked' not in app['api'].mods_apply()
+    assert 'press Undo last' in ctl.status['text']
+    suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
+    assert path.read_bytes() == toc
+    do_check(app)
+    assert go(app)['item']['status'] == 'installed'
+
+
+G2, CAS9 = '000000dd-1111-2222-3333-444444444444', fm.CAS.replace('cas_00', 'cas_09')
+
+
+def edit_outside(root):
+    """A finished Suite edit of a picture whose files the package does not touch."""
+    data = fm.fg.stored_blocks(b'second' * 50)
+    root.joinpath(*CAS9.split('\\')).write_bytes(data)
+    root.joinpath(*TOC2.split('\\')).write_bytes(fm.fg.toc_bytes(
+        [], [{'guid': G2, 'loc': {'patch': 0, 'catalog': 1, 'cas': 9, 'offset': 0, 'size': len(data)}}]))
+    done = g4.replace_chunks(str(root), g4.build_index(str(root)), [(G2, b'mypic!' * 50)], backups_dir=suite_dir(), oodle=None,
+                             kind='texture', note='my picture', processes=lambda: [])
+    assert done['changed']
+
+
+@pytest.mark.parametrize('top', [False, True], ids=['', 'edit-on-top'])
+def test_suite_never_restores_older_files_over_an_installed_package(app, top):
+    """The edit stays on during the install. Restore stock would cut the package to pieces, and Revert would refuse."""
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    game = custom(app['tmp'] / 'x', only_text(), over=[fm.THING])            # it writes inside an original .cas
+    fake_mods.set_stock(root, str(game['p']))
+    edit_outside(root)
+    edited = fake_mods.tree_hashes(root / 'game')
+    do_import(app, game['p'])
+    do_check(app)
+    assert go(app)['item']['status'] == 'installed'
+    if top:
+        own_edit(root, b'on top' * 20)
+    installed = fake_mods.tree_hashes(root / 'game')
+    ctl.parts['suite'].shown()
+    settle(ctl)
+    ask_answer(ctl, api, api.suite_mods_restore_stock()['asked'], 'restore')
+    assert 'on the Mods tab first' in ctl.status['text'] or view(ctl, 'question')
+    for override in (False, True):
+        with pytest.raises(SuiteError):
+            suite_engine.restore_stock(str(root), suite_dir(), override=override, processes=lambda: [])
+    assert fake_mods.tree_hashes(root / 'game') == installed
+    if view(ctl, 'question'):
+        api.answer(view(ctl, 'question')['id'], 'cancel')
+    do_revert(app)
+    assert fake_mods.tree_hashes(root / 'game') == edited
+
+
+def test_a_record_that_planned_more_is_not_replayed_either(app):
+    root = app['root']
+    path, _toc = second_table(root)
+    shutil.copytree(root / 'game', app['tmp'] / 'fresh')
+    n = root.joinpath(*fm.CAS.split('\\')).stat().st_size
+    snap = suite_engine.snapshot(str(root), suite_dir(), 'texture', 'killed')
+    for table in (root.joinpath(*fm.TOC.split('\\')), path):
+        table.write_bytes(table.read_bytes()[:-1] + b'x')
+    suite_engine._write_journal(snap['dir'], {'schema': 1, 'when': snap['when'], 'toc_written': [fm.TOC, TOC2],
+                                              'appends': {fm.CAS: {'before': n, 'after': n + 5_000_000}}})
+    shutil.rmtree(root / 'game')
+    shutil.copytree(app['tmp'] / 'fresh', root / 'game')
+    do_import(app)
+    do_check(app)
+    s = go(app)
+    assert s['item']['status'] == 'installed', s['message']
+    installed = fake_mods.tree_hashes(root / 'game')
+    with pytest.raises(SuiteError, match='on the Mods tab first'):
+        suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
+    assert fake_mods.tree_hashes(root / 'game') == installed
