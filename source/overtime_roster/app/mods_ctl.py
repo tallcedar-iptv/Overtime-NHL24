@@ -30,6 +30,11 @@ MAX_SNAPSHOTS = 64
 NOTE_TOO_MANY = 'Too many saved mod package records to search; pick the package again if it does not load.'
 
 
+def _own_note(off):
+    """The sentence that tells the player which of Overtime's own edits came off, or ''."""
+    return f" Overtime's own edits came off first: {off}." if off else ''
+
+
 def _join_and(names):
     names = list(names)
     if len(names) <= 1:
@@ -1009,6 +1014,9 @@ class ModsCtl(Part):
             plan = mods_engine.disk_plan(root, package['entries'], backups_dir)
             if not plan['ok']:
                 raise ModsError(plan['message'], code='disk')
+            msg = gp()
+            if msg:
+                raise ModsError(msg, code='process')
             off = self._take_off(root) if own else ''
             try:
                 result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
@@ -1023,6 +1031,7 @@ class ModsCtl(Part):
             for entry in package['entries']:
                 if entry.get('mod_sha256'):
                     c.host.log(f"Installed {entry['path']} {entry['mod_sha256'][:12]}")
+            result['own_off'] = off
             return result
 
         def done(result):
@@ -1037,7 +1046,7 @@ class ModsCtl(Part):
             name = snapshot['name'] if snapshot else ''
             ver = snapshot['version'] if snapshot else ''
             c.say(f'Installed "{name}" {ver}: {result["files"]} files. Original bytes are backed up in '
-                  f'{result["backup_dir"]}.' + self._colours_note(result['root']), 'good')
+                  f'{result["backup_dir"]}.' + _own_note(result.get('own_off')) + self._colours_note(result['root']), 'good')
             c.host.log(f'Installed "{name}" {ver}: {result["files"]} files. Backup: {result["backup_dir"]}')
         return self._job('apply', 'Installing the mod...', work, done)
 
@@ -1098,6 +1107,9 @@ class ModsCtl(Part):
             gp = lambda: mods_engine.game_problem(root, build_roots=build_roots, processes=procs.processes,  # noqa: E731
                                                   program_path=patch_ctl.program_path)
             report = lambda text, progress=None, amount='': c.say(text, 'info', progress, amount)  # noqa: E731
+            msg = gp()
+            if msg:
+                raise ModsError(msg, code='process')
             off = self._take_off(root, since=float(captured.get('started') or 0) or time.time())
             try:
                 result = mods_engine.revert(root, captured, captured['dir'], report=report,
@@ -1106,6 +1118,7 @@ class ModsCtl(Part):
             except ModsError as err:
                 raise self._with_off(err, off) from err
             mods_own.forget_unfinished(root, captured.get('entries') or [])
+            result['own_off'] = off
             for rec in captured.get('entries') or []:
                 c.host.log(f"Restored {rec['path']}")
             c.host.log(f"Put the stock game files back ({result['files']} files).")
@@ -1133,7 +1146,7 @@ class ModsCtl(Part):
                 pass
             self._notify_suite('reverted')
             self._end()
-            c.say(f"Put the stock game files back ({result['files']} files).{self._colours_note(root)}", 'good')
+            c.say(f"Put the stock game files back ({result['files']} files).{_own_note(result.get('own_off'))}{self._colours_note(root)}", 'good')
         return self._job('revert', 'Putting the stock game files back...', work, done)
 
     # --- shared action plumbing -----------------------------------------------------------------------------------------
