@@ -25,6 +25,11 @@ HINT_FRESH = ('Something other than this Overtime changed these files, or the fo
 HINT_UNFINISHED = ("One of Overtime's own changes to this game was stopped half way. Open Suite, Mods & restore, and press Undo "
                    'last. Then check again.')
 MSG_COLOURS_OFF = ' The Utah team colours are off now. To put them back, press Apply Utah update to all builds on Setup.'
+MSG_ROSTERS_IN = (' Custom rosters saved before this keep the original jersey lists. Play one game with the game\'s own roster '
+                  'first, then save a new custom roster in the game.')
+MSG_ROSTERS_OUT = (' Custom rosters saved while the package was in keep its jersey lists. Play one game with the game\'s own '
+                   'roster first, then save a new custom roster in the game.')
+TEAM_ART = {'jerseys', 'arena', 'rosters'}      # what puts jersey and team lists in the databases; by type only jerseys and arena (mods_engine.sets_teams)
 MAX_SCANS = 8                       # remembered scans
 MAX_SNAPSHOTS = 64
 NOTE_TOO_MANY = 'Too many saved mod package records to search; pick the package again if it does not load.'
@@ -33,6 +38,23 @@ NOTE_TOO_MANY = 'Too many saved mod package records to search; pick the package 
 def _own_note(off):
     """The sentence that tells the player which of Overtime's own edits came off, or ''."""
     return f" Overtime's own edits came off first: {off}." if off else ''
+
+
+def _team_art(state):
+    """True when this install record put the package's jersey or team lists in the game's databases."""
+    state = state or {}
+    types = state.get('types')
+    art = {'jerseys', 'arena'} if state.get('split') is True else TEAM_ART    # by type, Rosters keep the original lists
+    return not isinstance(types, list) or not art.isdisjoint(types)
+
+
+def _types_line(scan, chosen):
+    """For app.log: how the package went in."""
+    if scan is None or not scan['types']:
+        return 'Installed whole (not scanned).'
+    ids = [t['id'] for t in scan['types']]
+    left = [i for i in ids if i not in chosen]
+    return f"Installed types: {', '.join(i for i in ids if i in chosen)}." + (f" Left out: {', '.join(left)}." if left else '')
 
 
 def _join_and(names):
@@ -1030,6 +1052,12 @@ class ModsCtl(Part):
                     self._drop_scan()               # it does not describe these files: the next try scans again
                 raise self._with_off(err, off) from err
             c.host.log(f"Mod backup: {result['backup_dir']}")
+            c.host.log(_types_line(scan, chosen))
+            try:
+                state = mods_engine.find_states(root, backups_dir)['states'][0]
+            except (IndexError, KeyError, OSError):
+                state = None
+            result['team_art'] = _team_art(state)
             for entry in package['entries']:
                 if entry.get('mod_sha256'):
                     c.host.log(f"Installed {entry['path']} {entry['mod_sha256'][:12]}")
@@ -1048,7 +1076,8 @@ class ModsCtl(Part):
             name = snapshot['name'] if snapshot else ''
             ver = snapshot['version'] if snapshot else ''
             c.say(f'Installed "{name}" {ver}: {result["files"]} files. Original bytes are backed up in '
-                  f'{result["backup_dir"]}.' + _own_note(result.get('own_off')) + self._colours_note(result['root']), 'good')
+                  f'{result["backup_dir"]}.' + _own_note(result.get('own_off')) + self._colours_note(result['root'])
+                  + (MSG_ROSTERS_IN if result.get('team_art', True) else ''), 'good')
             c.host.log(f'Installed "{name}" {ver}: {result["files"]} files. Backup: {result["backup_dir"]}')
         return self._job('apply', 'Installing the mod...', work, done)
 
@@ -1121,6 +1150,7 @@ class ModsCtl(Part):
                 raise self._with_off(err, off) from err
             mods_own.forget_unfinished(root, captured.get('entries') or [])
             result['own_off'] = off
+            result['team_art'] = _team_art(captured)
             for rec in captured.get('entries') or []:
                 c.host.log(f"Restored {rec['path']}")
             c.host.log(f"Put the stock game files back ({result['files']} files).")
@@ -1148,7 +1178,8 @@ class ModsCtl(Part):
                 pass
             self._notify_suite('reverted')
             self._end()
-            c.say(f"Put the stock game files back ({result['files']} files).{_own_note(result.get('own_off'))}{self._colours_note(root)}", 'good')
+            c.say(f"Put the stock game files back ({result['files']} files).{_own_note(result.get('own_off'))}{self._colours_note(root)}"
+                  + (MSG_ROSTERS_OUT if result.get('team_art', True) else ''), 'good')
         return self._job('revert', 'Putting the stock game files back...', work, done)
 
     # --- shared action plumbing -----------------------------------------------------------------------------------------

@@ -467,3 +467,23 @@ def test_rosters_alone_leave_the_team_colours_to_utah(tmp_path, monkeypatch):
     assert suite_t3db.get_cell(suite_legacy.read_legacy(root, {}, fm.DB), 'kOtt', 0, 'cOLR') == '16'
     assert mods_engine.sets_teams(root)                                        # the package as made: its own team art
     mods_engine.revert(root, whole, whole['dir'], game_problem=lambda: '')
+
+
+@pytest.mark.parametrize('ticked,said', [(('portraits',), False), (('portraits', 'rosters'), False), (('jerseys', 'portraits'), True)])
+def test_custom_rosters_are_named_when_the_jersey_lists_change(app, ticked, said):
+    """A RosterCustom save carries its own jersey and team lists: the player hears so when the package changes them."""
+    from overtime_roster.app import mods_ctl
+    ctl, api = app['ctl'], app['api']
+    do_import(app)
+    run(ctl, api.mods_scan)
+    do_check(app)
+    for t in view(ctl)['scan']['types']:
+        if not t['locked']:
+            api.mods_choose(t['id'], t['id'] in ticked)
+    ask_answer(ctl, api, api.mods_apply()['asked'], 'install')
+    s = view(ctl)
+    assert s['item']['status'] == 'installed', s['message']
+    assert (mods_ctl.MSG_ROSTERS_IN.strip() in ctl.status['text']) is said
+    assert f"Installed types: {', '.join(ticked)}. Left out:" in '\n'.join(app['host'].lines)
+    do_revert(app)
+    assert (mods_ctl.MSG_ROSTERS_OUT.strip() in ctl.status['text']) is said
