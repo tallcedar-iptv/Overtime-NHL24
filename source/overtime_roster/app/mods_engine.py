@@ -1379,9 +1379,10 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
     k = 0
     already = 0
     failures, reasons = [], []
-    for rec in recs:                        # a power cut can leave this behind (mods_part writes tables through it)
-        if rec['path'].lower().endswith('.toc'):
-            _remove_temp(_target_path(root, rec['path']) + '.overtime-new')
+    for rec in recs:                        # a power cut can leave these behind (mods_part writes tables through the last)
+        target = _target_path(root, rec['path'])
+        for suffix in (NEW_SUFFIX, RESTORE_SUFFIX) + (('.overtime-new',) if rec['path'].lower().endswith('.toc') else ()):
+            _remove_temp(target + suffix)
     data_path = os.path.join(backup_dir, 'data.bin')
     for rec in reversed(recs):
         if is_cancelled():
