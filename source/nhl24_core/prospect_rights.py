@@ -156,21 +156,26 @@ def _names(name):
 
 
 class Holders:
-    """club(name) -> the one NHL club that holds a player of that name today, or ''."""
+    """club(name) -> the one NHL club that holds a player of that name today, or ''. A namesake who has played in the NHL
+    (`played`) is not the prospect: the full name goes by the others when there are any, a like first name only by them."""
 
     def __init__(self, rows):
         self.whole, self.last = collections.defaultdict(set), collections.defaultdict(list)
+        self.fresh = collections.defaultdict(set)   # the full names of those who have not played, with their clubs
         self.played = set()                     # who has been in the NHL: the roster update's, not a prospect
         for name, club, played, *_number in rows:
             if club in NUMBERS:
                 self.whole[update.norm(name)].add(club)
                 if played:
                     self.played.add(update.norm(name))
+                    continue
+                self.fresh[update.norm(name)].add(club)
                 first, last = _names(name)
                 self.last[last].append((first, club))
 
     def club(self, name):
-        clubs = self.whole.get(update.norm(name))
+        key = update.norm(name)
+        clubs = self.fresh.get(key) or self.whole.get(key)
         if not clubs:                           # Alex and Alexander
             first, last = _names(name)
             clubs = {club for f, club in self.last.get(last, ()) if update.same_first(f, first)}
