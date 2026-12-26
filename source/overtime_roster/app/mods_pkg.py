@@ -45,7 +45,7 @@ def _bad(why):
 
 
 def _not_pkg():
-    raise ModsError('This is not a Centre Ice mod package.')
+    raise ModsError('This is not a .cimspkg mod package.')
 
 
 def _incomplete():

@@ -22,7 +22,6 @@ from .mods_pkg import (
 BUFF = 4 * 1024 * 1024
 SAFETY = 256 * 1024 * 1024
 BACKUP_SAFETY = 64 * 1024 * 1024
-CENTRE_ICE_REFERENCE = 18239479953
 NEW_SUFFIX = '.ot24-mod-new'
 RESTORE_SUFFIX = '.ot24-mod-restore'
 STATE_SCHEMA = 1
@@ -662,8 +661,8 @@ def disk_plan(root, entries, backups_dir, actual_sizes=None, disk_usage=None):
         ok = free_game >= need_total
         free = free_game
         message = '' if ok else (
-            f'Not enough disk space: Overtime needs {_gb(need_total)} ({need_total:,} bytes) on that drive '
-            f'(Centre Ice needs {CENTRE_ICE_REFERENCE:,} bytes); {_gb(free)} ({free:,} bytes) free.')
+            f'Not enough disk space: Overtime needs {_gb(need_total)} ({need_total:,} bytes) on that drive; '
+            f'{_gb(free)} ({free:,} bytes) free.')
     else:
         ok = free_game >= need_game and free_backup >= need_backup
         if ok:
@@ -671,8 +670,8 @@ def disk_plan(root, entries, backups_dir, actual_sizes=None, disk_usage=None):
         else:
             free = free_game if free_game < need_game else free_backup
             message = (f'Not enough disk space: Overtime needs {_gb(need_game)} ({need_game:,} bytes) on the game drive '
-                       f'and {_gb(need_backup)} ({need_backup:,} bytes) on the backup drive '
-                       f'(Centre Ice needs {CENTRE_ICE_REFERENCE:,} bytes); {_gb(free)} ({free:,} bytes) free.')
+                       f'and {_gb(need_backup)} ({need_backup:,} bytes) on the backup drive; '
+                       f'{_gb(free)} ({free:,} bytes) free.')
     return {'growth': growth, 'largest': largest, 'need_game': need_game, 'backup_bytes': backup_bytes,
             'need_backup': need_backup, 'same_volume': same, 'need_total': need_total,
             'free_game': free_game, 'free_backup': free_backup, 'ok': ok, 'message': message, 'entries': rows}

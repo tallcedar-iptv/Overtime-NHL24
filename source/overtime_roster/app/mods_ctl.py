@@ -16,7 +16,7 @@ from .mods_pkg import IDENTITY_MESSAGE, ModsError
 from .registry import Part
 from .suite_common import SuiteError
 
-MSG_NO_PACKAGE = 'Choose a Centre Ice mod package first.'
+MSG_NO_PACKAGE = 'Choose a mod package first.'
 MSG_NO_BACKUP = 'There is no backup folder to show yet.'
 MSG_SCAN_STOCK = ('The scan compares the package with the original game files, and the ones in this game folder are not original. '
                   'Something other than this Overtime changed them. Copy fresh game and game-UPDATE folders in, then try again.')
@@ -486,7 +486,6 @@ class ModsCtl(Part):
             'add': sum(1 for e in entries if e['action'] == 'add'),
             'growth': growth, 'backup_bytes': backup_bytes, 'largest': largest,
             'need_game': need_game, 'need_backup': need_backup, 'need_total_same_volume': need_total,
-            'centre_ice_reference': mods_engine.CENTRE_ICE_REFERENCE,
             'need_game_text': pcinfo.gb(need_game) if plan else '0.0 GB',
             'need_backup_text': pcinfo.gb(need_backup) if plan else '0.0 GB',
             'need_total_text': pcinfo.gb(need_total) if plan else '0.0 GB',

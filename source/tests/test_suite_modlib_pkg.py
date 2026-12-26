@@ -382,7 +382,7 @@ def test_package_build_actions_ranges_guide_readback_and_inspect(tmp_path):
     }
     assert res['size'] == os.path.getsize(pkg_path)
     bad = suite_pkg.inspect(str(tmp_path / 'missing.cimspkg'))
-    assert bad['problem'] == 'This is not a Centre Ice mod package.' and bad['files'] == 0
+    assert bad['problem'] == 'This is not a .cimspkg mod package.' and bad['files'] == 0
 
 
 def test_package_append_only_and_changed_size_rules(tmp_path):

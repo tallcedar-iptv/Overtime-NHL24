@@ -66,8 +66,7 @@ def test_mods_js_uses_its_slice_and_calls_and_names_no_package():
     assert 'export const enter' not in text
     assert "call('mods_scan')" in text and "call('mods_choose', t.id, on)" in text and 's.types.map' in text
     assert 'cannot be selected separately' not in text and '2026' not in text       # the list comes from the scan
-    assert 'Scorebug and other tools are in the Suite tab and need no mod package.' in text
-    assert "Scorebug style movies are included with Overtime; no CenterIceModdingSuite.exe is needed." in text
+    assert 'centre ice' not in text.lower() and 'centericemodding' not in text.lower()   # any package, no maker named
     assert 'Game checked' in text and 'Suite synced to the current game files.' in text
     assert "call('mods_check')" in text and text.count("call('mods_check')") == 1
     assert text.index('<${PackageCard}') < text.index('<${GameCard}') < text.index('<${ChangesCard}')

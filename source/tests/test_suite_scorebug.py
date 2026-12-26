@@ -664,7 +664,7 @@ def test_bundle_parser_extracts_style_movies_and_sourcing_caches(tmp_path, monke
     tpl_source = sb.template('espn', dirs=[str(tmp_path)], env={})
     assert tpl_source['ok'] is True and tpl_source['exists'] is True
     assert tpl_source['path'] == str(exe)
-    assert 'Centre Ice suite files' in tpl_source['note'] and tpl_source['problem'] == ''
+    assert 'your own mod suite files' in tpl_source['note'] and tpl_source['problem'] == ''
     assert not cache_path.exists()
 
     # Missing optional inputs give the plain sourced message (bundled style movies disabled in this test).

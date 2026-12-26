@@ -75,7 +75,7 @@ export default function SuitePackage({ go, active }) {
           </div>`}
           <div class="cm-note" role="status">${build.message}</div>
           ${log.length > 0 && html`<div class="cm-log">${log.map((line, i) => html`<div key=${i}>${line}</div>`)}</div>`}
-          <div class="cm-note">Overtime builds the package and reads it back with its own reader. It does not include Centre Ice's installer or any game files.</div>
+          <div class="cm-note">Overtime builds the package and reads it back with its own reader. It does not include any game files.</div>
           ${build.state === 'done' && build.package_path && html`<div class="cm-detail">
             <div class="cm-note" role="status">Saved ${build.package_path} (${build.files} files, ${build.bytes} bytes).</div>
             <${Button} small disabled=${busy} onClick=${() => call('suite_pkg_open')}>Open output folder<//>

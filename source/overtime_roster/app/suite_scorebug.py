@@ -826,7 +826,7 @@ MSG_IN_GAME_KNOWN = 'In the game now: {name}, {n} changed setting(s).'
 MSG_IN_GAME_UNKNOWN = 'In the game now: a custom scorebug Overtime has no style movie for.'
 
 
-TEMPLATE_NOTE_SOURCED = ('Your own score_clock_{id}.gfx will be read from your Centre Ice suite files (or the '
+TEMPLATE_NOTE_SOURCED = ('Your own score_clock_{id}.gfx will be read from your own mod suite files (or the '
                          'game legacy movie) when you write the scorebug to the game.')
 TEMPLATE_NOTE_GAME = ('No custom style movie file was found; Overtime will try the game legacy scoreclock movie '
                       'when you write the scorebug to the game.')

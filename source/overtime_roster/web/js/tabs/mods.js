@@ -1,4 +1,4 @@
-// Mods. Changes the game files in the shared game folder from the user's local Centre Ice .cimspkg.
+// Mods. Changes the game files in the shared game folder from the user's local .cimspkg.
 // Left: 1 Mod package, 2 Game. Right: 3 Changes. Slices: `mods` (mods_ctl.py). Non-team: no rail or Save bar.
 import { html, cls, useState, useRef } from '../lib.js';
 import { useSlice } from '../store.js';
@@ -123,8 +123,6 @@ function PackageCard({ u, typing, setTyping, typed, setTyped, typedRef, changeTy
           ${it.version && html`<${Tag}>${it.version}<//>`}
           <${Tag} tone=${(STATUS[it.status] || STATUS.unknown).tone}>${it.status}<//>
         </div>
-        <div class="md-note">Scorebug and other tools are in the Suite tab and need no mod package.</div>
-        <div class="md-note">Scorebug style movies are included with Overtime; no CenterIceModdingSuite.exe is needed. An optional style folder, Centre Ice suite files or the game's own files can override them.</div>
       </div>
       ${p.name && html`<${Contents} u=${u}/>`}
     </div>
@@ -152,7 +150,6 @@ function ChangesCard({ u }) {
         <div>About ${c.need_game_text} on the game drive and ${c.need_backup_text} on the backup drive.</div>
         <div>Free space: ${(c.game_free / (1 << 30)).toFixed(1)} GB on the game drive and ${(c.backup_free / (1 << 30)).toFixed(1)} GB on the backup drive.</div>
         ${c.same_volume && html`<div>Both are on the same drive: about ${c.need_total_text} is needed in all.</div>`}
-        <div class="md-note">Centre Ice's own installer needs ${c.centre_ice_reference.toLocaleString('en')} bytes; Overtime checks its own headroom.</div>
       </div>
       ${(c.problems || []).slice(0, 15).map((pr, i) => html`<div key=${i} class="md-problem"><b>${pr.path}</b>: ${pr.state}</div>`)}
       ${backup.problem && html`<div class="md-problem" role="alert">${backup.problem}</div>`}

@@ -119,18 +119,18 @@ def test_saved_bytes_formulas():
 
 def test_missing_and_bad_container_messages(tmp_path):
     assert not os.path.exists(tmp_path / 'nope.cimspkg')
-    with pytest.raises(ModsError, match=r'^This is not a Centre Ice mod package\.$'):
+    with pytest.raises(ModsError, match=r'^This is not a \.cimspkg mod package\.$'):
         mods_pkg.read_package(str(tmp_path / 'nope.cimspkg'))
     small = tmp_path / 'small.cimspkg'
     small.write_bytes(b'CIMSPKG1' + b'x' * 4)
-    with pytest.raises(ModsError, match=r'^This is not a Centre Ice mod package\.$'):
+    with pytest.raises(ModsError, match=r'^This is not a \.cimspkg mod package\.$'):
         mods_pkg.read_package(str(small))
     p = one_file(tmp_path)
     raw = bytearray(p.read_bytes())
     raw[0:8] = b'NOTPKG!!'
     bad = tmp_path / 'head.cimspkg'
     bad.write_bytes(raw)
-    with pytest.raises(ModsError, match=r'^This is not a Centre Ice mod package\.$'):
+    with pytest.raises(ModsError, match=r'^This is not a \.cimspkg mod package\.$'):
         mods_pkg.read_package(str(bad))
     raw = bytearray(p.read_bytes())
     raw[-8:] = b'BROKEN!!'

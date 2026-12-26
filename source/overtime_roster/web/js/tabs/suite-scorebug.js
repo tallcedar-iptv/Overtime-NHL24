@@ -87,8 +87,7 @@ function TemplateInfo({ u, isDefault }) {
     ${u.template && u.template.note && html`<div class="cm-note" role="status">${u.template.note}</div>`}
     ${u.template && u.template.problem && html`<div class="cm-note" role="status">${u.template.problem}</div>`}
     <div class="cm-note">The ESPN+ and NHL on Prime Video style movies are included with Overtime and used automatically;
-      no CenterIceModdingSuite.exe or Centre Ice mod package is needed. An optional style folder, your own
-      CenterIceModdingSuite.exe or the game's own scoreclock movie can override them. Nothing is downloaded.</div>`;
+      no mod package is needed. An optional style folder or the game's own scoreclock movie can override them. Nothing is downloaded.</div>`;
 }
 
 export default function SuiteScorebug({ go, active }) {

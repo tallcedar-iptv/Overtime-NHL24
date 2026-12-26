@@ -103,7 +103,7 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 ### Mods
 ![Mods tab](docs/screenshots/mods.png)
 
-- Installs a Centre Ice `.cimspkg` package that you already have. Overtime does not include or download one.
+- Installs a `.cimspkg` mod package that you already have. Overtime does not include or download one.
 - **Scan package** lists what any `.cimspkg` holds by type, such as jerseys, portraits, masks or ice. Tick what you want;
   rosters and ratings start unticked.
 - The steps are 1 Mod package, 2 Game, 3 Changes. Overtime backs the game files up first and can revert the install.
@@ -171,13 +171,13 @@ textures and says what it did for each build. With the US 1.60 update and the Oo
 game's databases and the Utah arena lights, with a backup. **Restore stock Utah files** undoes every game folder the button
 changed. Roster saves are never edited. Some menu backgrounds can still show Arizona red. On a hilals build at version
 01.00, Apply can replace `nhl24.exe` with a rebuilt hilals 1.0.2 file and keeps the original as
-`nhl24.exe.hilals-1.0.2.stock`. Installing a Centre Ice package replaces the roster databases, so press Apply again
+`nhl24.exe.hilals-1.0.2.stock`. Installing a package's rosters replaces the roster databases, so press Apply again
 afterwards.
 
 **Suite.** Texture browser and replacements, scorebug styles with a live preview, Center Ice logos, a roster database
 editor and a `.cimspkg` builder. Overtime reads and writes the Centre Ice Modding Suite formats with its own code.
 
-**Mods package installer.** Installs your own Centre Ice package with backup and revert.
+**Mods package installer.** Installs your own `.cimspkg` package, whole or by type, with backup and revert.
 
 **Performance overlay.** **F9** in the game cycles the overlay through off, compact and detailed. It shows FPS, frame time,
 1% lows, GPU use, temperature, video memory, CPU and RAM. F9 is also the emulator's pause key, and the overlay takes it
@@ -193,7 +193,7 @@ while the game is in front. Session logs are written to `%LOCALAPPDATA%\Overtime
   You need about 6 GB free. Overtime never edits `game\`.
 - **Optional:** `oo2core_9_win64.dll` next to the exe. It is needed to read most Suite textures. Overtime never downloads
   or ships it.
-- **Optional:** a Centre Ice `.cimspkg` package for the Mods tab, and `nhl_game-meta.xml` for field names in Teams & DB.
+- **Optional:** a `.cimspkg` package for the Mods tab, and `nhl_game-meta.xml` for field names in Teams & DB.
 
 Included in the release: the exe, the Tallcedar-native emulator build with its source patch, the two scorebug style movies
 (ESPN+ and NHL on Prime Video) and their previewer, and the Utah bundle. Not included: game files, the US 1.60 update, the

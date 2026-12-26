@@ -141,7 +141,7 @@ def test_mods_import_invalid_package_returns_error_writes_nothing(app):
     before_tree = fake_mods.tree_hashes(root)
     before_prefs = dict(ctl.prefs)
     out = api.mods_import(str(bad))
-    assert out == {'error': 'This is not a Centre Ice mod package.'}
+    assert out == {'error': 'This is not a .cimspkg mod package.'}
     assert ctl.status['tone'] == 'caution'
     assert not pathlib.Path(paths.app_path('mods', 'imports')).exists()
     assert ctl.prefs == before_prefs and 'mods' not in ctl.prefs
@@ -312,7 +312,6 @@ def test_mods_slice_can_flags_statuses(app, tmp_path):
     assert s['item']['status'] == 'stock' and s['can']['apply'] is True and s['game']['problem'] == ''
     assert s['changes']['files'] == 3 and s['changes']['game_files'] == 2 and s['changes']['update_files'] == 1
     assert s['changes']['patch'] == 2 and s['changes']['add'] == 1
-    assert s['changes']['centre_ice_reference'] == 18239479953
     # blocked by Centre Ice's own backup (presence only)
     ci = root / 'user' / 'cims_mod_backup' / 'state.json'
     ci.parent.mkdir(parents=True)
