@@ -49,6 +49,10 @@ class Part:
     def started(self):
         """Every part exists now (the Controller is about to show the app). No network here."""
 
+    def ready(self):
+        """After every part's started(), and after the last roster began to open. A job may start only here, not in
+        started(): two jobs cannot run at once, and the roster comes first."""
+
     def shown(self):
         """The player opened this part's tab."""
 

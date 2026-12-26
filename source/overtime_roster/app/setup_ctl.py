@@ -116,9 +116,10 @@ class SetupCtl(Part):
         self._versions.clear()
         self._utah_need_cache = None
 
-    def started(self):
-        # Apply deferred Utah colours on startup if textures are already in place (the earlier
-        # auto run may have happened before game_path.txt pointed at the game).
+    def ready(self):
+        # Apply deferred Utah colours on startup if textures are already in place (the earlier auto run may have
+        # happened before game_path.txt pointed at the game). While the last roster opens this does nothing, and
+        # look() does it a few seconds later.
         try:
             self._retry_utah_colours()
         except Exception:  # noqa: BLE001 (startup must never fail on this)
