@@ -879,7 +879,7 @@ def rollback(root, snap, journal, *, oodle=None):
                 cur_len = os.path.getsize(path)
             except OSError:
                 continue
-            if cur_len == int(rec['after']):
+            if int(rec['before']) < cur_len <= int(rec['after']):       # it may have stopped half way
                 with open(path, 'r+b') as f:
                     f.truncate(int(rec['before']))
                     f.flush()
@@ -1247,7 +1247,7 @@ def _package_since(root, backups_dir):
     an installed package, with its state.json, in a folder beside ours until it is reverted."""
     folder, since = os.path.join(os.path.dirname(os.path.abspath(backups_dir)), 'mods'), 0.0
     try:
-        names = os.listdir(folder)
+        names = [n for n in os.listdir(folder) if os.path.isdir(os.path.join(folder, n))]
     except OSError:
         return since
     for name in names:
@@ -1256,7 +1256,12 @@ def _package_since(root, backups_dir):
                 state = json.load(f)
             if _normcase_path(state['root']) == _normcase_path(str(root)) and state['status'] in ('installing', 'installed'):
                 since = max(since, float(state.get('started') or 0.0))
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as err:                  # another program has it open: not a moment to guess
+            raise SuiteError(f"Overtime's record of an installed mod package could not be read ({err.strerror or err}). Try "
+                             'again. Nothing was changed.', 'process') from err
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             continue
     return since
 
@@ -1318,7 +1323,7 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
             _restore_toc_copy(root, snap, toc_by_rel[rel])
         for rel, rec in (journal.get('appends') or {}).items():
             cur = _current_cas_len(root, rel)
-            if cur == int(rec.get('after')):
+            if int(rec.get('before')) < cur <= int(rec.get('after')):       # it may have stopped half way
                 _truncate_cas(root, rel, int(rec.get('before')))
         for rel in journal.get('toc_written') or []:
             toc_entry = toc_by_rel[rel]
@@ -1330,8 +1335,6 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
         return {'ok': True, 'outcome': 'restored', 'dir': folder, 'message': MSG_ORPHAN_RESTORED}
     if entries:
         entry = entries[-1]
-        if float(entry.get('when') or 0.0) < _package_since(root, backups_dir):
-            raise SuiteError(MSG_UNDER_PACKAGE, 'undo_conflict')
         snap = _snapshot_from_entry(backups_dir, entry)
         for cas in snap.get('cas', []):
             cur = _current_cas_len(root, cas['rel'])
@@ -1341,6 +1344,9 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
         before_ok = False
         if not ok_after:
             before_ok = matches_before(root, snap)
+            # Files exactly as the edit left them need no look at the dates: the PC clock can have been set back.
+            if not before_ok and float(entry.get('when') or 0.0) < _package_since(root, backups_dir):
+                raise SuiteError(MSG_UNDER_PACKAGE, 'undo_conflict')
             if not before_ok:
                 raise SuiteError(MSG_UNDO_CONFLICT, 'undo_conflict')
         toc_by_rel = {t['rel']: t for t in snap.get('tocs', [])}

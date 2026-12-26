@@ -110,20 +110,21 @@ def half_done(root):
     """True when the newest unfinished change is in the files now, on top of everything else, so Undo last repairs it. A
     leftover record that no longer describes the files does not count."""
     try:
-        found = [b for b in suite_engine.find_backups(root, _folder())['entries'] if b.get('orphan') and not b.get('damaged')
-                 and not b.get('journal_problem')] if root else []
-        if not found:
-            return False
-        snap = max(found, key=lambda b: float(b.get('when') or 0.0))
-        journal = snap.get('journal') or {}
-        now = suite_engine.current_state(root, snap)
-        wrote = {_norm(rel) for rel in journal.get('toc_written') or []}
-        ends = {_norm(rel): int(rec['after']) for rel, rec in (journal.get('appends') or {}).items()}
-        return all(_norm(t['rel']) in wrote or now['toc_sha256'].get(t['rel']) == t['sha256'] for t in snap['tocs']) \
-            and all(c['length'] <= (now['cas_len'].get(c['rel']) or 0) <= max(c['length'], ends.get(_norm(c['rel']), 0))
-                    for c in snap['cas']) and not suite_engine.matches_before(root, snap)
+        found = [b for b in suite_engine.find_backups(root, _folder())['entries'] if b.get('orphan')] if root else []
+        for snap in sorted(found, key=lambda b: float(b.get('when') or 0.0), reverse=True):
+            if snap.get('damaged') or snap.get('journal_problem'):
+                return False                    # Undo last cannot get past it, so asking for that would block for good
+            if suite_engine.matches_before(root, snap):
+                continue                        # it wrote nothing: look at the one under it
+            journal, now = snap.get('journal') or {}, suite_engine.current_state(root, snap)
+            wrote = {_norm(rel) for rel in journal.get('toc_written') or []}
+            ends = {_norm(rel): int(rec['after']) for rel, rec in (journal.get('appends') or {}).items()}
+            return all(_norm(t['rel']) in wrote or now['toc_sha256'].get(t['rel']) == t['sha256'] for t in snap['tocs']) \
+                and all(c['length'] <= (now['cas_len'].get(c['rel']) or 0) <= max(c['length'], ends.get(_norm(c['rel']), 0))
+                        for c in snap['cas'])
     except (SuiteError, OSError, KeyError, TypeError, ValueError):
-        return False
+        pass
+    return False
 
 
 def take_off(root, build_roots, say=None, since=0.0):
