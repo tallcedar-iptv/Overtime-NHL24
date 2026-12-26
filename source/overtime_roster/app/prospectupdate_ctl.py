@@ -27,10 +27,16 @@ def _class_counts(plan, folder):
         return []
     target = int(plan.get('target_year') or 2027)
     shift = int(plan.get('game_target_year') or prospect_update.GAME_TARGET_DRAFT_YEAR) - target
+    # a change row carries the prospect as planned: his club may have no place for him (back in the draft), and the
+    # drafted players added from NHL.com are in no dataset
+    planned = {x.get('prospect_id'): x['prospect'] for x in plan.get('changes') or [] if x.get('prospect')}
+    pool = prospect_update.load_dataset_with_csv(csv_folder=folder or None).get('prospects', [])
+    ids = {p.get('prospect_id') for p in pool}
     out = {}
-    for p in prospect_update.load_dataset_with_csv(csv_folder=folder or None).get('prospects', []):
+    for p in [*pool, *(p for key, p in planned.items() if key not in ids)]:
         action = actions.get(p.get('prospect_id'))
-        if not action or plan.get('rights') and prospect_update._is_drafted(p):
+        p = planned.get(p.get('prospect_id')) or p
+        if not action or prospect_update._keeps_club(p, plan.get('rights')):
             continue
         year = prospect_update._draft_class_year(p, {'target_year': target})
         row = out.setdefault(year, {'year': year, 'game_year': year + shift, 'add': 0, 'update': 0, 'same': 0,
