@@ -4389,7 +4389,7 @@ class SuiteCtl(Part):
         if path and is_s_path(path):
             return self._refuse(MSG_S_DRIVE)
         if not path:
-            chosen = c.host.pick(False, '', ('Centre Ice mod package (*.cimspkg)', 'All files (*.*)'))
+            chosen = c.host.pick(False, '', ('Mod package (*.cimspkg)', 'All files (*.*)'))
             if chosen is None:
                 return {'type': True}
             if not chosen:

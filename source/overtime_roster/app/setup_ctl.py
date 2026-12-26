@@ -1159,7 +1159,9 @@ class SetupCtl(Part):
         if (state.get('state') == 'problem' and state.get('problem_root')
                 and os.path.normcase(os.path.abspath(str(state['problem_root']))) == os.path.normcase(root)):
             return False
-        from . import suite_engine
+        from . import mods_engine, suite_engine
+        if mods_engine.sets_teams(root):
+            return False        # an installed mod package brought its own team colours
         try:
             facts = suite_engine.game_facts(root)
         except Exception:  # noqa: BLE001
@@ -1173,7 +1175,7 @@ class SetupCtl(Part):
         root = self._utah_game_root() if root is None else root
         if not root:
             return {'state': 'skipped', 'root': '', 'problem': ''}
-        from . import suite_engine, suite_gen4b, suite_oodle, utah_colours
+        from . import mods_engine, suite_engine, suite_gen4b, suite_oodle, utah_colours
         try:
             facts = suite_engine.game_facts(root)
         except SuiteError as err:
@@ -1186,6 +1188,10 @@ class SetupCtl(Part):
         if not facts.get('update_present'):
             # A game without the 01.60 update has no patch layer to recolour: a plain note, not a warning.
             why = 'Utah team colours need the 01.60 update (game-UPDATE folder), which this game does not have.'
+            c.host.log(f'Utah colours: {why}')
+            return {'state': 'noupdate', 'root': root, 'note': why}
+        if mods_engine.sets_teams(root):
+            why = 'A mod package is installed in this game, so the Utah colours were left as it set them.'
             c.host.log(f'Utah colours: {why}')
             return {'state': 'noupdate', 'root': root, 'note': why}
         if not facts.get('writable'):
@@ -1316,6 +1322,31 @@ class SetupCtl(Part):
         new.update({'applied': True, 'root': top['root'], 'when': top.get('when', old.get('when', '')),
                     'backup_dir': top.get('backup_dir', ''), 'counts': top.get('counts') or {}, 'roots': roots})
         return new
+
+    def colours_taken_off(self, root):
+        """The Mods tab took the colours off this game folder: forget them, so they go on again when they may."""
+        old = (self.ctl.prefs.get('setup') or {}).get('utah_colours') or {}
+        others = [r['root'] for r in old.get('roots') or [] if isinstance(r, dict) and r.get('root')] + [old.get('root')]
+        self._set_setup(utah_colours=self._colours_still_held(
+            {'held': [r for r in others if r and not self._same_path(r, root)]}))
+        back = self._auto_root()
+        self._set_setup(utah_off=None if back and self._same_path(back, root) else root)
+        self.forget_colour_look()
+
+    def colours_still_off(self, root):
+        """True once when the colours came off this folder and do not go on again by themselves (hilals and HajDEO)."""
+        setup = self.ctl.prefs.get('setup') or {}
+        if not setup.get('utah_off') or not self._same_path(setup['utah_off'], root):
+            return False
+        self._set_setup(utah_off=None)
+        held = setup.get('utah_colours') or {}
+        roots = [r.get('root') for r in held.get('roots') or [] if isinstance(r, dict)] + [held.get('root')]
+        return not any(r and self._same_path(r, root) for r in roots)
+
+    def forget_colour_look(self):
+        """The game files were changed by the Mods tab: look again whether the colours are missing."""
+        self._utah_colours_tried = ''
+        self._clear_utah_caches()
 
     def _run_utah_restore(self):
         c = self.ctl

@@ -226,8 +226,8 @@ def test_disk_plan_formula_messages_and_boundaries(tmp_path, monkeypatch):
     bad = mods_engine.disk_plan(str(root), entries, str(backups))
     assert bad['ok'] is False
     assert bad['message'] == (
-        f'Not enough disk space: Overtime needs {mods_engine.pcinfo.gb(need)} ({need:,} bytes) on that drive '
-        f'(Centre Ice needs 18,239,479,953 bytes); {mods_engine.pcinfo.gb(free)} ({free:,} bytes) free.')
+        f'Not enough disk space: Overtime needs {mods_engine.pcinfo.gb(need)} ({need:,} bytes) on that drive; '
+        f'{mods_engine.pcinfo.gb(free)} ({free:,} bytes) free.')
     # both drives, different volumes: game too small
     monkeypatch.setattr(mods_engine, '_same_volume', lambda a, b: False)
     monkeypatch.setattr(shutil, 'disk_usage', lambda path: Usage(plan['need_game'] + 1 if str(path) == str(root)
@@ -240,7 +240,7 @@ def test_disk_plan_formula_messages_and_boundaries(tmp_path, monkeypatch):
     bad2 = mods_engine.disk_plan(str(root), entries, str(backups))
     assert bad2['ok'] is False
     assert bad2['message'].startswith('Not enough disk space: Overtime needs ')
-    assert 'on the game drive and' in bad2['message'] and 'Centre Ice needs 18,239,479,953 bytes' in bad2['message']
+    assert 'on the game drive and' in bad2['message'] and 'Centre Ice' not in bad2['message']
     assert f'({plan["need_game"]:,} bytes)' in bad2['message'] and f'({plan["need_backup"]:,} bytes)' in bad2['message']
     # exact 2026.12.15-like totals: refuse Centre Ice's old free value, pass Overtime's need
     monkeypatch.setattr(mods_engine, '_same_volume', lambda a, b: False)

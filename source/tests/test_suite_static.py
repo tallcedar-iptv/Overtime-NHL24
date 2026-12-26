@@ -221,7 +221,6 @@ def test_suite_ui_update_checked_synced_and_scorebug_wording():
     assert 'Game checked' in suite_js and 'Suite synced' in suite_js
     assert 'Mod package installed' in suite_js
     assert 'Style movie folder (optional override)' in suite_js
-    assert 'CenterIceModdingSuite.exe' in suite_js
     assert 'bundled ESPN+ and NHL on Prime Video style movies' in suite_js
     assert 'Nothing is downloaded' in suite_js
     assert 'score_clock_espn.gfx' not in suite_js and 'score_clock_prime.gfx' not in suite_js
@@ -229,7 +228,7 @@ def test_suite_ui_update_checked_synced_and_scorebug_wording():
     assert '${updInstalled\n            ? html`<div class="cm-status cm-confirm"' in suite_js
     scorebug = (JS / 'suite-scorebug.js').read_text(encoding='utf-8')
     assert 'style movies are included with Overtime' in scorebug
-    assert 'no CenterIceModdingSuite.exe or Centre Ice mod package is needed' in scorebug
+    assert 'no mod package is needed' in scorebug
     assert 'Nothing is downloaded' in scorebug
     assert 'score_clock_espn.gfx' not in scorebug and 'score_clock_prime.gfx' not in scorebug
     assert 'u.template.source' in scorebug

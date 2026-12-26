@@ -30,9 +30,9 @@ RESTORED_MARK = 'restored.txt'
 PROTECTED_BASENAMES = {'eboot.bin', 'package.mft'}
 
 OODLE_NOT_FOUND_MESSAGE = (
-    'Oodle support (oo2core_9_win64.dll) was not found next to Overtime or in your Centre Ice folder. '
+    'Oodle support (oo2core_9_win64.dll) was not found next to Overtime. '
     'Compressed game chunks cannot be read or written. Put your own oo2core_9_win64.dll beside '
-    'OvertimeNHL24.exe or in your Centre Ice folder.'
+    'OvertimeNHL24.exe.'
 )
 # Kept as the same owner-mandated missing-input message for every missing-DLL path.
 OODLE_MISSING_MESSAGE = OODLE_NOT_FOUND_MESSAGE

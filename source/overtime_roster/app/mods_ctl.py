@@ -2,27 +2,37 @@
 engine and backup (backups/mods, never Centre Ice's user\\cims_mod_backup). Local files only: no network, no downloads,
 no Centre Ice installer. docs/CONTRACT.md "Mods".
 """
+import gzip
 import json
+import math
 import os
 import re
 import threading
 import time
+import zlib
 
-from . import durable, mods_engine, mods_pkg, patch_ctl, paths, pcinfo, procs
+from . import durable, mods_engine, mods_own, mods_part, mods_pkg, mods_scan, patch_ctl, paths, pcinfo, procs, suite_oodle
 from .mods_pkg import IDENTITY_MESSAGE, ModsError
 from .registry import Part
+from .suite_common import SuiteError
 
-MSG_NO_PACKAGE = 'Choose a Centre Ice mod package first.'
+MSG_NO_PACKAGE = 'Choose a mod package first.'
 MSG_NO_BACKUP = 'There is no backup folder to show yet.'
-FEATURES = (
-    {'id': 'rosters_trades_callups_ahl_lines',
-     'text': 'Rosters as of December 14, 2026: trades, call-ups, AHL rosters and Daily Faceoff lines for all 32 teams.'},
-    {'id': 'captains_alternates_2026_27', 'text': '2026-27 captains and alternates.'},
-    {'id': 'goalie_home_masks', 'text': "Every NHL goalie wears his team's home mask."},
-    {'id': 'changed_team_goalie_gear_colors', 'text': "Goalies who changed teams have their new team's gear colors."},
-)
+MSG_SCAN_STOCK = ('The scan compares the package with the original game files, and the ones in this game folder are not original. '
+                  'Something other than this Overtime changed them. Copy fresh game and game-UPDATE folders in, then try again.')
+HINT_FRESH = ('Something other than this Overtime changed these files, or the folder was copied from a game that was already '
+              'changed. Copy fresh game and game-UPDATE folders in, then check again.')
+HINT_UNFINISHED = ("One of Overtime's own changes to this game was stopped half way. Open Suite, Mods & restore, and press Undo "
+                   'last. Then check again.')
+MSG_COLOURS_OFF = ' The Utah team colours are off now. To put them back, press Apply Utah update to all builds on Setup.'
+MAX_SCANS = 8                       # remembered scans
 MAX_SNAPSHOTS = 64
 NOTE_TOO_MANY = 'Too many saved mod package records to search; pick the package again if it does not load.'
+
+
+def _own_note(off):
+    """The sentence that tells the player which of Overtime's own edits came off, or ''."""
+    return f" Overtime's own edits came off first: {off}." if off else ''
 
 
 def _join_and(names):
@@ -55,7 +65,8 @@ def _entries_signature(root, entries):
 class ModsCtl(Part):
     SLICES = {'mods': 'view'}
     CALLS = {'mods_pick': 'pick', 'mods_import': 'import_path', 'mods_check': 'check', 'mods_apply': 'apply',
-             'mods_revert': 'revert', 'mods_cancel': 'cancel', 'mods_open_backup': 'open_backup'}
+             'mods_revert': 'revert', 'mods_cancel': 'cancel', 'mods_open_backup': 'open_backup',
+             'mods_scan': 'scan', 'mods_choose': 'choose'}
     TAB = 'mods'
 
     def __init__(self, ctl):
@@ -75,6 +86,8 @@ class ModsCtl(Part):
         self._logged_installing = None
         self._logged_unreadable = None
         self._pending_revert = None
+        self._scans = {}                    # package hash -> scan result, or None when there is none on disk
+        self._ticked = {}                   # package hash -> the ticked types
 
     # --- start / show / build change ------------------------------------------------------------------------------------
     def started(self):
@@ -303,7 +316,7 @@ class ModsCtl(Part):
                 return True
             if state.get('package', {}).get('manifest_sha256') != snapshot['package']['manifest_sha256']:
                 return True
-            if len(state.get('entries') or []) != len(snapshot.get('entries') or []):
+            if len(state.get('entries') or []) + int(state.get('left_out') or 0) != len(snapshot.get('entries') or []):
                 return True
             return False
         except Exception:  # noqa: BLE001
@@ -388,8 +401,11 @@ class ModsCtl(Part):
                           and not self.package_problem),
             'revert': bool(state is not None and not busy and root and facts.get('shape_ok')
                            and not unreadable and not process_problem),
-            'cancel': bool(busy and self.run in ('check', 'apply', 'revert')),
+            'cancel': bool(busy and self.run in ('scan', 'check', 'apply', 'revert')),
+            'scan': bool(snap is not None and not busy and game_ok and not self.package_problem and not state),
         }
+        if can['apply'] and self._choice_problem():
+            can['apply'] = False
         plan = None
         if snap and root:
             try:
@@ -419,7 +435,7 @@ class ModsCtl(Part):
                  'check_ok': False, 'check': None, 'check_confirmed': False, 'check_needed': False,
                  'check_state': 'none', 'outdated': False, 'status': 'blocked',
                  'problem': mods_engine.MSG_BACKUP_UNREADABLE, 'busy': bool(self.ctl.busy),
-                 'can': {'pick': not self.ctl.busy, 'check': False, 'apply': False, 'revert': False, 'cancel': False},
+                 'can': {'pick': not self.ctl.busy, 'check': False, 'apply': False, 'revert': False, 'cancel': False, 'scan': False},
                  'plan': None}
             self.package_problem = str(err)
         snap = d['snap']
@@ -446,8 +462,7 @@ class ModsCtl(Part):
         version = snap['version'] if snap else ''
         item_id = re.sub(r'\s+', '-', f'{name} {version}'.lower()).strip('-') if snap else ''
         item = {'id': item_id, 'name': name, 'version': version, 'status': status,
-                'features': [dict(f) for f in FEATURES], 'selectable': False,
-                'note': 'Nothing in this package can be chosen separately.', 'components': []}
+                'types': list((state or {}).get('types') or [])}
         game = {'root': root, 'game_dir': os.path.join(root, 'game') if root else '',
                 'title': facts.get('title', ''), 'region': facts.get('region', ''),
                 'version': facts.get('version', ''), 'update': facts.get('update', ''),
@@ -474,17 +489,17 @@ class ModsCtl(Part):
                 if st in ('missing', 'different') or (st == 'installed' and not state and status == 'conflict'):
                     problems.append({'path': row['path'], 'state': st})
         changes = {
+            'hint': (check or {}).get('hint', ''),
             'files': len(entries), 'game_files': game_files, 'update_files': update_files,
             'patch': sum(1 for e in entries if e['action'] == 'patch'),
             'add': sum(1 for e in entries if e['action'] == 'add'),
             'growth': growth, 'backup_bytes': backup_bytes, 'largest': largest,
             'need_game': need_game, 'need_backup': need_backup, 'need_total_same_volume': need_total,
-            'centre_ice_reference': mods_engine.CENTRE_ICE_REFERENCE,
             'need_game_text': pcinfo.gb(need_game) if plan else '0.0 GB',
             'need_backup_text': pcinfo.gb(need_backup) if plan else '0.0 GB',
             'need_total_text': pcinfo.gb(need_total) if plan else '0.0 GB',
             'game_free': game_free, 'backup_free': backup_free, 'same_volume': same,
-            'problems': problems,
+            'problems': problems, 'own': _join_and((check or {}).get('own') or []),
         }
         backup_dir = state.get('dir') if state else ''
         backup_when = state.get('when', '') if state else ''
@@ -501,7 +516,7 @@ class ModsCtl(Part):
         backup = {'dir': backup_dir, 'when': backup_when, 'bytes': backup_bytes, 'status': backup_status,
                   'problem': mods_engine.MSG_BACKUP_UNREADABLE if unreadable else ''}
         return {
-            'game': game, 'package': package, 'item': item, 'changes': changes, 'backup': backup,
+            'game': game, 'package': package, 'item': item, 'scan': self._scan_view(state), 'changes': changes, 'backup': backup,
             'busy': bool(self.ctl.busy), 'run': self.run or '', 'can': d['can'],
             'check_needed': bool(d.get('check_needed')), 'check_confirmed': bool(d.get('check_confirmed')),
             'check_state': d.get('check_state', 'none'),
@@ -562,6 +577,219 @@ class ModsCtl(Part):
         c.changed('mods')
         return {'path': full, 'name': snapshot['name'], 'version': snapshot['version']}
 
+    # --- what is in the package -----------------------------------------------------------------------------------------
+    @staticmethod
+    def _scan_file(key):
+        return os.path.join('mods', f'scan-{key[:24]}.json.gz')
+
+    def _scan(self):
+        """The remembered scan of the picked package, or None. It holds for any game folder: a package names the exact
+        stock files it was made for, and both the scan and the install check them."""
+        if self.package is None:
+            return None
+        key = self.package['package']['manifest_sha256']
+        if key not in self._scans:
+            data = None
+            try:
+                with gzip.open(paths.app_path(paths.CACHE, self._scan_file(key)), 'rt', encoding='utf-8') as f:
+                    data = json.load(f)
+                if data.get('schema') != mods_scan.SCHEMA or data.get('package') != key \
+                        or data.get('file') != self._package_file():
+                    data = None
+            except (OSError, ValueError, AttributeError, EOFError, zlib.error):
+                data = None
+            self._scans[key] = data
+        return self._scans[key]
+
+    def _package_file(self):
+        """[size, time] of the picked package file: a fresh copy of a damaged download is scanned again."""
+        try:
+            st = os.stat(self.package['package']['path'])
+        except OSError:
+            return None
+        return [st.st_size, st.st_mtime_ns]
+
+    def _drop_scan(self):
+        key = self.package['package']['manifest_sha256']
+        self._scans[key] = None
+        self._ticked.pop(key, None)
+        try:
+            os.remove(paths.app_path(paths.CACHE, self._scan_file(key)))
+        except OSError:
+            pass
+
+    def _chosen(self):
+        scan = self._scan()
+        if scan is None:
+            return None
+        return self._ticked.setdefault(scan['package'], {t['id'] for t in scan['types'] if t['on'] or t['locked']})
+
+    def _choice_problem(self):
+        scan = self._scan()
+        return mods_part.problem(scan, self._chosen()) if scan else ''
+
+    def _scan_view(self, state):
+        snap, scan = self.package, self._scan()
+        out = {'ready': scan is not None, 'types': [], 'problem': self._choice_problem(), 'all': False, 'expected': '',
+               'installed': bool(state and snap
+                                 and state['package'].get('manifest_sha256') == snap['package']['manifest_sha256'])}
+        if not out['installed']:
+            state = None
+        if snap is not None:
+            minutes = max(1, math.ceil(mods_scan.expected_seconds(snap) / 60))
+            out['expected'] = f'about {minutes} minute{"s" if minutes > 1 else ""}'
+        if scan is None:
+            return out
+        chosen = self._chosen()
+        installed = (state or {}).get('types')
+        for t in scan['types']:
+            parts = []
+            if t['pictures']:
+                parts.append(f"{t['pictures']:,} picture{'s' if t['pictures'] != 1 else ''}" + (f", {t['new']:,} of them new" if t['new'] else ''))
+            if t['files']:
+                parts.append(f"{t['files']:,} file{'s' if t['files'] != 1 else ''}")
+            if not parts:
+                parts.append(f"{t['pieces']:,} part{'s' if t['pieces'] != 1 else ''}")
+            on = t['id'] in chosen if state is None else installed is None or t['id'] in installed
+            out['types'].append({'id': t['id'], 'label': t['label'], 'text': ', '.join(parts), 'on': on,
+                                 'locked': t['locked']})
+        out['all'] = mods_part.is_whole(scan, chosen)
+        return out
+
+    def choose(self, ident, on):
+        scan = self._scan()
+        row = next((t for t in (scan or {}).get('types', ()) if t['id'] == ident), None)
+        if row is None or self.ctl.busy:
+            return None
+        chosen = self._chosen()
+        if on or row['locked']:
+            chosen.add(ident)
+        else:
+            chosen.discard(ident)
+        self.ctl.changed('mods')
+        return None
+
+    def _take_off(self, root, since=0.0):
+        """Overtime's own edits leave the game files (newest first) before a package goes in or comes out."""
+        c = self.ctl
+        try:
+            off = mods_own.take_off(root, [b.root for b in c.builds.all()], since=since,
+                                    say=lambda text, share: c.say(text, 'info', share))
+        except ModsError as err:
+            off = getattr(err, 'off', [])
+            self._came_off(root, off)
+            raise self._with_off(err, _join_and(mods_own.names(off))) from err
+        self._came_off(root, off)
+        return _join_and(mods_own.names(off))
+
+    @staticmethod
+    def _with_off(err, off):
+        """The same error, saying which of Overtime's own edits are off by now."""
+        if not off:
+            return err
+        text = str(err).replace('Nothing was changed.', 'No other game file was changed.')
+        return type(err)(f"{text} Overtime's own edits were already taken off: {off}.", code=getattr(err, 'code', ''))
+
+    @staticmethod
+    def _hint(root):
+        return HINT_UNFINISHED if mods_own.interrupted(root) else HINT_FRESH
+
+    def _colours_note(self, root):
+        """Said once, when the Utah colours came off and nothing puts them back by itself."""
+        setup = self.ctl.parts.get('setup')
+        if setup is None or mods_engine.sets_teams(root):
+            return ''
+        return MSG_COLOURS_OFF if setup.colours_still_off(root) else ''
+
+    def _came_off(self, root, off):
+        c = self.ctl
+        if off:
+            c.host.log(f"Took Overtime's own edits off {root}: " + ', '.join(e['note'] or e['kind'] for e in off))
+            if any(e['kind'] == mods_own.UTAH for e in off):
+                setup = c.parts.get('setup')
+                if setup is not None:
+                    setup.colours_taken_off(root)
+
+    def scan(self):
+        c = self.ctl
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        if self.package is None:
+            return self._refuse(MSG_NO_PACKAGE)
+        snapshot = self.package
+        shown = {'step': -1}
+
+        def say(part, share):
+            start, span, text = {'tables': (0, 0, 'Reading the game tables...'),
+                                 'stock': (.03, 0, 'Reading the original files...'),
+                                 'package': (.15, .55, 'Reading the package...'),
+                                 'sort': (.7, .2, 'Sorting what is in it...'),
+                                 'originals': (.9, 0, 'Checking the originals...')}[part]
+            at = start + span * share
+            if int(at * 200) != shown['step']:
+                shown['step'] = int(at * 200)
+                c.say(text, 'info', at)
+
+        def work():
+            data = self._compute_fast()
+            if data['unreadable_current'] or data['gate']['gate'] != 'ok':
+                return {'blocked': data['gate_message'] or mods_engine.MSG_BACKUP_UNREADABLE}
+            path = snapshot['package']['path']
+            mods_pkg.verify_package_identity(path, snapshot)
+            package = mods_pkg.read_package(path)
+            under = (mods_own.look(data['root']) or {}).get('tocs')
+            if not mods_scan.is_stock_tocs(data['root'], package, under):
+                return {'blocked': HINT_UNFINISHED if mods_own.interrupted(data['root']) else MSG_SCAN_STOCK}
+            if not suite_oodle.available():
+                suite_oodle.discover()
+            try:
+                result = mods_scan.scan(data['root'], package, paths.app_dir(paths.CACHE, 'mods'), say=say,
+                                        cancelled=self._stop.is_set, under=under)
+            except mods_engine.Cancelled:
+                return {'cancelled': True}
+            except SuiteError as err:
+                raise ModsError(str(err)) from err
+            except OSError as err:
+                raise ModsError(f'The scan could not read or write a file: {err.strerror or err}. Nothing was changed.') from err
+            result['file'] = self._package_file()
+            self._save_scan(result)
+            return result
+
+        def done(result):
+            self._end()
+            if result.get('cancelled'):
+                c.say('Cancelled. Nothing was changed.')
+                return
+            if result.get('blocked'):
+                self.problem = result['blocked']
+                c.say(result['blocked'], 'caution')
+                c.host.log('Scan refused: ' + result['blocked'])
+                return
+            self._scans[result['package']] = result
+            self._ticked.pop(result['package'], None)
+            n = len(result['types'])
+            took = max(1, round(result['seconds']))
+            c.say(f'Scanned in {took} second{"s" if took != 1 else ""}: {n} type{"s" if n != 1 else ""} of changes. '
+                  'Tick what to install.', 'good')
+            c.host.log('Scan: ' + ', '.join(f"{t['label']} {t['pictures'] or t['files'] or t['pieces']}"
+                                            for t in result['types']))
+            c.changed('mods')
+        return self._job('scan', 'Scanning the package...', work, done)
+
+    def _save_scan(self, result):
+        try:
+            folder = os.path.dirname(os.path.join(paths.app_dir(paths.CACHE, 'mods'), 'x'))
+            path = os.path.join(folder, os.path.basename(self._scan_file(result['package'])))
+            with gzip.open(path + '.tmp', 'wt', encoding='utf-8') as f:
+                json.dump(result, f, separators=(',', ':'))
+            durable.replace(path + '.tmp', path)
+            old = sorted((os.path.join(folder, n) for n in os.listdir(folder) if n.startswith('scan-')
+                          and n.endswith('.json.gz')), key=os.path.getmtime, reverse=True)
+            for path in old[MAX_SCANS:]:
+                os.remove(path)
+        except OSError as err:
+            self.ctl.host.log(f'The scan could not be remembered: {err}')
+
     # --- check ----------------------------------------------------------------------------------------------------------
     def check(self):
         c = self.ctl
@@ -605,6 +833,8 @@ class ModsCtl(Part):
             try:
                 result = mods_engine.check_entries(root, entries, progress=progress, cancelled=self._stop.is_set,
                                                    hash_file=mods_engine.hash_file, hashes=cache)
+                own = mods_own.look(root) if result['counts']['different'] else None
+                mods_own.see_through(root, entries, result, own, cancelled=self._stop.is_set)
             except mods_engine.Cancelled:
                 return {'cancelled': True}
             new_cache = {}
@@ -635,7 +865,8 @@ class ModsCtl(Part):
             return {'root': root, 'package_key': snapshot['package']['manifest_sha256'], 'counts': counts,
                     'entries': result['entries'], 'problems': result['problems'], 'status': status,
                     'signature': _entries_signature(root, entries),
-                    'when': time.time(), 'plan': plan}
+                    'when': time.time(), 'plan': plan,
+                    'own': mods_own.names(own['entries']) if own else []}
 
         def done(result):
             self._end()
@@ -652,15 +883,19 @@ class ModsCtl(Part):
                 return
             self.problem = ''
             self.check_result = {k: v for k, v in result.items() if k != 'plan'}
+            if any(e['state'] in ('missing', 'different') for e in result.get('entries') or []):
+                self.check_result['hint'] = self._hint(result['root'])
             counts = result['counts']
             total = sum(counts.values())
             diff = counts.get('missing', 0) + counts.get('different', 0)
             if counts.get('stock', 0) == total:
-                c.say('Your game matches the stock version this mod needs. Ready to install.', 'good')
+                c.say('Your game matches the stock version this mod needs. Ready to install.'
+                      + (f" {_join_and(result['own'])} will be taken off first." if result.get('own') else ''), 'good')
             elif counts.get('installed', 0) == total:
                 c.say(f'Check: {total} of {total} files are already installed.', 'info')
             else:
-                c.say(f"Check: {counts.get('stock', 0)} of {total} files match; {diff} differ.",
+                c.say(f"Check: {counts.get('stock', 0)} of {total} files match; {diff} differ."
+                      + (' ' + self._hint(result['root']) if diff else ''),
                       'caution' if diff else 'info')
             extra = []
             if counts.get('installed', 0):
@@ -694,11 +929,13 @@ class ModsCtl(Part):
                 return mods_engine.MSG_ALREADY_IN_PLACE
             problems = [{'path': e['path'], 'state': e['state']} for e in d['check'].get('entries') or []
                         if e['state'] in ('missing', 'different')]
-            return mods_engine._stock_mismatch_message(self.package, problems)
+            return mods_engine._stock_mismatch_message(self.package, problems) + '\n' + self._hint(d['root'])
         if d['status'] == 'installed':
             name = (d['state'] or {}).get('name', '')
             ver = (d['state'] or {}).get('version', '')
             return f'"{name}" {ver} is already installed by Overtime. Revert it first.'
+        if self._choice_problem():
+            return self._choice_problem()
         return 'Press Check game first.'
 
     def apply(self):
@@ -711,9 +948,25 @@ class ModsCtl(Part):
             return self._refuse(self._why_cannot_apply(d))
         snap = self.package
         root = d['root']
+        if not d['check'].get('own') and mods_own.half_done(root):      # with own edits named, taking them off repairs it
+            return self._refuse(HINT_UNFINISHED)
         n = len(snap['entries'])
         lines = [f'This installs the mod into {root}. It replaces {n} game files. '
                  f'Original bytes are backed up first.']
+        scan, chosen = self._scan(), self._chosen()
+        if scan is None or not scan['types']:
+            lines.append(('The package has not been scanned' if scan is None else 'The scan did not recognise anything in it')
+                         + ', so everything in it is installed, rosters and ratings too.')
+        else:
+            named = {True: [], False: []}
+            for t in scan['types']:
+                named[t['id'] in chosen].append(t['label'])
+            lines.append(f"Installs: {_join_and(named[True])}.")
+            if named[False]:
+                lines.append(f"Stays original: {_join_and(named[False])}.")
+        if d['check'].get('own'):
+            lines.append(f"Overtime first takes its own edits off: {_join_and(d['check']['own'])}. "
+                         'Pictures you put in on the Suite tab can be put in again afterwards.')
         lines.extend(data.get('warnings') or [])
         plan = d['plan']
         if plan:
@@ -728,10 +981,11 @@ class ModsCtl(Part):
                              f"{pcinfo.gb(plan['free_backup'])} on the backup drive.")
         ident = c.shell.ask(f'Install "{snap["name"]}" {snap["version"]}?', lines,
                             [('Install', 'install', 'primary'), ('Cancel', 'cancel', 'plain')],
-                            {'install': lambda: self._run_apply()})
+                            {'install': lambda: self._run_apply(scan, set(chosen or ()), bool(d['check'].get('own')))})
         return {'asked': ident}
 
-    def _run_apply(self):
+    def _run_apply(self, scan=None, chosen=(), own=False):
+        """`own`: the question said Overtime's own edits come off first; without that none of them is touched."""
         c = self.ctl
         snapshot = self.package
 
@@ -750,12 +1004,36 @@ class ModsCtl(Part):
             gp = lambda: mods_engine.game_problem(root, build_roots=build_roots, processes=procs.processes,  # noqa: E731
                                                   program_path=patch_ctl.program_path)
             report = lambda text, progress=None, amount='': c.say(text, 'info', progress, amount)  # noqa: E731
-            result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
-                                       cancelled=self._stop.is_set, game_problem=gp)
+            some = {}
+            if scan is not None and not mods_part.is_whole(scan, chosen):
+                if not suite_oodle.available():
+                    suite_oodle.discover()
+                some = {'skip': mods_part.skipped_files(scan, chosen),
+                        'finish': lambda state, save, data: mods_part.leave_out(root, state, save, data, scan, chosen, say=report,
+                                                                          cancelled=self._stop.is_set)}
+            elif scan is not None and scan['types']:         # everything: still remembered, for the Utah colours
+                some = {'finish': lambda state, save, data: state.update(types=sorted(chosen))}
+            plan = mods_engine.disk_plan(root, package['entries'], backups_dir)
+            if not plan['ok']:
+                raise ModsError(plan['message'], code='disk')
+            msg = gp()
+            if msg:
+                raise ModsError(msg, code='process')
+            off = self._take_off(root) if own else ''
+            try:
+                result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
+                                           cancelled=self._stop.is_set, game_problem=gp, **some)
+                result['root'] = root
+                mods_own.forget_unfinished(root, package['entries'])
+            except ModsError as err:
+                if str(err).startswith((mods_part.MSG_CHANGED, mods_part.MSG_PROOF)):
+                    self._drop_scan()               # it does not describe these files: the next try scans again
+                raise self._with_off(err, off) from err
             c.host.log(f"Mod backup: {result['backup_dir']}")
             for entry in package['entries']:
                 if entry.get('mod_sha256'):
                     c.host.log(f"Installed {entry['path']} {entry['mod_sha256'][:12]}")
+            result['own_off'] = off
             return result
 
         def done(result):
@@ -770,7 +1048,7 @@ class ModsCtl(Part):
             name = snapshot['name'] if snapshot else ''
             ver = snapshot['version'] if snapshot else ''
             c.say(f'Installed "{name}" {ver}: {result["files"]} files. Original bytes are backed up in '
-                  f'{result["backup_dir"]}.', 'good')
+                  f'{result["backup_dir"]}.' + _own_note(result.get('own_off')) + self._colours_note(result['root']), 'good')
             c.host.log(f'Installed "{name}" {ver}: {result["files"]} files. Backup: {result["backup_dir"]}')
         return self._job('apply', 'Installing the mod...', work, done)
 
@@ -797,8 +1075,11 @@ class ModsCtl(Part):
             return self._refuse(plan['message'])
         self._pending_revert = {'root': d['root'], 'dir': state['dir']}
         n = len(state.get('entries') or [])
-        ident = c.shell.ask('Put the stock game files back?',
-                            [f"This restores {n} game files in {d['root']} from Overtime's backup."],
+        lines = [f"This restores {n} game files in {d['root']} from Overtime's backup."]
+        on_top = mods_own.look(d['root'], float(state.get('started') or 0) or time.time())
+        if on_top:
+            lines.append(f"Overtime first takes off what it put on top of the mod: {_join_and(mods_own.names(on_top['entries']))}.")
+        ident = c.shell.ask('Put the stock game files back?', lines,
                             [('Revert', 'revert', 'danger'), ('Cancel', 'cancel', 'plain')],
                             {'revert': lambda: self._run_revert()})
         return {'asked': ident}
@@ -828,9 +1109,18 @@ class ModsCtl(Part):
             gp = lambda: mods_engine.game_problem(root, build_roots=build_roots, processes=procs.processes,  # noqa: E731
                                                   program_path=patch_ctl.program_path)
             report = lambda text, progress=None, amount='': c.say(text, 'info', progress, amount)  # noqa: E731
-            result = mods_engine.revert(root, captured, captured['dir'], report=report,
-                                        cancelled=self._stop.is_set, game_problem=gp,
-                                        hash_file=mods_engine.hash_file)
+            msg = gp()
+            if msg:
+                raise ModsError(msg, code='process')
+            off = self._take_off(root, since=float(captured.get('started') or 0) or time.time())
+            try:
+                result = mods_engine.revert(root, captured, captured['dir'], report=report,
+                                            cancelled=self._stop.is_set, game_problem=gp,
+                                            hash_file=mods_engine.hash_file)
+            except ModsError as err:
+                raise self._with_off(err, off) from err
+            mods_own.forget_unfinished(root, captured.get('entries') or [])
+            result['own_off'] = off
             for rec in captured.get('entries') or []:
                 c.host.log(f"Restored {rec['path']}")
             c.host.log(f"Put the stock game files back ({result['files']} files).")
@@ -858,13 +1148,16 @@ class ModsCtl(Part):
                 pass
             self._notify_suite('reverted')
             self._end()
-            c.say(f"Put the stock game files back ({result['files']} files).", 'good')
+            c.say(f"Put the stock game files back ({result['files']} files).{_own_note(result.get('own_off'))}{self._colours_note(root)}", 'good')
         return self._job('revert', 'Putting the stock game files back...', work, done)
 
     # --- shared action plumbing -----------------------------------------------------------------------------------------
     def _notify_suite(self, action):
         """Tell the Suite tab (when present) to drop stale caches and resync after apply/revert."""
         c = self.ctl
+        setup = (getattr(c, 'parts', {}) or {}).get('setup')
+        if hasattr(setup, 'forget_colour_look'):
+            setup.forget_colour_look()
         try:
             suite = (getattr(c, 'parts', {}) or {}).get('suite')
         except Exception:  # noqa: BLE001

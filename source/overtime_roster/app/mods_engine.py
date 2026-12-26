@@ -22,7 +22,6 @@ from .mods_pkg import (
 BUFF = 4 * 1024 * 1024
 SAFETY = 256 * 1024 * 1024
 BACKUP_SAFETY = 64 * 1024 * 1024
-CENTRE_ICE_REFERENCE = 18239479953
 NEW_SUFFIX = '.ot24-mod-new'
 RESTORE_SUFFIX = '.ot24-mod-restore'
 STATE_SCHEMA = 1
@@ -662,8 +661,8 @@ def disk_plan(root, entries, backups_dir, actual_sizes=None, disk_usage=None):
         ok = free_game >= need_total
         free = free_game
         message = '' if ok else (
-            f'Not enough disk space: Overtime needs {_gb(need_total)} ({need_total:,} bytes) on that drive '
-            f'(Centre Ice needs {CENTRE_ICE_REFERENCE:,} bytes); {_gb(free)} ({free:,} bytes) free.')
+            f'Not enough disk space: Overtime needs {_gb(need_total)} ({need_total:,} bytes) on that drive; '
+            f'{_gb(free)} ({free:,} bytes) free.')
     else:
         ok = free_game >= need_game and free_backup >= need_backup
         if ok:
@@ -671,8 +670,8 @@ def disk_plan(root, entries, backups_dir, actual_sizes=None, disk_usage=None):
         else:
             free = free_game if free_game < need_game else free_backup
             message = (f'Not enough disk space: Overtime needs {_gb(need_game)} ({need_game:,} bytes) on the game drive '
-                       f'and {_gb(need_backup)} ({need_backup:,} bytes) on the backup drive '
-                       f'(Centre Ice needs {CENTRE_ICE_REFERENCE:,} bytes); {_gb(free)} ({free:,} bytes) free.')
+                       f'and {_gb(need_backup)} ({need_backup:,} bytes) on the backup drive; '
+                       f'{_gb(free)} ({free:,} bytes) free.')
     return {'growth': growth, 'largest': largest, 'need_game': need_game, 'backup_bytes': backup_bytes,
             'need_backup': need_backup, 'same_volume': same, 'need_total': need_total,
             'free_game': free_game, 'free_backup': free_backup, 'ok': ok, 'message': message, 'entries': rows}
@@ -838,6 +837,17 @@ def find_states(root, backups_dir):
         states.append({**data, 'dir': folder, 'when': when})
     states.sort(key=lambda s: float(s.get('started') or 0), reverse=True)
     return {'states': states, 'problems': problems}
+
+
+def sets_teams(root):
+    """True when an installed (or half installed) mod package decides this game's team and arena colours."""
+    found = find_states(root, paths.app_path(paths.BACKUPS, 'mods'))
+    here = os.path.normcase(os.path.abspath(root)) if root else ''
+    if any(p.get('root') and os.path.normcase(os.path.abspath(p['root'])) == here for p in found['problems']):
+        return True                         # a backup that cannot be read: something is installed, nobody knows what
+    return any(s.get('status') != 'installed' or not isinstance(s.get('types'), list)
+               or not {'jerseys', 'arena', 'rosters'}.isdisjoint(s['types'])
+               for s in found['states'])
 
 
 # --- apply / rollback / revert -----------------------------------------------------------------------------------------
@@ -1024,7 +1034,10 @@ def _stock_mismatch_message(snapshot, problems):
             + f'\nThis mod needs: {requires}')
 
 
-def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, game_problem=None, hash_file=None):
+def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, game_problem=None, hash_file=None,
+          skip=(), finish=None):
+    """Installs the package. `skip` leaves out whole files (lower-case paths); `finish(state, save, data_path)` runs before the
+    backup is marked installed and may change installed files further (mods_part): then each .toc is backed up whole."""
     say = report or (lambda text, progress=None, amount='': None)
     is_cancelled = cancelled or (lambda: False)
     hashfn = _pick_hash(hash_file)
@@ -1090,6 +1103,7 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
         raise ModsError(msg)
     if is_cancelled():
         raise Cancelled('Cancelled. Nothing was changed.')
+    entries = [e for e in entries if e['path'].replace('/', '\\').lower() not in skip]
 
     backup_dir = None
     data_path = None
@@ -1158,7 +1172,8 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
                 spans.append((0, stock_size_rec))
             else:
                 eff_action = 'patch'
-                spans = _saved_spans_for_patch(entry)
+                whole = finish is not None and entry['path'].lower().endswith('.toc')
+                spans = [(0, stock_size_rec)] if whole and stock_size_rec else _saved_spans_for_patch(entry)
             saved = []
             try:
                 data_f = open(data_path, 'ab')
@@ -1215,6 +1230,9 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
             except BaseException:
                 _remove_temp(temp)
                 raise
+        if finish is not None:
+            finish(state, lambda: _write_state(backup_dir, state), data_path)
+            state['left_out'] = len(package['entries']) - len(entries)
         state['status'] = 'installed'
         _write_state(backup_dir, state)
         return {'files': total, 'backup_dir': backup_dir, 'backed_up_bytes': total_backed,
@@ -1259,6 +1277,23 @@ def _incomplete_backup_paths(state, backup_dir):
             if data_size < need:
                 bad.append(rec['path'])
     return bad
+
+
+def _is_base(target, rec, cancelled):
+    """True for a file an install by type was stopped in: the package's file, with or without some bytes after it."""
+    base, sha = rec.get('base_size'), rec.get('base_sha256')
+    if type(base) is not int or not isinstance(sha, str) or not base <= os.path.getsize(target) <= rec['mod_size']:
+        return False
+    digest = hashlib.sha256()
+    with open(target, 'rb') as f:
+        left = base
+        while left > 0:
+            if cancelled():
+                raise Cancelled('Cancelled.')
+            data = f.read(min(BUFF, left))
+            digest.update(data)
+            left -= len(data)
+    return digest.hexdigest() == sha
 
 
 def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem=None, hash_file=None):
@@ -1331,6 +1366,8 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
                 else:
                     ok = os.path.getsize(target) == rec['stock_size'] \
                         and _call_hash(hashfn, target, is_cancelled) == rec['stock_sha256']
+            if not ok and action != 'delete' and exists:
+                ok = _is_base(target, rec, is_cancelled)
             if not ok:
                 conflicts.append(rec['path'])
     except Cancelled:
@@ -1341,7 +1378,10 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
     # restore in reverse order
     k = 0
     already = 0
-    failures = []
+    failures, reasons = [], []
+    for rec in recs:                        # a power cut can leave this behind (mods_part writes tables through it)
+        if rec['path'].lower().endswith('.toc'):
+            _remove_temp(_target_path(root, rec['path']) + '.overtime-new')
     data_path = os.path.join(backup_dir, 'data.bin')
     for rec in reversed(recs):
         if is_cancelled():
@@ -1371,10 +1411,14 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
         except Cancelled:
             raise Cancelled(f'Cancelled. Put back {k} of {total} files. Press Revert to try again; '
                             f'the backup is kept at {backup_dir}.')
-        except Exception:  # noqa: BLE001 (keep restoring the others)
+        except Exception as err:  # noqa: BLE001 (keep restoring the others)
             failures.append(rec['path'])
+            reasons.append(err)
     if failures:
         raise ModsError('These files did not come back to stock: ' + ', '.join(failures[:15])
+                        + ('. Another program has game files open. Close it, then press Revert again'
+                           if any(isinstance(e, PermissionError) or isinstance(e.__cause__, PermissionError) for e in reasons)
+                           else f'. First problem: {str(reasons[0]).rstrip(".")}. Press Revert to try again')
                         + f'. The backup was kept in {backup_dir}.', code='restore-failed')
     _remove_created_dirs(root, state)
     shutil.rmtree(backup_dir, ignore_errors=True)

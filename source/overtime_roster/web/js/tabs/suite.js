@@ -56,7 +56,7 @@ function GamePage({ u, go }) {
           ${g.read_only_reason && g.read_only_reason !== g.write_problem && html`<div class="cm-note">${g.read_only_reason}</div>`}
           ${(g.shared_with || []).length > 0 && html`<div class="cm-note">Used by: ${g.shared_with.join(', ')}</div>`}
           ${(g.warnings || []).map((w, i) => html`<div key=${i} class="cm-note">${w}</div>`)}
-          <div class="cm-note">Overtime keeps its own backups and never touches Centre Ice's backups.</div>
+          <div class="cm-note">Overtime keeps its own backups of everything it changes.</div>
         </div>
         <div class="card-foot cm-buttons">
           <${Button} onClick=${() => go('setup')}>Go to Setup<//>
@@ -100,7 +100,7 @@ function GamePage({ u, go }) {
             : html`<div class="cm-note">Install the US 1.60 update from your own fake-signed US 1.60 PKG or an extracted game-UPDATE folder.
                 Overtime never edits game/ and never downloads the update.</div>
               <${PathText} path=${src.path} unset="No US 1.60 update package or game-UPDATE folder was found. Choose the fake-signed US 1.60 PKG or the extracted game-UPDATE folder."/>
-              ${!src.exists && html`<div class="cm-note">Overtime also looks in its updates folder and your Centre Ice folder.</div>`}
+              ${!src.exists && html`<div class="cm-note">Overtime also looks in its updates folder.</div>`}
               ${src.exists && html`<div class="cm-chips">
                 <${Tag} tone=${src.kind === 'folder' ? 'info' : 'accent'}>${src.kind === 'folder' ? 'game-UPDATE folder' : 'US 1.60 PKG'}<//>
                 ${upd.installed && html`<${Tag} tone="good">installed by Overtime<//>`}
@@ -141,8 +141,7 @@ function GamePage({ u, go }) {
       <${Card} n="5" title="About the Suite">
         <div class="card-body cm-body">
           <div class="cm-note">${u.credit}</div>
-          <div class="cm-note">Overtime reimplements the formats and includes the two scorebug style movies. It contains no
-            Centre Ice code, binaries, game files or .cimspkg payloads. Your game stays as you installed it until you apply a change here.</div>
+          <div class="cm-note">Your game stays as you installed it until you apply a change here.</div>
           <div class="cm-buttons">
             <${Button} onClick=${() => go('setup')}>Open Setup<//>
           </div>
@@ -190,8 +189,8 @@ function SettingsPage({ u, go }) {
             unset="Not set — Oodle-compressed game data cannot be read."
             note="Overtime never searches your drives for this file. It is your own copy of oo2core_9_win64.dll."/>
           <${SettingPath} u=${u} settingKey="style_dir" label="Style movie folder (optional override)" folder=${true}
-            unset="Automatic: Overtime uses its bundled ESPN+/Prime style movies (no CenterIceModdingSuite.exe needed)."
-            note="Optional override: only set this folder if you want a different style movie. Overtime uses its bundled ESPN+ and NHL on Prime Video style movies by default; a folder, your own CenterIceModdingSuite.exe (Centre Ice suite files) or the game's own scoreclock movie can override them. Nothing is downloaded."/>
+            unset="Automatic: Overtime uses its bundled ESPN+/Prime style movies."
+            note="Optional override: only set this folder if you want a different style movie. Overtime uses its bundled ESPN+ and NHL on Prime Video style movies by default; a folder or the game's own scoreclock movie can override them. Nothing is downloaded."/>
           <div class="cm-note">Overtime's Suite folder keeps scorebug settings, style movies and your mod list; backups are in the Suite backups folder and caches in the Suite cache folder.</div>
         </div>
         <div class="card-foot cm-buttons">
@@ -203,7 +202,6 @@ function SettingsPage({ u, go }) {
       <${Card} n="2" title="About">
         <div class="card-body cm-body">
           <div class="cm-note">${u.credit}</div>
-          <div class="cm-note">Overtime reimplements the formats and includes the two scorebug style movies. It contains no Centre Ice code, binaries, game files or .cimspkg payloads.</div>
           <div class="cm-buttons">
             <${Button} onClick=${() => go('setup')}>Choose the game and build on Setup<//>
           </div>

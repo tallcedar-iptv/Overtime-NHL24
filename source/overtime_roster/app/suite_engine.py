@@ -44,6 +44,11 @@ MSG_NO_TOC_CAS = 'No TOC or CAS files found.'
 MSG_TOC_CHANGED = 'The TOC changed after Overtime read it. Nothing was changed.'
 MSG_SHORTER_CAS = ("The game's CAS files are shorter than when Overtime changed them, so they cannot be put back "
                    'safely. Nothing was changed.')
+MSG_UNDO_COVERED = ('Something else changed the game files after that unfinished change, so it cannot be put back now. '
+                    'If a mod package is installed, revert it on the Mods tab first, then press Undo last again. '
+                    'Nothing was changed.')
+MSG_UNDER_PACKAGE = ('A mod package was installed after that change, so putting the older files back would break it. Revert the '
+                     'package on the Mods tab first, then try again. Nothing was changed.')
 MSG_NOTHING_UNDO = 'There is nothing to undo for this game folder.'
 MSG_UNDO_CONFLICT = ('The game files changed after that change was applied, so Overtime will not undo it. Undo only '
                      'the newest change.')
@@ -874,7 +879,7 @@ def rollback(root, snap, journal, *, oodle=None):
                 cur_len = os.path.getsize(path)
             except OSError:
                 continue
-            if cur_len == int(rec['after']):
+            if int(rec['before']) < cur_len <= int(rec['after']):       # it may have stopped half way
                 with open(path, 'r+b') as f:
                     f.truncate(int(rec['before']))
                     f.flush()
@@ -1029,6 +1034,9 @@ def find_backups(root, backups_dir):
         restored = os.path.isfile(os.path.join(folder, RESTORED_MARK))
         pending_present = os.path.isfile(os.path.join(folder, PENDING_MARK))
         orphan = pending_present and not restored and not committed
+        if orphan and snap is not None and snap.get('root') \
+                and _normcase_path(snap['root']) != _normcase_path(root):
+            orphan = False                  # an unfinished change of another game folder: that folder's to repair
         if snap is not None:
             when = snap.get('when', 0.0)
         elif isinstance(journal, dict) and isinstance(journal.get('when'), (int, float)):
@@ -1220,9 +1228,47 @@ def _snapshot_from_entry(backups_dir, entry):
     return snap
 
 
+def retire_unfinished(root, backups_dir, proven):
+    """Voids this folder's unfinished changes that wrote only to `proven` files (lower-case paths just found original).
+    One that touched any other file keeps its record: it is the only way to repair that file."""
+    for b in find_backups(root, backups_dir)['entries']:
+        journal = b.get('journal')
+        if not b.get('orphan') or b.get('damaged') or b.get('journal_problem') or not isinstance(journal, dict):
+            continue
+        wrote = [*(journal.get('toc_written') or []), *(journal.get('appends') or {})]
+        if all(suite_common.norm_rel(rel).lower() in proven for rel in wrote):
+            _write_json_atomic(os.path.join(b['dir'], RESTORED_MARK),
+                               {'when': time.time(), 'reason': 'files-original', 'outcome': 'nothing-written'})
+            _remove_quiet(os.path.join(b['dir'], PENDING_MARK))
+
+
+def _package_since(root, backups_dir):
+    """When the mod package that is in this game folder was installed, or 0.0. Read-only: the Mods tab keeps the backup of
+    an installed package, with its state.json, in a folder beside ours until it is reverted."""
+    folder, since = os.path.join(os.path.dirname(os.path.abspath(backups_dir)), 'mods'), 0.0
+    try:
+        names = [n for n in os.listdir(folder) if os.path.isdir(os.path.join(folder, n))]
+    except OSError:
+        return since
+    for name in names:
+        try:
+            with open(os.path.join(folder, name, 'state.json'), encoding='utf-8') as f:
+                state = json.load(f)
+            if _normcase_path(state['root']) == _normcase_path(str(root)) and state['status'] in ('installing', 'installed'):
+                since = max(since, float(state.get('started') or 0.0))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as err:                  # another program has it open: not a moment to guess
+            raise SuiteError(f"Overtime's record of an installed mod package could not be read ({err.strerror or err}). Try "
+                             'again. Nothing was changed.', 'process') from err
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            continue
+    return since
+
+
 def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=None,
-              program_path=None, cache_dir=None, progress=None, cancelled=None):
-    """Orphan-first undo with engine-level gate."""
+              program_path=None, cache_dir=None, progress=None, cancelled=None, since=0.0):
+    """Orphan-first undo with engine-level gate. Unfinished changes older than `since` are left alone."""
     _check_engine_gate(root, facts_fn, build_roots, processes, program_path)
     if cancelled is not None and cancelled():
         raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
@@ -1231,13 +1277,21 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
         raise _damaged(undo['problem'])
     entries = list(undo['entries'])
     backups = find_backups(root, backups_dir)
-    orphans = [b for b in backups['entries'] if b.get('orphan')]
+    orphans = [b for b in backups['entries'] if b.get('orphan') and float(b.get('when') or 0.0) >= since]
+    if orphans and entries and matches_after(root, entries[-1])[0]:
+        # The files are as the newest finished change left them. An unfinished one from before it is not on top of them
+        # (fresh files were copied in since, or it lies underneath), and a record nobody can read has nothing to repair.
+        orphans = [b for b in orphans if not b.get('damaged')
+                   and (float(b.get('when') or 0.0) > float(entries[-1].get('when') or 0.0)
+                        or matches_before(root, b))]         # it wrote nothing: only its record is cleared
     if orphans:
         orphan = max(orphans, key=lambda b: (float(b.get('when') or 0.0), os.path.basename(str(b.get('dir', '')))))
         if orphan.get('damaged'):
             raise _damaged('the snapshot could not be read')
         if orphan.get('journal_problem'):
             raise _damaged(orphan['journal_problem'])
+        if float(orphan.get('when') or 0.0) < _package_since(root, backups_dir):
+            raise SuiteError(MSG_UNDER_PACKAGE, 'undo_conflict')
         folder = orphan['dir']
         snap = _load_snapshot(backups_dir, folder)
         _validate_snapshot_copies(snap)
@@ -1249,10 +1303,14 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
                     != toc_entry['sha256']:
                 raise _damaged(f'the TOC copy {toc_entry["copy"]} is damaged')
         # CAS shorter refusal first.
+        appends = {suite_common.norm_rel(rel).lower(): rec for rel, rec in (journal.get('appends') or {}).items()}
         for cas in snap.get('cas', []):
-            cur = _current_cas_len(root, cas['rel'])
-            if cur < int(cas['length']):
+            cur, before = _current_cas_len(root, cas['rel']), int(cas['length'])
+            if cur < before:
                 raise SuiteError(MSG_SHORTER_CAS, 'cas_shorter')
+            # longer than this change can have made it: something else, such as a mod package, is on top
+            if cur > int((appends.get(suite_common.norm_rel(cas['rel']).lower()) or {}).get('after') or before):
+                raise SuiteError(MSG_UNDO_COVERED, 'undo_conflict')
         if matches_before(root, snap):
             _write_json_atomic(os.path.join(folder, RESTORED_MARK),
                                {'when': time.time(), 'reason': 'undo', 'outcome': 'nothing-written'})
@@ -1265,7 +1323,7 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
             _restore_toc_copy(root, snap, toc_by_rel[rel])
         for rel, rec in (journal.get('appends') or {}).items():
             cur = _current_cas_len(root, rel)
-            if cur == int(rec.get('after')):
+            if int(rec.get('before')) < cur <= int(rec.get('after')):       # it may have stopped half way
                 _truncate_cas(root, rel, int(rec.get('before')))
         for rel in journal.get('toc_written') or []:
             toc_entry = toc_by_rel[rel]
@@ -1286,6 +1344,9 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
         before_ok = False
         if not ok_after:
             before_ok = matches_before(root, snap)
+            # Files exactly as the edit left them need no look at the dates: the PC clock can have been set back.
+            if not before_ok and float(entry.get('when') or 0.0) < _package_since(root, backups_dir):
+                raise SuiteError(MSG_UNDER_PACKAGE, 'undo_conflict')
             if not before_ok:
                 raise SuiteError(MSG_UNDO_CONFLICT, 'undo_conflict')
         toc_by_rel = {t['rel']: t for t in snap.get('tocs', [])}
@@ -1367,6 +1428,8 @@ def restore_stock(root, backups_dir, *, override=False, facts_fn=None, build_roo
         candidates.append((float(snap.get('when', 0.0)), os.path.basename(snap['dir']), snap))
     candidates.sort(key=lambda c: (c[0], c[1]))
     oldest = candidates[0][2]
+    if candidates[0][0] < _package_since(root, backups_dir):        # not even with `override`: Revert could not follow
+        raise SuiteError(MSG_UNDER_PACKAGE, 'undo_conflict')
     oldest_dir = _normcase_path(oldest['dir'])
 
     # Find the journal for the oldest snapshot if it is an orphan.

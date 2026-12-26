@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.31**. Every version is on the
+Current version: **0.1.32**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -72,7 +72,8 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
   **Update & save** does all three.
 - **Franchise ages** moves birth dates 3 years back, because Franchise starts in 2023. Players then have their real ages
   in a new Franchise. The app goes on showing real ages, and **Back to real birth dates** takes it back.
-- **Prospects update** adds real draft prospects. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
+- **Prospects update** adds real draft prospects and keeps drafted players with the NHL club that holds them today.
+  Those no club keeps go into the 2024 draft. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
   the files to fill in.
 - A card for checking newer hilals and HajDEO builds is on the same tab.
 
@@ -103,7 +104,9 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 ### Mods
 ![Mods tab](docs/screenshots/mods.png)
 
-- Installs a Centre Ice `.cimspkg` package that you already have. Overtime does not include or download one.
+- Installs a `.cimspkg` mod package that you already have. Overtime does not include or download one.
+- **Scan package** lists what any `.cimspkg` holds by type, such as jerseys, portraits, masks or ice. Tick what you want;
+  rosters and ratings start unticked.
 - The steps are 1 Mod package, 2 Game, 3 Changes. Overtime backs the game files up first and can revert the install.
 - It checks file sizes and SHA-256 hashes, needs the game closed, and never runs `CIMS-Mod-Installer.exe`.
 
@@ -169,13 +172,13 @@ textures and says what it did for each build. With the US 1.60 update and the Oo
 game's databases and the Utah arena lights, with a backup. **Restore stock Utah files** undoes every game folder the button
 changed. Roster saves are never edited. Some menu backgrounds can still show Arizona red. On a hilals build at version
 01.00, Apply can replace `nhl24.exe` with a rebuilt hilals 1.0.2 file and keeps the original as
-`nhl24.exe.hilals-1.0.2.stock`. Installing a Centre Ice package replaces the roster databases, so press Apply again
+`nhl24.exe.hilals-1.0.2.stock`. Installing a package's rosters replaces the roster databases, so press Apply again
 afterwards.
 
 **Suite.** Texture browser and replacements, scorebug styles with a live preview, Center Ice logos, a roster database
 editor and a `.cimspkg` builder. Overtime reads and writes the Centre Ice Modding Suite formats with its own code.
 
-**Mods package installer.** Installs your own Centre Ice package with backup and revert.
+**Mods package installer.** Installs your own `.cimspkg` package, whole or by type, with backup and revert.
 
 **Performance overlay.** **F9** in the game cycles the overlay through off, compact and detailed. It shows FPS, frame time,
 1% lows, GPU use, temperature, video memory, CPU and RAM. F9 is also the emulator's pause key, and the overlay takes it
@@ -191,7 +194,7 @@ while the game is in front. Session logs are written to `%LOCALAPPDATA%\Overtime
   You need about 6 GB free. Overtime never edits `game\`.
 - **Optional:** `oo2core_9_win64.dll` next to the exe. It is needed to read most Suite textures. Overtime never downloads
   or ships it.
-- **Optional:** a Centre Ice `.cimspkg` package for the Mods tab, and `nhl_game-meta.xml` for field names in Teams & DB.
+- **Optional:** a `.cimspkg` package for the Mods tab, and `nhl_game-meta.xml` for field names in Teams & DB.
 
 Included in the release: the exe, the Tallcedar-native emulator build with its source patch, the two scorebug style movies
 (ESPN+ and NHL on Prime Video) and their previewer, and the Utah bundle. Not included: game files, the US 1.60 update, the
@@ -231,6 +234,14 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.1.32
+
+- **Mods by type.** Scan any `.cimspkg` package, see what is in it and install only what you tick, for example the
+  goalie masks and jerseys without the rosters.
+- **Overtime's own Utah colours and center ice logos no longer block a mod package.** They are taken off by themselves
+  before an install.
+- **The Mods and Suite pages say less** and name no particular mod.
 
 ## What's new in 0.1.31
 

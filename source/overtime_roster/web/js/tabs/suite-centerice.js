@@ -68,7 +68,7 @@ export default function SuiteCenterIce({ go, active }) {
         <div class="card-body cm-body">
           <div class="cm-note">${u.slot_note || ''}</div>
           <div class="cm-note" role="status">${u.credit || 'Center ice art from TheFaceoff.net (thefaceoff.net), personal use only.'}</div>
-          <div class="cm-note">Overtime keeps its own backups in the Suite backups folder and never touches Centre Ice's backups.</div>
+          <div class="cm-note">Overtime keeps its own backups in the Suite backups folder.</div>
         </div>
       <//>
     </div>

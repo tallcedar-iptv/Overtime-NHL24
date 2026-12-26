@@ -546,12 +546,12 @@ def inspect(path):
         'files': 0, 'patch': 0, 'add': 0, 'put': 0, 'delete': 0, 'size': 0, 'problem': '',
     }
     if not path:
-        out['problem'] = 'This is not a Centre Ice mod package.'
+        out['problem'] = 'This is not a .cimspkg mod package.'
         return out
     try:
         pkg = mods_pkg.read_package(str(path))
     except Exception as exc:  # noqa: BLE001
-        out['problem'] = str(exc) or 'This is not a Centre Ice mod package.'
+        out['problem'] = str(exc) or 'This is not a .cimspkg mod package.'
         return out
     t = pkg['totals']
     out.update({

@@ -1,20 +1,20 @@
-// Mods. Changes the game files in the shared game folder from the user's local Centre Ice .cimspkg.
+// Mods. Changes the game files in the shared game folder from the user's local .cimspkg.
 // Left: 1 Mod package, 2 Game. Right: 3 Changes. Slices: `mods` (mods_ctl.py). Non-team: no rail or Save bar.
 import { html, cls, useState, useRef } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
-import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField } from '../ui.js';
+import { Card, Button, Checkbox, Field, PathText, Tag, ProgressBar, TextField } from '../ui.js';
 
-export const tip = 'Mods changes the game files in your game folder. Pick a Centre Ice mod package from your PC and check your game first.';
+export const tip = 'Mods changes the game files in your game folder. Pick a .cimspkg mod package from your PC, scan it, tick what you want and check your game.';
 
 const STATUS = {
   stock: { tone: 'good', text: 'Your game matches the stock version this mod needs. Ready to install.' },
   installed: { tone: 'good', text: 'Installed by Overtime. Suite synced to the current game files.' },
   partial: { tone: 'caution', text: 'A previous install did not finish. Revert it first.' },
-  conflict: { tone: 'caution', text: 'Some files differ from the stock game files this mod needs. Press Check game to see them.' },
+  conflict: { tone: 'caution', text: 'Some game files are not the originals this mod needs; they are listed below. ' },
   blocked: { tone: 'bad', text: 'This mod cannot be installed on this game folder right now.' },
   outdated: { tone: 'caution', text: 'A different version of this mod was installed by Overtime. Revert it first.' },
-  'no-package': { tone: '', text: 'Choose a Centre Ice mod package from your PC.' },
+  'no-package': { tone: '', text: 'Choose a .cimspkg mod package from your PC.' },
   unknown: { tone: '', text: 'Press Check game to see whether this mod can be installed.' },
 };
 
@@ -55,6 +55,39 @@ function GameCard({ u }) {
   <//>`;
 }
 
+// What the package really holds, by type. Python finds it (mods_scan.py); nothing here knows any package.
+function Contents({ u }) {
+  const s = u.scan;
+  const scanning = u.busy && u.run === 'scan';
+  if (!s.ready) {
+    return html`<div class="md-item">
+      <div class="md-note">Scan the package to see what is in it and choose what to install. It takes ${s.expected}, only the first time. It changes nothing.</div>
+      <div class="md-note">Without a scan, everything in the package is installed, rosters and ratings too.</div>
+      <div class="md-buttons">
+        <${Button} kind="primary" disabled=${!u.can.scan} onClick=${() => call('mods_scan')}
+          title="Compares the package with your original game files and lists what it changes, by type">${scanning ? 'Scanning…' : 'Scan package'}<//>
+        ${scanning && html`<${Button} disabled=${!u.can.cancel} onClick=${() => call('mods_cancel')}>Cancel<//>`}
+      </div>
+    </div>`;
+  }
+  return html`<div class="md-item">
+    <div class="field-label">${s.installed ? 'Installed from this package' : 'Install from this package'}</div>
+    <div class="md-types">${s.types.map((t) => html`<div key=${t.id} class="md-type">
+      <${Checkbox} on=${t.on} disabled=${u.busy || s.installed || Boolean(t.locked)} onChange=${(on) => call('mods_choose', t.id, on)}
+        title=${t.locked ? `This cannot be left out: ${t.locked}` : undefined}>${t.label}<//>
+      <span class="md-count">${t.text}</span>
+      ${t.locked && html`<div class="md-note">Cannot be left out: ${t.locked}.</div>`}
+    </div>`)}</div>
+    ${s.problem && html`<div class="md-problem" role="alert">${s.problem}</div>`}
+    ${!s.types.length && html`<div class="md-note">Nothing in this package was recognised, so it can only be installed whole.</div>`}
+    <div class="md-note">What you leave unticked stays as in the original game. To change it later, revert and install again.</div>
+    ${(u.can.scan || scanning) && html`<div class="md-buttons">
+      <${Button} small kind="link" disabled=${!u.can.scan} onClick=${() => call('mods_scan')}
+        title="Reads the package again and forgets the remembered list">${scanning ? 'Scanning…' : 'Scan again'}<//>
+    </div>`}
+  </div>`;
+}
+
 function PackageCard({ u, typing, setTyping, typed, setTyped, typedRef, changeTyped }) {
   const p = u.package;
   const it = u.item;
@@ -86,17 +119,12 @@ function PackageCard({ u, typing, setTyping, typed, setTyped, typedRef, changeTy
       ${p.problem && html`<div class="md-problem" role="alert">${p.problem}</div>`}
       <div class="md-item">
         <div class="md-item-head">
-          <b>${it.name || 'Centre Ice mod'}</b>
+          <b>${it.name || 'Mod package'}</b>
           ${it.version && html`<${Tag}>${it.version}<//>`}
           <${Tag} tone=${(STATUS[it.status] || STATUS.unknown).tone}>${it.status}<//>
         </div>
-        <div class="field-label">Included in this package — cannot be selected separately</div>
-        <ul class="md-features">${(it.features || []).map((f) => html`<li key=${f.id}>${f.text}</li>`)}</ul>
-        <div class="md-note">Nothing in this package can be chosen separately.</div>
-        <div class="md-note">This package changes game data (rosters, lines, captains, goalie masks and gear).</div>
-        <div class="md-note">Scorebug and other tools are in the Suite tab and need no mod package.</div>
-        <div class="md-note">Scorebug style movies are included with Overtime; no CenterIceModdingSuite.exe is needed. An optional style folder, Centre Ice suite files or the game's own files can override them.</div>
       </div>
+      ${p.name && html`<${Contents} u=${u}/>`}
     </div>
   <//>`;
 }
@@ -108,9 +136,10 @@ function ChangesCard({ u }) {
   const showRevert = Boolean(u.can.revert || backup.dir || backup.status);
   return html`<${Card} n="3" title="Changes" grow className="md-changes">
     <div class="card-body md-body">
-      <div class=${cls('md-status', st.tone)} role="status">${st.text}</div>
+      <div class=${cls('md-status', st.tone)} role="status">${st.text}${u.item.status === 'conflict' ? c.hint : ''}</div>
       ${u.check_confirmed && html`<div class="md-note" role="status">Suite synced to the current game files.</div>`}
       ${u.busy && html`<${ProgressBar} active=${true} indeterminate=${true} label="Mods step running"/>`}
+      ${c.own && html`<div class="md-note">Overtime takes its own edits off first: ${c.own}.</div>`}
       <dl class="md-facts">
         <div><dt>Files</dt><dd>${c.files} (${c.game_files} in game, ${c.update_files} in game-UPDATE)</dd></div>
         <div><dt>Actions</dt><dd>${c.patch} patch, ${c.add} add</dd></div>
@@ -121,7 +150,6 @@ function ChangesCard({ u }) {
         <div>About ${c.need_game_text} on the game drive and ${c.need_backup_text} on the backup drive.</div>
         <div>Free space: ${(c.game_free / (1 << 30)).toFixed(1)} GB on the game drive and ${(c.backup_free / (1 << 30)).toFixed(1)} GB on the backup drive.</div>
         ${c.same_volume && html`<div>Both are on the same drive: about ${c.need_total_text} is needed in all.</div>`}
-        <div class="md-note">Centre Ice's own installer needs ${c.centre_ice_reference.toLocaleString('en')} bytes; Overtime checks its own headroom.</div>
       </div>
       ${(c.problems || []).slice(0, 15).map((pr, i) => html`<div key=${i} class="md-problem"><b>${pr.path}</b>: ${pr.state}</div>`)}
       ${backup.problem && html`<div class="md-problem" role="alert">${backup.problem}</div>`}
@@ -129,7 +157,7 @@ function ChangesCard({ u }) {
     </div>
     <div class="card-foot md-buttons">
       <${Button} kind="primary" disabled=${!u.can.apply} onClick=${() => call('mods_apply')}
-        title="Backs up the original game bytes first, then installs this mod">Install mod<//>
+        title="Backs up the original game bytes first, then installs this mod">${u.scan.ready && !u.scan.all ? 'Install ticked' : 'Install mod'}<//>
       ${showRevert && html`<${Button} kind="gold-line" disabled=${!u.can.revert} onClick=${() => call('mods_revert')}
         title="Puts the stock game files back from Overtime's backup">Revert to stock<//>`}
       <${Button} disabled=${!u.can.cancel} onClick=${() => call('mods_cancel')}>Cancel<//>

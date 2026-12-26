@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.32
+
+### Mods
+- **Scan a mod package and choose what to install.** Works for any `.cimspkg`: Overtime compares it with your original game
+  files and lists what it holds by type, for example jerseys, portraits, goalie masks or ice. Only what you tick is
+  installed. Rosters and ratings start unticked. The scan takes a minute or two, once per package.
+- **"Some files differ from the stock game files" is fixed.** Overtime's own Utah colours and Suite edits, such as centre
+  ice logos, change files a package needs. They no longer block a check, a scan or an install: Overtime looks under them,
+  and takes them off by itself just before the package goes in. The question before the install names them.
+- **Revert works after Suite edits on top of a package.** They are taken off first; before, Revert refused.
+- When something else changed the game files, the message now says what to do.
+- **The Mods and Suite pages are neutral.** Before you choose a package they say little, and they name no particular mod.
+- The Utah team colours stay on when the installed types do not bring team colours of their own, and come back after a
+  Revert. On a hilals or HajDEO build the page tells you to press Apply Utah update again.
+- **A package that cannot be split safely says so,** for example one that deletes game files. It can then only be
+  installed whole.
+- **An unfinished Suite change in one game folder no longer touches another folder** when you press Undo last.
+- When Revert cannot put a file back, it says why, for example that another program has it open.
+- **Install leaves your Suite edits alone when they are not in the way.** Only edits the question names come off, and the
+  message afterwards names them too. They stay on when the install is refused, for example because the game is running.
+- **Undo last never writes an old repair over an installed package.** It asks you to revert the package first.
+- A damaged or hostile package can no longer make the scan fill the memory or the disk.
+
 ## 0.1.31
 
 ### Prospects
