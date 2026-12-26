@@ -3,6 +3,7 @@ game files, and what the messages say when something stops half way."""
 import os
 import pathlib
 import shutil
+import time
 import zlib
 
 import pytest
@@ -634,4 +635,77 @@ def test_a_record_that_planned_more_is_not_replayed_either(app):
     installed = fake_mods.tree_hashes(root / 'game')
     with pytest.raises(SuiteError, match='on the Mods tab first'):
         suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
+    assert fake_mods.tree_hashes(root / 'game') == installed
+
+
+def test_a_clock_set_back_after_the_install_blocks_nothing(app, monkeypatch):
+    root, real = app['root'], time.time
+    stock = fake_mods.tree_hashes(root / 'game')
+    do_import(app)
+    do_check(app)
+    assert go(app)['item']['status'] == 'installed'
+    installed = fake_mods.tree_hashes(root / 'game')
+    with monkeypatch.context() as m:
+        m.setattr(suite_engine.time, 'time', lambda: real() - 3600)
+        own_edit(root, b'later' * 20)
+    suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
+    assert fake_mods.tree_hashes(root / 'game') == installed
+    do_revert(app)
+    assert fake_mods.tree_hashes(root / 'game') == stock
+
+
+class Killed(BaseException):
+    pass
+
+
+@pytest.mark.parametrize('how', ['killed', 'write error'])
+def test_an_edit_that_stopped_between_two_writes_is_cut_back(app, monkeypatch, how):
+    """The .cas is then longer than before but shorter than planned."""
+    root, real, calls = app['root'], suite_engine.append_cas, []
+    stock = fake_mods.tree_hashes(root / 'game')
+
+    def stops(path, data):
+        calls.append(1)
+        if len(calls) == 2:
+            raise Killed() if how == 'killed' else PermissionError('in use')
+        return real(path, data)
+    with monkeypatch.context() as m:
+        m.setattr(suite_engine, 'append_cas', stops)
+        with pytest.raises(Killed if how == 'killed' else SuiteError):
+            own_edit(root, b'logo' * 50)
+    if how == 'killed':
+        assert mods_own.half_done(str(root))
+        suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
+    assert fake_mods.tree_hashes(root / 'game') == stock
+
+
+@pytest.mark.parametrize('newer', ['wrote nothing', 'damaged'])
+def test_the_repair_asked_for_is_one_undo_last_can_do(app, newer):
+    root = app['root']
+    path, _toc = second_table(root)
+    half_on_second(root, path)
+    time.sleep(.02)
+    snap = suite_engine.snapshot(str(root), suite_dir(), 'texture', 'newer')
+    if newer == 'damaged':
+        pathlib.Path(snap['dir'], 'snapshot.json').write_bytes(b'')
+    assert mods_own.half_done(str(root)) == (newer == 'wrote nothing')
+
+
+def test_restore_waits_while_the_install_record_is_busy(app, monkeypatch):
+    root, real = app['root'], open
+    edit_outside(root)
+    do_import(app)
+    do_check(app)
+    assert go(app)['item']['status'] == 'installed'
+    own_edit(root, b'on top' * 20)
+    installed = fake_mods.tree_hashes(root / 'game')
+
+    def busy(path, *a, **k):
+        if str(path).endswith('state.json'):
+            raise PermissionError(13, 'in use')
+        return real(path, *a, **k)
+    with monkeypatch.context() as m:
+        m.setattr('builtins.open', busy)
+        with pytest.raises(SuiteError, match='Try again'):
+            suite_engine.restore_stock(str(root), suite_dir(), processes=lambda: [])
     assert fake_mods.tree_hashes(root / 'game') == installed
