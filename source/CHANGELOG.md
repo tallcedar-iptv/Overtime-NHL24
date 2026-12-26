@@ -18,6 +18,10 @@
   installed whole.
 - **An unfinished Suite change in one game folder no longer touches another folder** when you press Undo last.
 - When Revert cannot put a file back, it says why, for example that another program has it open.
+- **Install leaves your Suite edits alone when they are not in the way.** Only edits the question names come off, and the
+  message afterwards names them too. They stay on when the install is refused, for example because the game is running.
+- **Undo last never writes an old repair over an installed package.** It asks you to revert the package first.
+- A damaged or hostile package can no longer make the scan fill the memory or the disk.
 
 ## 0.1.31
 

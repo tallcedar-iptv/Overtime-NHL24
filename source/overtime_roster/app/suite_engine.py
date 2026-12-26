@@ -44,6 +44,9 @@ MSG_NO_TOC_CAS = 'No TOC or CAS files found.'
 MSG_TOC_CHANGED = 'The TOC changed after Overtime read it. Nothing was changed.'
 MSG_SHORTER_CAS = ("The game's CAS files are shorter than when Overtime changed them, so they cannot be put back "
                    'safely. Nothing was changed.')
+MSG_UNDO_COVERED = ('Something else changed the game files after that unfinished change, so it cannot be put back now. '
+                    'If a mod package is installed, revert it on the Mods tab first, then press Undo last again. '
+                    'Nothing was changed.')
 MSG_NOTHING_UNDO = 'There is nothing to undo for this game folder.'
 MSG_UNDO_CONFLICT = ('The game files changed after that change was applied, so Overtime will not undo it. Undo only '
                      'the newest change.')
@@ -1272,10 +1275,14 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
                     != toc_entry['sha256']:
                 raise _damaged(f'the TOC copy {toc_entry["copy"]} is damaged')
         # CAS shorter refusal first.
+        appends = {suite_common.norm_rel(rel).lower(): rec for rel, rec in (journal.get('appends') or {}).items()}
         for cas in snap.get('cas', []):
-            cur = _current_cas_len(root, cas['rel'])
-            if cur < int(cas['length']):
+            cur, before = _current_cas_len(root, cas['rel']), int(cas['length'])
+            if cur < before:
                 raise SuiteError(MSG_SHORTER_CAS, 'cas_shorter')
+            # longer than this change can have made it: something else, such as a mod package, is on top
+            if cur > int((appends.get(suite_common.norm_rel(cas['rel']).lower()) or {}).get('after') or before):
+                raise SuiteError(MSG_UNDO_COVERED, 'undo_conflict')
         if matches_before(root, snap):
             _write_json_atomic(os.path.join(folder, RESTORED_MARK),
                                {'when': time.time(), 'reason': 'undo', 'outcome': 'nothing-written'})

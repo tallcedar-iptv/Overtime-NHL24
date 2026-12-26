@@ -530,3 +530,28 @@ def test_a_repair_of_another_file_is_never_thrown_away(app, monkeypatch):
     assert mods_own.interrupted(str(root)) and path.read_bytes() != toc
     suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
     assert path.read_bytes() == toc
+
+
+def test_a_kept_record_is_never_replayed_over_an_installed_package(app):
+    """A change to two tables, one outside the package, stopped half way; fresh folders; an install; then Undo last."""
+    root = app['root']
+    path, _toc = second_table(root)
+    shutil.copytree(root / 'game', app['tmp'] / 'fresh')
+    stock = fake_mods.tree_hashes(root / 'game')
+    own_edit(root, b'logo' * 5)
+    snap = suite_engine.snapshot(str(root), suite_dir(), 'texture', 'killed')
+    for table in (root.joinpath(*fm.TOC.split('\\')), path):
+        table.write_bytes(table.read_bytes()[:-1] + b'x')
+    suite_engine._write_journal(snap['dir'], {'schema': 1, 'when': snap['when'], 'toc_written': [fm.TOC, TOC2], 'appends': {}})
+    shutil.rmtree(root / 'game')
+    shutil.copytree(app['tmp'] / 'fresh', root / 'game')
+    do_import(app)
+    do_check(app)
+    s = go(app)
+    assert s['item']['status'] == 'installed', s['message']
+    installed = fake_mods.tree_hashes(root / 'game')
+    with pytest.raises(suite_engine.SuiteError, match='revert it on the Mods tab first'):
+        suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
+    assert fake_mods.tree_hashes(root / 'game') == installed
+    do_revert(app)
+    assert fake_mods.tree_hashes(root / 'game') == stock
