@@ -117,7 +117,7 @@ class _Plan:
         if rel not in self.tocs:
             if _norm(rel) not in self.recs:
                 raise ModsError(MSG_CHANGED)
-            with open(os.path.join(self.root, rel), 'rb') as f:
+            with open(g4._rel_abs(self.root, rel), 'rb') as f:
                 self.tocs[rel] = bytearray(f.read())
         return self.tocs[rel]
 
@@ -160,7 +160,7 @@ class _Plan:
         return self.copies[cas, was]
 
     def read(self, loc):
-        data = self.handles.read_path(os.path.join(self.root, self.cas(loc)), loc[3], loc[4])
+        data = self.handles.read_path(g4._rel_abs(self.root, self.handles.resolve(*loc[:3])), loc[3], loc[4])
         if len(data) != loc[4]:
             raise ModsError(MSG_CHANGED)
         return data
@@ -302,7 +302,7 @@ def _commit(plan, save, say, cancelled):
     for i, (cas, parts) in enumerate(plan.adds.items()):
         rec = plan.recs[cas]
         say(f'Preparing {os.path.basename(cas)}', i / len(plan.adds), f'{i + 1} of {len(plan.adds)} files')
-        digest = _hash_part(os.path.join(root, rec['path']), rec['mod_size'], cancelled)
+        digest = _hash_part(g4._rel_abs(root, rec['path']), rec['mod_size'], cancelled)
         if digest.hexdigest() != rec['mod_sha256']:
             raise ModsError(MSG_CHANGED)
         for part in parts:
@@ -317,7 +317,7 @@ def _commit(plan, save, say, cancelled):
     save()
     for cas, parts in plan.adds.items():
         rec = plan.recs[cas]
-        path = os.path.join(root, rec['path'])
+        path = g4._rel_abs(root, rec['path'])
         with open(path, 'r+b') as f:
             f.seek(rec['base_size'])
             for part in parts:
@@ -327,7 +327,7 @@ def _commit(plan, save, say, cancelled):
             f.truncate(rec['mod_size'])
         durable.flush(path)
     for rel, data in plan.tocs.items():
-        path = os.path.join(root, rel)
+        path = g4._rel_abs(root, rel)
         temp = path + '.overtime-new'
         try:
             with open(temp, 'wb') as f:

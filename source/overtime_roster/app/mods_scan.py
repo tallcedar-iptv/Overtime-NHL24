@@ -154,7 +154,7 @@ class Layers:
         return self.read_stock(loc, size)
 
     def read_stock(self, loc, size=None):
-        path = os.path.join(self.root, g4.cas_rel(self.root, *loc[:3]))
+        path = g4._rel_abs(self.root, g4.cas_rel(self.root, *loc[:3]))
         size = loc[4] if size is None else min(size, loc[4])
         try:
             data = self.stock.read_path(path, loc[3], size)
@@ -177,7 +177,7 @@ def _stream(layers, package_path, wants, digests, compare, say, cancelled):
         todo = sorted(wants.get(cas, {}).items())         # (offset, size)
         i, live, changed = 0, [], []                      # live: [offset, size, bytearray]
         sums, j, open_sums = sorted(digests.get(cas, ())), 0, []      # open_sums: [offset, size, sha1, bytes done]
-        stock = open(os.path.join(layers.root, entry['path']), 'rb') if cas in compare else None
+        stock = open(g4._rel_abs(layers.root, entry['path']), 'rb') if cas in compare else None
         try:
             for off, data in inflate(package_path, entry, halted):
                 end = off + len(data)
@@ -607,7 +607,7 @@ def is_stock_tocs(root, package, under=None):
     for e in package['entries']:
         if e['path'].lower().endswith('.toc') and e['action'] == 'patch':
             try:
-                raw = _table(os.path.join(root, e['path']), e['path'], under)
+                raw = _table(g4._rel_abs(root, e['path']), e['path'], under)
                 if hashlib.sha256(raw).hexdigest() != e['stock_sha256']:
                     return False
             except OSError:
