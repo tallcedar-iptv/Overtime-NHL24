@@ -23,6 +23,21 @@
 - **Undo last never writes an old repair over an installed package.** It asks you to revert the package first.
 - A damaged or hostile package can no longer make the scan fill the memory or the disk.
 
+### Prospects
+Read from a real 0.1.31 Franchise. The changes below have not been checked in the game yet.
+- **Drafted players the game already had now belong to their NHL club,** such as Caleb Desnoyers, Cayden Lindstrom and Brady
+  Martin. Apply Franchise ages first: on real dates they are left alone, and a note says so.
+- **Missing first- and second-round picks are added,** such as Radim Mrtka.
+- **Recent high picks on AHL clubs are no longer rated far too low,** so Franchise is less likely to release them. Ratings
+  are only raised, never lowered.
+- **Recent picks show their real draft** year, club, round and pick, instead of "undrafted".
+- **Nobody is added twice** because his name is spelt two ways, and a prospect never gets the club of a veteran with a
+  similar name.
+- **Arizona's draft picks are Utah's.** Some were left out.
+- A prospect made younger for the draft stays in his draft class when Franchise ages are applied or taken back.
+- Players put back in the draft are listed with their draft class instead of "round 0, pick 0", and the card counts them.
+- The first check reads about 100 more pages from NHL.com, then keeps them for a week.
+
 ## 0.1.31
 
 ### Prospects

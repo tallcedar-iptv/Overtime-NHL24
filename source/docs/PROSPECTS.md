@@ -200,6 +200,18 @@ player search, which lists every player an NHL club holds with that club (about 
 prospect lists and last four drafts. Nothing is kept up by hand. Drafted players the bundled list does not have are
 added and rated on their pick and age. Without a connection the bundled list is used and the card says so.
 
+The club lists leave many picks out. One of the first two rounds who is on none is read from his own NHL.com page
+(`PAGE_ROUNDS`; about 100 pages the first time, kept for a week). ARI is read as UTA (`code`). A player who has played in the
+NHL never lends his club to a prospect with a similar name (`Holders`).
+
+### Drafted players the game already has
+
+`in_game` finds the drafted players in the game's own roster, by birth date and name, and the update writes to their row:
+their club's rights off the NHL and AHL clubs, their real draft on them. Someone who could be two people is left out. When
+NHL.com names no holder, a pick of the last two drafts is his drafting club's; an older one is left alone. This needs a
+roster on Franchise ages; on real dates a note says to check again after they were applied. A recent pick on an AHL club is
+raised to what his pick and age give, and never lowered.
+
 A Franchise club has about 50 places, its NHL and AHL players included, and lets go of the rest itself. So a club
 keeps its best 8 unsigned prospects (`KEEP`, a choice, not measured) and the others go into the 2024 draft.
 

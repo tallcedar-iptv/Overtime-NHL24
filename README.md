@@ -242,6 +242,9 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - **Overtime's own Utah colours and center ice logos no longer block a mod package.** They are taken off by themselves
   before an install.
 - **The Mods and Suite pages say less** and name no particular mod.
+- **More prospects are with their NHL club:** recent picks who were already in the game, such as Caleb Desnoyers, picks who
+  were missing, and Arizona's picks, who are Utah's.
+- **Recent high picks on AHL clubs are rated higher,** and nobody is added twice under two spellings.
 
 ## What's new in 0.1.31
 
