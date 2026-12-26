@@ -4751,6 +4751,8 @@ class SuiteCtl(Part):
             if not installed:
                 return self._refuse('There is nothing to roll back.')
         problem = self._update_root_gate()
+        if not problem and suite_engine.mods_installed_state(root):
+            problem = suite_update.MSG_MODS_PACKAGE
         if problem:
             return self._refuse(problem)
         lines = [root]
