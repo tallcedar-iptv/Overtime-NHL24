@@ -200,9 +200,9 @@ def detect(world, refs):
         return out
     out['offset'] = offset
     # a prospect with the surname, birthday and a like first name of somebody else is a chance match unless he is on real
-    # dates, on the roster's calendar or on the game's
+    # dates, on the roster's calendar or on the game's, or was made younger for his draft class
     for w in prospect_rows - anchor_rows:
-        if rows[w] not in (0, offset, default_offset()) and all(b in seeded.get(w, ()) for b in births[w]):
+        if rows[w] not in (0, offset, default_offset()) and not settled(world, w, out) and all(b in seeded.get(w, ()) for b in births[w]):
             del rows[w], births[w]
     out['prospect_rows'] = prospect_rows & set(rows)
     return out
@@ -269,7 +269,19 @@ def added_shifted(world, w, born):
     return w > MADE_IDS and _update_made(world, w) and 1900 + world.bio(w, DRAFT_YEAR) - int(born[:4]) >= 17
 
 
-def _move(world, w, delta, det):
+def settled(world, w, det):
+    """A draft prospect the prospects update made whose birth date gives exactly the draft class he is in, on another
+    calendar than the measured one: the update made him younger for that class (`prospect_update._class_date`), which can
+    even be his real birth date again. He is where the game needs him and is never moved, until he is on an NHL or AHL
+    club."""
+    if det['rows'].get(w) in (None, default_offset()) or w in det['anchor_rows'] or 1 <= world.club(w) <= 68:
+        return False
+    born = _born(world, w)
+    return bool(born and _update_made(world, w) and _undrafted(world, w)
+                and int(born[:4]) + 18 + (born[5:] > '09-15') == 1900 + world.bio(w, DRAFT_YEAR))
+
+
+def _move(world, w, delta, det, real=False):
     """What moving player `w` back `delta` years (forward when negative) writes: None when his birth date cannot be
     read or he is a historical player, else {'bio', 'before', 'born', 'new_born', 'draft_before', 'blocked'}."""
     try:
@@ -278,7 +290,7 @@ def _move(world, w, delta, det):
         return None
     if born < HISTORIC_BEFORE:
         return None
-    if w not in det['rows'] and added_shifted(world, w, born):
+    if not real and w not in det['rows'] and added_shifted(world, w, born):
         return None                               # already where he should be
     name = f'{world.first(w)} {world.last(w)}'.strip()
     out = {'born': born, 'new_born': None, 'bio': {}, 'before': {}, 'draft_before': None, 'blocked': []}
@@ -348,6 +360,8 @@ def plan(world, offset=None, *, refs=None, dataset=None, assume_current=None, to
         raise EditError(f'The current calendar must be a whole number of years from 0 to {MAX_OFFSET}.')
     changes, blocked, feb29, historic = [], [], [], 0
     for w in sorted(world.named()):
+        if settled(world, w, det):
+            continue
         # the well-known players are on every roster, so another year on one was typed by hand
         own = (known or {}).get(w, None if w in det['anchor_rows'] else det['rows'].get(w))
         goal = target
@@ -443,6 +457,13 @@ def undo_plan(world, **kw):
     return plan(world, 0, **kw)
 
 
+def _born(world, w):
+    try:
+        return players.birth(world, w)
+    except (ValueError, KeyError):
+        return None
+
+
 def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current=None):
     """Run `work(world)` (a roster update, an old-style prospects update) on real dates and put the roster back on its
     calendar afterwards. A player `work` did not change gets back exactly the values he had; one it changed or added
@@ -457,6 +478,8 @@ def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current
     # one whose reference is already matched by a player on the roster's calendar only shares his name and birthday
     known = {(update.norm(world.last(w)), b) for w, k in det['rows'].items() if k == current for b in det['births'][w]}
     for w in sorted(before):
+        if settled(world, w, det):
+            continue
         own = det['rows'].get(w)
         delta = -(current if own is None else own)
         move = _move(world, w, delta, det) if delta else None
@@ -464,6 +487,7 @@ def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current
             moved[w] = (move['before'], move['bio'])
             for tag, value in move['bio'].items():
                 world.set_bio(w, tag, value)
+    still = {w: _born(world, w) for w in before if w not in moved}
     out = work(world)
     repaired = 0
     for w in sorted(world.named()):
@@ -473,13 +497,13 @@ def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current
                 for tag, value in was.items():
                     world.set_bio(w, tag, value)
                 continue
-        elif w in before:
-            if not current or det['rows'].get(w) != 0 or w in det['anchor_rows']:
+        elif w in before and _born(world, w) == still[w]:
+            if not current or det['rows'].get(w) != 0 or w in det['anchor_rows'] or settled(world, w, det):
                 continue
             if any((update.norm(world.last(w)), b) in known for b in det['births'][w]):
                 continue
             repaired += 1
-        move = _move(world, w, current, det)
+        move = _move(world, w, current, det, real=w in still and _born(world, w) != still[w])
         if move is None:
             continue
         if move['blocked']:
@@ -535,7 +559,7 @@ def shift_dataset(dataset, years):
 
 
 def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, offset=None, refs=None,
-                      assume_current=None, today=None, board=None, rights=False):
+                      assume_current=None, today=None, board=None, rights=False, live=None):
     """The prospects update planned for a roster on `offset` (default: the dataset's draft offset). The model rates
     every prospect on his real birth date; the roster gets the shifted one, so existing prospects are matched (never
     added twice) and new ones arrive at their real age. Refuses a roster that is not on `offset` yet."""
@@ -555,12 +579,12 @@ def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, off
         raise EditError(f"Shift the roster to {offset} years back before adding prospects "
                         f"(it is {'not measurable' if current is None else str(current) + ' years back'}).")
     out = prospect_update.preview(world, dataset=dataset, as_of=as_of, birth_shift=-offset, board=board,
-                                  rights=rights)
+                                  rights=rights, live=live)
     out['time_shift'] = offset
     return out
 
 
-def app_prospects_preview(world, csv_folder=None, refs=None, board=None, rights=False):
+def app_prospects_preview(world, csv_folder=None, refs=None, board=None, rights=False, live=None):
     """The Patch tab's prospects Check: the plain preview on a roster on real dates, `prospects_preview` on a
     time-shifted one. Without this a shifted roster's prospects were matched on their real birth dates, so every
     existing prospect was missed and a second copy planned with an unshifted birth date. A roster whose references
@@ -568,14 +592,14 @@ def app_prospects_preview(world, csv_folder=None, refs=None, board=None, rights=
     options (None and False: off)."""
     dataset = prospect_update.load_dataset_with_csv(csv_folder=csv_folder) if csv_folder else None
     if not hasattr(world, 'named'):         # a stand-in without players' dates (tests): nothing to shift
-        return prospect_update.preview(world, dataset=dataset, board=board, rights=rights)
+        return prospect_update.preview(world, dataset=dataset, board=board, rights=rights, live=live)
     if refs is None:
         refs = default_references() if dataset is None else references(dataset)
     det = detect(world, refs)
     if det['offset'] is None and det['matched'] >= MIN_REFERENCES:
         raise _mixed(world, det, 'check prospects again')
     if not det['offset']:
-        out = prospect_update.preview(world, dataset=dataset, board=board, rights=rights)
+        out = prospect_update.preview(world, dataset=dataset, board=board, rights=rights, live=live)
         if det['offset'] == 0:
             years = draft_offset(dataset)
             out['notes'].append(f'This roster has real birth dates, so in the game everybody but these prospects is '
@@ -585,7 +609,7 @@ def app_prospects_preview(world, csv_folder=None, refs=None, board=None, rights=
         from . import prospect_data
         dataset = prospect_data.load_dataset()
     return prospects_preview(world, dataset, refs=refs, assume_current=det['offset'], board=board,
-                             rights=rights)
+                             rights=rights, live=live)
 
 
 def import_prospects(world, plan_or_dataset=None, **kw):

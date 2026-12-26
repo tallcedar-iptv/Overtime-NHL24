@@ -218,6 +218,7 @@ rating the new base. Write it with `save()` as any other edit (backup, read back
 |---|---|---|---|
 | `moves` | on | Puts every real NHL player who is in the game on his NHL club | NHL.com |
 | `create` | on | Makes the real NHL players the game does not have. The overall is estimated from this season's numbers. | NHL.com |
+| `contracts` | on | Gives NHL players, and AHL players under 25 an NHL club holds, who have no contract an estimated one: $900,000, entry level with 1 to 3 seasons by age, two seasons from 25. Contracts that are there stay. | Estimated from age |
 | `releases` | on | Players on an NHL club here but on no real list: to the AHL club that lists them when that is known, else to the free agents. Injured players Daily Faceoff lists with a club stay there. | NHL.com, Daily Faceoff |
 | `numbers` | on | Real jersey numbers | NHL.com |
 | `letters` | on | C and A as worn in each club's last game. A captain who missed it keeps his C. | NHL.com game reports |
@@ -431,7 +432,8 @@ If the power fails between the two renames, the next `list_slots`, `open_slot` o
 
 ## Known limits
 
-- Contracts, salaries and portraits are not exposed.
+- Contracts are only filled in where a player has none (`contracts.py`, an estimate from his age); salaries and portraits
+  are not editable.
 - `CRCValue` holds nine checks. Eight cover one table each and are kept right. The first covers a group of tables in an order
   known for NHL 19 but not for NHL 24; it is left as it was, as the Roster Tool does.
 - "Custom Roster 1 to 15" is NHL 19's list; NHL 24 is assumed to show the same.

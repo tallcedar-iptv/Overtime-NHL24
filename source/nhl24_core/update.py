@@ -15,7 +15,7 @@ import re
 import unicodedata
 from statistics import median
 
-from . import lineups, players
+from . import contracts, lineups, players
 from .errors import EditError
 from .sources import AHL_NAMES, CLUBS, OUT
 from .world import CODES, NUMBERS, ROW_LIMIT, group
@@ -34,6 +34,9 @@ SWITCHES = (
      'AHL list has go to the free agents.', True, 'AHL'),
     ('ahl_create', 'New AHL players', 'Makes the AHL players the game does not have: a few hundred, with estimated '
      'ratings. Needs AHL clubs.', True, 'AHL'),
+    ('contracts', 'Contracts', 'Gives NHL players, and young ones in the AHL, who have no contract an estimated one: '
+     'entry level at $900,000 for the young, two seasons for the others. Without it Franchise makes them free agents '
+     'after a season. Contracts that are there stay.', True, 'Estimated from age'),
     ('ratings', 'Ratings Model',
      'Rewrites every NHL and AHL player in the open roster from real stats using the calibrated ratings model: '
      'MoneyPuck.com + NHL Edge + NHL.com club stats for NHL players, AHL hockeytech stats for AHL players. '
@@ -41,6 +44,7 @@ SWITCHES = (
      'NHL/AHL scope (ECHL, European, junior, legacy, free agents) are left unchanged and counted separately. '
      'A guess from numbers, not EA\'s formula.', False, 'MoneyPuck.com, NHL Edge, NHL.com, AHL'))
 SPARE = (*range(40, 99), *range(10, 40), *range(1, 10))     # the order free numbers are handed out in
+DATED = 6               # years a prospect's birth date in the game can be off his real one
 CAP = 84                # the highest overall given to a player nobody has rated
 NEED = {'F': 12, 'D': 6, 'G': 2}        # the least a club has to dress
 DEFAULTS = {key: default for key, _l, _n, default, _s in SWITCHES}
@@ -86,14 +90,18 @@ class Matcher:
     """The game's players by name and birth date."""
 
     def __init__(self, world):
+        from . import timeshift         # it imports this module
         self.world = world
         self.by_last, self.by_birth, self.info = {}, {}, {}
+        self.dated = set()              # prospects the prospects update gave a birth date of the game's calendar
         for w in world.named():
             f, l = norm(world.first(w)), norm(world.last(w))
             birth = players.birth(world, w)
             self.info[w] = (f, l, birth, world.group(w), world.club(w))
             self.by_last.setdefault(l, []).append(w)
             self.by_birth.setdefault(birth, []).append(w)
+            if not 1 <= world.club(w) <= 68 and timeshift._update_made(world, w):
+                self.dated.add(w)
 
     def score(self, w, real, club):
         """How well a game player fits a real one; None when he is another man."""
@@ -103,6 +111,8 @@ class Matcher:
             return None
         exact, full, first = birth == rb, (f, l) == (rf, rl), same_first(f, rf)
         years = abs(int(birth[:4]) - int(rb[:4])) if len(rb) == 10 else 0
+        if w in self.dated and full and birth[5:] == rb[5:] and years <= DATED:
+            years = 0
         last = l == rl or (len(l) > 5 and len(rl) > 5 and (l.startswith(rl) or rl.startswith(l)))
         if not ((full and years <= 1) or (exact and first and (last or l[:3] == rl[:3])) or (last and first and years <= 1)):
             return None
@@ -259,6 +269,7 @@ class Run:
             else:
                 self.farm[w] = (p, number)
         self.missing, self.farm_missing = missing, farm_missing
+        self._real_dates()
         self._hurt()
         numbers = {NUMBERS[c] for c in self.clubs}
         if self.on['moves']:
@@ -280,12 +291,35 @@ class Run:
         for number in sorted((self.touched | covered) - {0}):
             self._man(number)
         self._settle(numbers | (self.ahl_team_numbers if self.on['ahl'] and self.on['numbers'] else set()))
+        if self.on['contracts']:
+            self._contracts()
         if self.on['ratings']:
             self._ratings()
         if self.on['letters']:
             self._letters()
         self._lines(numbers)
         return self
+
+    def _real_dates(self):
+        """A prospect who has signed: the prospects update gave him the birth date his draft class needs, and he gets
+        his real one back with his years, so that he has his real age and is not made a second time."""
+        world = self.world
+        for w, (p, number) in sorted({**self.farm, **self.place}.items()):
+            old = players.birth(world, w)
+            if w not in self.matcher.dated or p is None or old == p['birth']:
+                continue
+            if not self._go('moves' if number <= 32 else 'ahl', 'birth', w, number, f"Birth date {old} -> {p['birth']}",
+                            reason='He is no longer a draft prospect'):
+                continue
+            year, by = int(p['birth'][:4]), int(p['birth'][:4]) - int(old[:4])
+            players.set_birth(world, w, p['birth'])
+            if world.bio(w, 'vgWu'):
+                for tag in ('YKzW', 'oENT', 'GKKz'):
+                    world.set_bio(w, tag, max(0, min(255, world.bio(w, tag) + by)))
+            else:
+                world.set_bio(w, 'YKzW', 255)
+                world.set_bio(w, 'oENT', year - 1881)
+                world.set_bio(w, 'GKKz', year - 1900 + (27 if int(p['birth'][5:7]) <= 6 else 28))
 
     def _ahl_players(self):
         names = {norm(self.world.team_name(n)): n for n in range(37, 69)}
@@ -585,6 +619,17 @@ class Run:
             for w, n in final.items():
                 if world.bio(w, 'sVRt') != n or world.club_row(w)['sVRt'] != n:
                     world.set_number(w, n)
+
+    def _contracts(self):
+        world, mine = self.world, {NUMBERS[c] for c in self.clubs}
+        for w in sorted(world.at):
+            if contracts.needs(world, w):
+                club = world.club(w) if world.club(w) <= 32 else world.bio(w, 'dbBW')     # in the AHL: whose he is
+                if club not in mine:
+                    continue
+                values, text = contracts.estimate(players.birth(world, w))
+                if self._go('contracts', 'contract', w, club, text):
+                    contracts.write(world, w, values)
 
     def _letters(self):
         world = self.world

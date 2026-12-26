@@ -21,6 +21,13 @@ MCDAVID = '1997-01-13'
 
 
 @pytest.fixture(autouse=True)
+def no_nhl_com(monkeypatch):
+    def offline(*_a):
+        raise core.SyncError('NHL.com could not be read.')
+    monkeypatch.setattr(core.prospect_rights, 'gather', offline)
+
+
+@pytest.fixture(autouse=True)
 def this_season(monkeypatch):
     monkeypatch.setattr(timeshift, 'default_offset', lambda today=None: SHIFT)
 
@@ -309,11 +316,37 @@ def test_the_calendar_is_measured_once_for_each_state(app, monkeypatch):
     assert len(calls) == 3
 
 
+def born_of(change):
+    return change['prospect']['identity']['birth_date']
+
+
+@real
+def test_a_prospect_made_younger_shows_his_real_date_and_is_never_moved(app):
+    move(app)
+    plan = prospect_update.preview(app.roster._world, birth_shift=-SHIFT)
+    plan['changes'] = [c for c in plan['changes'] if c['action'] == 'add' and 'younger' in c['text']]
+    real_births = {(r['first'], r['last'], r['birth'][5:]): r['birth'] for r in timeshift.references(anchors=False)}
+    assert len(plan['changes']) > 50
+    ids = []
+
+    def work(world):
+        ids.extend(prospect_update.apply(world, plan)['ids'])
+        return 'prospects', [], ids
+    app.ctl.edit(lambda r: r._edit('test', work))
+    assert app.view('ages')['calendar'] == 'moved' and check(app)['report']['move'] == 0
+    real_date, w = app.ctl.parts['ages'].births(), app.roster._world
+    wrong = [w.name(i) for i in ids if real_date(i) != real_births.get((w.first(i), w.last(i), stored(app, i)[5:]), real_date(i))]
+    assert len(wrong) <= len(ids) // 20, wrong                      # more than 3 years younger: not measured
+
+
 def prospects_run(app, birth_shift=0, most=None):
     """Prospects added by an edit, on real birth dates (an old-style run) or on the game's calendar. Returns
     {player id: (real birth date, stored birth date)} of those added."""
     plan = prospect_update.preview(app.roster._world, birth_shift=birth_shift)
-    adds = [c for c in plan['changes'] if c['action'] == 'add'][:most]
+    # those made younger for their draft class are not on either calendar: they have a test of their own
+    adds = [c for c in plan['changes'] if c['action'] == 'add' and 'younger' not in c['text']
+            and not (birth_shift == 0 and prospect_update._class_date(born_of(c), 2024) == born_of(c)
+                     and born_of(c) <= '2006-09-15')][:most]
     plan['changes'] = adds
     ids = []
 
@@ -470,7 +503,8 @@ def test_an_edited_prospect_stays_on_his_calendar(app, typed):
     app.settle()
     app.api.prospectupdate_apply()
     app.settle()
-    w = find(app, 'Miguel', 'Marques')
+    cal = app.ctl.parts['ages'].calendar()
+    w = min(w for w in cal.others if w > timeshift.MADE_IDS and w not in cal.placed)      # an undrafted 2027 prospect
     real_date = card(app, w)['values']['birth']
     app.api.roster_apply(w, {'birth': typed} if typed else {'last': 'Markez'})
     want = typed or real_date

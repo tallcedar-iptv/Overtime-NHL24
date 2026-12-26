@@ -302,7 +302,7 @@ def test_a_roster_that_is_today_s_needs_nothing(roster, web):
     u = roster.preview_update()
     over = {c for c in NUMBERS if sum(p['letter'] != '' for p in roster.team(c)['players']) > 3}     # more than may be
     assert u['conflicts'] == []
-    assert [c for c in u['changes'] if c['kind'] not in ('number', 'lines') and not (c['kind'] == 'letter' and c['team'] in over)
+    assert [c for c in u['changes'] if c['kind'] not in ('number', 'lines', 'contract') and not (c['kind'] == 'letter' and c['team'] in over)
             ] == []
     assert all(t['matching'] == t['after'] == t['real'] for t in u['teams']) and len(u['teams']) == 32
     assert not roster.dirty and not roster.can_undo

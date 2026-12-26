@@ -233,7 +233,7 @@ async function saveProspectsTemplates() {
 
 const BOARD_HELP = "Reorders each draft class's own ratings so the players the public rankings put first get the best of them. It adds no potential: the class has the same ratings as before, on other players.";
 const SURER_HELP = 'Up to 32 players per class with strong public rankings get one likelihood step. It never changes a role or an overall.';
-const RIGHTS_HELP = 'Players an NHL club drafted but has not signed stay that club\'s prospects, as in real life, instead of going back into the draft.';
+const RIGHTS_HELP = 'Players an NHL club drafted but has not signed are the prospects of the club that holds them today, trades included, instead of going back into the draft. A club keeps its best 8; the others go into the 2024 draft.';
 
 function BoardOptions({ u, busy }) {
   const b = u.board || {};
@@ -255,12 +255,12 @@ function BoardOptions({ u, busy }) {
 
 const PROSPECTS = [
   { head: 'What it adds', items: [
-    "Adds the bundled, credited draft prospects to the open roster in the game's fixed calendar: each real draft class is written as the game's draft class three years earlier (2027 as 2024, 2028 as 2025, up to 2030 as 2027), and unsigned drafted amateurs join the 2027 class.",
+    "Adds the bundled, credited draft prospects to the open roster in the game's fixed calendar: each real draft class is written as the game's draft class three years earlier (2027 as 2024, 2028 as 2025, up to 2030 as 2027), and drafted players no club keeps join the 2027 class.",
     'Every prospect is put on a club Franchise keeps: their own junior or European club when the game has it, otherwise another one with room. A prospect no such club has room for is left out.',
     'When only a birth year is known, the day is set to 1 July and the list says it is an estimate; with no year either, the prospect is skipped.',
   ] },
   { head: 'How it goes', items: [
-    'No network. Check only compares, Apply makes one edit you can undo, and nothing is written until Save.',
+    'Check reads from NHL.com who holds each drafted player today, so trades are followed. Without a connection it uses the bundled list and says so. Check only compares, Apply makes one edit you can undo, and nothing is written until Save.',
     'Then load this custom roster in NHL 24 under Customize Rosters and start a new Franchise or Season. Existing Franchise saves keep their old draft class.',
     "Run it again on an older prospects save: it moves prospects written under their real year into the game's years and adds team rows to players that were team-0 only.",
   ] },
@@ -270,9 +270,12 @@ const PROSPECTS = [
     "Both change only what the next Check plans. Turn them off and press Check again to go back to the model's own ratings.",
   ] },
   { head: 'Drafted players', items: [
-    'Off by default: a player an NHL club drafted but has not signed goes back into the game\'s 2024 draft, so any club can take him.',
-    'On, he is written as a prospect of the club that drafted him, with his real round and pick and his draft year moved back three years like his birth date. He plays for the same junior or European club either way, no NHL or AHL roster changes, and he is in no draft class.',
-    'It changes only what the next Check plans. Turn it off, press Check again and Apply to put them back in the draft.',
+    'On by default: a player an NHL club drafted but has not signed is a prospect of the club that holds him today, with his real draft, round and pick. He plays for a junior or European club, no NHL or AHL roster changes, and he is in no draft class.',
+    'Each club keeps its best 8. The others go into the game\'s 2024 draft. Drafted players the bundled list does not have are added from NHL.com and rated on their pick and age.',
+    'Off, all of them go into the 2024 draft, so any club can take them.',
+    'In the draft again, a first-round pick gets 3 overall more and is a step surer, a second-rounder gets 2 and a third-rounder 1, unless the ranking order is on.',
+    'Franchise sets the draft class by age. A player who is too old for the 2024 class is made younger, and the list says by how many years.',
+    'It changes only what the next Check plans. Tick or untick it, press Check again and Apply.',
   ] },
   { head: 'Your own prospects', items: [
     'A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, put your own players in place of the example rows (the examples are never added), then add the folder and press Check.',
@@ -320,9 +323,10 @@ function ProspectsCard({ u }) {
           <${Tag} tone=${counts.skip ? 'caution' : ''}>${counts.skip || 0} skipped<//>
           ${meta.board && html`<${Tag} title="Players who carry another player's ratings from their own class">${meta.board.reordered} ordered by public rankings<//>`}
           ${meta.board && meta.board.certainty > 0 && html`<${Tag}>${meta.board.surer} surer first-rounders<//>`}
-          ${meta.rights && html`<${Tag} title="Drafted but unsigned players, written as prospects of the club that drafted them">${meta.rights.kept} kept with their NHL club<//>`}
+          ${meta.rights && html`<${Tag} title="Drafted but unsigned players, written as prospects of the club that holds them today">${meta.rights.kept} kept with their NHL club<//>`}
           ${meta.dataset_id && html`<span class="small-note">${meta.dataset_id}${meta.as_of ? ` · as of ${meta.as_of}` : ''}</span>`}
         </div>`}
+        ${u.checked && (meta.warnings || []).map((text) => html`<${Note} key=${text}>${text}<//>`)}
         ${u.checked && (u.classes || []).length > 0 && html`<div class="gp-prospects-classes">
           ${u.classes.map((x) => html`<div key=${x.year} class="small-note"><b>${x.year} draft</b> (game ${x.game_year}): ${x.add} new, ${x.update} updated, ${x.same} already up to date, ${x.skip} skipped</div>`)}
         </div>`}

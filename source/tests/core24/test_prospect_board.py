@@ -15,7 +15,16 @@ CLASSES = (2027, 2028, 2029, 2030, 2031)
 
 @pytest.fixture(scope='module')
 def entries():
-    return pu.load_plan()['entries']
+    """The model's own ratings: the order starts from them, without the draft-round bump."""
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(pu, 'DRAFT_BUMP', {})
+        return pu.load_plan()['entries']
+
+
+@pytest.fixture(autouse=True)
+def no_bump(monkeypatch, request):
+    if 'probe' not in request.node.name:
+        monkeypatch.setattr(pu, 'DRAFT_BUMP', {})
 
 
 def _multiset(es, cls, group, field=None):
@@ -112,8 +121,9 @@ def test_statistics():
 
 # --- the probe ------------------------------------------------------------------------------------------------------
 @pytest.fixture(scope='module')
-def rows(entries):
-    return [r for r in pb.board_rows(entries) if r['class'] == 2027]
+def rows():
+    """What the game gets with every option off."""
+    return [r for r in pb.board_rows(pu.load_plan()['entries']) if r['class'] == 2027]
 
 
 @pytest.mark.parametrize('truth', sorted(pb.BOARD_KEYS))

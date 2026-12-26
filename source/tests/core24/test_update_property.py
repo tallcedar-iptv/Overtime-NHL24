@@ -13,7 +13,7 @@ from nhl24_core.world import CODES, NUMBERS
 
 SEEDS = int(os.environ.get('OT24_PROPERTY_SEEDS', 60))
 ON = {'moves': True, 'create': True, 'releases': True, 'numbers': True, 'letters': False, 'lines': False, 'ahl': True,
-      'ahl_create': True, 'ratings': False}
+      'ahl_create': True, 'ratings': False, 'contracts': False}
 NHL = [NUMBERS[c] for c in sources.CLUBS]
 AHL = range(37, 69)
 NEED = update.NEED
@@ -26,6 +26,7 @@ class Fake:
     def __init__(self):
         self.player, self.teams = {}, {n: [] for n in (*NHL, *AHL)}
         self.rated = {}
+        self.fields = {'ubPc': {}}
 
     def add(self, position, birth, overall, number=0, jersey=0, first=None, last=None):
         w = len(self.player) + 1

@@ -33,8 +33,9 @@ A drafted, unsigned player the prospects update wrote with its rights option on 
 calendar already, birth date and draft year both, like the rest of that update's players: shifting the roster does not
 move his draft year a second time, and going back to real dates leaves him where the prospects update put him.
 
-No contract-year or rookie-flag field is named in this roster format (`players.BLANK` clears the template's career
-and contract bytes on a new player, and Franchise generates contracts itself), so none is touched. The prospects
+A draft prospect the update made younger for his draft class (`settled`) is not moved either, whatever year he shows.
+
+Contracts hold seasons left, not a year (`contracts.py`), so the shift does not touch them. The prospects
 update's rookie/junior flags do not depend on the year.
 
 Stock undrafted prospects of the real 2024–2026 classes who are not in the prospects dataset (and were not moved to an

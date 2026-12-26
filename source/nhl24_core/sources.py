@@ -33,7 +33,8 @@ FACEOFF = 'https://www.dailyfaceoff.com/teams/{slug}/line-combinations'
 AHL = ('https://lscluster.hockeytech.com/feed/index.php?feed=statviewfeed&key=ccb91f29d6744675&client_code=ahl'
        '&site_id=0&league_id=4&lang=en')      # the key theahl.com's own pages send
 MONEYPUCK = 'https://moneypuck.com/moneypuck/playerData/seasonSummary/{year}/regular/{kind}.csv'
-HOSTS = {u.split('/')[2] for u in (NHL, REPORT, FACEOFF, AHL, MONEYPUCK)}
+SEARCH_HOST = 'search.d3.nhle.com'           # who holds which player (prospect_rights.py)
+HOSTS = {u.split('/')[2] for u in (NHL, REPORT, FACEOFF, AHL, MONEYPUCK)} | {SEARCH_HOST}
 SLUGS = {'ANA': 'anaheim-ducks', 'BOS': 'boston-bruins', 'BUF': 'buffalo-sabres', 'CGY': 'calgary-flames',
          'CAR': 'carolina-hurricanes', 'CHI': 'chicago-blackhawks', 'COL': 'colorado-avalanche',
          'CBJ': 'columbus-blue-jackets', 'DAL': 'dallas-stars', 'DET': 'detroit-red-wings', 'EDM': 'edmonton-oilers',

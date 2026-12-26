@@ -1,16 +1,17 @@
 """Patch tab's optional Prospects update card.
 
-Off by default. Check previews the bundled credited draft-class seed against the open roster (no network, no writes);
+Off by default. Check previews the bundled credited draft-class seed against the open roster (it asks NHL.com who holds the drafted
+players' rights; no writes);
 Apply creates/updates the default-pool prospects in the open roster as one edit for Save/Undo; nothing is saved here.
 The dataset/model and headless game-apply engine live in nhl24_core (prospect_data.py, prospect_model.py,
 prospect_update.py); this part only exposes them in Patch. The draft-board options (off by default) reorder each class's
-own ratings by public rankings (prospect_board.py), and the rights option (off by default) keeps drafted, unsigned
+own ratings by public rankings (prospect_board.py), and the rights option (on by default) keeps drafted, unsigned
 players with their NHL club; they only change what the next Check plans.
 """
 import os
 
 import nhl24_core as core
-from nhl24_core import prospect_board, prospect_data, prospect_update, timeshift
+from nhl24_core import prospect_board, prospect_data, prospect_rights, prospect_update, timeshift
 
 from .registry import Part
 from .shell import friendly_date
@@ -91,9 +92,10 @@ class ProspectUpdateCtl(Part):
         return None
 
     def board(self):
-        """The options the player picked, all off by default: {'order': bool, 'certainty': bool, 'rights': bool}."""
+        """The options the player picked: {'order': bool, 'certainty': bool, 'rights': bool}. The first two are off by
+        default; 'rights' is on (checked in a Franchise on 26 December 2026)."""
         prefs = self._prefs()
-        return {name: bool(prefs.get(f'board_{name}', False)) for name in ('order', 'certainty', 'rights')}
+        return {name: bool(prefs.get(f'board_{name}', name == 'rights')) for name in ('order', 'certainty', 'rights')}
 
     def board_option(self):
         """`prospect_update.load_plan`'s `board` for the options picked, or None when the order is off (then the plan is
@@ -178,11 +180,21 @@ class ProspectUpdateCtl(Part):
         self.problem = ''
 
         def work():
+            live, lost = None, ''
+            try:
+                live = prospect_rights.gather(prospect_rights.target_year())
+            except core.SyncError as e:         # the bundled list alone still works
+                lost = str(e)
             with c.lock:
                 # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
                 plan = timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None,
                                                        **({'board': board} if board else {}),
-                                                       **({'rights': True} if rights else {}))
+                                                       **({'rights': True} if rights else {}),
+                                                       **({'live': live} if live else {}))
+            plan['live'] = bool(live)
+            plan['live_problem'] = lost and (f'{lost} Drafted players are with the club that drafted them, even if they '
+                                             'were traded since. Check again later.')
+            plan['live_notes'] = list((live or {}).get('notes') or [])
             for row in prospect_data.template_example_rows(folder) if folder else []:
                 where, name = row.split(' (', 1)
                 plan['skipped'] = list(plan.get('skipped') or []) + [{
@@ -340,7 +352,8 @@ class ProspectUpdateCtl(Part):
             meta = {'dataset_id': plan.get('dataset_id', ''), 'as_of': plan.get('as_of', ''),
                     'source': plan.get('source', ''), 'target_year': plan.get('target_year', 2027),
                     'draft_classes': plan.get('draft_classes', []), 'board': plan.get('board'),
-                    'rights': plan.get('rights')}
+                    'rights': plan.get('rights'), 'live': bool(plan.get('live')),
+                    'warnings': [x for x in (plan.get('live_problem'), *(plan.get('live_notes') or ())) if x]}
         return {'enabled': enabled, 'roster': roster_name if roster_open else '', 'roster_open': roster_open,
                 'csv_folder': self.csv_folder(), 'board': self.board(),
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,

@@ -40,8 +40,8 @@ Apply and Undo.
   CHL club, else the emptiest European one; European clubs only for players born 2004 or later on the game's
   calendar), plus refilled lines. Never a national team, teams 264-268 or the free agents (Franchise drops
   prospects there), and no team-0 key-only rows. A new prospect no such club has room for is not added; the plan
-  names him. Unsigned drafted amateurs are
-  folded into the 2027 class and therefore also map to game 2024 (unless `rights=True`, see "Rights mode" below); undrafted 2028 prospects map to game 2025, and 2029, 2030 and 2031 to
+  names him. Drafted amateurs no club
+  keeps are folded into the 2027 class and therefore also map to game 2024 (see "Rights mode" below); undrafted 2028 prospects map to game 2025, and 2029, 2030 and 2031 to
   game 2026, 2027 and 2028.
   Existing matching players outside NHL/AHL are updated in place, so re-running the same dataset plans no changes;
   NHL/AHL players are left alone. A prospect with only a birth year is added as born on 1 July and the list says the day is an estimate; one with neither a date nor a year is skipped with a reason.
@@ -125,7 +125,7 @@ and European clubs, no other player's overall changes, and a second Check finds 
 
 `nhl24_core/prospect_board.py`, on the Patch tab's Prospects card as **Order real prospects by public rankings** and
 **Make the strongest first-rounders surer**. Both are off by default; off, the plan is made exactly as before
-(`load_plan(board=None)`; the same plan, byte for byte, as 0.1.29 on the bundled seed).
+(`load_plan(board=None)`).
 
 What it fixes. The model derives role (`QoMA`), likelihood (`mBef`) and current overall from one number, the player's
 place, plus a few hand-set extras that are not monotone in it (+1 overall a year past 19, +1 likelihood for thin
@@ -161,23 +161,23 @@ the key, or says the board did not tell them apart. If every 20+ year old sits f
 has an age discount that reordering cannot fix (the H4 hypothesis); keep the option off then.
 
 With rights mode on, drafted players are in no draft class, so the order neither moves them nor hands their ratings to
-anybody else. Fill in the probe sheet with both options off.
+anybody else. Fill in the probe sheet with all three options off.
 
-## Rights mode (option, off by default)
+## Rights mode (option, on by default since 0.1.31)
 
 **Keep drafted players with their NHL club** on the Prospects card (`board_rights`; `rights=True` of `load_plan`,
 `preview` and the time shift's two previews). It is about players an NHL club drafted but has not signed
 (`drafted_amateur`: 80 on the bundled seed, Letourneau, Hage and Perron among them).
 
-- **Off:** they go back into the game's 2024 draft, as before. The plan is the same, byte for byte.
-- **On:** each is written as a prospect of the club that drafted him, and is in no draft class. He goes to the same
+- **Off:** all of them go into the game's 2024 draft.
+- **On:** each is written as a prospect of the club that holds him today, and is in no draft class. He goes to the same
   junior or European club as with it off. No NHL or AHL roster changes, and nobody is dropped.
 
 | field | written | why |
 |---|---|---|
 | `vgWu`, `ccjU`, `tTfW` | club, round, **overall** pick | his real draft |
 | `YKzW` | real draft year - 3 (2024 -> 2021) | moves as far as his birth date |
-| `dbBW` | the club that drafted him | the club with his rights |
+| `dbBW` | the club that holds him today; without NHL.com, the one that drafted him | the club with his rights |
 | `GowQ` | 1 | meaning unknown; 1 on every rights-held player off the NHL and AHL clubs, 0 on undrafted ones |
 | `BQVU`, `oENT` | 0, draft year + 1 | `BQVU`'s meaning is unknown; the common pattern on those players |
 
@@ -190,9 +190,32 @@ A drafted player whose club the game does not know, or whose draft year, round o
 is left out by name with the reason; the others are applied. Turning the option off and applying again puts the same
 players back in the draft.
 
-**The in-game check (not done yet).** Apply with the option on, save, start a new Franchise. Boston's prospect list
-should show Letourneau, he should not be on the 2024 draft board, and Boston should be able to sign him. Note when the
-game says his rights end. If Franchise ignores `dbBW` on such a player, the option cannot ship.
+**Checked in the game** on 26 December 2026: in a new Franchise 78 of the 79 drafted prospects found kept their NHL
+club, Letourneau on Boston and Nesbitt on Philadelphia among them.
+
+### Who holds whom (`nhl24_core/prospect_rights.py`)
+
+Rights are traded, so the club that drafted a player is not always the one that holds him. Check reads NHL.com's public
+player search, which lists every player an NHL club holds with that club (about 2,000 in one page), and its club
+prospect lists and last four drafts. Nothing is kept up by hand. Drafted players the bundled list does not have are
+added and rated on their pick and age. Without a connection the bundled list is used and the card says so.
+
+A Franchise club has about 50 places, its NHL and AHL players included, and lets go of the rest itself. So a club
+keeps its best 8 unsigned prospects (`KEEP`, a choice, not measured) and the others go into the 2024 draft.
+
+### The draft class is the birth date
+
+Franchise ignores `YKzW` on an undrafted player and works his class out from his birth date: the year he is 18 by 15
+September (2,573 of 2,573 undrafted players of a new Franchise). A prospect older than the first class would be a free
+agent nobody sees, so he is written with his birthday in the year his class needs, and the list says how much younger he
+is. When he signs with an NHL or AHL club the roster update gives him his real date back. The time shift never moves such
+a player.
+
+### The draft-round bump
+
+A drafted player who goes into the draft again gets 3, 2 or 1 overall for round 1, 2 or 3 (`DRAFT_BUMP`), and a
+first-rounder one likelihood step, so that he is not found among the late picks. A design choice, not fitted to anything.
+It is left out while the public-rankings order is on.
 
 ## Next steps
 

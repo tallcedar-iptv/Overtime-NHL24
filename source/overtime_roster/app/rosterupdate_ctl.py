@@ -25,7 +25,8 @@ from .shell import friendly_date
 
 ELSEWHERE = 'Other clubs'
 WORDS = {'moves': 'on the move', 'create': 'new', 'releases': 'leaving', 'numbers': 'numbers', 'letters': 'letters',
-         'lines': 'lines', 'ahl': 'AHL moves', 'ahl_create': 'new in the AHL', 'ratings': 'rating changes'}
+         'lines': 'lines', 'ahl': 'AHL moves', 'ahl_create': 'new in the AHL', 'contracts': 'contracts',
+         'ratings': 'rating changes'}
 
 PLAIN = {'network': "Today's NHL rosters could not be downloaded. Check the internet connection, then try again. Nothing was "
                     'changed.',
