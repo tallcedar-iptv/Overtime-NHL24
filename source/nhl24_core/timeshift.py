@@ -274,7 +274,9 @@ def settled(world, w, det):
     calendar than the measured one: the update made him younger for that class (`prospect_update._class_date`), which can
     even be his real birth date again. He is where the game needs him and is never moved, until he is on an NHL or AHL
     club."""
-    if det['rows'].get(w) in (None, default_offset()) or w in det['anchor_rows'] or 1 <= world.club(w) <= 68:
+    # not measured at all when he was made more than the shift younger (a 2023 draftee born before 15 September is
+    # made four years younger, later than his real date), so no measure is no reason to move him
+    if det['rows'].get(w) == default_offset() or w in det['anchor_rows'] or 1 <= world.club(w) <= 68:
         return False
     born = _born(world, w)
     return bool(born and _update_made(world, w) and _undrafted(world, w)
