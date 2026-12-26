@@ -740,7 +740,7 @@ def _sort(c, package, oodle, say, cancelled):
 
     whole = ''                                              # why this package cannot be split at all
     for path, e in layers.entries.items():
-        there = os.path.isfile(os.path.join(layers.root, e['path']))
+        there = os.path.isfile(g4._rel_abs(layers.root, e['path']))
         if path.endswith('.cas') and there and (e['action'] in ('delete', 'put') or e['mod_size'] < e['stock_size']) \
                 or path.endswith('.toc') and there and e['action'] == 'delete':
             whole = 'the package removes or replaces whole game files, so it can only be installed whole'
