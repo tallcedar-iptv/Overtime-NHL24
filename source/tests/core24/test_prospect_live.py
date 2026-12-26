@@ -79,6 +79,8 @@ def test_a_club_keeps_its_best_and_the_others_go_into_the_draft():
         e['result']['projected_current_ovr'] - e.get('draft_bump', 0) for e in back)
     bio = pu._desired_bio(back[0]['prospect'], back[0]['result'], META)
     assert (bio['YKzW'], bio['dbBW'], bio['vgWu']) == (124, 0, 0)
+    assert pu._draft_text(_world(), back[0]['prospect'], bio, META) == (
+        'draft class 2024 (his NHL club has no place for him)')
 
 
 def test_pages_are_checked():

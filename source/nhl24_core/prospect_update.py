@@ -503,12 +503,13 @@ def _desired_bio(prospect, result, meta):
 
 def _draft_text(world, prospect, desired, meta):
     """What the list says of his draft: the class he is in, or the club that has his rights."""
-    if meta.get('rights') and _is_drafted(prospect):
+    if _keeps_club(prospect, meta.get('rights')):
         draft = prospect['status']['draft']
         by = f" by {world.team_name(desired['vgWu'])}" if desired['dbBW'] != desired['vgWu'] else ''
         return (f"{world.team_name(desired['dbBW'])} prospect (drafted {draft['year']}{by}, round {desired['ccjU']}, "
                 f"pick {desired['tTfW']})")
-    return f"draft class {1900 + desired['YKzW']}"
+    back = ' (his NHL club has no place for him)' if meta.get('rights') and _is_drafted(prospect) else ''
+    return f"draft class {1900 + desired['YKzW']}{back}"
 
 
 def _bio_matches(world, w, desired):
