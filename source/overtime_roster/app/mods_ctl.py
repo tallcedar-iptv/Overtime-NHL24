@@ -974,10 +974,11 @@ class ModsCtl(Part):
                              f"{pcinfo.gb(plan['free_backup'])} on the backup drive.")
         ident = c.shell.ask(f'Install "{snap["name"]}" {snap["version"]}?', lines,
                             [('Install', 'install', 'primary'), ('Cancel', 'cancel', 'plain')],
-                            {'install': lambda: self._run_apply(scan, set(chosen or ()))})
+                            {'install': lambda: self._run_apply(scan, set(chosen or ()), bool(d['check'].get('own')))})
         return {'asked': ident}
 
-    def _run_apply(self, scan=None, chosen=()):
+    def _run_apply(self, scan=None, chosen=(), own=False):
+        """`own`: the question said Overtime's own edits come off first; without that none of them is touched."""
         c = self.ctl
         snapshot = self.package
 
@@ -1008,7 +1009,7 @@ class ModsCtl(Part):
             plan = mods_engine.disk_plan(root, package['entries'], backups_dir)
             if not plan['ok']:
                 raise ModsError(plan['message'], code='disk')
-            off = self._take_off(root)
+            off = self._take_off(root) if own else ''
             try:
                 result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
                                            cancelled=self._stop.is_set, game_problem=gp, **some)
