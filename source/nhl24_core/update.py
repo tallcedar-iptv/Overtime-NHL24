@@ -86,6 +86,24 @@ def same_first(a, b):
             or (len(a) > 3 and len(b) > 3 and a[:4] == b[:4]) or (min(len(a), len(b)) <= 2 and a[0] == b[0]))
 
 
+def swapped(born):
+    """A birth date with day and month the other way round, as one source has it for some players."""
+    return f'{born[:5]}{born[8:]}-{born[5:7]}'
+
+
+def one_man(a, b):
+    """How well two (first name, surname) of players born on the same day fit one man: 2 when the whole name is the same
+    however it is divided, or the surname and one of the given names are (Jozef Viliam and Viliam Kmec); 1 when only the
+    surname and the first letter are (Nikke and Niklas Kokko), which two twins can have as well; else 0."""
+    (af, al), (bf, bl) = a, b
+    if norm(af + al) == norm(bf + bl):
+        return 2
+    if not norm(al) or norm(al) != norm(bl):
+        return 0
+    given = [{norm(x) for x in re.split(r'[\s-]+', first) if len(norm(x)) > 2} for first in (af, bf)]
+    return 2 if given[0] & given[1] else int(norm(af)[:1] == norm(bf)[:1] != '')
+
+
 class Matcher:
     """The game's players by name and birth date."""
 

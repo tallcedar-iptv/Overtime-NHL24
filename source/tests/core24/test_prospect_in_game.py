@@ -1,0 +1,141 @@
+"""Drafted players the game's own roster has already (prospect_rights.in_game): matched without doubt, given their NHL club
+and never made twice or lowered. No page is read: the live data is made up."""
+import collections
+import os
+import shutil
+
+import pytest
+
+from nhl24_core import players, prospect_rights as pr, prospect_update as pu, timeshift as ts
+from nhl24_core.world import CODES, NUMBERS
+from test_prospect_live import _listed, _live, _pick
+from test_prospect_rights import _world
+
+TEAM = [c for c in NUMBERS if 1 <= NUMBERS[c] <= 32]
+
+
+def _found(w, live, back=3):
+    return {i: p['status'] for i, p in pr.in_game(w, live, back).items()}
+
+
+def test_a_drafted_junior_of_the_stock_roster_is_found_by_his_birth_date():
+    w = _world(3)
+    w.add(50, 'New', 'Man', '2004-05-05', club=120, draft=122)
+    w.add(51, 'New', 'Man', '2001-01-09', club=121, draft=119)              # another man of that name
+    live = _live([('New Man', 'SEA', False)], [_listed(1)], {2025: [_pick(4)]})
+    found = pr.in_game(w, live, 3)
+    assert list(found) == [50] and found[50]['row'] == 50
+    status, ident = found[50]['status'], found[50]['identity']
+    assert (status['rights_team'], status['draft']['team'], status['draft']['overall']) == ('SEA', 'UTA', 4)
+    assert ident['birth_date'] == '2007-05-05'
+    w.set_bio(50, 'Kswi', 29)                                               # neither is he, by the date NHL.com lists
+    assert not _found(w, live)
+
+
+def test_without_a_birth_date_only_one_of_the_right_age_will_do():
+    w = _world(3)
+    w.add(50, 'New', 'Man', '2004-05-05', club=120, draft=122)
+    w.add(51, 'New', 'Man', '1977-07-17', club=345, draft=96)               # too old for that draft
+    live = _live([('New Man', 'SEA', False)], (), {2025: [_pick(4)]})
+    assert list(_found(w, live)) == [50]
+    w.add(52, 'New', 'Man', '2004-02-02', club=122, draft=122)              # two could be him: nobody is
+    assert not _found(w, live)
+    del w._bio[52]
+    assert not _found(w, _live([('New Man', 'SEA', False)], (), {2025: [_pick(4)], 2024: [_pick(50)]}))
+
+
+def test_whose_rights_he_is():
+    w = _world(3)
+    w.add(50, 'New', 'Man', '2004-05-05', club=120, draft=122)
+    w.add(51, 'Old', 'Pick', '2003-05-05', club=120, draft=121)
+    live = _live((), (), {2023: [_pick(9, 'Any', 'Body')], 2024: [_pick(5, 'Old', 'Pick')], 2025: [_pick(4, club='ARI')],
+                          2026: [_pick(1, 'Some', 'Body')]})
+    found = _found(w, live)                                                 # NHL.com names nobody
+    assert list(found) == [50] and found[50]['rights_team'] == found[50]['draft']['team'] == 'UTA'      # of the last two drafts
+    page = {**_listed(2, 'Old', 'Pick', '2006-05-05'), 'club': 'BOS'}       # on a club's prospect page
+    assert _found(w, {**live, 'prospects': [page]})[51]['rights_team'] == 'BOS'
+    w.set_bio(50, 'dbBW', 5)                                                # the stock roster says who has him: left alone
+    assert 50 not in _found(w, live)
+
+
+def _stock_plan(names, **options):
+    """A roster on the game's calendar with the stock players `names`, all Seattle's, and the plan for it."""
+    w = _world(3)
+    for i, (first, own) in enumerate(names):
+        w.add(100 + i, first, 'Kraken', '2004-05-05', club=120, draft=122)
+        w.set_rating(100 + i, 'hFLF', own)
+    live = _live([(f'{n} Kraken', 'SEA', False) for n, _o in names], [_listed(i + 1, n, 'Kraken') for i, (n, _o) in enumerate(names)],
+                 {2025: [_pick(1 + 20 * i, n, 'Kraken') for i, (n, _o) in enumerate(names)]})
+    stock = {i: {**p, 'own_overall': w.overall(i)} for i, p in pr.in_game(w, live, 3).items()}
+    return w, stock, pu.load_plan(rights=True, live=live, in_game=stock, clubs=pu._in_game(w), **options)
+
+
+@pytest.mark.parametrize('board', [None, {'certainty': 0}])
+def test_a_clubs_places_go_to_the_best_and_ratings_stay_the_models(board):
+    names = [(f'P{chr(97 + i)}', 50 + i) for i in range(pr.KEEP + 3)]
+    _w, stock, plan = _stock_plan(names, board=board)
+    rows = {e['row']: e for e in plan['entries'] if 'row' in e}
+    assert set(rows) == set(stock) and len(rows) == len(names)              # once each, not a second time as a new player
+    assert sum(e['prospect']['identity']['name'].endswith(' Kraken') for e in plan['entries']) == len(names)
+    assert not any('draft_bump' in e for e in rows.values())
+    assert any(e['prospect']['status'].get('back_in_draft') for e in rows.values())
+    seattle = [e for e in plan['entries'] if pu._keeps_club(e['prospect'], True)
+               and (e['prospect']['status'].get('rights_team') or e['prospect']['status']['draft']['team']) == 'SEA']
+    assert len(seattle) == pr.KEEP
+
+
+def test_on_real_dates_they_wait_for_the_ages():
+    w = _world(0)
+    w.add(50, 'New', 'Man', '2007-05-05', club=120, draft=125)
+    live = _live([('New Man', 'SEA', False)], [_listed(1)], {2025: [_pick(4)]})
+    plan = pu.preview(w, dataset={**pu.load_dataset_with_csv(), 'prospects': []}, rights=True, live=live)
+    assert not plan['changes']
+    assert any(n.startswith("1 drafted player of the game's own roster can get their NHL club once") for n in plan['notes'])
+
+
+# --- on a real roster ----------------------------------------------------------------------------------------------------
+def test_stock_juniors_get_their_club_on_a_real_slot(real_slot, savedata):
+    from nhl24_core import open_slot
+    dst = savedata / os.path.basename(real_slot)
+    shutil.copytree(real_slot, dst)
+    r = open_slot(str(savedata), dst.name)
+    before = bytes(r._world.db)
+    refs = ts.default_references()
+    ts.apply_to_roster(r, 3, prospects=False, assume_current=0, message=lambda out: 'Ages.')
+    w = r._world
+    held = {i: w.bio(i, 'dbBW') for i in w.named() if w.bio(i, 'dbBW')}
+    known = {pu._norm(x['first'] + x['last']) for x in refs}
+    names = collections.Counter(pu._norm(w.name(i)) for i in w.named())
+    free = [i for i in sorted(w.rated) if i <= pu.MADE_IDS and 99 <= w.club(i) < 159 and not w.bio(i, 'dbBW')
+            and ts._undrafted(w, i) and '2003-09-16' <= players.birth(w, i) <= '2004-09-15'
+            and names[pu._norm(w.name(i))] == 1 and pu._norm(w.name(i)) not in known][:40]
+    assert len(free) > 20
+    overall = {i: w.overall(i) for i in w.rated}
+    live = _live([(w.name(i), TEAM[k % 2], False) for k, i in enumerate(free)], (),
+                 {2025: [_pick(k + 1, w.first(i), w.last(i), TEAM[k % 2]) for k, i in enumerate(free)], 2026: [_pick(1, 'No', 'Body')]})
+    people = len(w.at)
+
+    def work(world):
+        res = pu.apply(world, ts.app_prospects_preview(world, rights=True, live=live))
+        assert not res['failed']
+        return 'Prospects.', [], res['ids']
+    r._edit('prospects', work)
+    w = r._world
+    kept, back = [i for i in free if w.bio(i, 'dbBW')], [i for i in free if not w.bio(i, 'dbBW')]
+    assert kept and back and all(w.bio(i, 'dbBW') == NUMBERS[TEAM[k % 2]] for k, i in enumerate(free) if i in kept)
+    for i in kept:
+        assert (w.bio(i, 'YKzW'), CODES[w.bio(i, 'vgWu')], w.bio(i, 'tTfW')) == (122, TEAM[free.index(i) % 2], free.index(i) + 1)
+    for i in back:                                                          # in the 2024 draft by his birth date
+        assert w.bio(i, 'YKzW') == 124 and '2005-09-16' <= players.birth(w, i) <= '2006-09-15'
+    assert all(w.overall(i) >= overall[i] for i in free) and any(w.overall(i) > overall[i] for i in free)
+    assert all(w.bio(i, 'dbBW') == club for i, club in held.items() if pu._norm(w.name(i)) not in known)
+    names = collections.Counter(pu._norm(w.name(i)) for i in w.named())
+    assert len(w.at) > people and all(names[pu._norm(w.name(i))] == 1 for i in free)            # nobody a second time
+    assert not players.franchise_check(w, free)
+    again = ts.app_prospects_preview(w, rights=True, live=live)['counts']
+    assert again['add'] == again['update'] == 0
+    assert not {c['id'] for c in ts.plan(w, 3, refs=refs)['changes']} & set(free)
+    r.undo()
+    r.undo()
+    r._world.flush()
+    assert bytes(r._world.db) == before

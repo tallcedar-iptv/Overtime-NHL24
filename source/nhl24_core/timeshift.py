@@ -579,7 +579,7 @@ def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, off
         raise EditError(f"Shift the roster to {offset} years back before adding prospects "
                         f"(it is {'not measurable' if current is None else str(current) + ' years back'}).")
     out = prospect_update.preview(world, dataset=dataset, as_of=as_of, birth_shift=-offset, board=board,
-                                  rights=rights, live=live)
+                                  rights=rights, live=live, calendar=offset)
     out['time_shift'] = offset
     return out
 

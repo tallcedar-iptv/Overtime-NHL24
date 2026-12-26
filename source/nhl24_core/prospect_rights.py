@@ -3,16 +3,17 @@
 The bundled list knows the club that drafted a player. Rights are traded: Will Zellers (drafted by Colorado) is
 Boston's, Michael Hage (Montreal) is Detroit's. NHL.com's player search lists every player an NHL club holds, with
 that club, in one page, so nothing has to be kept up by hand. Its club prospect lists and draft pages give the birth
-date and the pick of drafted players nobody here has stats for; they are rated on their pick and age only.
+date and the pick of drafted players nobody here has stats for; they are rated on their pick and age only. The same
+pages say who was drafted among the players the game has already (`in_game`).
 
 `gather` reads the pages (sources.Web: cached, HTTPS, the hosts sources.HOSTS names). The rest is pure.
 """
 import collections
 import json
 
-from . import sources, update
+from . import players, sources, update
 from .errors import SyncError
-from .world import NUMBERS
+from .world import CODES, NUMBERS
 
 SEARCH = 'https://search.d3.nhle.com/api/v1/search/player?culture=en-us&limit=25000&q=*&active=true'
 CLUB = sources.NHL + '/prospects/{club}'
@@ -20,6 +21,7 @@ PICKS = sources.NHL + '/draft/picks/{year}/all'
 YEARS = 4                       # drafts looked at for missing players: the last four before the target class
 KEEP = 8                        # unsigned prospects a club keeps; its others go back into the draft (see `overflow`)
 LEAST_PLAYERS, LEAST_CLUBS = 1000, 30
+MOVED = {'ARI': 'UTA'}           # a drafting club that is another one now
 
 
 def parse_holders(raw):
@@ -73,7 +75,7 @@ def gather(target_year, refresh=True):
         notes.append(f"{len(lost)} of NHL.com's {len(jobs)} prospect and draft pages could not be read, so some drafted "
                      'players may be missing. Check again later.')
     good = {k: v for k, v in pages.items() if k not in lost}
-    return {'holders': holders, 'prospects': [p for k, v in good.items() if k[0] == 'club' for p in v],
+    return {'holders': holders, 'prospects': [{**p, 'club': k[1]} for k, v in good.items() if k[0] == 'club' for p in v],
             'picks': {k[1]: v for k, v in good.items() if k[0] == 'year'}, 'saved': web.saved, 'notes': notes}
 
 
@@ -116,13 +118,33 @@ def with_holder(prospect, holders):
     return {**prospect, 'status': {**prospect['status'], 'rights_team': club}} if club else prospect
 
 
-def missing(live, holders, known):
-    """Canonical records of the drafted players a club holds who are not among `known` ({normal name})."""
-    picks = {}
+def _picks(live):
+    """{normal name: [(year, pick)]} of the drafts read."""
+    out = collections.defaultdict(list)
     for year, rows in live['picks'].items():
         for p in rows:
-            picks.setdefault(update.norm(p['first'] + p['last']), []).append((int(year), p))
-    out, seen = [], set()
+            out[update.norm(p['first'] + p['last'])].append((int(year), {**p, 'club': MOVED.get(p['club'], p['club'])}))
+    return out
+
+
+def _record(number, p, side, year, pick, club):
+    """The canonical record of a drafted player: what a page says of him (`p`), his pick and the club that holds him."""
+    return {'prospect_id': number, 'draft_class_year': year,
+            'identity': {'name': f"{p['first']} {p['last']}", 'first_name': p['first'], 'last_name': p['last'],
+                         'birth_date': p['birth'], 'position': side,
+                         'position_group': 'G' if side == 'G' else 'D' if side in ('LD', 'RD') else 'F',
+                         'shoots': p.get('hand') or None, 'height_cm': p.get('height_cm'), 'weight_kg': p.get('weight_kg'),
+                         'nationality': p.get('country') or '', 'hometown': p.get('birthplace') or '', 'external_ids': {}},
+            'status': {'roster_status': 'drafted_amateur', 'include_in_draft_pool_default': True,
+                       'rights_team': club, 'listed_only': True,
+                       'draft': {'status': 'drafted', 'year': year, 'round': pick['round'], 'pick': pick['pick'],
+                                 'overall': pick['overall'], 'team': pick['club']}},
+            'seasons': [], 'rankings': [], 'tournaments': []}
+
+
+def missing(live, holders, known):
+    """Canonical records of the drafted players a club holds who are not among `known` ({normal name})."""
+    picks, out, seen = _picks(live), [], set()
     for p in live['prospects']:
         name, key = f"{p['first']} {p['last']}", update.norm(p['first'] + p['last'])
         mine, club = picks.get(key, ()), holders.club(name)
@@ -131,18 +153,80 @@ def missing(live, holders, known):
         seen.add(key)
         year, pick = mine[0]
         side = {'C': 'C', 'L': 'LW', 'R': 'RW', 'G': 'G', 'D': 'RD' if p['hand'] == 'R' else 'LD'}[p['position']]
-        out.append({'prospect_id': f"nhl-{p['nhl']}", 'draft_class_year': year,
-                    'identity': {'name': name, 'first_name': p['first'], 'last_name': p['last'],
-                                 'birth_date': p['birth'], 'position': side,
-                                 'position_group': {'G': 'G', 'D': 'D'}.get(p['position'], 'F'),
-                                 'shoots': p['hand'] or None, 'height_cm': p['height_cm'], 'weight_kg': p['weight_kg'],
-                                 'nationality': p['country'], 'hometown': p['birthplace'], 'external_ids': {}},
-                    'status': {'roster_status': 'drafted_amateur', 'include_in_draft_pool_default': True,
-                               'rights_team': club, 'listed_only': True,
-                               'draft': {'status': 'drafted', 'year': year, 'round': pick['round'], 'pick': pick['pick'],
-                                         'overall': pick['overall'], 'team': pick['club']}},
-                    'seasons': [], 'rankings': [], 'tournaments': []})
+        out.append(_record(f"nhl-{p['nhl']}", p, side, year, pick, club))
     return out
+
+
+def _of_age(born, year):
+    """Whether one born on `born` could be picked in the draft of `year`: 18 by 15 September, and not long past it."""
+    return 18 <= year - int(born[:4]) - (born[5:] > '09-15') <= 22
+
+
+def in_game(world, live, back):
+    """{player id: canonical record, with 'row': player id} of the drafted players who are in the game already, on a
+    roster whose birth dates are `back` years before the real ones. Off the NHL and AHL clubs only players of the stock
+    roster nobody holds, or whom the update has given their club, and whose rights an NHL club has today.
+
+    A birth date NHL.com lists decides, whatever way the first name is spelt. Without one it takes the only pick and the
+    only player of that name, of an age to be picked in that draft and, on an NHL or AHL club, with the club that drafted
+    or holds him. Whoever could be two people is left out."""
+    from . import prospect_data, prospect_update, timeshift
+    holders, pages, births = Holders(live['holders']), collections.defaultdict(list), {}
+    by_name, by_day = collections.defaultdict(list), collections.defaultdict(list)
+    for p in live['prospects']:
+        pages[update.norm(p['first'] + p['last'])].append(p)
+    for w in world.named():
+        if w in world.rated:
+            births[w] = players.birth(world, w)
+            by_name[update.norm(world.first(w) + world.last(w))].append(w)
+            by_day[births[w][5:]].append(w)
+    on_club = lambda w: 1 <= world.club(w) <= 68
+    # one the update put into the game's draft was made younger for it (prospect_update._class_date)
+    younger = lambda w: timeshift._undrafted(world, w) and timeshift._update_made(world, w)
+
+    def is_he(w, p, born):
+        same = update.norm(world.first(w) + world.last(w)) == update.norm(p['first'] + p['last'])
+        if births[w] == update.swapped(born):
+            return same
+        return (births[w] == born or births[w][5:] == born[5:] and births[w] > born and younger(w)) and (
+            same or prospect_data.same_person_names(p['first'], p['last'], world.first(w), world.last(w))
+            or update.one_man((p['first'], p['last']), (world.first(w), world.last(w))) == 2)
+    out, twice = {}, set()
+    for key, mine in _picks(live).items():
+        listed = pages.get(key, ())
+        if len(mine) != 1 or len({p['birth'] for p in listed}) > 1:
+            continue
+        (year, pick), p = mine[0], listed[0] if listed else None
+        club = holders.club(f"{pick['first']} {pick['last']}") or (p or {}).get('club') or (
+            pick['club'] if year >= max(map(int, live['picks'])) - 1 else '')      # two drafts back his rights can have lapsed
+        if p:
+            if not _of_age(p['birth'], year):
+                continue
+            born = timeshift.shift_date(p['birth'], -back)
+            found = [w for day in {born[5:], update.swapped(born)[5:]} for w in by_day.get(day, ()) if is_he(w, p, born)]
+            found = [w for w in found if on_club(w)] or found       # in the game twice: the one who plays there is he
+        else:
+            found = [w for w in by_name.get(key, ())
+                     if _of_age(timeshift.shift_date(births[w], back), year) or younger(w)]
+        if len(found) != 1:
+            continue
+        w = found[0]
+        if on_club(w):
+            of = CODES.get(world.club(w) if world.club(w) <= 32 else world.bio(w, 'dbBW'))
+            if not p and of not in (club, pick['club']):
+                continue
+        elif w > prospect_update.MADE_IDS or not club or not timeshift._rights_made(world, w) and (
+                world.bio(w, 'dbBW') or not timeshift._undrafted(world, w)):
+            continue
+        real = p['birth'] if p else timeshift.shift_date(births[w], back)
+        if not _of_age(real, year):                                 # made younger, and nobody lists his birth date
+            real = f"{year - 18 - (real[5:] > '09-15')}{real[4:]}"
+        if w in out:
+            twice.add(w)
+        page = p or {'first': pick['first'], 'last': pick['last']}
+        number = f"nhl-{p['nhl']}" if p else f"pick-{year}-{pick['overall']}"
+        out[w] = {**_record(number, {**page, 'birth': real}, world.position(w), year, pick, club), 'row': w}
+    return {w: r for w, r in out.items() if w not in twice}
 
 
 def overflow(entries, keep=KEEP):
@@ -154,7 +238,7 @@ def overflow(entries, keep=KEEP):
         clubs[status.get('rights_team') or (status.get('draft') or {}).get('team')].append(e)
     out = set()
     for rows in clubs.values():
-        rows.sort(key=lambda e: (-int(e['result']['projected_current_ovr']),
+        rows.sort(key=lambda e: (-max(int(e['result']['projected_current_ovr']), e.get('own_overall') or 0),
                                  int((e['prospect']['status'].get('draft') or {}).get('overall') or 999),
                                  str(e['prospect'].get('prospect_id'))))
         out.update(id(e) for e in rows[keep:])
