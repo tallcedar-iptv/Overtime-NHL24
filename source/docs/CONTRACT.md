@@ -15,7 +15,7 @@ with the same class names looks the same at once.
 | **Roster** | `roster_ctl.py`, `roster_check.py`, `roster_trial.py`, `trade_ctl.py`, `newplayer_ctl.py`, `sheets_ctl.py`, `sheets_xlsx.py`, `session.py`, `save_ctl.py`, `myedits.py`, `teamlook.py` | `js/tabs/roster.js`, `js/tabs/roster-*.js`, `js/savebar.js`, `css/tabs/roster.css` |
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
-| **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_engine.py` | `js/tabs/mods.js`, `css/tabs/mods.css` (prefix `md-`) |
+| **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_engine.py`, `mods_scan.py`, `mods_part.py` | `js/tabs/mods.js`, `css/tabs/mods.css` (prefix `md-`) |
 | **Suite** (`docs/CONTRACT.md` "Suite") | `suite_ctl.py`, `suite_*.py`, `mods_pkg.py` | `js/tabs/suite.js`, `js/tabs/suite-*.js`, `css/tabs/suite.css` (prefix `cm-`) |
 | **Performance overlay (F9)** | reserved: the new package `overtime_roster/perf/`, and `overtime_roster/hud/` | its switch goes on Setup, through Setup's builder |
 | **About: app updates** | `update_ctl.py` | `js/shell.js` (AboutWindow), `css/app.css` |
@@ -289,7 +289,8 @@ date, or takes one, goes through the part: `ctl.parts['ages'].calendar()` (`Cale
 ## Mods
 
 Settings key `mods`: `{package: '<abs path to .cimspkg>'}` (path only; no package content or hashes).
-Folders: `backups/mods` (Overtime's own mod backups), `mods/imports` (validated manifest snapshots), `cache/mods` (hash-check cache).
+Folders: `backups/mods` (Overtime's own mod backups), `mods/imports` (validated manifest snapshots), `cache/mods` (hash-check cache,
+and `scan-<package hash>.json.gz`, the last 8 scans).
 Overtime never reads, modifies or deletes Centre Ice's `user\cims_mod_backup` (its presence only blocks Apply with a note).
 Mods is a non-team tab after Strategy (no rail, no Save bar); Ctrl+1..6, Q/E and L1/R1 cycle through it; Ctrl+S and Alt+Up/Down stay team tabs only.
 The package reader (`mods_pkg.py`) validates the local `CIMSPKG1` container strictly (magic, manifest schema, safe paths,
@@ -300,6 +301,23 @@ Credit: "Centre Ice Mods" for the rating model and the `.cimspkg` format/engine 
 reimplementation and ships no Centre Ice code, binaries, `.cimspkg` payloads or game files; the two scorebug style movies
 are bundled and credited in `NOTICE.md`. Tests use synthetic packages and temp fake
 game trees (`tests/fake_mods.py`); no live `S:/`, no 17 GB package.
+**Scan** (`mods_scan.py`, read only) works for any `.cimspkg` and names none. It rebuilds the package's `.toc` files in
+memory, compares every bundle, chunk and loose file with the stock game, streams the package once (4 threads; only the
+pieces it needs are kept, in a temporary file) and sorts what changed into types by the game's own folders
+(`suite_texcat.classify`). It refuses when the game's `.toc` files are not the stock ones the package names, and says so when
+Overtime's Utah colours are why. The result is kept by package hash: that hash covers the stock hashes too. A type is
+**locked** (always installed, with the reason) when its originals cannot be proven intact: the package writes over them,
+rebuilt how they are stored, or shares them with another type. `OFF` types (rosters, Other) start unticked. Other holds
+what no folder or owner explains; it is never guessed.
+**Install by type** (`mods_part.py`): the package is installed whole by the engine, whose `finish` hook then points each
+changed thing of an unticked type back at its original bytes, before the backup is marked installed. It writes only at the
+end of `.cas` files the package changed, and to `.toc` files (backed up whole in this mode). `state.json` records both
+the package's and the final size and hash before the first byte changes, so Revert works after a stop at any point. Then
+everything unticked is read back from the disk and must equal the original. New things of an unticked type stay in the
+files unused. Databases: with rosters unticked, `art_db` starts from the stock database and copies only the ticked types'
+art (jersey list, team gear and colours, team and arena details, a goalie's mask and gear and missing portraits by name and
+birth year); ratings and Franchise settings in the teams table stay stock. With everything ticked, or without a scan, the
+install is the package as made. While a package is installed, Overtime does not apply the Utah colours to that game.
 The Mods page is ordered 1 Mod package -> 2 Game / Check game -> 3 Changes. A fresh confirmed check shows Game checked and
 disables repeated checking until the package or a target file's stat signature changes; suite apply never triggers a
 mod check. After a successful Install or Revert, `ModsCtl` calls `SuiteCtl.on_mods_changed(action)`: Suite clears cached

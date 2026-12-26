@@ -300,12 +300,10 @@ def test_mods_invalid_candidate_folder_message(tmp_path, monkeypatch):
 def test_mods_slice_can_flags_statuses(app, tmp_path):
     ctl, api, root, p = app['ctl'], app['api'], app['root'], app['p']
     s = view(ctl)
-    assert set(s['can']) == {'pick', 'check', 'apply', 'revert', 'cancel'}
+    assert set(s['can']) == {'pick', 'check', 'apply', 'revert', 'cancel', 'scan'}
     assert s['item']['status'] == 'no-package' and s['can']['pick'] and not s['can']['check']
-    assert s['item']['features'] and all(set(f) == {'id', 'text'} for f in s['item']['features'])
-    assert s['item']['components'] == [] and s['item']['selectable'] is False
-    assert s['item']['note'] == 'Nothing in this package can be chosen separately.'
-    assert s['item']['features'][0]['text'].startswith('Rosters as of December 14, 2026')
+    assert s['scan'] == {'ready': False, 'types': [], 'problem': '', 'all': False, 'expected': '', 'installed': False}
+    assert s['can']['scan'] is False
     do_import(app)
     s = view(ctl)
     assert s['item']['status'] == 'unknown' and s['can']['check'] and not s['can']['apply']

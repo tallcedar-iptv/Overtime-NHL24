@@ -22,13 +22,13 @@ APP_CSS = WEB / 'css' / 'app.css'
 SHELL_JS = WEB / 'js' / 'shell.js'
 
 
-def test_registry_has_mods_part_slice_and_seven_calls():
+def test_registry_has_mods_part_slice_and_nine_calls():
     slices = registry.slices()
     assert slices.get('mods') == 'mods'
     assert len(slices) == len(registry.slices())          # no slice claimed twice (attach raises otherwise)
     mod_keys = {k for k, _m in registry.calls().items() if k.startswith('mods')}
     assert mod_keys == {'mods_pick', 'mods_import', 'mods_check', 'mods_apply', 'mods_revert', 'mods_cancel',
-                        'mods_open_backup'}
+                        'mods_open_backup', 'mods_scan', 'mods_choose'}
     parts = {key: (module, name) for key, module, name in registry.PARTS}
     assert parts['mods'] == ('mods_ctl', 'ModsCtl')
     classes = dict(registry.part_classes())
@@ -52,30 +52,26 @@ def test_tabs_order_labels_and_shortcuts():
     assert app_main.missing_files() == []
 
 
-def test_mods_js_uses_its_slice_and_calls_and_has_no_team_or_toggles():
+def test_mods_js_uses_its_slice_and_calls_and_names_no_package():
     text = MODS_JS.read_text(encoding='utf-8')
     assert "useSlice('mods')" in text
     calls = set(re.findall(r"\bcall\('(\w+)'", text))
     assert calls and all(c.startswith('mods_') for c in calls)
     assert calls <= {'mods_pick', 'mods_import', 'mods_check', 'mods_apply', 'mods_revert', 'mods_cancel',
-                     'mods_open_backup'}
+                     'mods_open_backup', 'mods_scan', 'mods_choose'}
     code = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
     code = '\n'.join(line for line in code.splitlines() if not line.strip().startswith('//'))
     assert not re.search(r'\bteam\s*[:=]', code)
     assert 'export default function Mods' in text and 'export const tip' in text
     assert 'export const enter' not in text
-    assert 'Included in this package — cannot be selected separately' in text
-    assert 'Nothing in this package can be chosen separately.' in text
-    assert 'This package changes game data (rosters, lines, captains, goalie masks and gear).' in text
+    assert "call('mods_scan')" in text and "call('mods_choose', t.id, on)" in text and 's.types.map' in text
+    assert 'cannot be selected separately' not in text and '2026' not in text       # the list comes from the scan
     assert 'Scorebug and other tools are in the Suite tab and need no mod package.' in text
     assert "Scorebug style movies are included with Overtime; no CenterIceModdingSuite.exe is needed." in text
     assert 'Game checked' in text and 'Suite synced to the current game files.' in text
     assert "call('mods_check')" in text and text.count("call('mods_check')") == 1
     assert text.index('<${PackageCard}') < text.index('<${GameCard}') < text.index('<${ChangesCard}')
-    for bad in ('Checkbox', 'Toggle', 'role="switch"', 'role="checkbox"', 'type="checkbox"', 'type=checkbox',
-                'role=\'switch\'', 'role=\'checkbox\''):
-        assert bad not in text, bad
-    assert 'Toggle' not in text and 'Checkbox' not in text
+    assert 'Toggle' not in text and 'role="checkbox"' not in text                    # ui.js has the checkbox
     assert 'useSlice(\'status\')' not in text
 
 
@@ -96,7 +92,7 @@ def test_mods_css_is_scoped_tokens_only_and_no_blur():
     text = MODS_CSS.read_text(encoding='utf-8')
     assert 'backdrop-filter' not in text
     assert 'style=' not in text
-    assert '.tab-mods' in text and '.md-features' in text and '.md-status' in text and '.md-buttons' in text
+    assert '.tab-mods' in text and '.md-types' in text and '.md-status' in text and '.md-buttons' in text
     assert not re.search(r'#[0-9a-fA-F]{3,8}\b', text)
     assert re.search(r'rgba?\(', text) is None
     # every selector piece is under .tab-mods (or the .compact wrapper around .tab-mods)

@@ -15,8 +15,10 @@
 .tab-mods .md-item { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 9px 13px; background: var(--tile);
   box-shadow: inset 3px 0 0 var(--metal-flat); }
 .tab-mods .md-item-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14.5px; color: var(--text); }
-.tab-mods .md-features { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--text-soft); }
-.tab-mods .md-features li + li { margin-top: 2px; }
+.tab-mods .md-types { display: flex; flex-direction: column; gap: 4px; }
+.tab-mods .md-type { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; font-size: 13.5px; }
+.tab-mods .md-type .md-note { grid-column: 1 / -1; }
+.tab-mods .md-count { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tab-mods .md-status { padding: 8px 10px; background: var(--tile); font-size: 14px; font-weight: 600; line-height: 1.4;
   color: var(--text); box-shadow: inset 3px 0 0 var(--text-off); }
 .tab-mods .md-status.good { color: var(--good); box-shadow: inset 3px 0 0 var(--good); }
@@ -31,7 +33,7 @@
 @media (max-width: 1100px) {
   .tab-mods .columns.md { grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr); }
   .tab-mods .md-body { gap: 7px; }
-  .tab-mods .md-features { font-size: 12.5px; }
+  .tab-mods .md-type { font-size: 13px; }
 }
 @media (max-width: 900px), (max-height: 600px) {
   .tab-mods .columns.md { grid-template-columns: minmax(0, 1fr); }

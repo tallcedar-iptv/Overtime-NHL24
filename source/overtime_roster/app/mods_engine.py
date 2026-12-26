@@ -840,6 +840,11 @@ def find_states(root, backups_dir):
     return {'states': states, 'problems': problems}
 
 
+def has_backup(root):
+    """True when Overtime has a mod package installed (or half installed) in this game folder."""
+    return bool(find_states(root, paths.app_path(paths.BACKUPS, 'mods'))['states'])
+
+
 # --- apply / rollback / revert -----------------------------------------------------------------------------------------
 def _write_ranges_from_inflate(package_path, entry, temp_f, cancelled):
     path = entry['path']
@@ -1024,7 +1029,10 @@ def _stock_mismatch_message(snapshot, problems):
             + f'\nThis mod needs: {requires}')
 
 
-def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, game_problem=None, hash_file=None):
+def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, game_problem=None, hash_file=None,
+          skip=(), finish=None):
+    """Installs the package. `skip` leaves out whole files (lower-case paths); `finish(state, save)` runs before the
+    backup is marked installed and may change installed files further (mods_part): then each .toc is backed up whole."""
     say = report or (lambda text, progress=None, amount='': None)
     is_cancelled = cancelled or (lambda: False)
     hashfn = _pick_hash(hash_file)
@@ -1090,6 +1098,7 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
         raise ModsError(msg)
     if is_cancelled():
         raise Cancelled('Cancelled. Nothing was changed.')
+    entries = [e for e in entries if e['path'].replace('/', '\\').lower() not in skip]
 
     backup_dir = None
     data_path = None
@@ -1158,7 +1167,8 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
                 spans.append((0, stock_size_rec))
             else:
                 eff_action = 'patch'
-                spans = _saved_spans_for_patch(entry)
+                whole = finish is not None and entry['path'].lower().endswith('.toc')
+                spans = [(0, stock_size_rec)] if whole and stock_size_rec else _saved_spans_for_patch(entry)
             saved = []
             try:
                 data_f = open(data_path, 'ab')
@@ -1215,6 +1225,9 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
             except BaseException:
                 _remove_temp(temp)
                 raise
+        if finish is not None:
+            finish(state, lambda: _write_state(backup_dir, state))
+            state['left_out'] = len(package['entries']) - len(entries)
         state['status'] = 'installed'
         _write_state(backup_dir, state)
         return {'files': total, 'backup_dir': backup_dir, 'backed_up_bytes': total_backed,
@@ -1259,6 +1272,23 @@ def _incomplete_backup_paths(state, backup_dir):
             if data_size < need:
                 bad.append(rec['path'])
     return bad
+
+
+def _is_base(target, rec, cancelled):
+    """True for a file an install by type was stopped in: the package's file, with or without some bytes after it."""
+    base, sha = rec.get('base_size'), rec.get('base_sha256')
+    if type(base) is not int or not isinstance(sha, str) or not base <= os.path.getsize(target) <= rec['mod_size']:
+        return False
+    digest = hashlib.sha256()
+    with open(target, 'rb') as f:
+        left = base
+        while left > 0:
+            if cancelled():
+                raise Cancelled('Cancelled.')
+            data = f.read(min(BUFF, left))
+            digest.update(data)
+            left -= len(data)
+    return digest.hexdigest() == sha
 
 
 def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem=None, hash_file=None):
@@ -1331,6 +1361,8 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
                 else:
                     ok = os.path.getsize(target) == rec['stock_size'] \
                         and _call_hash(hashfn, target, is_cancelled) == rec['stock_sha256']
+            if not ok and action != 'delete' and exists:
+                ok = _is_base(target, rec, is_cancelled)
             if not ok:
                 conflicts.append(rec['path'])
     except Cancelled:

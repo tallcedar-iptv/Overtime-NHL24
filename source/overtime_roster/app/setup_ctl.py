@@ -1159,7 +1159,9 @@ class SetupCtl(Part):
         if (state.get('state') == 'problem' and state.get('problem_root')
                 and os.path.normcase(os.path.abspath(str(state['problem_root']))) == os.path.normcase(root)):
             return False
-        from . import suite_engine
+        from . import mods_engine, suite_engine
+        if mods_engine.has_backup(root):
+            return False        # a mod package set this game's colours; its Revert needs the files as it left them
         try:
             facts = suite_engine.game_facts(root)
         except Exception:  # noqa: BLE001
@@ -1173,7 +1175,7 @@ class SetupCtl(Part):
         root = self._utah_game_root() if root is None else root
         if not root:
             return {'state': 'skipped', 'root': '', 'problem': ''}
-        from . import suite_engine, suite_gen4b, suite_oodle, utah_colours
+        from . import mods_engine, suite_engine, suite_gen4b, suite_oodle, utah_colours
         try:
             facts = suite_engine.game_facts(root)
         except SuiteError as err:
@@ -1186,6 +1188,11 @@ class SetupCtl(Part):
         if not facts.get('update_present'):
             # A game without the 01.60 update has no patch layer to recolour: a plain note, not a warning.
             why = 'Utah team colours need the 01.60 update (game-UPDATE folder), which this game does not have.'
+            c.host.log(f'Utah colours: {why}')
+            return {'state': 'noupdate', 'root': root, 'note': why}
+        if mods_engine.has_backup(root):
+            # The package was made for the original colours, and its Revert needs the files as it left them.
+            why = 'A mod package is installed in this game, so the Utah colours were left as it set them.'
             c.host.log(f'Utah colours: {why}')
             return {'state': 'noupdate', 'root': root, 'note': why}
         if not facts.get('writable'):

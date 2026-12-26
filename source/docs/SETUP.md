@@ -267,11 +267,19 @@ the written hash, rolls back on failure and reverts cleanly. It never reads, cha
 `user\cims_mod_backup`; if that backup exists, Apply is refused so Centre Ice's own Uninstall stays intact. A backup left
 by an interrupted install or a corrupt backup is reported and left alone, never silently rewritten.
 
-Every package carries one whole item in the current format (no per-feature selection). The Mods page is ordered
+**Scan package** compares the package with your original game files and lists what is in it, by type (jerseys, masks,
+portraits, ice, text, sound, rosters and so on). It works for any `.cimspkg` and changes nothing. A large package takes a
+minute or two, once; the result is remembered. Tick the types you want: rosters and ratings, and Other, start unticked.
+What you leave unticked stays as in the original game. To change your choice later, revert and install again. If the scan
+says the game files are not original, Overtime's Utah colours may be why: press **Restore stock Utah files** on Setup first.
+Without a scan the whole package is installed. A roster you saved before keeps its old jersey list: save a new custom
+roster in the game after installing jerseys.
+
+The Mods page is ordered
 **1 Mod package -> 2 Game / Check game -> 3 Changes**. Once a fresh check confirms the game matches stock, the button
 reads Game checked and is disabled until the package or a game file changes. Installing or reverting a package
 automatically syncs the Suite tab (its cached game facts/index/slots are cleared and the Suite Game page shows the
-synced state). The `.cimspkg` package only changes game data (rosters, lines, captains, goalie masks/gear); Scorebug and
+synced state). Scorebug and
 the other Suite tools are in the Suite tab and need no package. The ESPN+ and NHL on Prime Video scorebug style movies
 are included with Overtime, so Scorebug works out of the box without `CenterIceModdingSuite.exe`; an optional style
 folder, Centre Ice suite files or the game's own files can override them.

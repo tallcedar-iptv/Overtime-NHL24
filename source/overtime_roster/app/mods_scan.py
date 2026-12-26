@@ -1,0 +1,816 @@
+"""What a `.cimspkg` really contains: a read-only comparison of the package with the user's own stock game files.
+
+Nothing here knows any particular package. The package's `.toc` files are rebuilt in memory (stock bytes plus the
+package's ranges) and compared with the game's; everything they point at in the package's own bytes is then listed by
+type. The package's data is read once as a stream: only the small pieces the comparison needs are kept, in a temporary
+file, so a package that would unpack to tens of gigabytes needs a few hundred megabytes. docs/CONTRACT.md "Mods".
+"""
+import bisect
+import collections
+import concurrent.futures
+import hashlib
+import os
+import struct
+import tempfile
+import threading
+import time
+import unicodedata
+import zlib
+
+from . import suite_gen4b as g4
+from . import suite_legacy, suite_t3db, suite_texcat, suite_texture
+from .mods_engine import Cancelled
+from .mods_pkg import ModsError
+from .suite_common import OodleMissing, SuiteError
+
+WORKERS = 4                         # package files unpacked at once (threads: zlib works outside Python's lock)
+READ = 4 << 20                      # compressed bytes read at a time
+HEAD = 512                          # bytes kept of each new asset: enough for a texture's header
+TEXTURE = 0x6BDE20BA                # the res type of a texture
+SPEED = 330e6                       # unpacked bytes a second, all workers together; only for the expected time
+
+
+def _norm(rel):
+    return str(rel).replace('/', '\\').lower()
+
+
+def _loc(entry):
+    return entry['patch'], entry['catalog'], entry['cas'], entry['offset'], entry['size']
+
+
+def _damaged(path):
+    return ModsError(f'This mod package is damaged: its file data for {path} is not valid.', code='damaged')
+
+
+def inflate(package_path, entry, cancelled=None):
+    """The unpacked bytes of one package file, in order: yields (offset in the finished file, bytes)."""
+    ranges, at, done, total = entry['ranges'], 0, 0, 0
+    d = zlib.decompressobj(-15)
+    left = entry['blob_length']
+    with open(package_path, 'rb') as f:
+        f.seek(entry['blob_offset'])
+        while left > 0 or not d.eof:
+            if cancelled and cancelled():
+                raise Cancelled('Cancelled.')
+            raw = f.read(min(READ, left)) if left > 0 else b''
+            left -= len(raw)
+            try:
+                out = d.decompress(raw) if raw else d.flush()
+            except zlib.error:
+                raise _damaged(entry['path']) from None
+            view, p = memoryview(out), 0
+            while p < len(view):
+                if at >= len(ranges):
+                    raise _damaged(entry['path'])
+                off, length = ranges[at]
+                take = min(length - done, len(view) - p)
+                yield off + done, view[p:p + take]
+                p += take
+                done += take
+                total += take
+                if done == length:
+                    at, done = at + 1, 0
+            if not raw:
+                break
+    if not d.eof or d.unused_data or left or at != len(ranges) or total != entry['range_bytes']:
+        raise _damaged(entry['path'])
+
+
+class Kept:
+    """The pieces of the package kept during the stream, in one temporary file."""
+
+    def __init__(self, folder):
+        os.makedirs(folder, exist_ok=True)
+        self._f = tempfile.TemporaryFile(dir=folder)
+        self._lock = threading.Lock()
+        self._at = {}
+        self.bytes = 0
+
+    def add(self, cas, offset, data):
+        with self._lock:
+            self._f.seek(self.bytes)
+            self._f.write(data)
+            self._at.setdefault((cas, offset), []).append((len(data), self.bytes))
+            self.bytes += len(data)
+
+    def get(self, cas, offset, size):
+        with self._lock:
+            for have, pos in self._at.get((cas, offset), ()):
+                if have >= size:
+                    self._f.seek(pos)
+                    return self._f.read(size)
+        return None
+
+    def close(self):
+        self._f.close()
+
+
+class Layers:
+    """The game as it would be after a full install, read from the stock files plus what was kept of the package."""
+
+    def __init__(self, root, package, kept):
+        self.root = os.path.abspath(root)
+        self.entries = {_norm(e['path']): e for e in package['entries']}
+        self.kept = kept
+        self.stock = g4.CasHandles(self.root)
+        self._rel = {}
+        self.altered = {}                                 # cas -> [(start, end)] stock bytes the package really changes
+
+    def rel(self, loc):
+        """The CAS file a location names, once the package's own new files count as present."""
+        key = tuple(loc[:3])
+        rel = self._rel.get(key)
+        if rel is None:
+            rel = g4.cas_rel(self.root, *key)
+            if key[0]:
+                patch = _norm(g4._layers(self.root)[0][1]) if len(g4._layers(self.root)) > 1 else ''
+                own = f'{patch}\\gen4b\\superbundlelayout\\nhl_installpackage_{key[1]:02d}\\cas_{key[2]:02d}.cas'
+                if own in self.entries:
+                    rel = own
+            rel = self._rel[key] = _norm(rel)
+        return rel
+
+    def is_new(self, loc):
+        """True when these bytes come from the package and are not the stock bytes at the same place."""
+        cas = self.rel(loc)
+        entry = self.entries.get(cas)
+        if entry is None:
+            return False
+        a, b = loc[3], loc[3] + loc[4]
+        if b > entry['stock_size']:
+            return True
+        return any(a < e and s < b for s, e in self.altered.get(cas, ()))
+
+    def read(self, loc, size=None):
+        """Bytes at a location after the install, or None when they were not kept."""
+        size = loc[4] if size is None else min(size, loc[4])
+        if self.is_new(loc):
+            return self.kept.get(self.rel(loc), loc[3], size)
+        return self.read_stock(loc, size)
+
+    def read_stock(self, loc, size=None):
+        path = os.path.join(self.root, g4.cas_rel(self.root, *loc[:3]))
+        size = loc[4] if size is None else min(size, loc[4])
+        try:
+            data = self.stock.read_path(path, loc[3], size)
+        except OSError:
+            return None
+        return data if len(data) == size else None
+
+
+def _stream(layers, package_path, wants, compare, say, cancelled):
+    """Unpack the named files once, keeping the wanted pieces; notes stock bytes that a package file changes."""
+    entries = [layers.entries[c] for c in sorted(set(wants) | set(compare))]
+    total = sum(e['range_bytes'] for e in entries) or 1
+    lock, done, stop = threading.Lock(), [0], threading.Event()
+
+    def halted():
+        return stop.is_set() or bool(cancelled and cancelled())
+
+    def one(entry):
+        cas = _norm(entry['path'])
+        todo = sorted(wants.get(cas, {}).items())         # (offset, size)
+        i, live, changed = 0, [], []                      # live: [offset, size, bytearray]
+        stock = open(os.path.join(layers.root, entry['path']), 'rb') if cas in compare else None
+        try:
+            for off, data in inflate(package_path, entry, halted):
+                end = off + len(data)
+                while i < len(todo) and todo[i][0] < end:
+                    live.append([todo[i][0], todo[i][1], bytearray()])
+                    i += 1
+                rest = []
+                for item in live:
+                    start = item[0] + len(item[2])
+                    stop_at = item[0] + item[1]
+                    if start >= off:
+                        item[2] += data[start - off:min(stop_at, end) - off]
+                    if len(item[2]) >= item[1]:
+                        layers.kept.add(cas, item[0], bytes(item[2]))
+                    elif end < stop_at and start >= off:
+                        rest.append(item)
+                live = rest
+                if stock is not None and off < entry['stock_size']:
+                    stock.seek(off)
+                    for p in range(0, min(len(data), entry['stock_size'] - off), 1 << 16):
+                        n = min(1 << 16, entry['stock_size'] - off - p, len(data) - p)
+                        if stock.read(n) != bytes(data[p:p + n]):
+                            changed.append((off + p, off + p + n))
+                with lock:
+                    done[0] += len(data)
+                    say(done[0] / total)
+        except BaseException:
+            stop.set()
+            raise
+        finally:
+            if stock is not None:
+                stock.close()
+        return cas, changed
+
+    order = sorted(entries, key=lambda e: -e['range_bytes'])
+    with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool:
+        jobs = [pool.submit(one, e) for e in order]
+        errors = []
+        for job in jobs:
+            try:
+                cas, changed = job.result()
+                if changed:
+                    layers.altered[cas] = changed
+            except Exception as err:  # noqa: BLE001 (the first real one is raised below)
+                errors.append(err)
+    if errors:
+        raise next((e for e in errors if not isinstance(e, Cancelled)), errors[0])
+
+
+def _tocs(layers, package_path, cancelled):
+    """{toc: (stock bytes or None, bytes after the install)} for every chunk table in the game or the package."""
+    out = {}
+    for rel, path in g4.list_tocs(layers.root):
+        with open(path, 'rb') as f:
+            data = f.read()
+        out[rel] = (data, data)
+    names = {_norm(rel): rel for rel in out}
+    for cas, entry in layers.entries.items():
+        if not cas.endswith('.toc') or entry['action'] == 'delete':
+            continue
+        rel = names.get(cas, entry['path'].replace('/', '\\'))
+        stock = out.get(rel, (None,))[0]
+        buf = bytearray(stock or b'')[:entry['mod_size']]
+        buf.extend(bytes(entry['mod_size'] - len(buf)))
+        for off, data in inflate(package_path, entry, cancelled):
+            buf[off:off + len(data)] = data
+        out[rel] = (stock, bytes(buf))
+    return {rel: pair for rel, pair in out.items()
+            if pair[1][1:3] == g4.TOC_MAGIC[1:3] and not g4.is_layout_toc(pair[1])}
+
+
+def _bundles(data):
+    """{record offset: walked entries} for one chunk table; unreadable records are left out."""
+    out = {}
+    if not data or len(data) < 620:
+        return out
+    first, count = g4._u32be(data, g4.TOC_HEADER + 4), g4._u32be(data, g4.TOC_HEADER + 8)
+    if count > g4.MAX_BUNDLES or g4.TOC_HEADER + first + count * 16 > len(data):
+        return out
+    view = _Whole(data)
+    for j in range(count):
+        at = g4._u64be(data, g4.TOC_HEADER + first + j * 16 + 8)
+        try:
+            out[at] = g4.walk_bundle_record(view, at)
+        except SuiteError:
+            continue
+    return out
+
+
+class _Whole(bytes):
+    """bytes(x) of a plain bytes subclass copies; walk_bundle_record copies its input once per record."""
+
+    def __bytes__(self):
+        return self
+
+
+def _chunks(data):
+    try:
+        return {(e['guid'], e['loc_pos']): e for e in g4.TocFile.load(data).entries()} if data else {}
+    except SuiteError:
+        return {}
+
+
+def _parse(raw):
+    try:
+        return g4.Manifest.parse(raw) if raw else None
+    except SuiteError:
+        return None
+
+
+def _items(walk, man):
+    """[(kind, name, manifest item, walked entry, ordinal)] of one bundle; [] when the two do not agree."""
+    if man is None or len(walk) != 1 + len(man.ebx) + len(man.res) + len(man.chunks):
+        return []
+    rows = [('ebx', i['name'], i) for i in man.ebx] + [('res', i['name'], i) for i in man.res] \
+        + [('chunk', i['guid'], i) for i in man.chunks]
+    return [(kind, name, item, walk[n], n) for n, (kind, name, item) in enumerate(rows, 1)]
+
+
+def _legacy_index(chunks, read, oodle, only=None):
+    """{index chunk guid: {file name: record}} read from the small chunks of every chunk table."""
+    allowed = {guid for table in chunks.values() for guid, _p in table}
+    out, spent = {}, 0
+    order = sorted(chunks, key=lambda r: (os.path.basename(r).lower() != 'globals.toc', r))
+    for toc in order:
+        for (guid, _pos), e in chunks[toc].items():
+            if guid in out or only is not None and guid not in only or not 0 < e['size'] <= suite_legacy.LEGACY_INDEX_MAX:
+                continue
+            if spent + e['size'] > suite_legacy.MAX_STORED_READ:
+                return out
+            spent += e['size']
+            raw = read(_loc(e))
+            try:
+                raw = g4.ChunkBlocks.decode_or_raw(raw, oodle) if raw else b''
+            except OodleMissing:
+                raise
+            except SuiteError:
+                continue
+            records = suite_legacy._parse_records(raw, allowed) if b'/' in raw else []
+            if records:
+                out[guid] = {r['name']: r for r in records}
+    return out
+
+
+def compare(root, package, folder, *, oodle=None, say=None, cancelled=None):
+    """Everything the package changes, before it is sorted into types. Closes nothing: the caller owns `layers`."""
+    say = say or (lambda part, share: None)
+    path = package['package']['path']
+    kept = Kept(folder)
+    layers = Layers(root, package, kept)
+    try:
+        say('tables', 0)
+        tocs = _tocs(layers, path, cancelled)
+        before = {rel: _bundles(a) for rel, (a, _b) in tocs.items()}
+        after = {rel: before[rel] if a is b else _bundles(b) for rel, (a, b) in tocs.items()}
+        old_chunks = {rel: _chunks(a) for rel, (a, _b) in tocs.items()}
+        new_chunks = {rel: old_chunks[rel] if a is b else _chunks(b) for rel, (a, b) in tocs.items()}
+        same = {rel: {tuple(map(_loc, w)) for w in rows.values()} for rel, rows in before.items()}
+        kept_as_is = {rel: {tuple(map(_loc, w)) for w in rows.values()} for rel, rows in after.items()}
+        moved = {rel: {at: w for at, w in rows.items() if tuple(map(_loc, w)) not in same[rel]}
+                 for rel, rows in after.items()}
+        gone = {rel: {at: w for at, w in rows.items() if tuple(map(_loc, w)) not in kept_as_is[rel]}
+                for rel, rows in before.items()}
+        say('stock', 0)
+        old_legacy = _legacy_index(old_chunks, layers.read_stock, oodle)
+        legacy_guids = set(old_legacy) | {r['guid'] for files in old_legacy.values() for r in files.values()}
+
+        wants, check = collections.defaultdict(dict), set()
+
+        def want(loc, size=None):
+            if layers.is_new(loc):
+                size = loc[4] if size is None else min(size, loc[4])
+                got = wants[layers.rel(loc)]
+                got[loc[3]] = max(size, got.get(loc[3], 0))
+
+        for rows in moved.values():
+            for walk in rows.values():
+                want(_loc(walk[0]))
+                for e in walk[1:]:
+                    want(_loc(e), HEAD)
+        for table in new_chunks.values():
+            for (guid, _p), e in table.items():
+                if guid in legacy_guids:
+                    want(_loc(e))
+        for cas, entry in layers.entries.items():
+            if cas.endswith('.cas') and any(off < entry['stock_size'] for off, _n in entry['ranges']):
+                check.add(cas)
+        _stream(layers, path, wants, check, lambda share: say('package', share), cancelled)
+        return {'layers': layers, 'tocs': tocs, 'moved': moved, 'gone': gone, 'before': before, 'after': after,
+                'old_chunks': old_chunks, 'new_chunks': new_chunks, 'old_legacy': old_legacy}
+    except BaseException:
+        kept.close()
+        layers.stock.close()
+        raise
+
+
+# ---------------------------------------------------------------- types
+
+TYPES = (
+    ('jerseys', 'Jerseys and team gear'),
+    ('fonts', 'Jersey names and numbers'),
+    ('masks', 'Goalie masks and gear'),
+    ('portraits', 'Player portraits'),
+    ('faces', 'Player faces and heads'),
+    ('ice', 'Ice and center ice'),
+    ('arena', 'Arenas, boards and crowd'),
+    ('logos', 'Team logos'),
+    ('menus', 'Menu pictures'),
+    ('text', 'Menu text'),
+    ('scorebug', 'Scorebug'),
+    ('sound', 'Commentary and sound'),
+    ('movies', 'Movies'),
+    ('rosters', 'Rosters and ratings'),
+    ('other', 'Other'),
+)
+OFF = ('rosters', 'other')                       # not ticked until the player ticks them
+_BY_CAT = {'jerseys': 'jerseys', 'gear': 'jerseys', 'logos': 'logos', 'boards': 'arena', 'crowd': 'arena',
+           'arenas': 'arena', 'players': 'faces', 'menus': 'menus', 'hut': 'menus', 'create': 'menus', 'fonts': 'fonts'}
+_BY_GROUP = {('gear', 'goalie'): 'masks', ('gear', 'puck'): 'arena', ('arenas', 'ice'): 'ice',
+             ('arenas', 'centerice'): 'ice', ('players', 'portraits'): 'portraits', ('boards', 'tv'): 'scorebug',
+             ('jerseys', 'menu'): 'jerseys'}
+JERSEY_BUNDLES = 'content/common/configs/bundlereftable/player_team_brt'   # which bundle holds which team's jersey
+
+
+def type_of(name):
+    """The type of one named thing in the game's bundles, or 'other'. Goes by the game's folders, not by a package's."""
+    low = str(name or '').lower()
+    if low.startswith('sound/'):
+        return 'sound'
+    if low == JERSEY_BUNDLES:
+        return 'jerseys'
+    spot = suite_texcat.classify(low)
+    return _BY_GROUP.get((spot['cat'], spot['group'])) or _BY_CAT.get(spot['cat'], 'other')
+
+
+def legacy_type(name):
+    """The type of one of the game's loose files (databases, text, menu movies)."""
+    low = str(name).lower()
+    if low in {v.lower() for v in suite_t3db.DB_LEGACY.values()}:
+        return 'rosters'
+    if 'scoreclock/' in low or 'score_clock' in low:
+        return 'scorebug'
+    parts = low.split('/')
+    if 'loc' in parts[:-1]:
+        return 'text'
+    if low.endswith(('.dds', '.png')):
+        return type_of(low.rsplit('.', 1)[0])
+    return 'other'
+
+
+# ---------------------------------------------------------------- the databases: art without the rosters
+
+# Whole tables that say which picture a team or an arena wears; none of them holds a player.
+ART_TABLES = {'jerseys': ('xjgw', 'hHbv', 'vzos', 'kOtt'), 'arena': ('StEO',)}
+TEAMS, F_INDEX = 'kOtt', 'vfEq'
+TEAM_RATINGS = (   # team ratings and Franchise settings in the teams table: these stay stock
+    'nyxt', 'btsS', 'AUzo', 'UERs', 'pqZR', 'lYww', 'iklQ', 'DSuA', 'yrMl',
+    'ddQL', 'cTwT', 'fTTc', 'Ktsu', 'Nirw', 'DCJO', 'Qnst', 'Eogw', 'SXqW')
+BIO, GOALIE_GEAR = 'ubPc', 'fMVl'
+F_ID, F_ART, F_PORTRAIT, F_FIRST, F_LAST, F_YEAR = 'wBIz', 'lOnr', 'SvcL', 'HdeP', 'QbMR', 'qFnd'
+
+
+class _Cells:
+    """Quick raw cells of one table: the table directory is read once, not once per cell."""
+
+    def __init__(self, db, table):
+        self.db, self.t = db, table
+        self.at = {short: (kind, off, bits) for short, kind, off, bits in table.fields}
+
+    def get(self, row, field):
+        kind, off, bits = self.at[field]
+        start = self.t.rows + row * self.t.row_size + off // 8
+        if kind == 0:
+            return bytes(self.db[start:start + bits // 8]).split(b'\0')[0].decode('utf-8', 'replace')
+        raw = int.from_bytes(self.db[start:start + (off % 8 + bits + 7) // 8], 'little')
+        return raw >> (off % 8) & ((1 << bits) - 1)
+
+    def column(self, field):
+        return [self.get(i, field) for i in range(self.t.count)]
+
+
+def _people(cells):
+    """{(name, birth year): row}, only where that pair is one player."""
+    count, rows = collections.Counter(), {}
+    for i, (first, last, year) in enumerate(zip(*(cells.column(f) for f in (F_FIRST, F_LAST, F_YEAR)))):
+        folded = unicodedata.normalize('NFKD', f'{first} {last}'.lower())
+        key = ''.join(ch for ch in folded if ch.isalpha()), year
+        count[key] += 1
+        rows[key] = i
+    return {k: i for k, i in rows.items() if count[k] == 1 and k[0]}
+
+
+def art_db(stock, mod, types):
+    """The stock database with only the chosen types' art taken from the package's. Rosters and ratings stay stock."""
+    t3 = suite_t3db
+    buf, have, other = bytearray(stock), t3._table_map(stock), t3._table_map(mod)
+    for kind, tables in ART_TABLES.items():
+        for tag in tables if kind in types else ():
+            if tag in have and tag in other:
+                buf = bytearray(t3.copy_table(mod, buf, tag))
+            if tag == TEAMS and tag in have and tag in other:
+                a, b = _Cells(stock, have[tag]), _Cells(mod, other[tag])
+                row_of = {who: i for i, who in enumerate(a.column(F_INDEX))} if F_INDEX in a.at else {}
+                for i, who in enumerate(b.column(F_INDEX) if row_of else ()):
+                    for field in a.t.fields if who in row_of else ():
+                        if field[0] in TEAM_RATINGS:
+                            t3._copy_field(buf, a.t.rows + i * a.t.row_size, stock,
+                                           a.t.rows + row_of[who] * a.t.row_size, field)
+    if BIO in have and BIO in other and ('portraits' in types or 'masks' in types):
+        a, b = _Cells(stock, have[BIO]), _Cells(mod, other[BIO])
+        mine, theirs = _people(a), _people(b)
+        both = sorted(mine.keys() & theirs.keys())
+        if 'portraits' in types:
+            used = set(a.column(F_ART))
+            for who in both:
+                i, j = mine[who], theirs[who]
+                art = b.get(j, F_ART)
+                if art and b.get(j, F_PORTRAIT) and not a.get(i, F_PORTRAIT) and art not in used:
+                    t3.set_cell(buf, BIO, i, F_ART, art)
+                    t3.set_cell(buf, BIO, i, F_PORTRAIT, b.get(j, F_PORTRAIT))
+                    used.add(art)
+        if 'masks' in types and GOALIE_GEAR in have and GOALIE_GEAR in other:
+            ta, tb = have[GOALIE_GEAR], other[GOALIE_GEAR]
+            if tuple(ta.fields) != tuple(tb.fields) or ta.row_size != tb.row_size:
+                raise SuiteError('The goalie gear tables do not match.', 'layout')
+            row_a = {who: i for i, who in enumerate(_Cells(stock, ta).column(F_ID))}
+            row_b = {who: i for i, who in enumerate(_Cells(mod, tb).column(F_ID))}
+            for who in both:
+                one, two = a.get(mine[who], F_ID), b.get(theirs[who], F_ID)
+                if one in row_a and two in row_b:
+                    at, src = ta.rows + row_a[one] * ta.row_size, tb.rows + row_b[two] * tb.row_size
+                    for field in ta.fields:
+                        if field[0] != F_ID:
+                            t3._copy_field(buf, at, mod, src, field)
+    return bytes(t3.save_db(buf, stock)[0])
+
+
+# ---------------------------------------------------------------- the scan
+
+SCHEMA = 1
+
+
+def expected_seconds(package):
+    """About how long a scan takes: the package's data streamed once, plus reading both sets of tables."""
+    return 45 + sum(e['range_bytes'] for e in package['entries']) / SPEED
+
+
+def is_stock_tocs(root, package):
+    """True when the game's chunk tables are the stock ones the package was made for (a scan compares with them)."""
+    for e in package['entries']:
+        if e['path'].lower().endswith('.toc') and e['action'] == 'patch':
+            try:
+                with open(os.path.join(root, e['path']), 'rb') as f:
+                    if hashlib.sha256(f.read()).hexdigest() != e['stock_sha256']:
+                        return False
+            except OSError:
+                return False
+    return True
+
+
+def _texture_chunk(raw, size):
+    try:
+        head = g4._probe_from_reader(lambda p, n: raw[p:p + n], size, 132)['data']
+        return suite_texture.TextureRes.parse(head[:132]).chunk_guid
+    except SuiteError:
+        return None
+
+
+def scan(root, package, folder, *, oodle=None, say=None, cancelled=None):
+    """The checklist and everything an install by type needs, as plain JSON. Writes only a temporary file in `folder`."""
+    say = say or (lambda part, share: None)
+    began = time.time()
+    c = compare(root, package, folder, oodle=oodle, say=say, cancelled=cancelled)
+    layers = c['layers']
+    try:
+        out = _sort(c, package, oodle, say, cancelled)
+    finally:
+        layers.kept.close()
+        layers.stock.close()
+    out['seconds'] = round(time.time() - began, 1)
+    return out
+
+
+def _sort(c, package, oodle, say, cancelled):
+    layers = c['layers']
+    toc_names = sorted(c['tocs'])
+    toc_at = {rel: i for i, rel in enumerate(toc_names)}
+    locked = {}                                             # type -> why it cannot be left out
+
+    def stop():
+        if cancelled and cancelled():
+            raise Cancelled('Cancelled.')
+
+    # the stock side of every bundle the package replaced
+    say('sort', 0)
+    by_toc, anywhere, metas = {}, collections.defaultdict(dict), {}
+    for rel, rows in c['gone'].items():
+        here = by_toc[rel] = collections.defaultdict(dict)
+        for walk in rows.values():
+            stop()
+            man = _parse(layers.read_stock(_loc(walk[0])))
+            items = _items(walk, man)
+            if items:
+                metas.setdefault((rel, items[0][0], items[0][1]), set()).add(man.chunk_meta)
+            for kind, name, item, e, _n in items:
+                here[kind, name].setdefault(item['sha1'], (item, _loc(e)))
+                anywhere[kind, name].setdefault(item['sha1'], (item, _loc(e)))
+
+    # the package's side
+    changed, news, textures = [], {}, {}
+    total, done, unread = sum(map(len, c['moved'].values())) or 1, 0, 0
+    for rel, rows in c['moved'].items():
+        for at, walk in rows.items():
+            stop()
+            done += 1
+            if not done % 200:
+                say('sort', done / total)
+            man = _parse(layers.read(_loc(walk[0])))
+            items = _items(walk, man)
+            unread += not items
+            top = items[0][:2] if items else ('', '')
+            for kind, name, item, e, n in items:
+                loc = _loc(e)
+                if kind == 'res' and item['type'] == TEXTURE and name not in textures:
+                    raw = layers.read(loc, HEAD)
+                    textures[name] = _texture_chunk(raw, loc[4]) if raw else None
+                was = anywhere.get((kind, name))
+                if was is None:
+                    if layers.is_new(loc):
+                        news.setdefault((kind, name), top[1])
+                elif item['sha1'] not in was:
+                    olds = by_toc[rel].get((kind, name)) or was
+                    changed.append({'toc': rel, 'at': at, 'n': n, 'kind': kind, 'name': name, 'top': top, 'item': item,
+                                    'loc': loc, 'olds': list(olds.values()),
+                                    'meta': man.chunk_meta in metas.get((rel, *top), {man.chunk_meta})})
+    owner = {}
+    for name, guid in textures.items():
+        if guid:
+            owner.setdefault(guid, name)
+    tops = {(r['kind'], r['name']): r['top'][1] for r in changed}
+    users = _users(c, changed, owner, oodle, stop)
+
+    def kind_of(kind, name, top=''):
+        if kind != 'chunk':
+            return type_of(name)
+        if name in users:
+            return type_of(sorted(users[name])[0])
+        return type_of(owner.get(name) or top or news.get((kind, name)) or tops.get((kind, name), ''))
+
+    def lock(kind, why):
+        locked.setdefault(kind, why)
+
+    for guid, names in users.items():
+        kinds = {type_of(n) for n in names}
+        for kind in kinds if len(kinds) > 1 else ():
+            lock(kind, 'it shares data with another type')
+
+    # chunk tables: whole pictures and sounds, by guid
+    legacy_guids = set(c['old_legacy']) | {r['guid'] for files in c['old_legacy'].values() for r in files.values()}
+    table_refs, table_new, table_changed = [], set(), set()
+    for rel, table in c['new_chunks'].items():
+        old = {guid: _loc(e) for (guid, _p), e in c['old_chunks'][rel].items()}
+        for (guid, pos), e in table.items():
+            loc = _loc(e)
+            if guid in legacy_guids or old.get(guid) == loc or not layers.is_new(loc):
+                continue
+            if guid not in old:
+                table_new.add(guid)
+                continue
+            table_changed.add(guid)
+            kind = 'movies' if os.path.basename(rel).lower() == 'movies.toc' else kind_of('chunk', guid)
+            if layers.is_new(old[guid]):
+                lock(kind, 'the package writes over the original')
+            table_refs.append([toc_at[rel], pos, kind, list(loc), list(old[guid])])
+        # two things can share one place in a table; they can only go back to the original together
+        spots = collections.defaultdict(set)
+        for t, pos, kind, _now, was in table_refs:
+            if t == toc_at[rel]:
+                spots[pos].add((kind, tuple(was)))
+        uses = collections.Counter(pos for _guid, pos in table)
+        listed = collections.Counter(pos for t, pos, *_r in table_refs if t == toc_at[rel])
+        for pos, who in spots.items():
+            if len(who) > 1 or uses[pos] != listed[pos]:
+                for kind, _was in who:
+                    lock(kind, 'it shares data with another type')
+
+    bundle_refs = []
+    for r in changed:
+        kind = kind_of(r['kind'], r['name'], r['top'][1])
+        item, was = r['olds'][0]
+        if len(r['olds']) > 1:
+            lock(kind, 'the original comes in more than one version')
+        elif layers.is_new(was):
+            lock(kind, 'the package writes over the original')
+        elif not r['meta'] or (r['kind'] == 'res' and (item['type'], item['rid'])
+                               != (r['item']['type'], r['item']['rid'])):
+            lock(kind, 'the package rebuilt how it is stored')
+        elif layers.rel(r['loc']) not in layers.entries:
+            lock(kind, 'the package keeps it in a file of the game it does not change')
+        a, b = ((item['logical_offset'], item['logical_size']) if r['kind'] == 'chunk' else (item['original_size'], 0))
+        bundle_refs.append([toc_at[r['toc']], r['at'], r['n'], kind, r['kind'], list(r['loc']), list(was),
+                            item['sha1'].hex(), a, b, item['meta'].hex() if r['kind'] == 'res' else ''])
+
+    legacy = _legacy_changes(c, oodle, lock)
+    stop()
+    # counting: pictures where a type has them, whole files for the rest
+    count = {t: {'new': 0, 'changed': 0, 'files': 0} for t, _l in TYPES}
+    fresh, touched = table_new | {n for k, n in news if k == 'chunk'}, \
+        table_changed | {r['name'] for r in changed if r['kind'] == 'chunk'}
+    loose = collections.defaultdict(set)
+    for guid in fresh | touched:
+        kind = kind_of('chunk', guid)
+        if guid in owner:
+            count[kind]['new' if guid in fresh and guid not in touched else 'changed'] += 1
+        else:
+            loose[kind].add(guid)
+    for toc, _pos, kind, *_rest in table_refs:
+        if kind == 'movies':
+            loose[kind].add((toc, _pos))
+    for kind, name in list(news) + [(r['kind'], r['name']) for r in changed]:
+        if kind != 'chunk':
+            loose[kind_of(kind, name)].add(name)
+    for name, row in legacy.items():
+        count[row['type']]['files'] += 1
+    plain = {}
+    for e in package['entries']:
+        low = e['path'].lower()
+        if not low.endswith(('.toc', '.cas')):
+            plain[e['path']] = legacy_type(e['path'].replace('\\', '/'))
+            count[plain[e['path']]]['files'] += 1
+    rows = []
+    for ident, label in TYPES:
+        n = count[ident]
+        pictures = n['new'] + n['changed']
+        extra = len(loose[ident])
+        if pictures or n['files'] or extra:
+            rows.append({'id': ident, 'label': label, 'pictures': pictures, 'new': n['new'], 'files': n['files'],
+                         'pieces': extra, 'on': ident not in OFF, 'locked': locked.get(ident, '')})
+    return {'schema': SCHEMA, 'package': package['package']['manifest_sha256'], 'types': rows, 'tocs': toc_names,
+            'table_refs': table_refs, 'bundle_refs': bundle_refs, 'legacy': legacy, 'plain': plain,
+            'unreadable': unread}
+
+
+def _users(c, changed, owner, oodle, stop):
+    """{chunk guid: names} for changed data that no picture owns: the changed parts, or bundle mates, that point at it.
+
+    A sound's index and its samples are two pieces; one without the other is broken, so they must get the same type.
+    """
+    layers = c['layers']
+    lost = {r['name'] for r in changed if r['kind'] == 'chunk'}
+    for rel, table in c['new_chunks'].items():
+        old = {guid: _loc(e) for (guid, _p), e in c['old_chunks'][rel].items()}
+        lost |= {guid for (guid, _p), e in table.items() if guid in old and old[guid] != _loc(e)}
+    lost -= set(owner)
+    marks = {g4.guid_le_bytes(guid): guid for guid in lost}
+    if not marks:
+        return {}
+    out, seen = collections.defaultdict(set), set()
+
+    def look(name, loc):
+        if loc in seen or not 0 < loc[4] <= g4.MANIFEST_MAX:
+            return
+        seen.add(loc)
+        stop()
+        raw = layers.read_stock(loc)
+        try:
+            raw = g4.ChunkBlocks.decode_or_raw(raw, oodle) if raw else b''
+        except OodleMissing:
+            raise
+        except SuiteError:
+            return
+        for mark, guid in marks.items():
+            if mark in raw:
+                out[guid].add(name)
+
+    for r in changed:
+        if r['kind'] != 'chunk':
+            for _item, loc in r['olds']:
+                look(r['name'], loc)
+    left = {r['name'] for r in changed if r['kind'] == 'chunk' and r['name'] in lost} - set(out)
+    where = {(r['toc'], r['at']) for r in changed if r['kind'] == 'chunk' and r['name'] in left}
+    for rel, at in sorted(where):
+        walk = c['moved'][rel][at]
+        for kind, name, _item, e, _n in _items(walk, _parse(layers.read(_loc(walk[0])))):
+            if kind != 'chunk' and not layers.is_new(_loc(e)):
+                look(name, _loc(e))
+    return dict(out)
+
+
+def _legacy_changes(c, oodle, lock):
+    """{file name: {'type', 'size'}} for every loose file whose bytes the package changes."""
+    layers, out = c['layers'], {}
+
+    def table(chunks):
+        found = {}
+        for rel in sorted(chunks):
+            for (guid, _p), e in chunks[rel].items():
+                found.setdefault(guid, _loc(e))
+        return found
+    old, new = table(c['old_chunks']), table(c['new_chunks'])
+    new_index = _legacy_index(c['new_chunks'], layers.read, oodle, only=c['old_legacy'])
+    cache = {}
+
+    def body(side, rec):
+        guid = rec['guid']
+        if (side, guid) not in cache:
+            loc = (old if side == 'old' else new).get(guid)
+            raw = (layers.read_stock if side == 'old' else layers.read)(loc) if loc else None
+            cache[side, guid] = g4.ChunkBlocks.decode_or_raw(raw, oodle) if raw else None
+        raw = cache[side, guid]
+        return None if raw is None else raw[rec['raw_offset']:rec['raw_offset'] + rec['raw_size']]
+
+    dbs = {}
+    for guid, files in c['old_legacy'].items():
+        after = new_index.get(guid, {})
+        for name, rec in files.items():
+            now = after.get(name)
+            if now is None or name in out:
+                continue
+            still = old.get(rec['guid']) == new.get(now['guid']) and rec['guid'] == now['guid'] \
+                and not layers.is_new(old.get(rec['guid'], (0, 0, 0, 0, 0)))
+            if still and (rec['raw_offset'], rec['raw_size']) == (now['raw_offset'], now['raw_size']):
+                continue
+            a, b = body('old', rec), body('new', now)
+            if a == b and a is not None:
+                continue
+            kind = legacy_type(name)
+            out[name] = {'type': kind, 'sha256': hashlib.sha256(a).hexdigest() if a else ''}
+            if a is None or b is None or rec['guid'] not in old:
+                lock(kind, 'its files could not be read')
+                continue
+            if layers.is_new(old[rec['guid']]):
+                lock(kind, 'the package writes over the original')
+            out[name].update(loc=list(old[rec['guid']]), at=rec['raw_offset'], size=rec['raw_size'])
+            if kind == 'rosters':
+                dbs[name] = a, b
+    for name, (a, b) in dbs.items():
+        try:
+            art_db(a, b, {t for t, _l in TYPES})
+        except (SuiteError, KeyError, IndexError, struct.error):
+            lock('rosters', 'its databases cannot be separated from its art')
+    return out
