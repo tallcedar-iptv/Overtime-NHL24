@@ -150,13 +150,13 @@ def _month_days(born):
 
 def detect(world, refs):
     """Measure how far each referenced row is shifted. Returns {'offset', 'rows', 'births', 'votes', 'matched', 'odd',
-    'agreement', 'prospect_rows', 'reason'}: `rows` maps player id -> years (real year - stored year) and `births` the
-    real birth dates it was found by; `offset` is the roster's agreed value or None with a `reason`. The vote is the
+    'agreement', 'prospect_rows', 'younger', 'reason'}: `rows` maps player id -> years (real year - stored year) and
+    `births` the real birth dates it was found by; `younger` has the ids of those stored younger than a reference; `offset` is the roster's agreed value or None with a `reason`. The vote is the
     anchors' when there are enough of them, else every reference's; `odd` lists the voters not on the usual value."""
     index = collections.defaultdict(list)
     for r in refs:
         index[(update.norm(r['last']), int(r['birth'][5:7]), int(r['birth'][8:10]))].append(r)
-    rows, births, prospect_rows, anchor_rows, seeded = {}, {}, set(), set(), {}
+    rows, births, prospect_rows, anchor_rows, seeded, younger = {}, {}, set(), set(), {}, set()
     for w in world.named():
         try:
             born = players.birth(world, w)
@@ -173,6 +173,8 @@ def detect(world, refs):
                 if 0 <= k <= MAX_OFFSET:
                     found.add(k)
                     hits.append(r)
+                elif k < 0:
+                    younger.add(w)
         if len(found) == 1:
             rows[w] = found.pop()
             births[w] = {r['birth'] for r in hits}
@@ -185,7 +187,7 @@ def detect(world, refs):
     votes = collections.Counter(rows[w] for w in voters)
     matched = len(voters)
     out = {'rows': rows, 'births': births, 'votes': dict(votes), 'matched': matched, 'prospect_rows': prospect_rows,
-           'anchor_rows': anchor_rows,
+           'anchor_rows': anchor_rows, 'younger': younger,
            'offset': None, 'agreement': 0.0, 'odd': [], 'reason': ''}
     if matched < MIN_REFERENCES:
         out['reason'] = (f'only {matched} player{"s" if matched != 1 else ""} with a known real birth date '
@@ -233,10 +235,10 @@ def _undrafted(world, w):
 def _rights_made(world, w):
     """Whether the prospects update wrote this player as an NHL club's unsigned prospect (its `rights` option): drafted
     in a year before the game's first draft, with a rights club, the option's fields (`prospect_update._rights_bio`),
-    the update's flags and generic head, and nothing of a career."""
+    the update's flags and generic head, and nothing of a career. Not one on an NHL or AHL club: he has signed."""
     fields = world.fields['ubPc']
     ones = ('AEHM', 'QOur', 'dCnv', 'ywRO', 'kKYN', 'GowQ')
-    if not all(tag in fields for tag in (*ones, *DRAFTED_BY, 'BQVU', 'dbBW', 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
+    if 1 <= world.club(w) <= 68 or not all(tag in fields for tag in (*ones, *DRAFTED_BY, 'BQVU', 'dbBW', 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
         return False
     return (0 < world.bio(w, DRAFT_YEAR) < prospect_update.GAME_TARGET_DRAFT_YEAR - 1900
             and world.bio(w, SIGNED_YEAR) == world.bio(w, DRAFT_YEAR) + 1
@@ -274,7 +276,11 @@ def settled(world, w, det):
     calendar than the measured one: the update made him younger for that class (`prospect_update._class_date`), which can
     even be his real birth date again. He is where the game needs him and is never moved, until he is on an NHL or AHL
     club."""
-    if det['rows'].get(w) in (None, default_offset()) or w in det['anchor_rows'] or 1 <= world.club(w) <= 68:
+    # one made more than the shift younger is stored later than his real date (a 2023 draftee born before 15 September
+    # is made four years younger) and has no measure. Without a known earlier date no measure says nothing: EA's own
+    # juniors, who carry the same fields, have none and must move.
+    if (det['rows'].get(w) == default_offset() or w not in det['rows'] and w not in det['younger']
+            or w in det['anchor_rows'] or 1 <= world.club(w) <= 68):
         return False
     born = _born(world, w)
     return bool(born and _update_made(world, w) and _undrafted(world, w)
@@ -579,7 +585,7 @@ def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, off
         raise EditError(f"Shift the roster to {offset} years back before adding prospects "
                         f"(it is {'not measurable' if current is None else str(current) + ' years back'}).")
     out = prospect_update.preview(world, dataset=dataset, as_of=as_of, birth_shift=-offset, board=board,
-                                  rights=rights, live=live)
+                                  rights=rights, live=live, calendar=offset)
     out['time_shift'] = offset
     return out
 
