@@ -926,7 +926,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     if raises:
         notes.append(f"{len(raises)} drafted player{'s' if len(raises) != 1 else ''} on AHL clubs rated too low for "
                      f"{'their picks are' if len(raises) != 1 else 'his pick is'} raised, so that Franchise is less likely "
-                     'to release them.')
+                     'to release them. This goes above the Ratings Model, because AHL numbers say little about NHL level.')
     if drafts:
         notes.append(f"{len(drafts)} player{'s' if len(drafts) != 1 else ''} on NHL and AHL clubs shown as undrafted "
                      f"{'get their' if len(drafts) != 1 else 'gets his'} real draft year, club, round and pick.")
