@@ -36,7 +36,7 @@ def test_only_the_tallcedar_native_build_is_touched_by_look_start_and_refresh(fr
     for _ in range(3):
         api.setup_look()
         settle(ctl)
-    ctl.parts['setup'].started()
+    ctl.parts['setup'].ready()
     settle(ctl)
     api.setup_refresh()
     settle(ctl)

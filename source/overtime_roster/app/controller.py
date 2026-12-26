@@ -42,7 +42,12 @@ class Controller:
         for part in self.parts.values():
             part.started()
         if reopen:
-            self.parts['save'].reopen()
+            try:
+                self.parts['save'].reopen()
+            except Busy as err:         # the app must start all the same; the roster can be opened by hand
+                self.host.log(f'The last roster was not opened. {err}')
+        for part in self.parts.values():
+            part.ready()
 
     # --- the page ----------------------------------------------------------------------------------------------------
     def changed(self, *names):

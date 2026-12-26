@@ -36,7 +36,7 @@ def test_after_restore_four_looks_start_no_apply_job(fresh, monkeypatch):
         api.setup_look()
         settle(ctl)
     assert started == [] and not (tex / 'a.dds').exists()
-    ctl.parts['setup'].started()
+    ctl.parts['setup'].ready()
     settle(ctl)
     assert started == []
 
