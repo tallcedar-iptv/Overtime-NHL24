@@ -156,35 +156,46 @@ def _names(name):
 
 
 class Holders:
-    """club(name) -> the one NHL club that holds a player of that name today, or ''. A namesake who has played in the NHL
-    (`played`) is not the prospect: the full name goes by the others when there are any, a like first name only by them."""
+    """club(...) -> the one NHL club that holds a player today, or ''."""
 
     def __init__(self, rows):
-        self.whole, self.last = collections.defaultdict(set), collections.defaultdict(list)
-        self.fresh = collections.defaultdict(set)   # the full names of those who have not played, with their clubs
+        self.ids = {}                           # NHL.com id -> club
+        self.rows = collections.defaultdict(list)           # normal last name -> [(first, whole name, club, played, id)]
         self.played = set()                     # who has been in the NHL: the roster update's, not a prospect
-        for name, club, played, *_number in rows:
+        for name, club, played, *number in rows:
             if club in NUMBERS:
-                self.whole[update.norm(name)].add(club)
+                number = str(number[0]) if number else ''      # a page saved by an older version has none
+                first, last = _names(name)
+                self.rows[last].append((first, update.norm(name), club, bool(played), number))
+                if number:
+                    self.ids[number] = club
                 if played:
                     self.played.add(update.norm(name))
-                    continue
-                self.fresh[update.norm(name)].add(club)
-                first, last = _names(name)
-                self.last[last].append((first, club))
 
-    def club(self, name):
-        key = update.norm(name)
-        clubs = self.fresh.get(key) or self.whole.get(key)
-        if not clubs:                           # Alex and Alexander
-            first, last = _names(name)
-            clubs = {club for f, club in self.last.get(last, ()) if update.same_first(f, first)}
-        return next(iter(clubs)) if len(clubs) == 1 else ''
+    def club(self, name, number='', own='', pick=False):
+        """The club of the player with this NHL.com id (`number`). Without one on both sides his name decides: the full name
+        among those who have not played in the NHL, then a like first name among them (Alex and Alexander), then the full
+        name among those who have. A like first name among those is enough only for a `pick`, one known to be a recent pick
+        by his id, birth date or age: for anybody else it could be a veteran namesake. `own`: the club whose page lists him,
+        for when this does not say."""
+        number, key, (first, last) = str(number or ''), update.norm(name), _names(name)
+        if number in self.ids:
+            return self.ids[number]
+        # one with another id is another man
+        rows = [r for r in self.rows.get(last, ()) if not (number and r[4])]
+        full = [{r[2] for r in rows if r[1] == key and r[3] == played} for played in (False, True)]
+        like = [{r[2] for r in rows if update.same_first(r[0], first) and r[3] == played} for played in (False, True)]
+        if full[0] and full[1]:                 # he could be either
+            return own
+        clubs = full[0] or like[0] or full[1] or (like[1] if pick else ())
+        return next(iter(clubs)) if len(clubs) == 1 else own
 
 
-def with_holder(prospect, holders):
-    """The drafted prospect with `status.rights_team`, the club that holds him today, when NHL.com names one."""
-    club = holders.club((prospect.get('identity') or {}).get('name') or '')
+def with_holder(prospect, holders, page=None):
+    """The drafted prospect with `status.rights_team`, the club that holds him today, when NHL.com names one. `page`: his
+    row of `live['prospects']`, when there is one with his name and birth date."""
+    page = page or {}
+    club = holders.club((prospect.get('identity') or {}).get('name') or '', page.get('nhl'), page.get('club') or '', bool(page))
     return {**prospect, 'status': {**prospect['status'], 'rights_team': club}} if club else prospect
 
 
@@ -219,7 +230,9 @@ def missing(live, holders, known, alike=None):
     picks, out, seen = _picks(live), [], set()
     for p in live['prospects']:
         name, key = f"{p['first']} {p['last']}", update.norm(p['first'] + p['last'])
-        mine, club = picks.get(key, ()), holders.club(name) or p.get('club')     # on a club's own list
+        mine = picks.get(key, ())
+        pick = len(mine) == 1 and _of_age(p['birth'], mine[0][0])
+        club = holders.club(name, p['nhl'], p.get('club') or '', pick)
         # one who has been in the NHL is the roster update's, unless his own page says he is not there now
         if key in known or key in seen or p.get('in_nhl', key in holders.played) or len(mine) != 1 or not club:
             continue
@@ -273,7 +286,9 @@ def in_game(world, live, back):
         if len(mine) != 1 or len({p['birth'] for p in listed}) > 1:
             continue
         (year, pick), p = mine[0], listed[0] if listed else None
-        club = holders.club(f"{pick['first']} {pick['last']}") or (p or {}).get('club') or (
+        # whoever is found below has the age of this pick
+        holder = holders.club(f"{pick['first']} {pick['last']}", (p or {}).get('nhl'), pick=True)
+        club = holder or (p or {}).get('club') or (
             pick['club'] if year >= max(map(int, live['picks'])) - 1 else '')      # two drafts back his rights can have lapsed
         if p:
             if not _of_age(p['birth'], year):
@@ -295,7 +310,7 @@ def in_game(world, live, back):
             continue
         held = not on_club(w) and not timeshift._rights_made(world, w) and world.bio(w, 'dbBW')
         if held:                                                    # the stock roster's holder stays, unless he was traded
-            if holders.club(f"{pick['first']} {pick['last']}") in ('', CODES.get(held)):
+            if holder in ('', CODES.get(held)):
                 continue
         elif not on_club(w) and not timeshift._rights_made(world, w) and not timeshift._undrafted(world, w):
             continue
