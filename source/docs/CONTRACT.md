@@ -316,7 +316,7 @@ everything unticked is read back from the disk and must equal the original. New 
 files unused. Databases: with rosters unticked, `art_db` starts from the stock database and copies only the ticked types'
 art (jersey list, team gear and colours, team and arena details, a goalie's mask and gear and missing portraits by name and
 birth year); ratings and Franchise settings in the teams table stay stock. With everything ticked, or without a scan, the
-install is the package as made. The Utah colours are applied over a package only when its installed types bring no team art (`mods_engine.sets_teams`).
+install is the package as made. The Utah colours are applied over a package only when its installed types bring no team art (`mods_engine.sets_teams`); in an install by type Rosters alone brings none, because the team, jersey and arena tables stay original (`state.json` `split`).
 Every type is locked when the package deletes, shortens or replaces a whole `.cas`, or deletes a `.toc`. One type is locked for a
 changed `layout.toc`, a loose file the original does not have, or one that two index chunks list.
 **Overtime's own edits** (`mods_own.py`): Utah colours and Suite edits only append to `.cas` files and rewrite `.toc` files,

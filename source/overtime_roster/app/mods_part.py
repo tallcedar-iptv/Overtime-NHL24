@@ -287,6 +287,7 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
     if loose:
         loose['readback']()
     state['types'] = sorted(chosen)
+    state['split'] = True                                # the databases hold only the ticked types' art
 
 
 def _commit(plan, save, say, cancelled):
