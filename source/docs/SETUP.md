@@ -270,8 +270,10 @@ by an interrupted install or a corrupt backup is reported and left alone, never 
 **Scan package** compares the package with your original game files and lists what is in it, by type (jerseys, masks,
 portraits, ice, text, sound, rosters and so on). It works for any `.cimspkg` and changes nothing. A large package takes a
 minute or two, once; the result is remembered. Tick the types you want: rosters and ratings, and Other, start unticked.
-What you leave unticked stays as in the original game. To change your choice later, revert and install again. If the scan
-says the game files are not original, Overtime's Utah colours may be why: press **Restore stock Utah files** on Setup first.
+What you leave unticked stays as in the original game. To change your choice later, revert and install again. Overtime's own
+edits (Utah colours, centre ice logos and other Suite changes) do not get in the way: they are taken off by themselves just
+before an install, and the question names them. If the scan says the game files are not original, something else changed
+them: copy fresh `game` and `game-UPDATE` folders in.
 Without a scan the whole package is installed. A roster you saved before keeps its old jersey list: save a new custom
 roster in the game after installing jerseys.
 

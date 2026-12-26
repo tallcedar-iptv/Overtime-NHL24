@@ -11,7 +11,7 @@ import threading
 import time
 import zlib
 
-from . import durable, mods_engine, mods_part, mods_pkg, mods_scan, patch_ctl, paths, pcinfo, procs, suite_oodle
+from . import durable, mods_engine, mods_own, mods_part, mods_pkg, mods_scan, patch_ctl, paths, pcinfo, procs, suite_oodle
 from .mods_pkg import IDENTITY_MESSAGE, ModsError
 from .registry import Part
 from .suite_common import SuiteError
@@ -19,9 +19,9 @@ from .suite_common import SuiteError
 MSG_NO_PACKAGE = 'Choose a Centre Ice mod package first.'
 MSG_NO_BACKUP = 'There is no backup folder to show yet.'
 MSG_SCAN_STOCK = ('The scan compares the package with the original game files, and the ones in this game folder are not original. '
-                  'Put the originals back first.')
-HINT_UTAH = ("Overtime's Utah team colours change these files too: press Restore stock Utah files on the Setup tab first. "
-             'They stay off until you press Apply Utah update again.')
+                  'Something other than this Overtime changed them. Copy fresh game and game-UPDATE folders in, then try again.')
+HINT_FRESH = ("Overtime's own edits are not the reason: something else changed these files, or the folder was copied from a game "
+              'that was already changed. Copy fresh game and game-UPDATE folders in, then check again.')
 MAX_SCANS = 8                       # remembered scans
 MAX_SNAPSHOTS = 64
 NOTE_TOO_MANY = 'Too many saved mod package records to search; pick the package again if it does not load.'
@@ -492,7 +492,7 @@ class ModsCtl(Part):
             'need_backup_text': pcinfo.gb(need_backup) if plan else '0.0 GB',
             'need_total_text': pcinfo.gb(need_total) if plan else '0.0 GB',
             'game_free': game_free, 'backup_free': backup_free, 'same_volume': same,
-            'problems': problems,
+            'problems': problems, 'own': _join_and((check or {}).get('own') or []),
         }
         backup_dir = state.get('dir') if state else ''
         backup_when = state.get('when', '') if state else ''
@@ -641,9 +641,18 @@ class ModsCtl(Part):
         self.ctl.changed('mods')
         return None
 
-    def _utah_hint(self):
-        done = ((self.ctl.prefs.get('setup') or {}).get('utah_colours') or {})
-        return ' ' + HINT_UTAH if done.get('applied') else ''
+    def _take_off(self, root, since=0.0):
+        """Overtime's own edits leave the game files (newest first) before a package goes in or comes out."""
+        c = self.ctl
+        off = mods_own.take_off(root, [b.root for b in c.builds.all()], since=since,
+                                say=lambda text, share: c.say(text, 'info', share))
+        if off:
+            c.host.log(f"Took Overtime's own edits off {root}: " + ', '.join(e['note'] or e['kind'] for e in off))
+            if any(e['kind'] == mods_own.UTAH for e in off):
+                setup = c.parts.get('setup')
+                if setup is not None:
+                    setup.colours_taken_off(root)
+        return _join_and(mods_own.names(off))
 
     def scan(self):
         c = self.ctl
@@ -672,13 +681,14 @@ class ModsCtl(Part):
             path = snapshot['package']['path']
             mods_pkg.verify_package_identity(path, snapshot)
             package = mods_pkg.read_package(path)
-            if not mods_scan.is_stock_tocs(data['root'], package):
-                return {'blocked': MSG_SCAN_STOCK + self._utah_hint()}
+            under = (mods_own.look(data['root']) or {}).get('tocs')
+            if not mods_scan.is_stock_tocs(data['root'], package, under):
+                return {'blocked': MSG_SCAN_STOCK}
             if not suite_oodle.available():
                 suite_oodle.discover()
             try:
                 result = mods_scan.scan(data['root'], package, paths.app_dir(paths.CACHE, 'mods'), say=say,
-                                        cancelled=self._stop.is_set)
+                                        cancelled=self._stop.is_set, under=under)
             except mods_engine.Cancelled:
                 return {'cancelled': True}
             except SuiteError as err:
@@ -762,6 +772,8 @@ class ModsCtl(Part):
             try:
                 result = mods_engine.check_entries(root, entries, progress=progress, cancelled=self._stop.is_set,
                                                    hash_file=mods_engine.hash_file, hashes=cache)
+                own = mods_own.look(root) if result['counts']['different'] else None
+                mods_own.see_through(root, entries, result, own, cancelled=self._stop.is_set)
             except mods_engine.Cancelled:
                 return {'cancelled': True}
             new_cache = {}
@@ -792,7 +804,8 @@ class ModsCtl(Part):
             return {'root': root, 'package_key': snapshot['package']['manifest_sha256'], 'counts': counts,
                     'entries': result['entries'], 'problems': result['problems'], 'status': status,
                     'signature': _entries_signature(root, entries),
-                    'when': time.time(), 'plan': plan}
+                    'when': time.time(), 'plan': plan,
+                    'own': mods_own.names(own['entries']) if own else []}
 
         def done(result):
             self._end()
@@ -813,12 +826,13 @@ class ModsCtl(Part):
             total = sum(counts.values())
             diff = counts.get('missing', 0) + counts.get('different', 0)
             if counts.get('stock', 0) == total:
-                c.say('Your game matches the stock version this mod needs. Ready to install.', 'good')
+                c.say('Your game matches the stock version this mod needs. Ready to install.'
+                      + (f" {_join_and(result['own'])} will be taken off first." if result.get('own') else ''), 'good')
             elif counts.get('installed', 0) == total:
                 c.say(f'Check: {total} of {total} files are already installed.', 'info')
             else:
                 c.say(f"Check: {counts.get('stock', 0)} of {total} files match; {diff} differ."
-                      + (self._utah_hint() if diff else ''),
+                      + (' ' + HINT_FRESH if diff else ''),
                       'caution' if diff else 'info')
             extra = []
             if counts.get('installed', 0):
@@ -852,7 +866,7 @@ class ModsCtl(Part):
                 return mods_engine.MSG_ALREADY_IN_PLACE
             problems = [{'path': e['path'], 'state': e['state']} for e in d['check'].get('entries') or []
                         if e['state'] in ('missing', 'different')]
-            return mods_engine._stock_mismatch_message(self.package, problems) + self._utah_hint()
+            return mods_engine._stock_mismatch_message(self.package, problems) + '\n' + HINT_FRESH
         if d['status'] == 'installed':
             name = (d['state'] or {}).get('name', '')
             ver = (d['state'] or {}).get('version', '')
@@ -884,6 +898,9 @@ class ModsCtl(Part):
             lines.append(f"Installs: {_join_and(named[True])}.")
             if named[False]:
                 lines.append(f"Stays original: {_join_and(named[False])}.")
+        if d['check'].get('own'):
+            lines.append(f"Overtime first takes its own edits off: {_join_and(d['check']['own'])}. "
+                         'Pictures you put in on the Suite tab can be put in again afterwards.')
         lines.extend(data.get('warnings') or [])
         plan = d['plan']
         if plan:
@@ -927,8 +944,14 @@ class ModsCtl(Part):
                 some = {'skip': mods_part.skipped_files(scan, chosen),
                         'finish': lambda state, save: mods_part.leave_out(root, state, save, scan, chosen, say=report,
                                                                           cancelled=self._stop.is_set)}
-            result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
-                                       cancelled=self._stop.is_set, game_problem=gp, **some)
+            off = self._take_off(root)
+            try:
+                result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
+                                           cancelled=self._stop.is_set, game_problem=gp, **some)
+            except ModsError as err:
+                if off:
+                    raise type(err)(f"{err} Overtime's own edits were already taken off: {off}.", code=err.code) from err
+                raise
             c.host.log(f"Mod backup: {result['backup_dir']}")
             for entry in package['entries']:
                 if entry.get('mod_sha256'):
@@ -1005,6 +1028,7 @@ class ModsCtl(Part):
             gp = lambda: mods_engine.game_problem(root, build_roots=build_roots, processes=procs.processes,  # noqa: E731
                                                   program_path=patch_ctl.program_path)
             report = lambda text, progress=None, amount='': c.say(text, 'info', progress, amount)  # noqa: E731
+            self._take_off(root, since=float(captured.get('started') or 0) or time.time())
             result = mods_engine.revert(root, captured, captured['dir'], report=report,
                                         cancelled=self._stop.is_set, game_problem=gp,
                                         hash_file=mods_engine.hash_file)
@@ -1042,6 +1066,9 @@ class ModsCtl(Part):
     def _notify_suite(self, action):
         """Tell the Suite tab (when present) to drop stale caches and resync after apply/revert."""
         c = self.ctl
+        setup = (getattr(c, 'parts', {}) or {}).get('setup')
+        if hasattr(setup, 'forget_colour_look'):
+            setup.forget_colour_look()
         try:
             suite = (getattr(c, 'parts', {}) or {}).get('suite')
         except Exception:  # noqa: BLE001

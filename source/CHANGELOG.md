@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.32
+
+### Mods
+- **Scan a mod package and choose what to install.** Works for any `.cimspkg`: Overtime compares it with your original game
+  files and lists what it holds by type, for example jerseys, portraits, goalie masks or ice. Only what you tick is
+  installed. Rosters and ratings start unticked. The scan takes a minute or two, once per package.
+- **"Some files differ from the stock game files" is fixed.** Overtime's own Utah colours and Suite edits, such as centre
+  ice logos, change files a package needs. They no longer block a check, a scan or an install: Overtime looks under them,
+  and takes them off by itself just before the package goes in. The question before the install names them.
+- **Revert works after Suite edits on top of a package.** They are taken off first; before, Revert refused.
+- When something else changed the game files, the message now says what to do.
+- The Utah team colours stay on when the installed types do not bring team colours of their own, and come back after a
+  Revert.
+
 ## 0.1.31
 
 ### Prospects

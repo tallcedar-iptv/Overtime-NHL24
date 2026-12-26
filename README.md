@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.31**. Every version is on the
+Current version: **0.1.32**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -104,6 +104,8 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 ![Mods tab](docs/screenshots/mods.png)
 
 - Installs a Centre Ice `.cimspkg` package that you already have. Overtime does not include or download one.
+- **Scan package** lists what any `.cimspkg` holds by type, such as jerseys, portraits, masks or ice. Tick what you want;
+  rosters and ratings start unticked.
 - The steps are 1 Mod package, 2 Game, 3 Changes. Overtime backs the game files up first and can revert the install.
 - It checks file sizes and SHA-256 hashes, needs the game closed, and never runs `CIMS-Mod-Installer.exe`.
 
@@ -231,6 +233,13 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.1.32
+
+- **Mods by type.** Scan any `.cimspkg` package, see what is in it and install only what you tick, for example the
+  goalie masks and jerseys without the rosters.
+- **Overtime's own Utah colours and centre ice logos no longer block a mod package.** They are taken off by themselves
+  before an install.
 
 ## What's new in 0.1.31
 

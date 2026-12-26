@@ -314,16 +314,13 @@ def test_tab_remembers_a_scan_and_ignores_a_broken_one(app, monkeypatch):
     assert not view(ctl)['scan']['ready']
 
 
-def test_tab_scan_explains_utah_colours(app):
+def test_tab_scan_refuses_files_changed_by_something_else(app):
     ctl, api = app['ctl'], app['api']
     do_import(app)
     toc = pathlib.Path(app['root'], *fm.TOC.split('\\'))
     toc.write_bytes(toc.read_bytes()[:-1] + b'x')
     run(ctl, api.mods_scan)
-    assert 'not original' in view(ctl)['message'] and 'Utah' not in view(ctl)['message']
-    ctl.remember(setup={**(ctl.prefs.get('setup') or {}), 'utah_colours': {'applied': True, 'root': str(app['root'])}})
-    run(ctl, api.mods_scan)
-    assert 'Restore stock Utah files' in view(ctl)['message']
+    assert 'not original' in view(ctl)['message'] and 'Copy fresh' in view(ctl)['message']
 
 
 def test_utah_colours_leave_an_installed_package_alone(app):
@@ -336,3 +333,116 @@ def test_utah_colours_leave_an_installed_package_alone(app):
     assert setup._utah_colours_need(str(app['root'])) is False
     assert setup._apply_utah_colours(str(app['root']))['state'] == 'noupdate'
     assert fake_mods.tree_hashes(app['root']) == files
+
+
+# --- Overtime's own edits in the files (Utah colours, Suite pictures) -------------------------------------------------
+
+def own_edit(root, text, kind='centerice', note='Center ice slot 0'):
+    from overtime_roster.app import paths, suite_gen4b, suite_legacy
+    index = suite_gen4b.build_index(str(root))
+    out = suite_legacy.replace_legacy(str(root), index, {fm.TEXT: text}, backups_dir=paths.app_path(paths.BACKUPS, 'suite'),
+                                    kind=kind, note=note)
+    assert out['changed']
+
+
+def loose(root):
+    from overtime_roster.app import suite_legacy
+    return suite_legacy.read_legacy(str(root), {}, fm.TEXT)
+
+
+def test_own_edits_do_not_stop_a_check_a_scan_or_an_install(app):
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    stock = fake_mods.tree_hashes(root / 'game')
+    own_edit(root, b'utah' * 30, 'utah-colours', 'Utah Mammoth team colours')
+    own_edit(root, b'logo' * 50)
+    ctl.remember(setup={**(ctl.prefs.get('setup') or {}), 'utah_colours': {'applied': True, 'root': str(root)}})
+    edited = fake_mods.tree_hashes(root / 'game')
+    assert edited != stock
+    do_import(app)
+    do_check(app)
+    s = view(ctl)
+    assert s['item']['status'] == 'stock' and s['can']['apply'] and not s['changes']['problems'], s['message']
+    assert s['changes']['own'] == 'Utah team colours and a centre ice logo'
+    run(ctl, api.mods_scan)
+    assert view(ctl)['scan']['ready'], view(ctl)['message']
+    assert fake_mods.tree_hashes(root / 'game') == edited       # neither changed a byte
+    for ident in ('jerseys', 'text', 'sound'):
+        api.mods_choose(ident, False)
+    ask_answer(ctl, api, api.mods_apply()['asked'], 'install')
+    s = view(ctl)
+    assert s['item']['status'] == 'installed' and s['item']['types'] == ['portraits'], s['message']
+    assert loose(root) == app['stock'][fm.TEXT] and table_bytes(root, fm.PORTRAIT) == app['mod'][fm.PORTRAIT]
+    assert 'utah_colours' not in ctl.prefs['setup']              # so they can go on again by themselves
+    do_revert(app)
+    assert fake_mods.tree_hashes(root / 'game') == stock
+
+
+def test_the_scan_is_the_same_with_and_without_own_edits(app, tmp_path):
+    from overtime_roster.app import mods_own
+    root, package = app['root'], mods_pkg.read_package(str(app['p']))
+    clean = mods_scan.scan(root, package, str(tmp_path))
+    own_edit(root, b'logo' * 50)
+    under = mods_own.look(str(root))['tocs']
+    assert not mods_scan.is_stock_tocs(root, package) and mods_scan.is_stock_tocs(root, package, under)
+    again = mods_scan.scan(root, package, str(tmp_path), under=under)
+    assert {**again, 'seconds': 0} == {**clean, 'seconds': 0}
+
+
+def test_revert_takes_off_edits_made_on_top_of_a_package(app):
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    stock = fake_mods.tree_hashes(root / 'game')
+    do_import(app)
+    do_check(app)
+    ask_answer(ctl, api, api.mods_apply()['asked'], 'install')
+    own_edit(root, b'on top' * 20)
+    do_revert(app)
+    assert view(ctl)['item']['status'] == 'stock', view(ctl)['message']
+    assert fake_mods.tree_hashes(root / 'game') == stock
+
+
+def test_other_changes_still_stop_an_install(app):
+    from overtime_roster.app import mods_own
+    ctl, root = app['ctl'], app['root']
+    own_edit(root, b'logo' * 50)
+    cas = pathlib.Path(root, *fm.CAS.split('\\'))
+    data = bytearray(cas.read_bytes())
+    data[3] ^= 1                                    # a byte of the original, under the edit
+    cas.write_bytes(data)
+    do_import(app)
+    do_check(app)
+    s = view(ctl)
+    assert s['item']['status'] == 'conflict' and not s['can']['apply']
+    assert [p['path'] for p in s['changes']['problems']] == [fm.CAS]
+    # old history that no longer fits the files is not used at all
+    toc = pathlib.Path(root, *fm.TOC.split('\\'))
+    toc.write_bytes(toc.read_bytes()[:-1] + b'x')
+    before = fake_mods.tree_hashes(root / 'game')
+    assert mods_own.look(str(root)) is None and mods_own.take_off(str(root), []) == []
+    assert fake_mods.tree_hashes(root / 'game') == before
+
+
+def test_a_failed_install_says_the_own_edits_came_off(app, monkeypatch):
+    from overtime_roster.app import mods_engine
+    from overtime_roster.app.mods_pkg import ModsError
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    stock = fake_mods.tree_hashes(root / 'game')
+    own_edit(root, b'logo' * 50)
+    do_import(app)
+    do_check(app)
+
+    def broken(*a, **k):
+        raise ModsError('No room.', code='disk')
+    monkeypatch.setattr(mods_engine, 'apply', broken)
+    ask_answer(ctl, api, api.mods_apply()['asked'], 'install')
+    assert 'already taken off: a centre ice logo' in view(ctl)['message']
+    assert fake_mods.tree_hashes(root / 'game') == stock
+
+
+@pytest.mark.parametrize('chosen,sets', [(['portraits'], False), (['jerseys'], True), (['arena', 'ice'], True)])
+def test_utah_colours_may_go_on_a_package_without_team_art(app, monkeypatch, chosen, sets):
+    from overtime_roster.app import mods_engine
+    state = {'status': 'installed', 'types': chosen}
+    monkeypatch.setattr(mods_engine, 'find_states', lambda *a: {'states': [state], 'problems': []})
+    assert mods_engine.sets_teams('x') is sets
+    state['status'] = 'installing'
+    assert mods_engine.sets_teams('x')

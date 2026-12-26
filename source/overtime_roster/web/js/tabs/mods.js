@@ -11,7 +11,7 @@ const STATUS = {
   stock: { tone: 'good', text: 'Your game matches the stock version this mod needs. Ready to install.' },
   installed: { tone: 'good', text: 'Installed by Overtime. Suite synced to the current game files.' },
   partial: { tone: 'caution', text: 'A previous install did not finish. Revert it first.' },
-  conflict: { tone: 'caution', text: 'Some files differ from the stock game files this mod needs. Press Check game to see them.' },
+  conflict: { tone: 'caution', text: 'Some game files are not the originals this mod needs; they are listed below. Overtime\'s own edits are not the reason. Copy fresh game and game-UPDATE folders in, then press Check game.' },
   blocked: { tone: 'bad', text: 'This mod cannot be installed on this game folder right now.' },
   outdated: { tone: 'caution', text: 'A different version of this mod was installed by Overtime. Revert it first.' },
   'no-package': { tone: '', text: 'Choose a .cimspkg mod package from your PC.' },
@@ -136,6 +136,7 @@ function ChangesCard({ u }) {
       <div class=${cls('md-status', st.tone)} role="status">${st.text}</div>
       ${u.check_confirmed && html`<div class="md-note" role="status">Suite synced to the current game files.</div>`}
       ${u.busy && html`<${ProgressBar} active=${true} indeterminate=${true} label="Mods step running"/>`}
+      ${c.own && html`<div class="md-note">Overtime takes its own edits off first: ${c.own}.</div>`}
       <dl class="md-facts">
         <div><dt>Files</dt><dd>${c.files} (${c.game_files} in game, ${c.update_files} in game-UPDATE)</dd></div>
         <div><dt>Actions</dt><dd>${c.patch} patch, ${c.add} add</dd></div>

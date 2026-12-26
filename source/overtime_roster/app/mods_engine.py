@@ -840,9 +840,11 @@ def find_states(root, backups_dir):
     return {'states': states, 'problems': problems}
 
 
-def has_backup(root):
-    """True when Overtime has a mod package installed (or half installed) in this game folder."""
-    return bool(find_states(root, paths.app_path(paths.BACKUPS, 'mods'))['states'])
+def sets_teams(root):
+    """True when an installed (or half installed) mod package decides this game's team and arena colours."""
+    return any(s.get('status') != 'installed' or not isinstance(s.get('types'), list)
+               or not {'jerseys', 'arena', 'rosters'}.isdisjoint(s['types'])
+               for s in find_states(root, paths.app_path(paths.BACKUPS, 'mods'))['states'])
 
 
 # --- apply / rollback / revert -----------------------------------------------------------------------------------------

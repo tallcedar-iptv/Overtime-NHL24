@@ -304,8 +304,7 @@ game trees (`tests/fake_mods.py`); no live `S:/`, no 17 GB package.
 **Scan** (`mods_scan.py`, read only) works for any `.cimspkg` and names none. It rebuilds the package's `.toc` files in
 memory, compares every bundle, chunk and loose file with the stock game, streams the package once (4 threads; only the
 pieces it needs are kept, in a temporary file) and sorts what changed into types by the game's own folders
-(`suite_texcat.classify`). It refuses when the game's `.toc` files are not the stock ones the package names, and says so when
-Overtime's Utah colours are why. The result is kept by package hash: that hash covers the stock hashes too. A type is
+(`suite_texcat.classify`). It refuses when the game's `.toc` files are not the stock ones the package names. The result is kept by package hash: that hash covers the stock hashes too. A type is
 **locked** (always installed, with the reason) when its originals cannot be proven intact: the package writes over them,
 rebuilt how they are stored, or shares them with another type. `OFF` types (rosters, Other) start unticked. Other holds
 what no folder or owner explains; it is never guessed.
@@ -317,7 +316,11 @@ everything unticked is read back from the disk and must equal the original. New 
 files unused. Databases: with rosters unticked, `art_db` starts from the stock database and copies only the ticked types'
 art (jersey list, team gear and colours, team and arena details, a goalie's mask and gear and missing portraits by name and
 birth year); ratings and Franchise settings in the teams table stay stock. With everything ticked, or without a scan, the
-install is the package as made. While a package is installed, Overtime does not apply the Utah colours to that game.
+install is the package as made. The Utah colours are applied over a package only when its installed types bring no team art (`mods_engine.sets_teams`).
+**Overtime's own edits** (`mods_own.py`): Utah colours and Suite edits only append to `.cas` files and rewrite `.toc` files,
+with the originals in `backups/suite`. `look` follows that history back from the newest edit, as long as each step fits the
+files. Check and Scan read the originals under it and change nothing; Install and Revert call `take_off` (`undo_last`, newest
+first) before the engine runs. Revert takes off only edits newer than the package. History that does not fit is ignored.
 The Mods page is ordered 1 Mod package -> 2 Game / Check game -> 3 Changes. A fresh confirmed check shows Game checked and
 disables repeated checking until the package or a target file's stat signature changes; suite apply never triggers a
 mod check. After a successful Install or Revert, `ModsCtl` calls `SuiteCtl.on_mods_changed(action)`: Suite clears cached

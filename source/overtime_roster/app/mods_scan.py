@@ -221,12 +221,22 @@ def _stream(layers, package_path, wants, compare, say, cancelled):
         raise next((e for e in errors if not isinstance(e, Cancelled)), errors[0])
 
 
-def _tocs(layers, package_path, cancelled):
-    """{toc: (stock bytes or None, bytes after the install)} for every chunk table in the game or the package."""
+def _table(path, rel, under):
+    copy, sha = (under or {}).get(_norm(rel), (path, ''))
+    with open(copy, 'rb') as f:
+        data = f.read()
+    if sha and hashlib.sha256(data).hexdigest() != sha:
+        raise ModsError("A backup of Overtime's own edits is damaged, so the original game files could not be read.")
+    return data
+
+
+def _tocs(layers, package_path, cancelled, under=None):
+    """{toc: (stock bytes or None, bytes after the install)} for every chunk table in the game or the package.
+
+    `under`: {path: (copy, sha256)}, the originals of tables Overtime's own edits rewrote (mods_own.look)."""
     out = {}
     for rel, path in g4.list_tocs(layers.root):
-        with open(path, 'rb') as f:
-            data = f.read()
+        data = _table(path, rel, under)
         out[rel] = (data, data)
     names = {_norm(rel): rel for rel in out}
     for cas, entry in layers.entries.items():
@@ -316,7 +326,7 @@ def _legacy_index(chunks, read, oodle, only=None):
     return out
 
 
-def compare(root, package, folder, *, oodle=None, say=None, cancelled=None):
+def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, under=None):
     """Everything the package changes, before it is sorted into types. Closes nothing: the caller owns `layers`."""
     say = say or (lambda part, share: None)
     path = package['package']['path']
@@ -324,7 +334,7 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None):
     layers = Layers(root, package, kept)
     try:
         say('tables', 0)
-        tocs = _tocs(layers, path, cancelled)
+        tocs = _tocs(layers, path, cancelled, under)
         before = {rel: _bundles(a) for rel, (a, _b) in tocs.items()}
         after = {rel: before[rel] if a is b else _bundles(b) for rel, (a, b) in tocs.items()}
         old_chunks = {rel: _chunks(a) for rel, (a, _b) in tocs.items()}
@@ -519,14 +529,14 @@ def expected_seconds(package):
     return 45 + sum(e['range_bytes'] for e in package['entries']) / SPEED
 
 
-def is_stock_tocs(root, package):
+def is_stock_tocs(root, package, under=None):
     """True when the game's chunk tables are the stock ones the package was made for (a scan compares with them)."""
     for e in package['entries']:
         if e['path'].lower().endswith('.toc') and e['action'] == 'patch':
             try:
-                with open(os.path.join(root, e['path']), 'rb') as f:
-                    if hashlib.sha256(f.read()).hexdigest() != e['stock_sha256']:
-                        return False
+                raw = _table(os.path.join(root, e['path']), e['path'], under)
+                if hashlib.sha256(raw).hexdigest() != e['stock_sha256']:
+                    return False
             except OSError:
                 return False
     return True
@@ -540,11 +550,11 @@ def _texture_chunk(raw, size):
         return None
 
 
-def scan(root, package, folder, *, oodle=None, say=None, cancelled=None):
+def scan(root, package, folder, *, oodle=None, say=None, cancelled=None, under=None):
     """The checklist and everything an install by type needs, as plain JSON. Writes only a temporary file in `folder`."""
     say = say or (lambda part, share: None)
     began = time.time()
-    c = compare(root, package, folder, oodle=oodle, say=say, cancelled=cancelled)
+    c = compare(root, package, folder, oodle=oodle, say=say, cancelled=cancelled, under=under)
     layers = c['layers']
     try:
         out = _sort(c, package, oodle, say, cancelled)
