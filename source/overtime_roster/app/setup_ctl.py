@@ -75,6 +75,7 @@ class SetupCtl(Part):
         self._gpu = None
         self._looked = None
         self._utah_auto_tried = False
+        self._utah_bundle_problem = ''  # why the bundled textures cannot be used, told once
         self._utah_colours_tried = ''  # game root the automatic colour step already tried this session
         self._digests = {}             # nhl24.exe path -> ((mtime_ns, size), sha256)
         self._versions = {}            # eboot path -> (signature, effective APP_VER)
@@ -226,6 +227,10 @@ class SetupCtl(Part):
             return
         need = self._utah_need()
         if need is None:
+            problem = getattr(self, '_utah_bundle_problem', '')
+            if problem and problem != getattr(self, '_utah_bundle_told', ''):
+                self._utah_bundle_told = problem        # once: a look comes every few seconds
+                c.say(f'The Utah Mammoth textures were not installed. {problem}', 'bad')
             return
         root = self._auto_root() if need.get('colours') else ''
         if root and getattr(self, '_utah_colours_tried', '') == root and not (need.get('textures') or need.get('exe')):
@@ -747,7 +752,8 @@ class SetupCtl(Part):
                 if not utah_bundle.quick_status(folder)['complete']:
                     textures = True
                     break
-        except utah_bundle.BundleError:
+        except utah_bundle.BundleError as err:
+            self._utah_bundle_problem = str(err)
             need = None
             self._utah_need_cache = (sig, need)
             return need

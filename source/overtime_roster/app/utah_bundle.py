@@ -46,6 +46,7 @@ def _load_manifest(folder=None):
             raw = f.read(2 << 20)
     except OSError as exc:
         _bad('manifest.json is missing')
+    raw = raw.replace(b'\r\n', b'\n')      # git on Windows may check the file out with other line endings: the same list
     if MANIFEST_SHA256 and hashlib.sha256(raw).hexdigest() != MANIFEST_SHA256:
         _bad('manifest.json does not match this Overtime build')
     try:

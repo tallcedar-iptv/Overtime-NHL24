@@ -1,0 +1,2 @@
+# The app checks these files byte for byte: never change their line endings
+source/overtime_roster/assets/utah/*.json -text

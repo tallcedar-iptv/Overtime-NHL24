@@ -8,6 +8,8 @@ import pytest
 from overtime_roster.app import setup_ctl, utah_bundle, utah_colours
 from overtime_roster.app.suite_common import SuiteError
 
+PIN = utah_bundle.MANIFEST_SHA256       # read before conftest.py switches the check off for the made-up bundles
+
 
 def make_bundle(folder, files):
     folder = pathlib.Path(folder)
@@ -101,6 +103,25 @@ def test_real_bundle_matches_manifest():
     assert len(entries) >= 64
     assert {'f4e69971545beac0.dds', '5aa42af81034ef3d.dds', '7c863947a3fdd074.dds',
             '3690be5285881bd6.dds', 'dc0c3002269e44ef.dds', '5749f6bfac3acdf1.dds'} <= names
+
+
+def test_the_shipped_bundle_passes_the_real_check(monkeypatch):
+    """With the pinned hash on, as a player's copy has it: conftest.py switches it off for every other test."""
+    assert len(PIN) == 64
+    monkeypatch.setattr(utah_bundle, 'MANIFEST_SHA256', PIN)
+    monkeypatch.setattr(utah_bundle, 'DIR', setup_ctl.UTAH_ASSET_DIR_DEFAULT)
+    assert len(utah_bundle.entries(verify_hashes=True)) >= 64
+
+
+@pytest.mark.parametrize('ending', [b'\n', b'\r\n'])
+def test_line_endings_do_not_make_the_list_damaged_but_a_change_does(tmp_path, monkeypatch, ending):
+    monkeypatch.setattr(utah_bundle, 'MANIFEST_SHA256', PIN)
+    raw = (pathlib.Path(setup_ctl.UTAH_ASSET_DIR_DEFAULT) / 'manifest.json').read_bytes().replace(b'\r\n', b'\n')
+    (tmp_path / 'manifest.json').write_bytes(raw.replace(b'\n', ending))
+    assert len(utah_bundle._load_manifest(tmp_path)) >= 64
+    (tmp_path / 'manifest.json').write_bytes(raw.replace(b'"size": ', b'"size": 1', 1).replace(b'\n', ending))
+    with pytest.raises(utah_bundle.BundleError, match='does not match'):
+        utah_bundle._load_manifest(tmp_path)
 
 
 # ---- game root, skip report, retry (brief 02) ----------------------------------------------------------

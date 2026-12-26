@@ -300,3 +300,20 @@ def test_no_extra_automatic_colour_job_after_the_button_when_the_vram_game_was_n
     api.setup_utah()
     settle(ctl)
     assert ctl.parts['setup']._utah_colours_need('/games/two') is False
+
+
+def test_a_damaged_bundle_is_told_once_not_passed_over(fresh, web, monkeypatch):
+    from overtime_roster.app import utah_bundle
+    home, hajdeo, ctl, api = fresh
+    vram, vroot = add_vram(home, ctl)
+    set_textures(vram, ())
+    said = []
+    monkeypatch.setattr(ctl, 'say', lambda text, *a, **k: said.append(text))
+    monkeypatch.setattr(utah_bundle, 'MANIFEST_SHA256', '0' * 64)
+    part = ctl.parts['setup']
+    part._clear_utah_caches()
+    part._utah_auto_tried = False
+    for _ in range(3):
+        part._auto_utah(False)
+    told = [x for x in said if 'Utah Mammoth textures were not installed' in x]
+    assert len(told) == 1 and 'missing or damaged' in told[0]
