@@ -13,15 +13,15 @@ def _plan(**extra):
                          'text': 'New: F overall 70'}], 'skipped': [], **extra}
 
 
-def test_both_options_are_off_by_default_and_the_preview_is_called_as_before(app, monkeypatch):
+def test_the_order_options_are_off_by_default_and_do_not_reach_the_preview(app, monkeypatch):
     from overtime_roster.app import prospectupdate_ctl
     ctl, api, _fake = app
     api.prospectupdate_toggle(True)
     view = ctl.host.sources['prospectupdate']()
-    assert view['board'] == {'order': False, 'certainty': False, 'rights': False}
+    assert view['board'] == {'order': False, 'certainty': False, 'rights': True}
     seen = []
 
-    def old_preview(world, csv_folder=None):            # main's signature: no board option reaches it
+    def old_preview(world, csv_folder=None, rights=False):      # no board option reaches it
         seen.append(csv_folder)
         return _plan()
     monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', old_preview)
@@ -38,7 +38,7 @@ def test_the_order_is_remembered_passed_to_the_preview_and_shown(app, monkeypatc
     api.prospectupdate_toggle(True)
     seen = []
 
-    def preview(world, csv_folder=None, board=None):
+    def preview(world, csv_folder=None, board=None, rights=False):
         seen.append(board)
         return _plan(board={'certainty': (board or {}).get('certainty', 0), 'key': 'tier', 'reordered': 7,
                             'surer': 3 if (board or {}).get('certainty') else 0})
@@ -50,7 +50,7 @@ def test_the_order_is_remembered_passed_to_the_preview_and_shown(app, monkeypatc
     assert api.prospectupdate_board('order', True) == {'ok': True}
     assert ctl.prefs['prospectupdate']['board_order'] is True
     view = ctl.host.sources['prospectupdate']()
-    assert view['board'] == {'order': True, 'certainty': True, 'rights': False}
+    assert view['board'] == {'order': True, 'certainty': True, 'rights': True}
     assert view['checked'] is False                     # a new option asks for a new Check
     api.prospectupdate_check()
     settle(ctl)
@@ -70,7 +70,7 @@ def test_with_the_order_on_apply_and_undo_go_the_usual_way(app, monkeypatch):
     api.prospectupdate_toggle(True)
     api.prospectupdate_board('order', True)
     monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview',
-                        lambda world, csv_folder=None, board=None: _plan(board={'certainty': 0, 'key': 'tier',
+                        lambda world, csv_folder=None, board=None, **_k: _plan(board={'certainty': 0, 'key': 'tier',
                                                                               'reordered': 1, 'surer': 0}))
     applied = []
     monkeypatch.setattr(prospectupdate_ctl.prospect_update, 'apply',

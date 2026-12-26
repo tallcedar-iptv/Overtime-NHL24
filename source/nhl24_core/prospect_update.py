@@ -13,7 +13,7 @@ years.  Unsigned and undrafted players of earlier classes are in the 2024 draft;
 instead, with their real draft moved by the same three years.  Existing
 matching players
 outside NHL/AHL clubs are updated in place (idempotent re-runs); NHL/AHL roster players
-are never touched.  No network, no I/O except loading the requested dataset.  Callers
+are never touched.  No network here (`live` is read by prospect_rights.gather), no I/O except loading the dataset.  Callers
 own saving/undo/backups.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from __future__ import annotations
 import collections
 import unicodedata
 
-from . import lineups, overall, players, prospect_data, prospect_model, update
+from . import lineups, overall, players, prospect_data, prospect_model, prospect_rights, update
 from .errors import EditError
 from .world import BIO, CODES, GEAR, GOALIE, KEYS, NUMBERS, ROW_LIMIT, ROWS, SKATER
 
@@ -29,6 +29,8 @@ SOURCE_LABEL = 'Bundled prospects (junior leagues, NCAA, Europe, drafts and rank
 # The game's Franchise calendar is fixed at 2024 (2023-24 start). The real class of the dataset's target year (2027)
 # is the game's 2024 draft, and every later class follows at the same distance (2028 -> 2025 ... 2031 -> 2028).
 GAME_TARGET_DRAFT_YEAR = 2024
+DRAFT_BUMP = {1: 3, 2: 2, 3: 1}     # overall added by draft round to a drafted player who is in the game's draft again
+MADE_IDS = 40000                    # a new player's id is above this (World.clone)
 DRAFT_CLASSES = 5                   # the target class and the four after it
 TEAM_ALIASES = {
     'soogreyhounds': 116,
@@ -69,7 +71,8 @@ def load_dataset_with_csv(dataset=None, dataset_path=None, csv_folder=None):
     return dataset
 
 
-def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, board=None, rights=False):
+def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, board=None, rights=False, live=None,
+              clubs=None):
     """Load/enrich the canonical dataset and evaluate every default-pool prospect.
 
     Returns {'dataset_id','as_of','entries','skipped'} where each entry has the canonical
@@ -84,7 +87,14 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, boar
 
     `rights` (off by default): drafted, unsigned players keep their real draft year and are in no draft class, so the
     board order leaves them, and the ratings the model gave them, out. The plan then also has 'rights': True.
+
+    `live` (`prospect_rights.gather`, or None to stay with the bundled list): each drafted player's club is the one that
+    holds him today, drafted players the list does not have are added, rated on their pick and age, and with `rights` a
+    club keeps its best `prospect_rights.KEEP`; its others go into the game's first draft (`status.back_in_draft`). `clubs`
+    ({normal name: 'club' or 'game'}): players of the roster who are on an NHL or AHL club, or were in the game without this update. They take none of those places, and one of
+    either kind is not added from NHL.com.
     """
+    clubs = clubs or {}
     dataset = load_dataset_with_csv(dataset, dataset_path, csv_folder)
     enriched = prospect_data.enrich_dataset(dataset)
     date = as_of or enriched.get('as_of_date') or enriched.get('generated_at_utc', '')[:10]
@@ -92,7 +102,13 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, boar
     last_class = first_class + DRAFT_CLASSES - 1
     entries, skipped = [], []
     duplicate_of = {dup: kept for kept, dup in prospect_data.find_duplicates(enriched)}
-    for prospect in enriched.get('prospects', []):
+    pool = list(enriched.get('prospects', []))
+    if live:
+        holders = prospect_rights.Holders(live['holders'])
+        known = {update.norm((p.get('identity') or {}).get('name') or '') for p in pool}
+        pool = [prospect_rights.with_holder(p, holders) if _is_drafted(p) else p for p in pool]
+        pool += prospect_rights.missing(live, holders, known | set(clubs))
+    for prospect in pool:
         ident = prospect.get('identity') or {}
         status = prospect.get('status') or {}
         name = ident.get('name') or prospect.get('prospect_id')
@@ -128,14 +144,22 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, boar
         if estimated:           # the model was given the year; the game needs a day
             prospect = {**prospect, 'identity': {**ident, 'birth_date': born}}
         entries.append({'prospect': prospect, 'result': result, 'estimated_birth': estimated})
+    if rights and live:
+        beyond = prospect_rights.overflow([
+            e for e in entries if _is_drafted(e['prospect'])
+            and clubs.get(update.norm((e['prospect'].get('identity') or {}).get('name') or '')) != 'club'])
+        entries = [_back_in_draft(e) if id(e) in beyond else e for e in entries]
+    if board is None:                   # with the order on, the public rankings decide who is first
+        entries = [_draft_bump(e) if _is_drafted(e['prospect']) and not _keeps_club(e['prospect'], rights) else e
+                   for e in entries]
     out = {'dataset_id': enriched.get('dataset_id'), 'as_of': date,
            'scope': enriched.get('scope') or {}, 'entries': entries, 'skipped': skipped,
            'dataset_hash': prospect_data.dataset_hash(enriched)}
     if board is not None:
         from . import prospect_board
         certainty = int(board.get('certainty') or 0)
-        drafted = [e for e in entries if rights and _is_drafted(e['prospect'])]
-        pool = [e for e in entries if not (rights and _is_drafted(e['prospect']))]
+        drafted = [e for e in entries if _keeps_club(e['prospect'], rights)]
+        pool = [e for e in entries if not _keeps_club(e['prospect'], rights)]
         ordered, log = prospect_board.calibrate(pool, certainty=certainty, target=first_class)
         at = {id(e): new for e, new in zip([*pool, *drafted], [*ordered, *drafted])}
         out['entries'] = [at[id(e)] for e in entries]
@@ -356,13 +380,50 @@ def _is_drafted(prospect):
     return (prospect.get('status') or {}).get('roster_status') == 'drafted_amateur'
 
 
+def _keeps_club(prospect, rights):
+    """Whether he is written as his NHL club's prospect: the option is on, he is drafted, and his club has a place."""
+    return bool(rights) and _is_drafted(prospect) and not prospect['status'].get('back_in_draft')
+
+
+def _back_in_draft(entry):
+    p = entry['prospect']
+    return {**entry, 'prospect': {**p, 'status': {**p['status'], 'back_in_draft': True}}}
+
+
+def _draft_bump(entry):
+    """A drafted player who goes into the game's draft again: NHL clubs have picked him already, so his overall goes up
+    by the round he went in and he is found near the top, not among the late picks. First-rounders are also one
+    likelihood step surer. A design choice, not fitted to anything."""
+    round_ = int((entry['prospect']['status'].get('draft') or {}).get('round') or 9)
+    up = DRAFT_BUMP.get(round_, 0)
+    if not up:
+        return entry
+    from . import prospect_board
+    role, likely, now = prospect_board.key_of(entry['result'])
+    better = max(now, min(prospect_model.ZERO_NHL_GAMES_OVR_CAP, now + up))
+    result = prospect_board._rewrite(entry['result'], role, max(1, likely - (round_ == 1)), better)
+    result['projected_peak_ovr'] = max(result['projected_peak_ovr'], int(entry['result'].get('projected_peak_ovr') or 0))
+    return {**entry, 'result': result, 'draft_bump': up}
+
+
+def _class_date(born, game_year):
+    """`born`, or his birthday in the year that puts him in the game's `game_year` draft. Franchise ignores the class in
+    the save for an undrafted player and works it out from his birth date: the year he is 18 by 15 September (checked on
+    all 2,573 undrafted players of a new Franchise). An older one would be a free agent nobody sees."""
+    year = game_year - 18 - (born[5:] > '09-15')
+    if int(born[:4]) >= year:
+        return born
+    day = '02-28' if born[5:] == '02-29' and year % 4 else born[5:]
+    return f'{year}-{day}'
+
+
 def _draft_class_year(prospect, meta):
     """Canonical draft class for a prospect: unsigned drafted amateurs, and undrafted ones of an earlier class, are
     folded into the target pool year; the others keep their own class (2027, 2028, ...). With `rights` in `meta` a
     drafted one keeps the year he was drafted in."""
     if _is_drafted(prospect):
         draft = (prospect.get('status') or {}).get('draft') or {}
-        return int((meta.get('rights') and draft.get('year')) or meta.get('target_year') or 2027)
+        return int((_keeps_club(prospect, meta.get('rights')) and draft.get('year')) or meta.get('target_year') or 2027)
     try:
         year = int(prospect.get('draft_class_year') or 0)
     except (TypeError, ValueError):
@@ -378,7 +439,7 @@ def _game_draft_year(canonical_year, meta):
 
 
 def _draft_rights(prospect, meta):
-    """(club's team number, real draft year, round, overall pick) of a drafted, unsigned player. EditError, which the
+    """(drafting club's team number, real draft year, round, overall pick) of a drafted, unsigned player. EditError, which the
     list shows as the reason he is left out, when the data does not say enough to write his draft."""
     draft = (prospect.get('status') or {}).get('draft') or {}
     code = str(draft.get('team') or '').strip().upper()
@@ -409,7 +470,8 @@ def _rights_bio(prospect, meta):
     the three is for the check in the game (docs/PROSPECTS.md)."""
     club, year, round_, pick = _draft_rights(prospect, meta)
     game_year = _game_draft_year(year, meta) - 1900
-    return {'YKzW': game_year, 'vgWu': club, 'ccjU': round_, 'tTfW': pick, 'dbBW': club,
+    holder = NUMBERS.get(str(prospect['status'].get('rights_team') or '').upper(), 0)
+    return {'YKzW': game_year, 'vgWu': club, 'ccjU': round_, 'tTfW': pick, 'dbBW': holder if 1 <= holder <= 32 else club,
             'oENT': game_year + 1, 'GowQ': 1, 'BQVU': 0}
 
 
@@ -430,7 +492,7 @@ def _desired_bio(prospect, result, meta):
         'DECd': 0, 'BXgY': 0, 'SvcL': 0,
         'pPaD': players.HEADS['G' if result.get('group') == 'G' else 'S'],
         'CbNl': players.HEADS['G' if result.get('group') == 'G' else 'S'],
-        **(_rights_bio(prospect, meta) if meta.get('rights') and _is_drafted(prospect) else {}),
+        **(_rights_bio(prospect, meta) if _keeps_club(prospect, meta.get('rights')) else {}),
     }
 
 
@@ -438,7 +500,8 @@ def _draft_text(world, prospect, desired, meta):
     """What the list says of his draft: the class he is in, or the club that has his rights."""
     if meta.get('rights') and _is_drafted(prospect):
         draft = prospect['status']['draft']
-        return (f"{world.team_name(desired['vgWu'])} prospect (drafted {draft['year']}, round {desired['ccjU']}, "
+        by = f" by {world.team_name(desired['vgWu'])}" if desired['dbBW'] != desired['vgWu'] else ''
+        return (f"{world.team_name(desired['dbBW'])} prospect (drafted {draft['year']}{by}, round {desired['ccjU']}, "
                 f"pick {desired['tTfW']})")
     return f"draft class {1900 + desired['YKzW']}"
 
@@ -610,6 +673,10 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
         # on a time-shifted roster, one added with his real birth date: update him and move him with the rest
         matches = _match_existing(world, existing, by_birth, first, last, real_birth)
         moved = {'birth': birth} if matches else {}
+    for date in (preview.get('other_births') or ()) if not matches else ():
+        # added with these options set the other way: older or younger by the years his draft class needs
+        matches = matches or _match_existing(world, existing, by_birth, first, last, date)
+        moved = {'birth': birth} if matches else {}
     if not matches and birth[5:] != prospect_data.YEAR_ONLY_DAY:
         # added earlier from his birth year alone, and the day is known now: the same player, given the real day
         matches = [w for w in existing.get((prospect_data.surname_key(last), f'{birth[:4]}-{prospect_data.YEAR_ONLY_DAY}'),
@@ -683,7 +750,7 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
 
 
 def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None, birth_shift=None, board=None,
-            rights=False):
+            rights=False, live=None):
     """Plan the prospects update against `world` without changing it (`csv_folder`: your own CSV prospects).
 
     `birth_shift`: years every birth date is moved by after the model has rated the prospect on his real one; matching
@@ -698,11 +765,13 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     is written as a prospect of the NHL club that drafted him, on the same junior or European club as with it off; the
     plan has 'rights' {'kept': N} and a note says so. One whose draft the data does not give in full is left out."""
     loaded = load_plan(dataset=dataset, dataset_path=dataset_path, as_of=as_of, csv_folder=csv_folder, board=board,
-                       rights=rights)
+                       rights=rights, live=live, clubs=_in_game(world) if live else None)
     if birth_shift is None:
         birth_shift = GAME_TARGET_DRAFT_YEAR - int((loaded.get('scope') or {}).get('target_draft_year') or 2027)
     if birth_shift:
-        loaded = {**loaded, 'entries': [_shifted_entry(e, birth_shift) for e in loaded['entries']]}
+        year = int((loaded.get('scope') or {}).get('target_draft_year') or 2027)
+        loaded = {**loaded, 'entries': [_class_entry(_shifted_entry(e, birth_shift), rights, year)
+                                        for e in loaded['entries']]}
     places = _Places(world)
     by_birth = {}
     existing = _existing_index(world, by_birth)
@@ -714,7 +783,8 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     for entry in loaded['entries']:
         first, last = _ident_names(entry['prospect'].get('identity') or {})
         names[_norm(first), prospect_data.surname_key(last)] += 1
-        for date in {entry['prospect']['identity']['birth_date'], entry.get('real_birth')} - {None}:
+        for date in {entry['prospect']['identity']['birth_date'], entry.get('real_birth'),
+                     *entry.get('other_births', ())} - {None}:
             taken.update(_match_existing(world, existing, by_birth, first, last, date))
     # those whose own club is in the game are placed first, so that nobody else fills it before them
     order = sorted(range(len(loaded['entries'])),
@@ -729,7 +799,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         try:
             row = _plan_entry(world, {'scope': loaded.get('scope'), 'target_year': target_year,
                                       'game_target_year': GAME_TARGET_DRAFT_YEAR, 'rights': rights, 'taken': taken,
-                                      'by_name': by_name},
+                                      'by_name': by_name, 'other_births': entry.get('other_births')},
                               entry['prospect'], entry['result'], places, existing, by_birth,
                               entry.get('real_birth'), names[_norm(first), prospect_data.surname_key(last)] == 1)
             if row['action'] == 'add' and room is not None:
@@ -749,6 +819,9 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         if entry.get('estimated_birth') and row['action'] in ('add', 'update'):
             row['estimated_birth'] = True
             row['text'] += '. Birth day is an estimate (1 July): only the year is known'
+        if entry.get('younger') and row['action'] in ('add', 'update'):
+            years = entry['younger']
+            row['text'] += f". Made {years} year{'s' if years != 1 else ''} younger: the game sets the draft class by age"
         was = reordered.get(entry['prospect'].get('prospect_id'))
         if was and row['action'] in ('add', 'update'):
             row['board_before'] = list(was)
@@ -766,7 +839,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     for c in changes:
         counts[c['action']] = counts.get(c['action'], 0) + 1
     per_class = collections.Counter(_draft_class_year(entry['prospect'], meta) for entry in loaded['entries']
-                                    if not (rights and _is_drafted(entry['prospect'])))
+                                    if not _keeps_club(entry['prospect'], rights))
     per_class = [{'real': real, 'game': _game_draft_year(real, meta), 'count': n}
                  for real, n in sorted(per_class.items())]
     classes = [c['game'] for c in per_class]
@@ -782,9 +855,13 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
                      + ', '.join(unplaced) + '.')
     kept = 0
     if rights:
-        kept = sum(_is_drafted(loaded['entries'][i]['prospect']) and row['action'] != 'skip' for i, row in rows.items())
-        notes.append(f"{kept} drafted, unsigned player{'s' if kept != 1 else ''} kept with the NHL club that drafted "
-                     f"{'them' if kept != 1 else 'him'}, not in a draft class.")
+        kept = sum(_keeps_club(loaded['entries'][i]['prospect'], rights) and row['action'] != 'skip'
+                   for i, row in rows.items())
+        back = sum(bool(e['prospect']['status'].get('back_in_draft')) for e in loaded['entries'])
+        notes.append(f"{kept} drafted, unsigned player{'s' if kept != 1 else ''} kept with "
+                     f"{'their NHL clubs' if kept != 1 else 'his NHL club'}, not in a draft class.")
+        if back:
+            notes.append(f'{back} more go into the 2024 draft: their clubs have no place for them in Franchise.')
     info = None
     if loaded.get('board') is not None:
         log = loaded['board']['log']
@@ -830,6 +907,33 @@ def _restore(world, point):
         world.db[:] = point
         world.__init__(world.db)
         world.utah_display = utah
+
+
+def _in_game(world):
+    """`load_plan`'s `clubs` of a roster."""
+    out = {}
+    for w in world.at:
+        if 1 <= world.club(w) <= 68:
+            out[update.norm(world.first(w) + world.last(w))] = 'club'
+        elif w <= MADE_IDS:
+            out.setdefault(update.norm(world.first(w) + world.last(w)), 'game')
+    return out
+
+
+def _class_entry(entry, rights, target):
+    """The entry with the birth date the game needs for his draft class; `other_births` has the dates the same player
+    is written with when the rights option is the other way, so he is found again and never made twice."""
+    prospect, born = entry['prospect'], entry['prospect']['identity']['birth_date']
+    meta = {'target_year': target, 'rights': rights}
+    keeps = _keeps_club(prospect, rights)
+    drafts = _class_date(born, _game_draft_year(_draft_class_year(
+        prospect, {**meta, 'rights': False} if keeps else meta), meta))
+    use = born if keeps else drafts
+    out = {**entry, 'other_births': [d for d in (born, drafts) if d != use]}
+    if use != born:
+        out.update(younger=int(use[:4]) - int(born[:4]),
+                   prospect={**prospect, 'identity': {**prospect['identity'], 'birth_date': use}})
+    return out
 
 
 def _shifted_entry(entry, years):

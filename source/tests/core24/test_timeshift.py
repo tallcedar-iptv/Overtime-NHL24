@@ -303,8 +303,9 @@ def test_prospects_preview_matches_shifted_rows_and_never_duplicates():
     hage = [c for c in plan['changes'] if c['name'] == 'Michael Hage']
     assert len(hage) == 1 and hage[0]['action'] == 'update' and hage[0]['id'] == 50
     assert hage[0]['desired']['YKzW'] == 124                       # 0.1.23 migration, once
-    assert hage[0]['desired']['GKKz'] == w.bio(50, 'qFnd') + 27     # born in April, on the shifted birth year
-    assert hage[0]['prospect']['identity']['birth_date'] == players.birth(w, 50)
+    # born in 2006, he is 18 by September 2024: shifted to 2003 he would be too old for the class he is written in
+    assert hage[0]['prospect']['identity']['birth_date'] == HAGE['identity']['birth_date'] == '2006-04-14'
+    assert 'Made 3 years younger' in hage[0]['text'] and hage[0]['desired']['GKKz'] == 106 + 27
     # the model rated him on his real birth date: same result as the unshifted plan
     plain = pu.load_plan(seed)
     real = next(e for e in plain['entries'] if e['prospect']['identity']['name'] == 'Michael Hage')
@@ -378,7 +379,7 @@ class FakeRoster:
         self._world._bio, self._world._ratings = before
 
 
-def test_apply_to_roster_is_one_undo_step():
+def test_apply_to_roster_is_one_undo_step(monkeypatch):
     seed = prospect_data.load_dataset()
     w = roster(0)
     add_hage(w, 0, draft=127)
@@ -392,6 +393,7 @@ def test_apply_to_roster_is_one_undo_step():
     assert out['prospects']['updated'] == [50] and not out['prospects']['added'] and not out['prospects']['failed']
     assert w.bio(50, 'YKzW') == 124
     # running the whole thing again plans nothing: no player moves, Hage is already up to date
+    monkeypatch.setattr(ts, '_update_made', lambda world, i: i == 50)      # this stand-in lacks the fields it reads
     again = ts.dry_run(w, 3, dataset=seed)
     assert again['shift']['changes'] == []
     assert [c['action'] for c in again['prospects']['changes'] if c['name'] == 'Michael Hage'] == ['same']
@@ -558,7 +560,7 @@ def test_app_check_on_a_shifted_roster_matches_and_never_duplicates():
     assert plan['time_shift'] == 3
     hage = [c for c in plan['changes'] if c['name'] == 'Michael Hage']
     assert len(hage) == 1 and hage[0]['action'] == 'update' and hage[0]['id'] == 50
-    assert hage[0]['prospect']['identity']['birth_date'] == players.birth(w, 50)
+    assert hage[0]['prospect']['identity']['birth_date'] == '2006-04-14'
     new = [c for c in plan['changes'] if c['action'] == 'add']
     assert all(c['prospect']['identity']['birth_date'][:4] <= '2006' for c in new if c['prospect']['identity'].get('birth_date'))
     # what the card did before: the plain preview misses him on the shifted roster
@@ -709,7 +711,7 @@ def test_prospect_added_on_real_dates_is_moved_not_added_again():
     hage = [c for c in plan['changes'] if c['name'] == 'Michael Hage']
     assert len(hage) == 1 and hage[0]['action'] == 'update' and hage[0]['id'] == 50
     pu.apply(w, {**plan, 'changes': hage})
-    assert players.birth(w, 50) == ts.shift_date(HAGE['identity']['birth_date'], -3)
+    assert players.birth(w, 50) == '2006-04-14'                # the date his 2024 class needs
 
 
 def test_apply_all_checks_the_offset_before_writing():

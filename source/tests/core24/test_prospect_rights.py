@@ -39,7 +39,10 @@ def test_it_is_off_by_default(plans):
 
 def test_on_only_the_drafted_players_change_and_get_their_own_draft(plans):
     off, on = plans
-    assert [_text(e) for e in on['entries']] == [_text(e) for e in off['entries']]      # same players, same ratings
+    assert [e['prospect'] for e in on['entries']] == [e['prospect'] for e in off['entries']]      # same players
+    assert [_text(e) for e in on['entries'] if not pu._is_drafted(e['prospect'])] == [
+        _text(e) for e in off['entries'] if not pu._is_drafted(e['prospect'])]
+    assert not any('draft_bump' in e for e in on['entries']) and any('draft_bump' in e for e in off['entries'])
     kept = 0
     for e in on['entries']:
         p, r = e['prospect'], e['result']
@@ -76,7 +79,7 @@ def test_the_board_order_leaves_them_out(plans):
     assert [e['prospect']['prospect_id'] for e in both['entries']] == [e['prospect']['prospect_id'] for e in on['entries']]
     drafted = {e['prospect']['prospect_id'] for e in on['entries'] if pu._is_drafted(e['prospect'])}
     assert both['board']['log'] and not drafted & {x['prospect_id'] for x in both['board']['log']}
-    for a, b in zip(off['entries'], both['entries']):
+    for a, b in zip(on['entries'], both['entries']):
         if a['prospect']['prospect_id'] in drafted:
             assert a['result'] == b['result']                               # the model's own ratings
     assert drafted & {x['prospect_id'] for x in pu.load_plan(board=board)['board']['log']}      # with it off they are in
@@ -146,7 +149,7 @@ def test_an_unknown_club_leaves_out_that_player_only(monkeypatch):
     assert dean['action'] == 'update' and 'prospect (drafted 2024, round 1, pick 25)' in dean['text']
     assert 'draft class' not in dean['text']
     assert plan['rights'] == {'kept': 1} and plan['per_class'] == [] and plan['draft_classes'] == []
-    assert any(n.startswith('1 drafted, unsigned player kept with the NHL club that drafted him') for n in plan['notes'])
+    assert any(n.startswith('1 drafted, unsigned player kept with his NHL club') for n in plan['notes'])
     off = pu.preview(w, dataset=data)
     assert 'rights' not in off and [c['count'] for c in off['per_class']] == [2]
     assert all(c['action'] == 'update' and 'draft class 2024' in c['text'] for c in off['changes'])

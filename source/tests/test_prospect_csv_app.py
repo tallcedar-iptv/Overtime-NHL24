@@ -1,7 +1,7 @@
 """Patch tab: the prospects card can use your own hand-filled CSV folder on top of the bundled seed."""
 import pathlib
 
-from test_patch_roster import app, settle, web  # noqa: F401  (fixtures)
+from test_patch_roster import app, offline, settle, web  # noqa: F401  (fixtures)
 
 TEMPLATES = pathlib.Path(__file__).resolve().parents[1] / 'nhl24_core' / 'prospect_csv_templates'
 
@@ -18,7 +18,7 @@ def test_csv_folder_is_remembered_and_passed_to_the_preview(app, monkeypatch, tm
     assert ctl.host.sources['prospectupdate']()['csv_folder'] == str(TEMPLATES)
     seen = {}
 
-    def fake_preview(world, csv_folder=None):
+    def fake_preview(world, csv_folder=None, **_k):
         seen['csv_folder'] = csv_folder
         return {'dataset_id': 'x', 'counts': {'add': 0, 'update': 0, 'same': 0, 'skip': 0}, 'changes': [],
                 'skipped': []}
@@ -83,7 +83,7 @@ def test_the_card_lists_left_out_example_rows_and_keeps_the_help_bar_short(app, 
     api.prospectupdate_toggle(True)
     assert api.prospectupdate_templates(str(tmp_path)) == {'ok': True}
     assert api.prospectupdate_csv(str(tmp_path)) == {'ok': True}
-    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None: {
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None, **_k: {
         'counts': {'add': 0, 'update': 0, 'same': 0, 'skip': 0}, 'changes': [], 'skipped': []})
     assert api.prospectupdate_check() == {'ok': True}
     settle(ctl)
@@ -92,8 +92,9 @@ def test_the_card_lists_left_out_example_rows_and_keeps_the_help_bar_short(app, 
         (f'Example {who}', f'prospects.csv:{line} is still the template\'s example row, so it was left out.')
         for who, line in (('Forward', 2), ('Goalie', 3))]
     monkeypatch.undo()
+    monkeypatch.setattr(prospectupdate_ctl.prospect_rights, 'gather', offline)
 
-    def fail(world, csv_folder=None):
+    def fail(world, csv_folder=None, **_k):
         raise ValueError('3 problem(s) in mine:\nfirst\nsecond\nthird')
     monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', fail)
     assert api.prospectupdate_check() == {'ok': True}
@@ -112,7 +113,7 @@ def test_the_card_counts_each_draft_class_and_lists_a_skip_once(app, monkeypatch
     monkeypatch.setattr(pu, 'load_dataset_with_csv', lambda **k: {'prospects': people})
     rows = [{'key': f'prospect:{i}', 'prospect_id': i, 'action': a, 'name': i, 'reason': 'r'} for i, a in
             (('a', 'add'), ('b', 'same'), ('c', 'skip'), ('d', 'add'))]
-    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None: {
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None, **_k: {
         'target_year': 2027, 'game_target_year': 2024, 'changes': rows,
         'counts': {'add': 2, 'update': 0, 'same': 1, 'skip': 1},
         'skipped': [{'prospect_id': 'e', 'name': 'e', 'reason': 'no date'},

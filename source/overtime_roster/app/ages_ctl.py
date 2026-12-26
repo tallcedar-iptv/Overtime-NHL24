@@ -25,9 +25,14 @@ class Calendar:
     `others` {player id: years} the players who are not on it. `state`: 'real', 'moved', 'mixed' (moved, with players
     added since who still have real dates) or 'unknown'."""
 
-    def __init__(self, state='real', offset=0, others=None, refs=None, still=()):
+    def __init__(self, state='real', offset=0, others=None, refs=None, still=(), placed=()):
         self.state, self.offset, self.others, self.refs = state, offset, others or {}, refs
         self.still = frozenset(still)       # historical players: never moved, so their stored date is the real one
+        self.placed = frozenset(placed)     # made younger for their draft class: in `others`, and never moved either
+
+    def stragglers(self):
+        """How many players added after the move still have real birth dates."""
+        return sum(1 for w, years in self.others.items() if years == 0 and w not in self.placed)
 
     def years(self, w=None):
         """Years to add to the stored birth date of player `w` (None: a player not made yet) for the real one."""
@@ -61,8 +66,12 @@ def measure(world, refs=None):
     if offset is None:
         return Calendar('unknown', refs=refs)
     moved = timeshift.default_offset()
-    others = {}
+    others, placed = {}, set()
     for w, years in found['rows'].items():
+        if years != offset and timeshift.settled(world, w, found):
+            others[w] = years
+            placed.add(w)
+            continue
         if years == offset or w in found['anchor_rows']:       # a well-known player is on the roster's calendar always
             continue
         # A real date, or (a prospect, not one of the well-known players) the game's calendar. Any other difference is a
@@ -81,9 +90,11 @@ def measure(world, refs=None):
                 if timeshift.added_shifted(world, w, born):
                     others[w] = moved
     if not offset:
-        return Calendar('real', 0, others, refs)
+        return Calendar('real', 0, others, refs, placed=placed)
     still = [w for w in world.named() if w not in others and timeshift.is_historic(world, w)]
-    return Calendar('mixed' if 0 in others.values() else 'moved', offset, others, refs, still)
+    cal = Calendar('moved', offset, others, refs, still, placed)
+    cal.state = 'mixed' if cal.stragglers() else 'moved'
+    return cal
 
 
 def reword(roster, made, message, changes):
@@ -150,7 +161,7 @@ class AgesCtl(Part):
             elif w not in cal.still:
                 cal.others[w] = years
         if cal.state in ('moved', 'mixed'):
-            cal.state = 'mixed' if 0 in cal.others.values() else 'moved'
+            cal.state = 'mixed' if cal.stragglers() else 'moved'
         return cal
 
     def _overrule(self, cal):
@@ -256,7 +267,7 @@ class AgesCtl(Part):
             who = [f"{x['name']} (born {x['before']})" for x in plan['blocked']]
             warnings.append(f"Cannot be applied: the save cannot hold the new date or draft year of "
                             f"{_count(len(who))}: {_names(who)}.")
-        stragglers = sum(1 for years in cal.others.values() if years == 0) if cal.state == 'mixed' else 0
+        stragglers = cal.stragglers() if cal.state == 'mixed' else 0
         if stragglers and target:
             warnings.append(f"{_count(stragglers)} {'is' if stragglers == 1 else 'are'} still on real birth dates (added "
                             'after the roster was moved). Apply moves them like the rest.')
@@ -361,7 +372,7 @@ class AgesCtl(Part):
             if cal.state == 'unknown':
                 text = 'The app cannot tell which birth dates this roster uses, so it leaves them alone.'
             elif cal.state == 'mixed':
-                n = sum(1 for years in cal.others.values() if years == 0)
+                n = cal.stragglers()
                 text = f"{_count(n)} added since still {'has' if n == 1 else 'have'} real birth dates. Check, then Apply."
             elif cal.state == 'real':
                 text = f'Not applied yet: players are {target} years too young in a new Franchise.'

@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.30**. Every version is on the
+Current version: **0.1.31**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -227,10 +227,17 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - Existing Franchise saves keep the colours they were created with. Roster saves are never edited for Utah.
 - The Utah colours need the US 1.60 update and the Oodle DLL. Some menu backgrounds still show Arizona red.
 - Roster updates change the custom roster save only. Load it under **Customize Rosters**.
-- Contracts, salaries, injuries and player photos are not in a roster save, so they are not edited.
+- Contracts are only filled in, with an estimate, for players who have none. Injuries and player photos are not edited.
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.1.31
+
+- **Drafted players stay with their NHL club** by default, and traded ones are with the club that holds them today (read
+  from NHL.com).
+- **Prospects no club keeps go into the 2024 draft,** and drafted and older ones really show up there now.
+- **Rookies have contracts.** Players without one get an estimated contract, entry level for the young.
 
 ## What's new in 0.1.30
 

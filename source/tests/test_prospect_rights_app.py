@@ -18,32 +18,44 @@ def _watch(monkeypatch):
     return seen
 
 
-def test_it_is_off_until_ticked_then_kept_passed_on_and_shown(app, monkeypatch):
+def test_it_is_on_until_unticked_then_kept_passed_on_and_shown(app, monkeypatch):
     ctl, api, _fake = app
     seen = _watch(monkeypatch)
     view = lambda: ctl.host.sources['prospectupdate']()  # noqa: E731
     api.prospectupdate_toggle(True)
-    assert view()['board']['rights'] is False
+    assert view()['board'] == {'order': False, 'certainty': False, 'rights': True}
     api.prospectupdate_check()
     settle(ctl)
-    assert seen == [{'csv_folder': None}] and view()['checked'] and view()['meta']['rights'] is None
-    assert api.prospectupdate_board('rights', True) == {'ok': True}
-    assert ctl.prefs['prospectupdate']['board_rights'] is True
-    assert view()['board'] == {'order': False, 'certainty': False, 'rights': True}
+    assert seen == [{'csv_folder': None, 'rights': True}] and view()['meta']['rights'] == {'kept': 5}
+    assert api.prospectupdate_board('rights', False) == {'ok': True}
+    assert ctl.prefs['prospectupdate']['board_rights'] is False and view()['board']['rights'] is False
     assert view()['checked'] is False and view()['can']['apply'] is False       # the old Check does not count any more
     api.prospectupdate_check()
     settle(ctl)
-    assert seen[-1] == {'csv_folder': None, 'rights': True}                     # without the board order
-    assert view()['meta']['rights'] == {'kept': 5}
+    assert seen[-1] == {'csv_folder': None} and view()['meta']['rights'] is None
+    api.prospectupdate_board('rights', True)
     api.prospectupdate_board('order', True)
     api.prospectupdate_check()
     settle(ctl)
     assert seen[-1] == {'csv_folder': None, 'board': {'certainty': 0}, 'rights': True}
-    api.prospectupdate_board('rights', False)
-    assert view()['checked'] is False
+
+
+def test_who_holds_whom_today_reaches_the_plan_and_offline_is_said(app, monkeypatch):
+    from overtime_roster.app import prospectupdate_ctl
+    ctl, api, _fake = app
+    seen = _watch(monkeypatch)
+    view = lambda: ctl.host.sources['prospectupdate']()  # noqa: E731
+    api.prospectupdate_toggle(True)
+    api.prospectupdate_check()                                                  # the app fixture has no NHL.com
+    settle(ctl)
+    assert 'live' not in seen[-1] and view()['checked'] and view()['meta']['live'] is False
+    assert 'with the club that drafted them' in view()['meta']['warnings'][0]
+    live = {'holders': [], 'prospects': [], 'picks': {}, 'saved': None, 'notes': ['1 page was missing.']}
+    monkeypatch.setattr(prospectupdate_ctl.prospect_rights, 'gather', lambda year: live)
     api.prospectupdate_check()
     settle(ctl)
-    assert 'rights' not in seen[-1]
+    assert seen[-1]['live'] is live and view()['meta']['live'] is True
+    assert view()['meta']['warnings'] == ['1 page was missing.']
 
 
 def test_players_kept_with_their_club_are_in_no_class_row():
@@ -61,10 +73,10 @@ def test_it_waits_while_something_runs(app):
     ctl, api, _fake = app
     ctl.busy = 'Saving'
     try:
-        assert 'Wait for this to finish first' in api.prospectupdate_board('rights', True)['error']
+        assert 'Wait for this to finish first' in api.prospectupdate_board('rights', False)['error']
     finally:
         ctl.busy = None
-    assert ctl.host.sources['prospectupdate']()['board']['rights'] is False
+    assert ctl.host.sources['prospectupdate']()['board']['rights'] is True
 
 
 def test_the_card_says_what_it_does_in_plain_words():

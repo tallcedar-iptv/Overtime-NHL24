@@ -126,10 +126,15 @@ def app(two_builds, web, monkeypatch):
     monkeypatch.setattr(core, 'open_slot', lambda savedata, slot: Roster(fake, savedata, slot))
     monkeypatch.setattr(core, 'open_folder', lambda folder: Roster(fake, folder, 'RosterCustom0'))
     monkeypatch.setattr(core, 'update_options', lambda: SWITCHES)
+    monkeypatch.setattr(core.prospect_rights, 'gather', offline)
     _host, ctl, api = app_main.build(reopen=False)
     api.rosters_open('RosterCustom0')
     settle(ctl)
     return ctl, api, fake
+
+
+def offline(*_a, **_k):
+    raise core.SyncError('NHL.com could not be read.')
 
 
 from jobwait import settle  # noqa: E402,F401  (waits for the job threads, not only for busy)
@@ -505,7 +510,7 @@ def test_prospect_update_card_off_by_default_check_apply_and_undo(app, monkeypat
             'changes': [{'key': 'prospect:test-2009', 'action': 'add', 'name': 'Test Prospect', 'position': 'C',
                          'team': 'Saginaw', 'text': 'New: F overall 62'}],
             'skipped': [{'prospect_id': 'skip-2009', 'name': 'No DOB', 'reason': 'missing exact birth date'}]}
-    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None: plan)
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, csv_folder=None, **_k: plan)
     reply = api.prospectupdate_check()
     assert reply == {'ok': True}
     settle(ctl)

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.31
+
+### Prospects
+- **Keep drafted players with their NHL club is now on by default.** It works in the game: a new Franchise kept 78 of the
+  79 drafted prospects found on their NHL clubs. If you had it unticked, it stays unticked.
+- **Traded prospects are with the right club.** Check reads from NHL.com who holds each player today, so Michael Hage is
+  Detroit's and Will Zellers is Boston's. Nothing is kept up by hand. Without a connection you get the club that drafted
+  them, and the card says so.
+- **More drafted players.** Those our list did not have are added from NHL.com and rated on their pick and age.
+- **Each club keeps its best 8 unsigned prospects.** The others go into the 2024 draft, so their names stay in the game.
+- **Drafted and older prospects really reach the draft now.** Franchise sets the draft class by age, so some became free
+  agents nobody could see. They are made younger where needed, and the list says by how many years.
+- **Drafted players who are in the draft again are rated by the round they went in:** 3 overall more for the first round,
+  2 for the second, 1 for the third. First-rounders are also a step surer.
+
+### Roster update
+- **Players without a contract get one.** Rookies such as Gavin McKenna were expiring free agents in Franchise. Now they
+  have an entry-level contract at $900,000 with one to three seasons left, estimated from their age. Older NHL players
+  without one get two seasons. Contracts that are there are not changed. Not checked in the game yet.
+
 ## 0.1.30
 
 ### Prospects
