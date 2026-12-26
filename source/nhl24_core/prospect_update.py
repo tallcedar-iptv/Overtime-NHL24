@@ -109,7 +109,13 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, boar
         holders = prospect_rights.Holders(live['holders'])
         known = prospect_rights.known_names(pool, max(map(int, live['picks']), default=0))
         pool = [prospect_rights.with_holder(p, holders) if _is_drafted(p) else p for p in pool]
-        pool += prospect_rights.missing(live, holders, known | set(clubs))
+        alike = collections.defaultdict(list)
+        for p in pool:
+            ident = p.get('identity') or {}
+            if ident.get('birth_date'):
+                first, last = _ident_names(ident)
+                alike[update.norm(last), ident['birth_date']].append(update.norm(first))
+        pool += prospect_rights.missing(live, holders, known | set(clubs), alike)
         pool += [p for p in (in_game or {}).values() if update.norm(p['identity']['name']) not in known]
     for prospect in pool:
         ident = prospect.get('identity') or {}

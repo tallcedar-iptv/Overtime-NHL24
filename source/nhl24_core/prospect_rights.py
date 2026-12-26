@@ -212,14 +212,18 @@ def _record(number, p, side, year, pick, club):
             'seasons': [], 'rankings': [], 'tournaments': []}
 
 
-def missing(live, holders, known):
-    """Canonical records of the drafted players a club holds who are not among `known` ({normal name})."""
+def missing(live, holders, known, alike=None):
+    """Canonical records of the drafted players a club holds who are not among `known` ({normal name}) nor `alike`
+    ({(normal last name, birth date): [normal first names]}: the same man spelt another way, Timofei and Timofey)."""
+    alike = alike or {}
     picks, out, seen = _picks(live), [], set()
     for p in live['prospects']:
         name, key = f"{p['first']} {p['last']}", update.norm(p['first'] + p['last'])
         mine, club = picks.get(key, ()), holders.club(name) or p.get('club')     # on a club's own list
         # one who has been in the NHL is the roster update's, unless his own page says he is not there now
         if key in known or key in seen or p.get('in_nhl', key in holders.played) or len(mine) != 1 or not club:
+            continue
+        if any(update.same_first(f, update.norm(p['first'])) for f in alike.get((update.norm(p['last']), p['birth']), ())):
             continue
         seen.add(key)
         year, pick = mine[0]
