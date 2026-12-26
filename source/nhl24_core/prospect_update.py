@@ -325,7 +325,8 @@ def _match_existing(world, existing, by_birth, first, last, birth):
                if update.same_first(_norm(world.first(w)), _norm(first.split()[0] if first.split() else first))]
     if not matches and by_birth:
         matches = [w for w in by_birth.get(birth, ())
-                   if prospect_data.same_person_names(first, last, world.first(w), world.last(w))]
+                   if prospect_data.same_person_names(first, last, world.first(w), world.last(w))
+                   or update.one_man((first, last), (world.first(w), world.last(w))) == 2]
     return sorted(matches)
 
 
