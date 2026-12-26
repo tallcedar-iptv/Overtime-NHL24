@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.29**. Every version is on the
+Current version: **0.1.30**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -232,7 +232,14 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
 
-## What's new in 0.1.29
+## What's new in 0.1.30
+
+- **Three new prospect options** on the Patch tab, all off by default and not checked in the game yet: keep drafted
+  players with their NHL club, order real prospects by public rankings, and make the strongest first-rounders surer.
+- **Prospects from a CSV folder:** a season with only points is rated on its points.
+- **Patch tab:** the progress bar and the green "already applied" line are right in two more cases.
+
+From 0.1.29:
 
 - **Patch tab:** the progress bar runs from 0 to 100% once and never jumps back. The notes are one short line each, and a
   green line tells you when an update is already applied.

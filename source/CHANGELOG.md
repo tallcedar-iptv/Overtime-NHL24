@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.30
+
+### Prospects
+Three new options on the Prospects card, all off by default. They have not been checked in the game yet: try them on a
+copy of your roster. With all three off, the bundled prospects are written exactly as in 0.1.29.
+- **Keep drafted players with their NHL club.** Real players who are drafted but unsigned get their draft club, round,
+  pick and year, instead of going into Franchise's next draft. NHL and AHL rosters do not change.
+- **Order real prospects by public rankings.** Hands each draft class's own ratings out again in the order of the public
+  rankings. No rating is added.
+- **Make the strongest first-rounders surer.** Goes with the ranking order: one likelihood step for up to 32 players per
+  class.
+- **CSV folder:** a season with points but no goals and assists is rated on its points, where it counted as no scoring.
+
+### Patch tab
+- Putting a build update's files in goes on from where the download stopped on the progress bar.
+- The green "already applied" line no longer shows for a comparison made before your last edit.
+- The Tallcedar-native card compares a newer HajDEO with the HajDEO it is built from.
+
+### Utah
+- The Utah textures are installed when the app runs from source on Windows too. If the bundled textures are damaged, the
+  app now says so; it used to skip them without a word.
+
 ## 0.1.29
 
 ### Patch tab
