@@ -158,8 +158,9 @@ def test_check_hint_with_interrupted_own_change(app):
     stock = fake_mods.tree_hashes(root / 'game')
     killed_change(root)
     do_import(app); do_check(app)
+    hint = ctl.status['text']
     suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
-    assert 'own edits are not the reason' not in ctl.status['text']
+    assert mods_ctl.HINT_UNFINISHED in hint
 
 
 @pytest.mark.parametrize('which', [fm.TOC, fm.CAS])
@@ -324,3 +325,99 @@ def test_a_file_in_use_is_named_as_the_reason(app, monkeypatch):
         assert 'Another program has game files open' in view(ctl)['message']
     do_revert(app)
     assert view(ctl)['item']['status'] == 'stock', view(ctl)['message']
+
+
+def go(app):
+    ask_answer(app['ctl'], app['api'], app['api'].mods_apply()['asked'], 'install')
+    return view(app['ctl'])
+
+
+def fresh(root, frm):
+    shutil.rmtree(root / 'game')
+    shutil.copytree(frm, root / 'game')
+
+
+def test_fresh_copy_after_unfinished_change_install(app):
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    shutil.copytree(root / 'game', app['tmp'] / 'fresh')
+    own_edit(root, b'logo' * 50); killed_change(root)
+    fresh(root, app['tmp'] / 'fresh')
+    do_import(app); do_check(app)
+    s = go(app)
+    assert s['item']['status'] == 'installed'
+
+
+def test_fresh_copy_after_unfinished_change_revert(app):
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    shutil.copytree(root / 'game', app['tmp'] / 'fresh'); stock = fake_mods.tree_hashes(root / 'game')
+    do_import(app); do_check(app); assert go(app)['item']['status'] == 'installed'
+    killed_change(root)
+    fresh(root, app['tmp'] / 'fresh')
+    do_revert(app); s = view(ctl)
+    assert s['item']['status'] == 'stock'
+
+
+@pytest.mark.parametrize('edit', [False, True])
+def test_half_written_change_on_top_then_revert(app, edit):
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    stock = fake_mods.tree_hashes(root / 'game')
+    do_import(app); do_check(app); go(app)
+    if edit: own_edit(root, b'on top' * 20)
+    killed_change(root); do_revert(app)
+    assert fake_mods.tree_hashes(root / 'game') == stock, view(ctl)['message']
+
+
+def test_damaged_orphan(app):
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    other = app['tmp'] / 'other'; shutil.copytree(root, other)
+    snap = suite_engine.snapshot(str(other), suite_dir(), 'texture', 'x')
+    (pathlib.Path(snap['dir']) / 'snapshot.json').write_bytes(b'\0' * 50)
+    do_import(app); do_check(app); s = go(app)
+    assert s['item']['status'] == 'installed'
+
+
+def test_scan_message_with_unfinished(app):
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    killed_change(root); do_import(app); run(ctl, api.mods_scan)
+    assert view(ctl)['message'] == mods_ctl.HINT_UNFINISHED
+
+
+@pytest.mark.parametrize('name', [fm.DB, fm.TEXT])
+@pytest.mark.parametrize('I2', ['00000000-1111-2222-3333-444444444444', 'f0000000-1111-2222-3333-444444444444'])
+def test_extra_index_chunk_every_copy(tmp_path, monkeypatch, name, I2):
+    T2 = '000000f1-1111-2222-3333-444444444444'
+    omake = fm.Build.make
+    def mk(self, parts, meta=b'meta'):
+        rt = fm.fg.toc_bytes
+        def tb(b, c):
+            if fm.NEW_JERSEY in parts:
+                d = parts[name] + b'!!'
+                raw = fm._index_raw([fm._record(name, T2, 0, len(d))]) + suite_legacy.marker_bytes(T2, len(d))
+                add = [{'guid': I2, 'loc': self.put(fm.fg.stored_blocks(raw))}, {'guid': T2, 'loc': self.put(fm.fg.stored_blocks(d))}]
+                c[:] = add + c if I2[0] == '0' else c + add
+            return rt(b, c)
+        fm.fg.toc_bytes = tb
+        try: return omake(self, parts, meta)
+        finally: fm.fg.toc_bytes = rt
+    monkeypatch.setattr(fm.Build, 'make', mk)
+    game = fm.make(tmp_path)
+    package, scan = scan_of(game, tmp_path)
+    root = str(game['root'])
+    install(game, tmp_path, scan, package, {'sound'} | locked(scan))
+    toc = g4.TocFile.load(game['root'].joinpath(*fm.TOC.split('\\')).read_bytes()); out = []
+    for c in suite_legacy.legacy_index_chunks(root, [name]):
+        r = next(r for r in c['records'] if r['name'] == name); e = toc.find(r['guid'])
+        raw = g4.ChunkBlocks.decode_or_raw(g4._read_cas_strict(root, g4.cas_rel(root, e['patch'], e['catalog'], e['cas']), e['offset'], e['size']))
+        out.append((c['chunk_guid'][:8], raw[r['raw_offset']:r['raw_offset'] + r['raw_size']] == game['stock'][name]))
+    assert locked(scan) or all(ok for _g, ok in out)
+
+
+def test_install_on_fresh_copy(app):
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    shutil.copytree(root / 'game', app['tmp'] / 'fresh')
+    own_edit(root, b'logo' * 50)
+    suite_engine.snapshot(str(root), suite_dir(), 'texture', 'killed')
+    shutil.rmtree(root / 'game'); shutil.copytree(app['tmp'] / 'fresh', root / 'game')
+    do_import(app); do_check(app)
+    ask_answer(ctl, api, api.mods_apply()['asked'], 'install')
+    assert view(ctl)['item']['status'] == 'installed', view(ctl)['message']

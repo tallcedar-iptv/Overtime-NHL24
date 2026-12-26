@@ -734,7 +734,7 @@ class ModsCtl(Part):
             package = mods_pkg.read_package(path)
             under = (mods_own.look(data['root']) or {}).get('tocs')
             if not mods_scan.is_stock_tocs(data['root'], package, under):
-                return {'blocked': MSG_SCAN_STOCK}
+                return {'blocked': HINT_UNFINISHED if mods_own.interrupted(data['root']) else MSG_SCAN_STOCK}
             if not suite_oodle.available():
                 suite_oodle.discover()
             try:

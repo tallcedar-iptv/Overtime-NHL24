@@ -354,6 +354,25 @@ def _legacy_index(chunks, read, oodle, only=None):
     return out
 
 
+def _strange(new_chunks, there, moved, layers):
+    """Small chunks the original does not have and no bundle of the package names."""
+    new = {guid: e['size'] for table in new_chunks.values() for (guid, _p), e in table.items()
+           if guid not in there and 0 < e['size'] <= suite_legacy.LEGACY_INDEX_MAX}
+    if new:
+        for rows in moved.values():
+            for walk in rows.values():
+                man = _parse(layers.read(_loc(walk[0])))
+                for item in man.chunks if man else ():
+                    new.pop(item['guid'], None)
+    out, left = set(), suite_legacy.MAX_STORED_READ
+    for guid, size in sorted(new.items(), key=lambda x: x[1]):
+        left -= size
+        if left < 0:
+            break
+        out.add(guid)
+    return out
+
+
 def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, under=None):
     """Everything the package changes, before it is sorted into types. Closes nothing: the caller owns `layers`."""
     say = say or (lambda part, share: None)
@@ -397,6 +416,8 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
                 check.add(cas)
         # Once is enough for most packages. A second look is needed for what only the first one shows: originals written
         # over in place, and loose files moved to a chunk the original game does not have.
+        there = {guid for table in old_chunks.values() for guid, _p in table}
+        strange = set()                                     # new chunks no bundle explains: maybe another list of loose files
         for turn in range(3):
             wants.clear()
             digests.clear()
@@ -409,13 +430,15 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
                             digests[layers.rel(loc)].add((loc[3], loc[4]))
             for table in new_chunks.values():
                 for (guid, _p), e in table.items():
-                    if guid in legacy_guids:
+                    if guid in legacy_guids or guid in strange:
                         want(_loc(e))
             if turn and not wants:
                 break
             _stream(layers, path, wants, digests, () if turn else check,
                     (lambda share: say('package', 1)) if turn else (lambda share: say('package', share)), cancelled)
-            new_legacy = _legacy_index(new_chunks, layers.read, oodle, only=old_legacy)
+            if not turn:
+                strange = _strange(new_chunks, there, moved, layers)
+            new_legacy = _legacy_index(new_chunks, layers.read, oodle, only=set(old_legacy) | strange)
             legacy_guids |= {r['guid'] for files in new_legacy.values() for r in files.values()}
         return {'layers': layers, 'tocs': tocs, 'moved': moved, 'gone': gone, 'before': before, 'after': after,
                 'old_chunks': old_chunks, 'new_chunks': new_chunks, 'old_legacy': old_legacy, 'new_legacy': new_legacy,
@@ -980,6 +1003,11 @@ def _legacy_changes(c, oodle, lock):
         kind = legacy_type(name)
         out[name] = {'type': kind, 'sha256': ''}
         lock(kind, 'it adds a file the original game does not have')
+    for guid in new_index.keys() - c['old_legacy'].keys():
+        for name in new_index[guid]:                        # a second list: what it names cannot be put back
+            kind = legacy_type(name)
+            out.setdefault(name, {'type': kind, 'sha256': ''})
+            lock(kind, 'it adds another copy of a file the game has')
     if any(row['type'] == 'rosters' and 'loc' not in row and name in copies for name, row in out.items()):
         for kind in ('jerseys', 'arena', 'masks'):           # their lists are in a database that cannot be rewritten
             lock(kind, 'its lists could not be read')

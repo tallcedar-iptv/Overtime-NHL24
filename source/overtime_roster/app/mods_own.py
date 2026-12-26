@@ -100,7 +100,7 @@ def see_through(root, entries, result, own, cancelled=None):
 def interrupted(root, since=0.0):
     """True when one of Overtime's own changes to this game folder was stopped half way and not repaired yet."""
     try:
-        return any(b.get('orphan') and float(b.get('when') or 0.0) >= since
+        return any(b.get('orphan') and not b.get('damaged') and float(b.get('when') or 0.0) >= since
                    for b in suite_engine.find_backups(root, _folder())['entries']) if root else False
     except (SuiteError, OSError, TypeError, ValueError):
         return False
@@ -120,7 +120,12 @@ def take_off(root, build_roots, say=None, since=0.0):
         for _try in range(32):                  # a change stopped half way hides the ones under it: repair it first
             if own or not interrupted(root, since):
                 break
-            undo()
+            try:
+                undo()
+            except SuiteError as err:
+                if getattr(err, 'code', '') == 'process':
+                    raise                       # the game is running
+                break                           # e.g. fresh files were copied in: the engine's own checks decide
             own = look(root, since)
         for entry in reversed(own['entries'] if own else []):
             if say:
