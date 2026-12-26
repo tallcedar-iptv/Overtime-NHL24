@@ -207,6 +207,23 @@ def _write_state(backup_dir, state):
     _write_json_atomic(os.path.join(backup_dir, 'state.json'), state)
 
 
+def _remove_backup(backup_dir):
+    """Deletes a backup that is done with, its state.json first, so a backup is only ever whole or gone: a state.json left
+    without the data and list it names would make Overtime call it unreadable and refuse every later install. Raises
+    OSError when state.json stays (another program has it open): then the whole backup stays."""
+    state_path = os.path.join(backup_dir, 'state.json')
+    if os.path.lexists(state_path):
+        os.remove(state_path)
+    shutil.rmtree(backup_dir, ignore_errors=True)
+
+
+def _drop_backup(backup_dir):
+    try:
+        _remove_backup(backup_dir)
+    except OSError:
+        pass                                # whole and readable: Revert can finish it
+
+
 def _nearest_existing(path):
     p = os.path.abspath(path or '.')
     while not os.path.exists(p):
@@ -1245,14 +1262,14 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
                 raise
             raise ModsError(_join_sentence(str(err) or 'The install failed.', 'Nothing was changed.')) from err
         if not state_entries:
-            shutil.rmtree(backup_dir, ignore_errors=True)
+            _drop_backup(backup_dir)
             if isinstance(err, Cancelled):
                 raise Cancelled(_join_sentence('Cancelled.', 'Nothing was changed.')) from err
             why = str(err) or 'The install failed.'
             raise ModsError(_join_sentence(why, 'Nothing was changed.'), code=getattr(err, 'code', '')) from err
         failures = _rollback(root, state_entries, state or {}, backup_dir, data_path, hashfn)
         if not failures:
-            shutil.rmtree(backup_dir, ignore_errors=True)
+            _drop_backup(backup_dir)
             if isinstance(err, Cancelled):
                 raise Cancelled(_join_sentence('Cancelled.', 'The stock files were put back.')) from err
             why = str(err) or 'The install failed.'
@@ -1421,5 +1438,9 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
                            else f'. First problem: {str(reasons[0]).rstrip(".")}. Press Revert to try again')
                         + f'. The backup was kept in {backup_dir}.', code='restore-failed')
     _remove_created_dirs(root, state)
-    shutil.rmtree(backup_dir, ignore_errors=True)
+    try:
+        _remove_backup(backup_dir)
+    except OSError as err:
+        raise ModsError(f'The stock game files are back, but Overtime could not remove its backup in {backup_dir} '
+                        f'({err.strerror or err}). Press Revert again to finish.', code='backup-left') from err
     return {'files': total, 'already_stock': already}
