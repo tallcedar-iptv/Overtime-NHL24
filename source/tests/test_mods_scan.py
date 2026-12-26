@@ -129,6 +129,17 @@ def test_only_the_ticked_types_change_and_revert_is_exact(tmp_path, chosen, same
     assert fake_mods.tree_hashes(root) == before
 
 
+def test_an_original_whose_manifest_hash_is_not_its_bytes(tmp_path):
+    """The real stock game has these: the proof goes by the original bytes, not by the manifest."""
+    game = fm.make(tmp_path, odd=b'x' * 20)
+    package, scan = scan_of(game, tmp_path)
+    install(game, tmp_path, scan, package, {'jerseys'})
+    assert table_bytes(game['root'], fm.PORTRAIT) == game['stock'][fm.PORTRAIT]
+    index = g4.build_index(str(game['root']))
+    ref = index['chunks'][fm.G[fm.PORTRAIT]][0]
+    assert g4.read_location(index, ref['loc']) == fm.fg.stored_blocks(game['stock'][fm.PORTRAIT])
+
+
 def test_masks_follow_the_goalie_not_the_row():
     out = mods_scan.art_db(fm.STOCK_DB, fm.MOD_DB, {'masks'})
     assert suite_t3db.get_cell(out, 'fMVl', 0, 'JOlt') == '41' and suite_t3db.get_cell(out, 'fMVl', 0, 'wBIz') == '2'

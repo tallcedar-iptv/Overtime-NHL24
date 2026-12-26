@@ -225,9 +225,9 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
 
     # chunk tables: the location becomes the stock one again
     tables = collections.defaultdict(dict)
-    for t, pos, kind, now, was in scan['table_refs']:
+    for t, pos, kind, now, was, sha in scan['table_refs']:
         if kind not in chosen:
-            tables[t][pos] = tuple(now), tuple(was)
+            tables[t][pos] = tuple(now), tuple(was), sha
     for t, spots in tables.items():
         toc = plan.toc(tocs[t])
         view = g4.TocFile(toc, tocs[t])
@@ -235,7 +235,7 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
         uses = collections.Counter(e['loc_pos'] for e in entries)
         listed = collections.Counter(p for t2, p, kind, *_r in scan['table_refs']
                                      if t2 == t and kind not in chosen)
-        for pos, (now, was) in spots.items():
+        for pos, (now, was, _sha) in spots.items():
             if uses[pos] != listed[pos]:
                 raise ModsError(MSG_CHANGED)              # shared with something that must keep the package's bytes
             view.check_location(pos, *now)
@@ -302,6 +302,13 @@ def _prove(plan, bundles, tables, tocs, cancelled):
     plan.handles.close()
     plan.tocs.clear()
     seen = {}
+
+    def digest(loc):
+        if loc not in seen:
+            if cancelled():
+                raise Cancelled('Cancelled.')
+            seen[loc] = hashlib.sha1(plan.read(loc)).hexdigest()
+        return seen[loc]
     for rel, at, refs in bundles:
         if cancelled():
             raise Cancelled('Cancelled.')
@@ -309,13 +316,10 @@ def _prove(plan, bundles, tables, tocs, cancelled):
         raw = plan.read(_loc(walk[0]))
         g4.Manifest.parse(raw)
         for ref in refs:
-            sha = bytes.fromhex(ref[7])
-            loc = _loc(walk[ref[2]])
-            if loc not in seen:
-                seen[loc] = hashlib.sha1(plan.read(loc)).digest()
-            if raw[16 + 20 * ref[2]:36 + 20 * ref[2]] != sha or seen[loc] != sha:
+            if raw[16 + 20 * ref[2]:36 + 20 * ref[2]] != bytes.fromhex(ref[7]) or digest(_loc(walk[ref[2]])) != ref[11]:
                 raise ModsError(MSG_PROOF)
     for t, spots in tables.items():
         found = {e['loc_pos']: _loc(e) for e in g4.TocFile.load(plan.toc(tocs[t])).entries()}
-        if any(found.get(pos) != was for pos, (_now, was) in spots.items()):
+        if any(found.get(pos) != was for pos, (_now, was, _sha) in spots.items()) \
+                or any(digest(was) != sha for _now, was, sha in spots.values()):
             raise ModsError(MSG_PROOF)

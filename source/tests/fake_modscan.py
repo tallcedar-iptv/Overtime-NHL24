@@ -62,6 +62,7 @@ class Build:
         self.cas = {0: bytearray(cas), 1: bytearray(cas2)}
         self.reuse = dict(reuse or {})
         self.known = {}
+        self.odd = b''
         self.home = 0 if same_cas else 1
 
     def put(self, data, cas=None):
@@ -81,7 +82,7 @@ class Build:
             man = fg.manifest_bytes(
                 [{'name': n, 'original_size': len(d), 'sha1': fg.sha1(d)} for n, d in ebx],
                 [{'name': n, 'original_size': len(d), 'sha1': fg.sha1(d), 'type': t} for n, d, t in res],
-                [{'guid': G[p], 'logical_offset': 0, 'logical_size': len(parts[p]), 'sha1': fg.sha1(s)}
+                [{'guid': G[p], 'logical_offset': 0, 'logical_size': len(parts[p]), 'sha1': self.odd or fg.sha1(s)}
                  for p, s in zip(pictures, stored)], chunk_meta=meta if pictures else b'')
             entries = [self.put(d) for d in [man] + [d for _n, d in ebx] + [d for _n, d, _t in res] + stored]
             bundles.append({'entries': entries})
@@ -106,11 +107,12 @@ class Build:
         return fg.toc_bytes(bundles, chunks)
 
 
-def make(tmp, same_cas=True, plain=(), meta=b'meta', mod_parts=None):
+def make(tmp, same_cas=True, plain=(), meta=b'meta', mod_parts=None, odd=b''):
     """{'root', 'package' path, 'stock', 'mod'}: the game folder holds the stock files."""
     tmp = pathlib.Path(tmp)
     root = fake_mods.make_game(tmp / 'NHL24-PC-v1.0.2', update='01.60')
     old = Build()
+    old.odd = odd
     toc = old.make(content())
     new = Build(bytes(old.cas[0]), b'', old.known, same_cas)
     mod_toc = new.make(content(True) if mod_parts is None else mod_parts, meta)

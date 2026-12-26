@@ -675,6 +675,19 @@ def _sort(c, package, oodle, say, cancelled):
         bundle_refs.append([toc_at[r['toc']], r['at'], r['n'], kind, r['kind'], list(r['loc']), list(was),
                             item['sha1'].hex(), a, b, item['meta'].hex() if r['kind'] == 'res' else ''])
 
+    # The original bytes' own digest: a manifest's sha1 is not always that of the bytes stored, even in the stock game.
+    say('originals', 0)
+    digests = {}
+    for ref, at in [(r, 6) for r in bundle_refs] + [(r, 4) for r in table_refs]:
+        was = tuple(ref[at])
+        if was not in digests:
+            stop()
+            raw = layers.read_stock(was)
+            digests[was] = hashlib.sha1(raw).hexdigest() if raw is not None else ''
+            if raw is None:
+                lock(ref[3 if at == 6 else 2], 'its originals could not be read')
+        ref.append(digests[was])
+
     legacy = _legacy_changes(c, oodle, lock)
     stop()
     # counting: pictures where a type has them, whole files for the rest

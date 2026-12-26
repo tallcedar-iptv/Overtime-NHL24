@@ -658,7 +658,8 @@ class ModsCtl(Part):
             start, span, text = {'tables': (0, 0, 'Reading the game tables...'),
                                  'stock': (.03, 0, 'Reading the original files...'),
                                  'package': (.15, .55, 'Reading the package...'),
-                                 'sort': (.7, .3, 'Sorting what is in it...')}[part]
+                                 'sort': (.7, .2, 'Sorting what is in it...'),
+                                 'originals': (.9, 0, 'Checking the originals...')}[part]
             at = start + span * share
             if int(at * 200) != shown['step']:
                 shown['step'] = int(at * 200)
