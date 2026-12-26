@@ -47,6 +47,8 @@ MSG_SHORTER_CAS = ("The game's CAS files are shorter than when Overtime changed 
 MSG_UNDO_COVERED = ('Something else changed the game files after that unfinished change, so it cannot be put back now. '
                     'If a mod package is installed, revert it on the Mods tab first, then press Undo last again. '
                     'Nothing was changed.')
+MSG_UNDER_PACKAGE = ('A mod package was installed after that change, so putting the older files back would break it. Revert the '
+                     'package on the Mods tab first, then try again. Nothing was changed.')
 MSG_NOTHING_UNDO = 'There is nothing to undo for this game folder.'
 MSG_UNDO_CONFLICT = ('The game files changed after that change was applied, so Overtime will not undo it. Undo only '
                      'the newest change.')
@@ -1240,6 +1242,13 @@ def retire_unfinished(root, backups_dir, proven):
             _remove_quiet(os.path.join(b['dir'], PENDING_MARK))
 
 
+def _package_since(root, backups_dir):
+    """When the mod package that is in this game folder was installed (its backup is beside ours), or 0.0."""
+    from . import mods_engine               # it knows the backup's format; it does not import this module
+    states = mods_engine.find_states(root, os.path.join(os.path.dirname(os.path.abspath(backups_dir)), 'mods'))['states']
+    return max((float(s.get('started') or 0.0) for s in states), default=0.0)
+
+
 def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=None,
               program_path=None, cache_dir=None, progress=None, cancelled=None, since=0.0):
     """Orphan-first undo with engine-level gate. Unfinished changes older than `since` are left alone."""
@@ -1264,6 +1273,8 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
             raise _damaged('the snapshot could not be read')
         if orphan.get('journal_problem'):
             raise _damaged(orphan['journal_problem'])
+        if float(orphan.get('when') or 0.0) < _package_since(root, backups_dir):
+            raise SuiteError(MSG_UNDER_PACKAGE, 'undo_conflict')
         folder = orphan['dir']
         snap = _load_snapshot(backups_dir, folder)
         _validate_snapshot_copies(snap)
@@ -1307,6 +1318,8 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
         return {'ok': True, 'outcome': 'restored', 'dir': folder, 'message': MSG_ORPHAN_RESTORED}
     if entries:
         entry = entries[-1]
+        if float(entry.get('when') or 0.0) < _package_since(root, backups_dir):
+            raise SuiteError(MSG_UNDER_PACKAGE, 'undo_conflict')
         snap = _snapshot_from_entry(backups_dir, entry)
         for cas in snap.get('cas', []):
             cur = _current_cas_len(root, cas['rel'])
@@ -1397,6 +1410,8 @@ def restore_stock(root, backups_dir, *, override=False, facts_fn=None, build_roo
         candidates.append((float(snap.get('when', 0.0)), os.path.basename(snap['dir']), snap))
     candidates.sort(key=lambda c: (c[0], c[1]))
     oldest = candidates[0][2]
+    if candidates[0][0] < _package_since(root, backups_dir):        # not even with `override`: Revert could not follow
+        raise SuiteError(MSG_UNDER_PACKAGE, 'undo_conflict')
     oldest_dir = _normcase_path(oldest['dir'])
 
     # Find the journal for the oldest snapshot if it is an orphan.
