@@ -1243,10 +1243,22 @@ def retire_unfinished(root, backups_dir, proven):
 
 
 def _package_since(root, backups_dir):
-    """When the mod package that is in this game folder was installed (its backup is beside ours), or 0.0."""
-    from . import mods_engine               # it knows the backup's format; it does not import this module
-    states = mods_engine.find_states(root, os.path.join(os.path.dirname(os.path.abspath(backups_dir)), 'mods'))['states']
-    return max((float(s.get('started') or 0.0) for s in states), default=0.0)
+    """When the mod package that is in this game folder was installed, or 0.0. Read-only: the Mods tab keeps the backup of
+    an installed package, with its state.json, in a folder beside ours until it is reverted."""
+    folder, since = os.path.join(os.path.dirname(os.path.abspath(backups_dir)), 'mods'), 0.0
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return since
+    for name in names:
+        try:
+            with open(os.path.join(folder, name, 'state.json'), encoding='utf-8') as f:
+                state = json.load(f)
+            if _normcase_path(state['root']) == _normcase_path(str(root)) and state['status'] in ('installing', 'installed'):
+                since = max(since, float(state.get('started') or 0.0))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            continue
+    return since
 
 
 def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=None,
