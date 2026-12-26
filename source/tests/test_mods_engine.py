@@ -670,12 +670,12 @@ def test_failure_rollback_injections_and_messages(tmp_path, monkeypatch):
 
 
 def test_rollback_failure_keeps_backup_and_game_problem_rechecks(tmp_path, monkeypatch):
-    # rollback fails too -> backup kept, exact message
+    # rollback fails too -> backup kept, exact message (a.bin is written, b.bin is not, and a.bin cannot be put back)
     root, p, pkg, snap, backups = build(tmp_path)
     real_replace = os.replace
 
     def fail_new_and_restore(src, dst, *a, **k):
-        if str(src).endswith(mods_engine.NEW_SUFFIX) or str(src).endswith(mods_engine.RESTORE_SUFFIX) \
+        if str(src).endswith('b.bin' + mods_engine.NEW_SUFFIX) or str(src).endswith(mods_engine.RESTORE_SUFFIX) \
                 or str(dst).endswith(mods_engine.RESTORE_SUFFIX):
             raise OSError('cannot replace')
         return real_replace(src, dst, *a, **k)
