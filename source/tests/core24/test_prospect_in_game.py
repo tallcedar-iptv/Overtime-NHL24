@@ -144,6 +144,27 @@ def test_one_made_younger_is_still_found_with_a_month_that_differs(monkeypatch):
     assert [(c['action'], c['id']) for c in plan['changes']] == [('update', 50)]
 
 
+def test_a_pick_on_a_club_who_is_shown_as_undrafted_gets_his_draft():
+    w = _world(3)
+    w.add(50, 'New', 'Man', '2004-05-05', club=26)
+    w.add(51, 'Has', 'One', '2004-05-05', club=26, draft=120, drafted=True)
+    w.add(52, 'New', 'Name', '2004-05-05', club=9)                          # nobody lists his birth date, and he is another club's
+    for i in (50, 51, 52):
+        w.set_bio(i, 'dbBW', w.club(i))
+    live = _live([('New Man', 'SJS', True), ('New Name', 'SEA', False)], [_listed(1), _listed(2, 'Has', 'One')],
+                 {2025: [_pick(4), _pick(5, 'Has', 'One'), _pick(6, 'New', 'Name')]})
+    data, before = {**pu.load_dataset_with_csv(), 'prospects': []}, {i: dict(w._bio[i]) for i in (50, 51, 52)}
+    plan = pu.preview(w, dataset=data, rights=True, live=live, calendar=3)
+    assert [(c['id'], c['text']) for c in plan['changes']] == [(50, f"Update: drafted 2025 by Team {NUMBERS['UTA']}, round 1, pick 4")]
+    assert not pu.apply(w, plan)['failed']
+    assert w._bio[50] == {**before[50], 'YKzW': 122, 'vgWu': NUMBERS['UTA'], 'ccjU': 1, 'tTfW': 4}      # who holds him stays
+    assert w._bio[51] == before[51] and w._bio[52] == before[52]
+    assert not pu.preview(w, dataset=data, rights=True, live=live, calendar=3)['changes']
+    # like everybody else's, his draft moves with the calendar, once
+    ts.apply(w, ts.plan(w, 0, refs=ts.references(dataset=False)))
+    assert (w.bio(50, 'YKzW'), players.birth(w, 50)) == (125, '2007-05-05') and not ts._rights_made(w, 50)
+
+
 # --- on a real roster ----------------------------------------------------------------------------------------------------
 def test_desnoyers_is_utahs_on_a_real_slot(real_slot, savedata):
     """The fourth pick of 2025 is on his junior club in the stock roster; NHL.com's lists of players leave him out."""

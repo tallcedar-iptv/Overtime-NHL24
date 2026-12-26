@@ -13,7 +13,8 @@ years.  Unsigned and undrafted players of earlier classes are in the 2024 draft;
 instead, with their real draft moved by the same three years.  Existing
 matching players
 outside NHL/AHL clubs are updated in place (idempotent re-runs); of the players on NHL and
-AHL clubs only recent picks in the AHL rated too low for their pick are raised (`_raises`).  No network here (`live` is read by prospect_rights.gather), no I/O except loading the dataset.  Callers
+AHL clubs only recent picks in the AHL rated too low for their pick are raised (`_raises`), and those
+shown as undrafted get their real draft (`_drafts`).  No network here (`live` is read by prospect_rights.gather), no I/O except loading the dataset.  Callers
 own saving/undo/backups.
 """
 from __future__ import annotations
@@ -885,7 +886,8 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
                             'reason': row.get('reason') or row.get('text')})
     raises = _raises(world, in_game, loaded['as_of'])
     traded = _traded(world, in_game) if rights else []
-    changes += raises + traded
+    drafts = _drafts(world, in_game, calendar)
+    changes += raises + traded + drafts
     counts = {'add': 0, 'update': 0, 'same': 0, 'skip': 0}
     for c in changes:
         counts[c['action']] = counts.get(c['action'], 0) + 1
@@ -917,6 +919,9 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         notes.append(f"{len(raises)} drafted player{'s' if len(raises) != 1 else ''} on AHL clubs rated too low for "
                      f"{'their picks are' if len(raises) != 1 else 'his pick is'} raised, so that Franchise is less likely "
                      'to release them.')
+    if drafts:
+        notes.append(f"{len(drafts)} player{'s' if len(drafts) != 1 else ''} on NHL and AHL clubs shown as undrafted "
+                     f"{'get their' if len(drafts) != 1 else 'gets his'} real draft year, club, round and pick.")
     if traded:
         notes.append(f"{len(traded)} prospect{'s' if len(traded) != 1 else ''} of the game's own roster go to the NHL club "
                      'that holds them today.')
@@ -991,6 +996,23 @@ def _raises(world, in_game, as_of):
                         'text': f"Update: overall {world.overall(w)} -> {to}, the least for his age and pick (drafted "
                                 f"{draft['year']}, {draft['overall']} overall)",
                         'prospect_id': prospect['prospect_id'], 'prospect': prospect, 'result': result, 'desired': {}})
+    return out
+
+
+def _drafts(world, in_game, calendar):
+    """Changes for the picks on NHL and AHL clubs whose record says undrafted: the draft only. In a Franchise save these
+    fields say nothing of who holds him: 415 NHL players drafted by another club are all with the club they are on."""
+    from . import timeshift
+    out = []
+    for w, p in sorted(in_game.items()):
+        if not 1 <= world.club(w) <= 68 or not timeshift._undrafted(world, w):
+            continue
+        d = p['status']['draft']
+        bio = {'YKzW': d['year'] - 1900 - calendar, 'vgWu': NUMBERS[d['team']], 'ccjU': d['round'], 'tTfW': d['overall']}
+        out.append({'key': f'draft:{w}', 'action': 'update', 'id': w, 'name': world.name(w), 'bio': bio,
+                    'position': world.position(w), 'team': world.team_name(world.club(w)), 'reason': '',
+                    'text': f"Update: drafted {d['year']} by {world.team_name(bio['vgWu'])}, round {d['round']}, pick {d['overall']}",
+                    'prospect_id': p['prospect_id'], 'prospect': p, 'result': {'status': 'ok'}, 'desired': {}})
     return out
 
 
@@ -1109,7 +1131,10 @@ def _apply(world, plan, skip, careful=False):
                         if 'mCcl' in world.row_fields:
                             row['mCcl'] = 0
                     touched_teams.add(team)
-                if change.get('traded'):
+                if change.get('bio'):
+                    for tag, value in change['bio'].items():
+                        world.set_bio(w, tag, value)
+                elif change.get('traded'):
                     world.set_bio(w, 'dbBW', NUMBERS[prospect['status']['rights_team']])
                 elif change.get('raise'):
                     _lift(world, w, result, write=True)

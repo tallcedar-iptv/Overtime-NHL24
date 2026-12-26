@@ -233,10 +233,10 @@ def _undrafted(world, w):
 def _rights_made(world, w):
     """Whether the prospects update wrote this player as an NHL club's unsigned prospect (its `rights` option): drafted
     in a year before the game's first draft, with a rights club, the option's fields (`prospect_update._rights_bio`),
-    the update's flags and generic head, and nothing of a career."""
+    the update's flags and generic head, and nothing of a career. Not one on an NHL or AHL club: he has signed."""
     fields = world.fields['ubPc']
     ones = ('AEHM', 'QOur', 'dCnv', 'ywRO', 'kKYN', 'GowQ')
-    if not all(tag in fields for tag in (*ones, *DRAFTED_BY, 'BQVU', 'dbBW', 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
+    if 1 <= world.club(w) <= 68 or not all(tag in fields for tag in (*ones, *DRAFTED_BY, 'BQVU', 'dbBW', 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
         return False
     return (0 < world.bio(w, DRAFT_YEAR) < prospect_update.GAME_TARGET_DRAFT_YEAR - 1900
             and world.bio(w, SIGNED_YEAR) == world.bio(w, DRAFT_YEAR) + 1
