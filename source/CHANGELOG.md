@@ -20,7 +20,8 @@
 - When Revert cannot put a file back, it says why, for example that another program has it open.
 - **Install leaves your Suite edits alone when they are not in the way.** Only edits the question names come off, and the
   message afterwards names them too. They stay on when the install is refused, for example because the game is running.
-- **Undo last never writes an old repair over an installed package.** It asks you to revert the package first.
+- **Undo last and Restore stock on the Suite tab never put older files over an installed package.** They ask you to revert
+  the package first. Undo last also cleans up fully after an edit that stopped half way through writing.
 - A damaged or hostile package can no longer make the scan fill the memory or the disk.
 
 ### Prospects
