@@ -144,6 +144,20 @@ def gather(target_year, refresh=True):
     return {'holders': holders, 'prospects': prospects, 'picks': picks, 'saved': web.saved or older, 'notes': notes}
 
 
+def saved_births():
+    """[(first, last, birth)] of the players on the NHL.com club prospect lists the last update saved, read from those
+    copies only, never the network. A drafted junior of the stock roster that the update wrote (`in_game`) has his real
+    birth date there and nowhere else, and the time shift needs it for one it made younger."""
+    web, out = sources.Web(False), []
+    for club in sources.CLUBS:
+        try:
+            rows = web.read(CLUB.format(club=club), parse_prospects)
+            out += [(p['first'], p['last'], p['birth']) for p in rows if len(str(p.get('birth') or '')) == 10]
+        except (OSError, sources.FormatError, KeyError, TypeError, AttributeError):
+            continue
+    return out
+
+
 def target_year():
     """The real draft class the bundled list puts into the game's first draft."""
     from . import prospect_data
