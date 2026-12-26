@@ -116,28 +116,30 @@ def take_off(root, build_roots, say=None, since=0.0):
         return suite_engine.undo_last(root, _folder(), build_roots=build_roots, since=since,
                                       cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'))
     try:
-        own = look(root, since)
-        for _try in range(32):                  # a change stopped half way hides the ones under it: repair it first
-            if own or not interrupted(root, since):
-                break
-            try:
-                undo()
-            except SuiteError as err:
-                if getattr(err, 'code', '') == 'process':
-                    raise                       # the game is running
-                break                           # e.g. fresh files were copied in: the engine's own checks decide
+        for _round in range(32):
             own = look(root, since)
-        for entry in reversed(own['entries'] if own else []):
-            if say:
-                say("Taking off Overtime's own edits...", len(off) / len(own['entries']))
-            for _try in range(32):
-                done = undo()
-                if done['outcome'] == 'undone':
+            if not own:
+                # A change stopped half way hides the edits under it, and can itself lie under the ones just taken off.
+                if not interrupted(root, since):
                     break
-            if done['outcome'] != 'undone' or os.path.normcase(os.path.abspath(done['dir'])) \
-                    != os.path.normcase(os.path.abspath(entry['dir'])):
-                raise SuiteError('the undo history changed meanwhile. Try again.')
-            off.append(entry)
+                try:
+                    undo()
+                except SuiteError as err:
+                    if getattr(err, 'code', '') == 'process':
+                        raise                   # the game is running
+                    break                       # e.g. fresh files were copied in: the engine's own checks decide
+                continue
+            for n, entry in enumerate(reversed(own['entries'])):
+                if say:
+                    say("Taking off Overtime's own edits...", n / len(own['entries']))
+                for _try in range(32):
+                    done = undo()
+                    if done['outcome'] == 'undone':
+                        break
+                if done['outcome'] != 'undone' or os.path.normcase(os.path.abspath(done['dir'])) \
+                        != os.path.normcase(os.path.abspath(entry['dir'])):
+                    raise SuiteError('the undo history changed meanwhile. Try again.')
+                off.append(entry)
     except SuiteError as err:
         problem = ModsError(f"Overtime's own edits could not be taken off: {err}")
         problem.off = off[::-1]
@@ -145,9 +147,9 @@ def take_off(root, build_roots, say=None, since=0.0):
     return off[::-1]
 
 
-def forget_unfinished(root):
-    """After an install or a Revert the engine has proven every file it needs, so old unfinished records are void."""
+def forget_unfinished(root, entries):
+    """An install or a Revert has proven the originals of these package files: unfinished changes to nothing else are void."""
     try:
-        suite_engine.retire_unfinished(root, _folder())
-    except (SuiteError, OSError, TypeError, ValueError):
+        suite_engine.retire_unfinished(root, _folder(), {_norm(e['path']) for e in entries if e.get('action') == 'patch'})
+    except (SuiteError, OSError, KeyError, TypeError, ValueError):
         pass                                    # they stay listed on the Suite page

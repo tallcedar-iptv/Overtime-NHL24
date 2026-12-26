@@ -476,3 +476,57 @@ def test_many_new_chunks_do_not_lock_everything(tmp_path, monkeypatch):
     monkeypatch.setattr(suite_legacy, 'MAX_STORED_READ', sum(e['size'] for e in toc.entries()) + 3000)
     _p, scan = scan_of(game, tmp_path)
     assert locked(scan) <= {'other'}                        # too many to look into: said there, nothing else is held
+
+
+TOC2 = 'game\\Data\\Gen4b\\extra.toc'                        # a table the package does not touch
+
+
+def second_table(root):
+    toc = fm.fg.toc_bytes([], [{'guid': '000000dd-1111-2222-3333-444444444444',
+                                'loc': {'patch': 0, 'catalog': 1, 'cas': 0, 'offset': 0, 'size': 40}}])
+    path = root.joinpath(*TOC2.split('\\'))
+    path.write_bytes(toc)
+    return path, toc
+
+
+def half_on_second(root, path):
+    """A Suite change stopped after it rewrote the table the package does not touch."""
+    snap = suite_engine.snapshot(str(root), suite_dir(), 'texture', 'killed')
+    path.write_bytes(path.read_bytes()[:-1] + b'x')
+    suite_engine._write_journal(snap['dir'], {'schema': 1, 'when': snap['when'], 'toc_written': [TOC2], 'appends': {}})
+
+
+@pytest.mark.parametrize('when', ['install', 'revert'])
+def test_an_unfinished_change_under_a_later_edit_is_repaired(app, when):
+    root = app['root']
+    path, toc = second_table(root)
+    do_import(app)
+    if when == 'revert':
+        do_check(app)
+        go(app)
+    half_on_second(root, path)
+    own_edit(root, b'utah' * 30, 'utah-colours', 'Utah')
+    if when == 'install':
+        do_check(app)
+        go(app)
+    else:
+        do_revert(app)
+    assert view(app['ctl'])['item']['status'] == ('installed' if when == 'install' else 'stock')
+    assert path.read_bytes() == toc
+
+
+def test_a_repair_of_another_file_is_never_thrown_away(app, monkeypatch):
+    """0.1.31 installed over a half-finished change: Revert leaves it to Undo last, which can still repair it."""
+    root = app['root']
+    path, toc = second_table(root)
+    half_on_second(root, path)
+    do_import(app)
+    do_check(app)
+    with monkeypatch.context() as m:
+        m.setattr(mods_own, 'interrupted', lambda *a: False)
+        go(app)
+    do_revert(app)
+    assert view(app['ctl'])['item']['status'] == 'stock'
+    assert mods_own.interrupted(str(root)) and path.read_bytes() != toc
+    suite_engine.undo_last(str(root), suite_dir(), processes=lambda: [])
+    assert path.read_bytes() == toc

@@ -1223,10 +1223,15 @@ def _snapshot_from_entry(backups_dir, entry):
     return snap
 
 
-def retire_unfinished(root, backups_dir):
-    """The game files were just proven original: this folder's unfinished changes have nothing left to repair."""
+def retire_unfinished(root, backups_dir, proven):
+    """Voids this folder's unfinished changes that wrote only to `proven` files (lower-case paths just found original).
+    One that touched any other file keeps its record: it is the only way to repair that file."""
     for b in find_backups(root, backups_dir)['entries']:
-        if b.get('orphan') and not b.get('damaged'):
+        journal = b.get('journal')
+        if not b.get('orphan') or b.get('damaged') or b.get('journal_problem') or not isinstance(journal, dict):
+            continue
+        wrote = [*(journal.get('toc_written') or []), *(journal.get('appends') or {})]
+        if all(suite_common.norm_rel(rel).lower() in proven for rel in wrote):
             _write_json_atomic(os.path.join(b['dir'], RESTORED_MARK),
                                {'when': time.time(), 'reason': 'files-original', 'outcome': 'nothing-written'})
             _remove_quiet(os.path.join(b['dir'], PENDING_MARK))
