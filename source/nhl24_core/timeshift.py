@@ -233,10 +233,10 @@ def _undrafted(world, w):
 def _rights_made(world, w):
     """Whether the prospects update wrote this player as an NHL club's unsigned prospect (its `rights` option): drafted
     in a year before the game's first draft, with a rights club, the option's fields (`prospect_update._rights_bio`),
-    the update's flags and generic head, and nothing of a career."""
+    the update's flags and generic head, and nothing of a career. Not one on an NHL or AHL club: he has signed."""
     fields = world.fields['ubPc']
     ones = ('AEHM', 'QOur', 'dCnv', 'ywRO', 'kKYN', 'GowQ')
-    if not all(tag in fields for tag in (*ones, *DRAFTED_BY, 'BQVU', 'dbBW', 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
+    if 1 <= world.club(w) <= 68 or not all(tag in fields for tag in (*ones, *DRAFTED_BY, 'BQVU', 'dbBW', 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
         return False
     return (0 < world.bio(w, DRAFT_YEAR) < prospect_update.GAME_TARGET_DRAFT_YEAR - 1900
             and world.bio(w, SIGNED_YEAR) == world.bio(w, DRAFT_YEAR) + 1
@@ -274,7 +274,9 @@ def settled(world, w, det):
     calendar than the measured one: the update made him younger for that class (`prospect_update._class_date`), which can
     even be his real birth date again. He is where the game needs him and is never moved, until he is on an NHL or AHL
     club."""
-    if det['rows'].get(w) in (None, default_offset()) or w in det['anchor_rows'] or 1 <= world.club(w) <= 68:
+    # not measured at all when he was made more than the shift younger (a 2023 draftee born before 15 September is
+    # made four years younger, later than his real date), so no measure is no reason to move him
+    if det['rows'].get(w) == default_offset() or w in det['anchor_rows'] or 1 <= world.club(w) <= 68:
         return False
     born = _born(world, w)
     return bool(born and _update_made(world, w) and _undrafted(world, w)
@@ -579,7 +581,7 @@ def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, off
         raise EditError(f"Shift the roster to {offset} years back before adding prospects "
                         f"(it is {'not measurable' if current is None else str(current) + ' years back'}).")
     out = prospect_update.preview(world, dataset=dataset, as_of=as_of, birth_shift=-offset, board=board,
-                                  rights=rights, live=live)
+                                  rights=rights, live=live, calendar=offset)
     out['time_shift'] = offset
     return out
 

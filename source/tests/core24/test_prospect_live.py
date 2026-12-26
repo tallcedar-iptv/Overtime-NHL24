@@ -64,6 +64,24 @@ def test_missing_players_are_added_only_when_they_are_sure():
     assert not _of(pu.load_plan(rights=True, live=live, clubs={'newman': 'game'}), 'New Man')
 
 
+def test_a_player_the_search_leaves_out_is_with_the_club_that_lists_him():
+    live = _live((), [{**_listed(1), 'club': 'SEA'}, _listed(2, 'No', 'Club')], {2026: [_pick(38), _pick(39, 'No', 'Club')]})
+    assert [(p['identity']['name'], p['status']['rights_team']) for p in pr.missing(live, pr.Holders(()), set())] == [
+        ('New Man', 'SEA')]
+
+
+def test_a_younger_namesake_in_the_bundled_list_does_not_hide_a_pick():
+    seed = pu.load_dataset_with_csv()['prospects']
+    west = [p['identity']['birth_date'] for p in seed if p['identity']['name'] == 'Mason West']
+    assert west == ['2011-10-22']                                           # Chicago's first-rounder of 2025 is another one
+    live = _live([('Mason West', 'CHI', False)], [_listed(1, 'Mason', 'West', '2007-08-03')], {2025: [_pick(29, 'Mason', 'West', 'CHI')]})
+    found = _of(pu.load_plan(rights=True, live=live), 'Mason West')
+    assert sorted(e['prospect']['identity']['birth_date'] for e in found) == ['2007-08-03', *west]
+    drafted = {'identity': {'name': 'A B', 'birth_date': '2009-01-01'}, 'status': {'roster_status': 'drafted_amateur'}}
+    unknown = {'identity': {'name': 'C D'}, 'status': {}}
+    assert pr.known_names([drafted, unknown], 2025) == {'ab', 'cd'}
+
+
 def test_a_club_keeps_its_best_and_the_others_go_into_the_draft():
     n = pr.KEEP + 3
     names = [f'P{chr(97 + i)}' for i in range(n)]
@@ -79,6 +97,8 @@ def test_a_club_keeps_its_best_and_the_others_go_into_the_draft():
         e['result']['projected_current_ovr'] - e.get('draft_bump', 0) for e in back)
     bio = pu._desired_bio(back[0]['prospect'], back[0]['result'], META)
     assert (bio['YKzW'], bio['dbBW'], bio['vgWu']) == (124, 0, 0)
+    assert pu._draft_text(_world(), back[0]['prospect'], bio, META) == (
+        'draft class 2024 (his NHL club has no place for him)')
 
 
 def test_pages_are_checked():
@@ -88,6 +108,64 @@ def test_pages_are_checked():
         pr.parse_holders(json.dumps(good[:500]))
     with pytest.raises(sources.FormatError):
         pr.parse_picks(json.dumps({'picks': []}))
+
+
+def _page(n, first, last, overall, league, club='BUF', born='2007-06-09'):
+    return {'playerId': n, 'firstName': {'default': first}, 'lastName': {'default': last}, 'birthDate': born, 'position': 'D',
+            'shootsCatches': 'R', 'heightInCentimeters': 198, 'weightInKilograms': 99, 'birthCountry': 'CZE',
+            'birthCity': {'default': 'Brno'}, 'currentTeamAbbrev': club,
+            'draftDetails': {'year': 2025, 'overallPick': overall}, 'seasonTotals': [{'leagueAbbrev': 'WHL'}, {'leagueAbbrev': league}]}
+
+
+def test_early_picks_on_no_club_list_are_read_from_their_own_page(monkeypatch):
+    people = [('Early', 'Pick', 9, 'AHL'), ('Is', 'There', 1, 'NHL'), ('Other', 'Draft', 40, 'WHL'), ('Late', 'Pick', 70, 'WHL')]
+    search = [{'name': f'A B{i}', 'teamAbbrev': c, 'lastSeasonId': None, 'playerId': str(9000 + 40 * k + i)}
+              for k, c in enumerate(sources.CLUBS) for i in range(40)]
+    search += [{'name': f'{f} {l}', 'teamAbbrev': 'BUF', 'lastSeasonId': '20262027', 'playerId': str(100 + i)}
+               for i, (f, l, _o, _g) in enumerate(people)]
+    draft = [{'firstName': {'default': f}, 'lastName': {'default': l}, 'teamAbbrev': 'BUF', 'round': (o - 1) // 32 + 1,
+              'pickInRound': (o - 1) % 32 + 1, 'overallPick': o} for f, l, o, _g in people]
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if url == pr.SEARCH:
+            return json.dumps(search).encode()
+        if '/draft/picks/' in url:
+            return json.dumps({'picks': draft if '/2025/' in url else [{**draft[0], 'firstName': {'default': 'Some'}}]}).encode()
+        if '/player/' in url:
+            i = int(url.split('/')[-2]) - 100
+            f, l, o, league = people[i]
+            return json.dumps(_page(100 + i, f, l, o + (f == 'Other'), league)).encode()      # another pick: not he
+        return b'{}'
+    monkeypatch.setattr(sources, '_get', get)
+    live = pr.gather(2027)
+    assert sorted(u.split('/')[-2] for u in asked if '/player/' in u) == ['100', '101', '102']        # two rounds only
+    assert [p['last'] for p in live['prospects']] == ['Pick', 'There'] and not live['notes']
+    out = pr.missing(live, pr.Holders(live['holders']), set())              # an NHL player is the roster update's
+    assert [(p['identity']['name'], p['identity']['birth_date'], p['status']['rights_team']) for p in out] == [
+        ('Early Pick', '2007-06-09', 'BUF')]
+    asked.clear()
+    assert pr.gather(2027, refresh=False) == live and not asked             # the saved pages do without a connection
+
+
+def test_the_player_search_is_kept_apart_from_an_older_versions(monkeypatch):
+    old = [[f'A B{i}', c, False] for c in sources.CLUBS for i in range(40)]
+    sources.Web()._keep(pr.SEARCH, 0, old)                                  # as 0.1.31 saved it
+    monkeypatch.setattr(sources, '_get', lambda url: (_ for _ in ()).throw(OSError('down')))
+    live = pr.gather(2027)
+    assert live['holders'] == old and live['saved']                         # without a connection it still does
+    page = [{'name': n, 'teamAbbrev': c, 'playerId': '1'} for n, c, _p in old]
+    monkeypatch.setattr(sources, '_get', lambda url: json.dumps(page).encode() if url == pr.SEARCH else b'{}')
+    assert len(pr.gather(2027)['holders'][0]) == 4
+    assert sources.Web(False).read(pr.SEARCH, pr.parse_holders) == old      # and 0.1.31 can read its own
+
+
+def test_a_player_search_saved_by_an_older_version_still_reads():
+    assert pr._unlisted([['Early Pick', 'BUF', True]], [], {2025: [_pick(9, 'Early', 'Pick')]}) == {}
+    assert pr._unlisted([['Early Pick', 'BUF', True, '100']], [], {2025: [_pick(9, 'Early', 'Pick')]}) == {'100': [2025, 9]}
+    assert pr.Holders([['Early Pick', 'BUF', True, '100']]).club('Early Pick') == 'BUF'
+    assert pr.parse_player(json.dumps({'playerId': 1})) is None
 
 
 def test_without_nhl_com_it_is_a_plain_error(monkeypatch):

@@ -86,6 +86,24 @@ def same_first(a, b):
             or (len(a) > 3 and len(b) > 3 and a[:4] == b[:4]) or (min(len(a), len(b)) <= 2 and a[0] == b[0]))
 
 
+def swapped(born):
+    """A birth date with day and month the other way round, as one source has it for some players."""
+    return f'{born[:5]}{born[8:]}-{born[5:7]}'
+
+
+def one_man(a, b):
+    """How well two (first name, surname) of players born on the same day fit one man: 2 when the whole name is the same
+    however it is divided, or the surname and one of the given names are (Jozef Viliam and Viliam Kmec); 1 when only the
+    surname and the first letter are (Nikke and Niklas Kokko), which two twins can have as well; else 0."""
+    (af, al), (bf, bl) = a, b
+    if norm(af + al) == norm(bf + bl):
+        return 2
+    if not norm(al) or norm(al) != norm(bl):
+        return 0
+    given = [{norm(x) for x in re.split(r'[\s-]+', first) if len(norm(x)) > 2} for first in (af, bf)]
+    return 2 if given[0] & given[1] else int(norm(af)[:1] == norm(bf)[:1] != '')
+
+
 class Matcher:
     """The game's players by name and birth date."""
 
@@ -93,6 +111,7 @@ class Matcher:
         from . import timeshift         # it imports this module
         self.world = world
         self.by_last, self.by_birth, self.info = {}, {}, {}
+        self.twins = set()              # (surname, birth date) of two men on one real list
         self.dated = set()              # prospects the prospects update gave a birth date of the game's calendar
         for w in world.named():
             f, l = norm(world.first(w)), norm(world.last(w))
@@ -103,18 +122,27 @@ class Matcher:
             if not 1 <= world.club(w) <= 68 and timeshift._update_made(world, w):
                 self.dated.add(w)
 
+    def _one_man(self, w, real):
+        """Whether a player born the same day is the real one under another spelling. A surname and a first letter are
+        enough only when neither the real list nor the game has two of that surname born that day."""
+        sure = one_man((self.world.first(w), self.world.last(w)), (real['first'], real['last']))
+        key = norm(real['last']), real['birth']
+        return sure == 2 or sure == 1 and key not in self.twins and sum(
+            self.info[o][1] == key[0] for o in self.by_birth.get(key[1], ())) == 1
+
     def score(self, w, real, club):
         """How well a game player fits a real one; None when he is another man."""
         f, l, birth, grp, now = self.info[w]
         rf, rl, rb = norm(real['first']), norm(real['last']), real['birth']
         if w not in self.world.rated or (grp == 'G') != (real['position'] == 'G'):
             return None
-        exact, full, first = birth == rb, (f, l) == (rf, rl), same_first(f, rf)
+        exact, full, first = birth == rb, f + l == rf + rl, same_first(f, rf)
         years = abs(int(birth[:4]) - int(rb[:4])) if len(rb) == 10 else 0
         if w in self.dated and full and birth[5:] == rb[5:] and years <= DATED:
             years = 0
         last = l == rl or (len(l) > 5 and len(rl) > 5 and (l.startswith(rl) or rl.startswith(l)))
-        if not ((full and years <= 1) or (exact and first and (last or l[:3] == rl[:3])) or (last and first and years <= 1)):
+        if not ((full and years <= 1) or (exact and first and (last or l[:3] == rl[:3])) or (last and first and years <= 1)
+                or (exact and self._one_man(w, real))):
             return None
         real_group = {'D': 'D', 'G': 'G'}.get(real['position'], 'F')
         # being on the club counts: some rosters hold a star twice, and the copy that plays there is the one to keep
@@ -122,9 +150,13 @@ class Matcher:
                 self.world.overall(w), -w)
 
     def twin(self, p):
-        """The game's player with this real player's name and birth date, whoever he was matched to; None: nobody."""
-        return next((w for w in self.by_birth.get(p['birth'], ()) if self.info[w][1] == norm(p['last'])
-                     and same_first(self.info[w][0], norm(p['first']))), None)
+        """The game's player with this real player's name and birth date (or day and month swapped, for exactly the same
+        name), whoever he was matched to; None: nobody."""
+        name = norm(p['first'] + p['last'])
+        found = [w for w in self.by_birth.get(p['birth'], ()) if self._one_man(w, p)
+                 or self.info[w][1] == norm(p['last']) and same_first(self.info[w][0], norm(p['first']))]
+        found += [w for w in self.by_birth.get(swapped(p['birth']), ()) if self.info[w][0] + self.info[w][1] == name]
+        return found[0] if found else None
 
     def add(self, w):
         """A player made meanwhile."""
@@ -137,7 +169,11 @@ class Matcher:
     def all(self, wanted, taken=()):
         """{index in `wanted`: player id}; `wanted` = [(real player, team number)]. Each player is given out once, to the
         best fit, and nobody in `taken`."""
-        pairs = []
+        pairs, first = [], {}
+        for real, _club in wanted:
+            key, name = (norm(real['last']), real['birth']), norm(real['first'])
+            if not same_first(first.setdefault(key, name), name):
+                self.twins.add(key)
         for i, (real, club) in enumerate(wanted):
             cands = set(self.by_last.get(norm(real['last']), ())) | set(self.by_birth.get(real['birth'], ()))
             for w in cands:
