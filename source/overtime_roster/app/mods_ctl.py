@@ -20,8 +20,11 @@ MSG_NO_PACKAGE = 'Choose a mod package first.'
 MSG_NO_BACKUP = 'There is no backup folder to show yet.'
 MSG_SCAN_STOCK = ('The scan compares the package with the original game files, and the ones in this game folder are not original. '
                   'Something other than this Overtime changed them. Copy fresh game and game-UPDATE folders in, then try again.')
-HINT_FRESH = ("Overtime's own edits are not the reason: something else changed these files, or the folder was copied from a game "
-              'that was already changed. Copy fresh game and game-UPDATE folders in, then check again.')
+HINT_FRESH = ('Something other than this Overtime changed these files, or the folder was copied from a game that was already '
+              'changed. Copy fresh game and game-UPDATE folders in, then check again.')
+HINT_UNFINISHED = ("One of Overtime's own changes to this game was stopped half way. Open Suite, Mods & restore, and press Undo "
+                   'last. Then check again.')
+MSG_COLOURS_OFF = ' The Utah team colours are off now. To put them back, press Apply Utah update to all builds on Setup.'
 MAX_SCANS = 8                       # remembered scans
 MAX_SNAPSHOTS = 64
 NOTE_TOO_MANY = 'Too many saved mod package records to search; pick the package again if it does not load.'
@@ -481,6 +484,7 @@ class ModsCtl(Part):
                 if st in ('missing', 'different') or (st == 'installed' and not state and status == 'conflict'):
                     problems.append({'path': row['path'], 'state': st})
         changes = {
+            'hint': (check or {}).get('hint', ''),
             'files': len(entries), 'game_files': game_files, 'update_files': update_files,
             'patch': sum(1 for e in entries if e['action'] == 'patch'),
             'add': sum(1 for e in entries if e['action'] == 'add'),
@@ -663,15 +667,43 @@ class ModsCtl(Part):
     def _take_off(self, root, since=0.0):
         """Overtime's own edits leave the game files (newest first) before a package goes in or comes out."""
         c = self.ctl
-        off = mods_own.take_off(root, [b.root for b in c.builds.all()], since=since,
-                                say=lambda text, share: c.say(text, 'info', share))
+        try:
+            off = mods_own.take_off(root, [b.root for b in c.builds.all()], since=since,
+                                    say=lambda text, share: c.say(text, 'info', share))
+        except ModsError as err:
+            off = getattr(err, 'off', [])
+            self._came_off(root, off)
+            raise self._with_off(err, _join_and(mods_own.names(off))) from err
+        self._came_off(root, off)
+        return _join_and(mods_own.names(off))
+
+    @staticmethod
+    def _with_off(err, off):
+        """The same error, saying which of Overtime's own edits are off by now."""
+        if not off:
+            return err
+        text = str(err).replace('Nothing was changed.', 'No other game file was changed.')
+        return type(err)(f"{text} Overtime's own edits were already taken off: {off}.", code=getattr(err, 'code', ''))
+
+    @staticmethod
+    def _hint(root):
+        return HINT_UNFINISHED if mods_own.interrupted(root) else HINT_FRESH
+
+    def _colours_note(self, root):
+        """Said once, when the Utah colours came off and nothing puts them back by itself."""
+        setup = self.ctl.parts.get('setup')
+        if setup is None or mods_engine.sets_teams(root):
+            return ''
+        return MSG_COLOURS_OFF if setup.colours_still_off(root) else ''
+
+    def _came_off(self, root, off):
+        c = self.ctl
         if off:
             c.host.log(f"Took Overtime's own edits off {root}: " + ', '.join(e['note'] or e['kind'] for e in off))
             if any(e['kind'] == mods_own.UTAH for e in off):
                 setup = c.parts.get('setup')
                 if setup is not None:
                     setup.colours_taken_off(root)
-        return _join_and(mods_own.names(off))
 
     def scan(self):
         c = self.ctl
@@ -846,6 +878,8 @@ class ModsCtl(Part):
                 return
             self.problem = ''
             self.check_result = {k: v for k, v in result.items() if k != 'plan'}
+            if any(e['state'] in ('missing', 'different') for e in result.get('entries') or []):
+                self.check_result['hint'] = self._hint(result['root'])
             counts = result['counts']
             total = sum(counts.values())
             diff = counts.get('missing', 0) + counts.get('different', 0)
@@ -856,7 +890,7 @@ class ModsCtl(Part):
                 c.say(f'Check: {total} of {total} files are already installed.', 'info')
             else:
                 c.say(f"Check: {counts.get('stock', 0)} of {total} files match; {diff} differ."
-                      + (' ' + HINT_FRESH if diff else ''),
+                      + (' ' + self._hint(result['root']) if diff else ''),
                       'caution' if diff else 'info')
             extra = []
             if counts.get('installed', 0):
@@ -890,7 +924,7 @@ class ModsCtl(Part):
                 return mods_engine.MSG_ALREADY_IN_PLACE
             problems = [{'path': e['path'], 'state': e['state']} for e in d['check'].get('entries') or []
                         if e['state'] in ('missing', 'different')]
-            return mods_engine._stock_mismatch_message(self.package, problems) + '\n' + HINT_FRESH
+            return mods_engine._stock_mismatch_message(self.package, problems) + '\n' + self._hint(d['root'])
         if d['status'] == 'installed':
             name = (d['state'] or {}).get('name', '')
             ver = (d['state'] or {}).get('version', '')
@@ -969,16 +1003,20 @@ class ModsCtl(Part):
                 some = {'skip': mods_part.skipped_files(scan, chosen),
                         'finish': lambda state, save, data: mods_part.leave_out(root, state, save, data, scan, chosen, say=report,
                                                                           cancelled=self._stop.is_set)}
+            elif scan is not None and scan['types']:         # everything: still remembered, for the Utah colours
+                some = {'finish': lambda state, save, data: state.update(types=sorted(chosen))}
+            plan = mods_engine.disk_plan(root, package['entries'], backups_dir)
+            if not plan['ok']:
+                raise ModsError(plan['message'], code='disk')
             off = self._take_off(root)
             try:
                 result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
                                            cancelled=self._stop.is_set, game_problem=gp, **some)
+                result['root'] = root
             except ModsError as err:
                 if str(err).startswith((mods_part.MSG_CHANGED, mods_part.MSG_PROOF)):
                     self._drop_scan()               # it does not describe these files: the next try scans again
-                if off:
-                    raise type(err)(f"{err} Overtime's own edits were already taken off: {off}.", code=err.code) from err
-                raise
+                raise self._with_off(err, off) from err
             c.host.log(f"Mod backup: {result['backup_dir']}")
             for entry in package['entries']:
                 if entry.get('mod_sha256'):
@@ -997,7 +1035,7 @@ class ModsCtl(Part):
             name = snapshot['name'] if snapshot else ''
             ver = snapshot['version'] if snapshot else ''
             c.say(f'Installed "{name}" {ver}: {result["files"]} files. Original bytes are backed up in '
-                  f'{result["backup_dir"]}.', 'good')
+                  f'{result["backup_dir"]}.' + self._colours_note(result['root']), 'good')
             c.host.log(f'Installed "{name}" {ver}: {result["files"]} files. Backup: {result["backup_dir"]}')
         return self._job('apply', 'Installing the mod...', work, done)
 
@@ -1024,8 +1062,11 @@ class ModsCtl(Part):
             return self._refuse(plan['message'])
         self._pending_revert = {'root': d['root'], 'dir': state['dir']}
         n = len(state.get('entries') or [])
-        ident = c.shell.ask('Put the stock game files back?',
-                            [f"This restores {n} game files in {d['root']} from Overtime's backup."],
+        lines = [f"This restores {n} game files in {d['root']} from Overtime's backup."]
+        on_top = mods_own.look(d['root'], float(state.get('started') or 0) or time.time())
+        if on_top:
+            lines.append(f"Overtime first takes off what it put on top of the mod: {_join_and(mods_own.names(on_top['entries']))}.")
+        ident = c.shell.ask('Put the stock game files back?', lines,
                             [('Revert', 'revert', 'danger'), ('Cancel', 'cancel', 'plain')],
                             {'revert': lambda: self._run_revert()})
         return {'asked': ident}
@@ -1055,10 +1096,13 @@ class ModsCtl(Part):
             gp = lambda: mods_engine.game_problem(root, build_roots=build_roots, processes=procs.processes,  # noqa: E731
                                                   program_path=patch_ctl.program_path)
             report = lambda text, progress=None, amount='': c.say(text, 'info', progress, amount)  # noqa: E731
-            self._take_off(root, since=float(captured.get('started') or 0) or time.time())
-            result = mods_engine.revert(root, captured, captured['dir'], report=report,
-                                        cancelled=self._stop.is_set, game_problem=gp,
-                                        hash_file=mods_engine.hash_file)
+            off = self._take_off(root, since=float(captured.get('started') or 0) or time.time())
+            try:
+                result = mods_engine.revert(root, captured, captured['dir'], report=report,
+                                            cancelled=self._stop.is_set, game_problem=gp,
+                                            hash_file=mods_engine.hash_file)
+            except ModsError as err:
+                raise self._with_off(err, off) from err
             for rec in captured.get('entries') or []:
                 c.host.log(f"Restored {rec['path']}")
             c.host.log(f"Put the stock game files back ({result['files']} files).")
@@ -1086,7 +1130,7 @@ class ModsCtl(Part):
                 pass
             self._notify_suite('reverted')
             self._end()
-            c.say(f"Put the stock game files back ({result['files']} files).", 'good')
+            c.say(f"Put the stock game files back ({result['files']} files).{self._colours_note(root)}", 'good')
         return self._job('revert', 'Putting the stock game files back...', work, done)
 
     # --- shared action plumbing -----------------------------------------------------------------------------------------

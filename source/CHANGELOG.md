@@ -13,7 +13,11 @@
 - When something else changed the game files, the message now says what to do.
 - **The Mods and Suite pages are neutral.** Before you choose a package they say little, and they name no particular mod.
 - The Utah team colours stay on when the installed types do not bring team colours of their own, and come back after a
-  Revert.
+  Revert. On a hilals or HajDEO build the page tells you to press Apply Utah update again.
+- **A package that cannot be split safely says so,** for example one that deletes game files. It can then only be
+  installed whole.
+- **An unfinished Suite change in one game folder no longer touches another folder** when you press Undo last.
+- When Revert cannot put a file back, it says why, for example that another program has it open.
 
 ## 0.1.31
 

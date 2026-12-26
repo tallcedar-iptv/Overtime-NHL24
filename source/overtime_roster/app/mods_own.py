@@ -97,17 +97,44 @@ def see_through(root, entries, result, own, cancelled=None):
     return result
 
 
+def interrupted(root, since=0.0):
+    """True when one of Overtime's own changes to this game folder was stopped half way and not repaired yet."""
+    try:
+        return any(b.get('orphan') and float(b.get('when') or 0.0) >= since
+                   for b in suite_engine.find_backups(root, _folder())['entries']) if root else False
+    except (SuiteError, OSError, TypeError, ValueError):
+        return False
+
+
 def take_off(root, build_roots, say=None, since=0.0):
-    """Takes these edits off, newest first. Returns the ones that came off; each step leaves a whole game behind."""
-    own = look(root, since)
+    """Takes these edits off, newest first. Returns the ones that came off; each step leaves a whole game behind.
+
+    An error carries the edits that did come off before it in `off`."""
     off = []
-    for entry in reversed(own['entries'] if own else []):
-        if say:
-            say("Taking off Overtime's own edits...", len(off) / len(own['entries']))
-        try:
-            suite_engine.undo_last(root, _folder(), build_roots=build_roots,
-                                   cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'))
-        except SuiteError as err:
-            raise ModsError(f"Overtime's own edits could not be taken off: {err}") from err
-        off.append(entry)
+
+    def undo():
+        return suite_engine.undo_last(root, _folder(), build_roots=build_roots, since=since,
+                                      cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'))
+    try:
+        own = look(root, since)
+        for _try in range(32):                  # a change stopped half way hides the ones under it: repair it first
+            if own or not interrupted(root, since):
+                break
+            undo()
+            own = look(root, since)
+        for entry in reversed(own['entries'] if own else []):
+            if say:
+                say("Taking off Overtime's own edits...", len(off) / len(own['entries']))
+            for _try in range(32):
+                done = undo()
+                if done['outcome'] == 'undone':
+                    break
+            if done['outcome'] != 'undone' or os.path.normcase(os.path.abspath(done['dir'])) \
+                    != os.path.normcase(os.path.abspath(entry['dir'])):
+                raise SuiteError('the undo history changed meanwhile. Try again.')
+            off.append(entry)
+    except SuiteError as err:
+        problem = ModsError(f"Overtime's own edits could not be taken off: {err}")
+        problem.off = off[::-1]
+        raise problem from err
     return off[::-1]

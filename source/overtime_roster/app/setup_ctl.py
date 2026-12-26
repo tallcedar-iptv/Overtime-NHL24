@@ -1329,7 +1329,19 @@ class SetupCtl(Part):
         others = [r['root'] for r in old.get('roots') or [] if isinstance(r, dict) and r.get('root')] + [old.get('root')]
         self._set_setup(utah_colours=self._colours_still_held(
             {'held': [r for r in others if r and not self._same_path(r, root)]}))
+        back = self._auto_root()
+        self._set_setup(utah_off=None if back and self._same_path(back, root) else root)
         self.forget_colour_look()
+
+    def colours_still_off(self, root):
+        """True once when the colours came off this folder and do not go on again by themselves (hilals and HajDEO)."""
+        setup = self.ctl.prefs.get('setup') or {}
+        if not setup.get('utah_off') or not self._same_path(setup['utah_off'], root):
+            return False
+        self._set_setup(utah_off=None)
+        held = setup.get('utah_colours') or {}
+        roots = [r.get('root') for r in held.get('roots') or [] if isinstance(r, dict)] + [held.get('root')]
+        return not any(r and self._same_path(r, root) for r in roots)
 
     def forget_colour_look(self):
         """The game files were changed by the Mods tab: look again whether the colours are missing."""

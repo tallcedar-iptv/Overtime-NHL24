@@ -616,6 +616,7 @@ def scan(root, package, folder, *, oodle=None, say=None, cancelled=None, under=N
 def _sort(c, package, oodle, say, cancelled):
     layers = c['layers']
     toc_names = sorted(c['tocs'])
+    tables = {_norm(rel) for rel in toc_names}
     toc_at = {rel: i for i, rel in enumerate(toc_names)}
     locked = {}                                             # type -> why it cannot be left out
     loose = collections.defaultdict(set)                    # type -> its pieces that are not pictures
@@ -707,6 +708,15 @@ def _sort(c, package, oodle, say, cancelled):
         loose[kind].add(name)
         lock(kind, why)
 
+    whole = ''                                              # why this package cannot be split at all
+    for path, e in layers.entries.items():
+        there = os.path.isfile(os.path.join(layers.root, e['path']))
+        if path.endswith('.cas') and there and (e['action'] in ('delete', 'put') or e['mod_size'] < e['stock_size']) \
+                or path.endswith('.toc') and there and e['action'] == 'delete':
+            whole = 'the package removes or replaces whole game files, so it can only be installed whole'
+            loose['other'].add(path)
+        elif path.endswith('.toc') and path not in tables:
+            hold('other', path, 'it holds game files Overtime does not know')
     if unread:
         hold('other', 'unreadable', 'parts of it could not be read')
     for names in lost.values():
@@ -808,6 +818,8 @@ def _sort(c, package, oodle, say, cancelled):
             if low.endswith(('.sb', '.cat')):
                 lock('other', 'it holds game files Overtime does not know')
     rows = []
+    if whole:
+        locked = {ident: whole for ident, _label in TYPES}
     for ident, label in TYPES:
         n = count[ident]
         pictures = n['new'] + n['changed']
@@ -930,6 +942,7 @@ def _legacy_changes(c, oodle, lock):
         return None if raw is None else raw[rec['raw_offset']:rec['raw_offset'] + rec['raw_size']]
 
     dbs = {}
+    copies = collections.Counter(name for files in c['old_legacy'].values() for name in files)
     for guid, files in c['old_legacy'].items():
         after = new_index.get(guid, {})
         for name, rec in files.items():
@@ -949,6 +962,8 @@ def _legacy_changes(c, oodle, lock):
             if a == b and a is not None:
                 continue
             kind = legacy_type(name)
+            if copies[name] > 1:
+                lock(kind, 'the game keeps one of its files twice')
             out[name] = {'type': kind, 'sha256': hashlib.sha256(a).hexdigest() if a else ''}
             if a is None or b is None or rec['guid'] not in old:
                 lock(kind, 'its files could not be read')
@@ -961,7 +976,11 @@ def _legacy_changes(c, oodle, lock):
             art_db(a, b, {t for t, _l in TYPES})
         except (SuiteError, KeyError, IndexError, struct.error):
             lock('rosters', 'its databases cannot be separated from its art')
-    if any(row['type'] == 'rosters' and 'loc' not in row for row in out.values()):
+    for name in sorted({n for files in new_index.values() for n in files} - set(copies)):
+        kind = legacy_type(name)
+        out[name] = {'type': kind, 'sha256': ''}
+        lock(kind, 'it adds a file the original game does not have')
+    if any(row['type'] == 'rosters' and 'loc' not in row and name in copies for name, row in out.items()):
         for kind in ('jerseys', 'arena', 'masks'):           # their lists are in a database that cannot be rewritten
             lock(kind, 'its lists could not be read')
     return out

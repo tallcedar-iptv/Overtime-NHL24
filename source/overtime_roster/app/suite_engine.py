@@ -1029,6 +1029,9 @@ def find_backups(root, backups_dir):
         restored = os.path.isfile(os.path.join(folder, RESTORED_MARK))
         pending_present = os.path.isfile(os.path.join(folder, PENDING_MARK))
         orphan = pending_present and not restored and not committed
+        if orphan and snap is not None and snap.get('root') \
+                and _normcase_path(snap['root']) != _normcase_path(root):
+            orphan = False                  # an unfinished change of another game folder: that folder's to repair
         if snap is not None:
             when = snap.get('when', 0.0)
         elif isinstance(journal, dict) and isinstance(journal.get('when'), (int, float)):
@@ -1221,8 +1224,8 @@ def _snapshot_from_entry(backups_dir, entry):
 
 
 def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=None,
-              program_path=None, cache_dir=None, progress=None, cancelled=None):
-    """Orphan-first undo with engine-level gate."""
+              program_path=None, cache_dir=None, progress=None, cancelled=None, since=0.0):
+    """Orphan-first undo with engine-level gate. Unfinished changes older than `since` are left alone."""
     _check_engine_gate(root, facts_fn, build_roots, processes, program_path)
     if cancelled is not None and cancelled():
         raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
@@ -1231,7 +1234,7 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
         raise _damaged(undo['problem'])
     entries = list(undo['entries'])
     backups = find_backups(root, backups_dir)
-    orphans = [b for b in backups['entries'] if b.get('orphan')]
+    orphans = [b for b in backups['entries'] if b.get('orphan') and float(b.get('when') or 0.0) >= since]
     if orphans:
         orphan = max(orphans, key=lambda b: (float(b.get('when') or 0.0), os.path.basename(str(b.get('dir', '')))))
         if orphan.get('damaged'):

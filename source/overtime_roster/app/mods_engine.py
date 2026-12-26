@@ -1378,7 +1378,7 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
     # restore in reverse order
     k = 0
     already = 0
-    failures = []
+    failures, reasons = [], []
     for rec in recs:                        # a power cut can leave this behind (mods_part writes tables through it)
         if rec['path'].lower().endswith('.toc'):
             _remove_temp(_target_path(root, rec['path']) + '.overtime-new')
@@ -1411,10 +1411,14 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
         except Cancelled:
             raise Cancelled(f'Cancelled. Put back {k} of {total} files. Press Revert to try again; '
                             f'the backup is kept at {backup_dir}.')
-        except Exception:  # noqa: BLE001 (keep restoring the others)
+        except Exception as err:  # noqa: BLE001 (keep restoring the others)
             failures.append(rec['path'])
+            reasons.append(err)
     if failures:
         raise ModsError('These files did not come back to stock: ' + ', '.join(failures[:15])
+                        + ('. Another program has game files open. Close it, then press Revert again'
+                           if any(isinstance(e, PermissionError) or isinstance(e.__cause__, PermissionError) for e in reasons)
+                           else f'. First problem: {str(reasons[0]).rstrip(".")}. Press Revert to try again')
                         + f'. The backup was kept in {backup_dir}.', code='restore-failed')
     _remove_created_dirs(root, state)
     shutil.rmtree(backup_dir, ignore_errors=True)
