@@ -116,6 +116,23 @@ def test_a_high_pick_on_an_ahl_club_is_raised_and_nobody_is_lowered():
     assert not pu._raises(w, found, '2026-12-26')                           # once is enough
 
 
+def test_a_stock_prospect_whose_rights_were_traded():
+    w = _world(3)
+    w.add(50, 'New', 'Man', '2002-05-05', club=120, draft=120, drafted=True)
+    w.set_bio(50, 'dbBW', NUMBERS['PIT'])
+    live = _live([('New Man', 'FLA', False)], [_listed(1, born='2005-05-05')], {2023: [_pick(91)], 2024: [], 2025: []})
+    data = {**pu.load_dataset_with_csv(), 'prospects': []}
+    before = dict(w._bio[50])
+    plan = pu.preview(w, dataset=data, rights=True, live=live, calendar=3)
+    row, = plan['changes']
+    assert row['text'] == f"Update: Team {NUMBERS['PIT']} prospect -> Team {NUMBERS['FLA']} prospect"
+    assert not pu.apply(w, plan)['failed'] and w._bio[50] == {**before, 'dbBW': NUMBERS['FLA']}       # nothing else
+    assert not pu.preview(w, dataset=data, rights=True, live=live, calendar=3)['changes']
+    w.set_bio(50, 'dbBW', NUMBERS['PIT'])                                   # NHL.com names nobody, or the option is off
+    assert not pu.preview(w, dataset=data, rights=True, live={**live, 'holders': []}, calendar=3)['changes']
+    assert not pu.preview(w, dataset=data, live=live, calendar=3)['changes']
+
+
 # --- on a real roster ----------------------------------------------------------------------------------------------------
 def test_desnoyers_is_utahs_on_a_real_slot(real_slot, savedata):
     """The fourth pick of 2025 is on his junior club in the stock roster; NHL.com's lists of players leave him out."""

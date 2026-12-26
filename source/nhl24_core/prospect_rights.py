@@ -165,7 +165,8 @@ def _of_age(born, year):
 def in_game(world, live, back):
     """{player id: canonical record, with 'row': player id} of the drafted players who are in the game already, on a
     roster whose birth dates are `back` years before the real ones. Off the NHL and AHL clubs only players of the stock
-    roster nobody holds, or whom the update has given their club, and whose rights an NHL club has today.
+    roster nobody holds, or whom the update has given their club, and whose rights an NHL club has today; and those the
+    stock roster has with another club than NHL.com ('traded_from': that club's number).
 
     A birth date NHL.com lists decides, whatever way the first name is spelt. Without one it takes the only pick and the
     only player of that name, of an age to be picked in that draft and, on an NHL or AHL club, with the club that drafted
@@ -215,8 +216,13 @@ def in_game(world, live, back):
             of = CODES.get(world.club(w) if world.club(w) <= 32 else world.bio(w, 'dbBW'))
             if not p and of not in (club, pick['club']):
                 continue
-        elif w > prospect_update.MADE_IDS or not club or not timeshift._rights_made(world, w) and (
-                world.bio(w, 'dbBW') or not timeshift._undrafted(world, w)):
+        elif w > prospect_update.MADE_IDS or not club:
+            continue
+        held = not on_club(w) and not timeshift._rights_made(world, w) and world.bio(w, 'dbBW')
+        if held:                                                    # the stock roster's holder stays, unless he was traded
+            if holders.club(f"{pick['first']} {pick['last']}") in ('', CODES.get(held)):
+                continue
+        elif not on_club(w) and not timeshift._rights_made(world, w) and not timeshift._undrafted(world, w):
             continue
         real = p['birth'] if p else timeshift.shift_date(births[w], back)
         if not _of_age(real, year):                                 # made younger, and nobody lists his birth date
@@ -225,7 +231,8 @@ def in_game(world, live, back):
             twice.add(w)
         page = p or {'first': pick['first'], 'last': pick['last']}
         number = f"nhl-{p['nhl']}" if p else f"pick-{year}-{pick['overall']}"
-        out[w] = {**_record(number, {**page, 'birth': real}, world.position(w), year, pick, club), 'row': w}
+        out[w] = {**_record(number, {**page, 'birth': real}, world.position(w), year, pick, club), 'row': w,
+                  **({'traded_from': held} if held else {})}
     return {w: r for w, r in out.items() if w not in twice}
 
 

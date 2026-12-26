@@ -809,7 +809,8 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     drafted players the stock roster has on no NHL or AHL club are planned like the other drafted ones. On real dates
     they are left alone: their drafts would be in the game's future, and Franchise ages would move them a second time."""
     in_game = prospect_rights.in_game(world, live, calendar) if live and calendar else {}
-    stock = {w: {**p, 'own_overall': world.overall(w)} for w, p in in_game.items() if not 1 <= world.club(w) <= 68}
+    stock = {w: {**p, 'own_overall': world.overall(w)} for w, p in in_game.items()
+             if not 1 <= world.club(w) <= 68 and 'traded_from' not in p}
     loaded = load_plan(dataset=dataset, dataset_path=dataset_path, as_of=as_of, csv_folder=csv_folder, board=board,
                        rights=rights, live=live, clubs=_in_game(world) if live else None, in_game=stock)
     if birth_shift is None:
@@ -883,7 +884,8 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
             skipped.append({'prospect_id': row.get('prospect_id'), 'name': row.get('name'),
                             'reason': row.get('reason') or row.get('text')})
     raises = _raises(world, in_game, loaded['as_of'])
-    changes += raises
+    traded = _traded(world, in_game) if rights else []
+    changes += raises + traded
     counts = {'add': 0, 'update': 0, 'same': 0, 'skip': 0}
     for c in changes:
         counts[c['action']] = counts.get(c['action'], 0) + 1
@@ -915,6 +917,9 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         notes.append(f"{len(raises)} drafted player{'s' if len(raises) != 1 else ''} on AHL clubs rated too low for "
                      f"{'their picks are' if len(raises) != 1 else 'his pick is'} raised, so that Franchise is less likely "
                      'to release them.')
+    if traded:
+        notes.append(f"{len(traded)} prospect{'s' if len(traded) != 1 else ''} of the game's own roster go to the NHL club "
+                     'that holds them today.')
     if stock:
         notes.append(f"{len(stock)} of the drafted players are the game's own. They keep their ratings, or are raised to what "
                      'the model gives a player of their pick and age.')
@@ -987,6 +992,16 @@ def _raises(world, in_game, as_of):
                                 f"{draft['year']}, {draft['overall']} overall)",
                         'prospect_id': prospect['prospect_id'], 'prospect': prospect, 'result': result, 'desired': {}})
     return out
+
+
+def _traded(world, in_game):
+    """Changes for the prospects the stock roster has with a club that has traded their rights since: the holder only."""
+    return [{'key': f'traded:{w}', 'action': 'update', 'id': w, 'name': world.name(w), 'traded': True,
+             'position': world.position(w), 'team': world.team_name(world.club(w)), 'reason': '',
+             'text': f"Update: {world.team_name(p['traded_from'])} prospect -> "
+                     f"{world.team_name(NUMBERS[p['status']['rights_team']])} prospect",
+             'prospect_id': p['prospect_id'], 'prospect': p, 'result': {'status': 'ok'}, 'desired': {}}
+            for w, p in sorted(in_game.items()) if 'traded_from' in p]
 
 
 def _in_game(world):
@@ -1094,7 +1109,9 @@ def _apply(world, plan, skip, careful=False):
                         if 'mCcl' in world.row_fields:
                             row['mCcl'] = 0
                     touched_teams.add(team)
-                if change.get('raise'):
+                if change.get('traded'):
+                    world.set_bio(w, 'dbBW', NUMBERS[prospect['status']['rights_team']])
+                elif change.get('raise'):
                     _lift(world, w, result, write=True)
                 else:
                     _write_prospect(world, w, prospect, result, desired, created=False)
