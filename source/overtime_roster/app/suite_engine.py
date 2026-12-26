@@ -1223,6 +1223,15 @@ def _snapshot_from_entry(backups_dir, entry):
     return snap
 
 
+def retire_unfinished(root, backups_dir):
+    """The game files were just proven original: this folder's unfinished changes have nothing left to repair."""
+    for b in find_backups(root, backups_dir)['entries']:
+        if b.get('orphan') and not b.get('damaged'):
+            _write_json_atomic(os.path.join(b['dir'], RESTORED_MARK),
+                               {'when': time.time(), 'reason': 'files-original', 'outcome': 'nothing-written'})
+            _remove_quiet(os.path.join(b['dir'], PENDING_MARK))
+
+
 def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=None,
               program_path=None, cache_dir=None, progress=None, cancelled=None, since=0.0):
     """Orphan-first undo with engine-level gate. Unfinished changes older than `since` are left alone."""
@@ -1235,6 +1244,12 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
     entries = list(undo['entries'])
     backups = find_backups(root, backups_dir)
     orphans = [b for b in backups['entries'] if b.get('orphan') and float(b.get('when') or 0.0) >= since]
+    if orphans and entries and matches_after(root, entries[-1])[0]:
+        # The files are as the newest finished change left them. An unfinished one from before it is not on top of them
+        # (fresh files were copied in since, or it lies underneath), and a record nobody can read has nothing to repair.
+        orphans = [b for b in orphans if not b.get('damaged')
+                   and (float(b.get('when') or 0.0) > float(entries[-1].get('when') or 0.0)
+                        or matches_before(root, b))]         # it wrote nothing: only its record is cleared
     if orphans:
         orphan = max(orphans, key=lambda b: (float(b.get('when') or 0.0), os.path.basename(str(b.get('dir', '')))))
         if orphan.get('damaged'):

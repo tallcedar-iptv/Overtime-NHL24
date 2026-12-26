@@ -9,7 +9,7 @@ import pytest
 
 import fake_mods
 import fake_modscan as fm
-from overtime_roster.app import mods_ctl, mods_engine, mods_part, mods_pkg, paths, suite_engine, suite_legacy, suite_gen4b as g4
+from overtime_roster.app import mods_ctl, mods_engine, mods_own, mods_part, mods_pkg, paths, suite_engine, suite_legacy, suite_gen4b as g4
 from overtime_roster.app.mods_pkg import ModsError
 from overtime_roster.app.suite_common import SuiteError
 from test_mods_scan import (app, ask_answer, do_check, do_import, do_revert, install, loose, own_edit, run,  # noqa: F401
@@ -421,3 +421,58 @@ def test_install_on_fresh_copy(app):
     do_import(app); do_check(app)
     ask_answer(ctl, api, api.mods_apply()['asked'], 'install')
     assert view(ctl)['item']['status'] == 'installed', view(ctl)['message']
+
+
+@pytest.mark.parametrize('first,later', [(b'long logo' * 200, b'utah' * 30), (b'logo' * 5, b'long utah' * 200)], ids=['shorter', 'longer'])
+def test_fresh_copy_then_a_new_own_edit(app, first, later):
+    """killed change, fresh folders copied in, Utah colours go on again by themselves, then a package"""
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    shutil.copytree(root / 'game', app['tmp'] / 'fresh')
+    own_edit(root, first); killed_change(root)
+    shutil.rmtree(root / 'game'); shutil.copytree(app['tmp'] / 'fresh', root / 'game')
+    own_edit(root, later, 'utah-colours', 'Utah')
+    do_import(app); do_check(app)
+    s = go(app)
+    assert s['item']['status'] == 'installed', s['message']
+    assert not mods_own.interrupted(str(root))              # the old record is void: Undo last cannot replay it
+    do_revert(app)
+    assert loose(root) == fm.content()[fm.TEXT], view(ctl)['message']
+
+
+@pytest.mark.parametrize('when', ['install', 'revert'])
+def test_damaged_record_and_an_own_edit(app, when):
+    ctl, api, root = app['ctl'], app['api'], app['root']
+    other = app['tmp'] / 'other'; shutil.copytree(root, other)
+    do_import(app)
+    if when == 'revert':
+        do_check(app)
+        go(app)
+    snap = suite_engine.snapshot(str(other), suite_dir(), 'texture', 'x')
+    (pathlib.Path(snap['dir']) / 'snapshot.json').write_bytes(b'\0' * 50)
+    own_edit(root, b'utah' * 30, 'utah-colours', 'Utah')
+    if when == 'install':
+        do_check(app)
+        s, want = go(app), 'installed'
+    else:
+        do_revert(app)
+        s, want = view(ctl), 'stock'
+    assert s['item']['status'] == want, s['message']
+
+
+def test_many_new_chunks_do_not_lock_everything(tmp_path, monkeypatch):
+    omake = fm.Build.make
+    def mk(self, parts, meta=b'meta'):
+        rt = fm.fg.toc_bytes
+        def tb(b, c):
+            if fm.NEW_JERSEY in parts:
+                c[:0] = [{'guid': f'{i:08x}-9999-2222-3333-444444444444', 'loc': self.put(fm.fg.stored_blocks(bytes([i]) * 900))} for i in range(1, 12)]
+            return rt(b, c)
+        fm.fg.toc_bytes = tb
+        try: return omake(self, parts, meta)
+        finally: fm.fg.toc_bytes = rt
+    monkeypatch.setattr(fm.Build, 'make', mk)
+    game = fm.make(tmp_path)
+    toc = g4.TocFile.load(game['root'].joinpath(*fm.TOC.split('\\')).read_bytes())
+    monkeypatch.setattr(suite_legacy, 'MAX_STORED_READ', sum(e['size'] for e in toc.entries()) + 3000)
+    _p, scan = scan_of(game, tmp_path)
+    assert locked(scan) <= {'other'}                        # too many to look into: said there, nothing else is held

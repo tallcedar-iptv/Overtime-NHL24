@@ -1013,6 +1013,7 @@ class ModsCtl(Part):
                 result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
                                            cancelled=self._stop.is_set, game_problem=gp, **some)
                 result['root'] = root
+                mods_own.forget_unfinished(root)
             except ModsError as err:
                 if str(err).startswith((mods_part.MSG_CHANGED, mods_part.MSG_PROOF)):
                     self._drop_scan()               # it does not describe these files: the next try scans again
@@ -1103,6 +1104,7 @@ class ModsCtl(Part):
                                             hash_file=mods_engine.hash_file)
             except ModsError as err:
                 raise self._with_off(err, off) from err
+            mods_own.forget_unfinished(root)
             for rec in captured.get('entries') or []:
                 c.host.log(f"Restored {rec['path']}")
             c.host.log(f"Put the stock game files back ({result['files']} files).")

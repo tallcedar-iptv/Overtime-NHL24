@@ -143,3 +143,11 @@ def take_off(root, build_roots, say=None, since=0.0):
         problem.off = off[::-1]
         raise problem from err
     return off[::-1]
+
+
+def forget_unfinished(root):
+    """After an install or a Revert the engine has proven every file it needs, so old unfinished records are void."""
+    try:
+        suite_engine.retire_unfinished(root, _folder())
+    except (SuiteError, OSError, TypeError, ValueError):
+        pass                                    # they stay listed on the Suite page

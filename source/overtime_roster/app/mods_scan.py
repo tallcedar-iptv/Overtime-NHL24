@@ -355,7 +355,7 @@ def _legacy_index(chunks, read, oodle, only=None):
 
 
 def _strange(new_chunks, there, moved, layers):
-    """Small chunks the original does not have and no bundle of the package names."""
+    """(small chunks the original does not have and no bundle of the package names, True when there were too many)."""
     new = {guid: e['size'] for table in new_chunks.values() for (guid, _p), e in table.items()
            if guid not in there and 0 < e['size'] <= suite_legacy.LEGACY_INDEX_MAX}
     if new:
@@ -368,9 +368,9 @@ def _strange(new_chunks, there, moved, layers):
     for guid, size in sorted(new.items(), key=lambda x: x[1]):
         left -= size
         if left < 0:
-            break
+            return out, True
         out.add(guid)
-    return out
+    return out, False
 
 
 def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, under=None):
@@ -417,7 +417,7 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
         # Once is enough for most packages. A second look is needed for what only the first one shows: originals written
         # over in place, and loose files moved to a chunk the original game does not have.
         there = {guid for table in old_chunks.values() for guid, _p in table}
-        strange = set()                                     # new chunks no bundle explains: maybe another list of loose files
+        strange, missed = set(), False                                     # new chunks no bundle explains: maybe another list of loose files
         for turn in range(3):
             wants.clear()
             digests.clear()
@@ -437,12 +437,14 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
             _stream(layers, path, wants, digests, () if turn else check,
                     (lambda share: say('package', 1)) if turn else (lambda share: say('package', share)), cancelled)
             if not turn:
-                strange = _strange(new_chunks, there, moved, layers)
-            new_legacy = _legacy_index(new_chunks, layers.read, oodle, only=set(old_legacy) | strange)
+                strange, missed = _strange(new_chunks, there, moved, layers)
+            new_legacy = _legacy_index(new_chunks, layers.read, oodle, only=old_legacy)
+            if strange:                                     # read apart, so they cannot use up the real lists' limit
+                new_legacy.update(_legacy_index(new_chunks, layers.read, oodle, only=strange))
             legacy_guids |= {r['guid'] for files in new_legacy.values() for r in files.values()}
         return {'layers': layers, 'tocs': tocs, 'moved': moved, 'gone': gone, 'before': before, 'after': after,
                 'old_chunks': old_chunks, 'new_chunks': new_chunks, 'old_legacy': old_legacy, 'new_legacy': new_legacy,
-                'as_is': kept_as_is}
+                'as_is': kept_as_is, 'missed': missed}
     except BaseException:
         kept.close()
         layers.stock.close()
@@ -740,7 +742,7 @@ def _sort(c, package, oodle, say, cancelled):
             loose['other'].add(path)
         elif path.endswith('.toc') and path not in tables:
             hold('other', path, 'it holds game files Overtime does not know')
-    if unread:
+    if unread or c['missed']:
         hold('other', 'unreadable', 'parts of it could not be read')
     for names in lost.values():
         for kind, name in names:
