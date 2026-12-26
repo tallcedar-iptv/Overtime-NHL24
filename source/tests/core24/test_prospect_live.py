@@ -92,6 +92,52 @@ def test_pages_are_checked():
         pr.parse_picks(json.dumps({'picks': []}))
 
 
+def _page(n, first, last, overall, league, club='BUF', born='2007-06-09'):
+    return {'playerId': n, 'firstName': {'default': first}, 'lastName': {'default': last}, 'birthDate': born, 'position': 'D',
+            'shootsCatches': 'R', 'heightInCentimeters': 198, 'weightInKilograms': 99, 'birthCountry': 'CZE',
+            'birthCity': {'default': 'Brno'}, 'currentTeamAbbrev': club,
+            'draftDetails': {'year': 2025, 'overallPick': overall}, 'seasonTotals': [{'leagueAbbrev': 'WHL'}, {'leagueAbbrev': league}]}
+
+
+def test_early_picks_on_no_club_list_are_read_from_their_own_page(monkeypatch):
+    people = [('Early', 'Pick', 9, 'AHL'), ('Is', 'There', 1, 'NHL'), ('Other', 'Draft', 40, 'WHL'), ('Late', 'Pick', 70, 'WHL')]
+    search = [{'name': f'A B{i}', 'teamAbbrev': c, 'lastSeasonId': None, 'playerId': str(9000 + 40 * k + i)}
+              for k, c in enumerate(sources.CLUBS) for i in range(40)]
+    search += [{'name': f'{f} {l}', 'teamAbbrev': 'BUF', 'lastSeasonId': '20262027', 'playerId': str(100 + i)}
+               for i, (f, l, _o, _g) in enumerate(people)]
+    draft = [{'firstName': {'default': f}, 'lastName': {'default': l}, 'teamAbbrev': 'BUF', 'round': (o - 1) // 32 + 1,
+              'pickInRound': (o - 1) % 32 + 1, 'overallPick': o} for f, l, o, _g in people]
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if url == pr.SEARCH:
+            return json.dumps(search).encode()
+        if '/draft/picks/' in url:
+            return json.dumps({'picks': draft if '/2025/' in url else [{**draft[0], 'firstName': {'default': 'Some'}}]}).encode()
+        if '/player/' in url:
+            i = int(url.split('/')[-2]) - 100
+            f, l, o, league = people[i]
+            return json.dumps(_page(100 + i, f, l, o + (f == 'Other'), league)).encode()      # another pick: not he
+        return b'{}'
+    monkeypatch.setattr(sources, '_get', get)
+    live = pr.gather(2027)
+    assert sorted(u.split('/')[-2] for u in asked if '/player/' in u) == ['100', '101', '102']        # two rounds only
+    assert [p['last'] for p in live['prospects']] == ['Pick', 'There'] and not live['notes']
+    out = pr.missing(live, pr.Holders(live['holders']), set())              # an NHL player is the roster update's
+    assert [(p['identity']['name'], p['identity']['birth_date'], p['status']['rights_team']) for p in out] == [
+        ('Early Pick', '2007-06-09', 'BUF')]
+    asked.clear()
+    assert pr.gather(2027, refresh=False) == live and not asked             # the saved pages do without a connection
+
+
+def test_a_player_search_saved_by_an_older_version_still_reads():
+    assert pr._unlisted([['Early Pick', 'BUF', True]], [], {2025: [_pick(9, 'Early', 'Pick')]}) == {}
+    assert pr._unlisted([['Early Pick', 'BUF', True, '100']], [], {2025: [_pick(9, 'Early', 'Pick')]}) == {'100': [2025, 9]}
+    assert pr.Holders([['Early Pick', 'BUF', True, '100']]).club('Early Pick') == 'BUF'
+    assert pr.parse_player(json.dumps({'playerId': 1})) is None
+
+
 def test_without_nhl_com_it_is_a_plain_error(monkeypatch):
     monkeypatch.setattr(sources.Web, 'read', lambda self, *a, **k: (_ for _ in ()).throw(OSError('down')))
     with pytest.raises(SyncError, match='who holds which player'):

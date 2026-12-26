@@ -155,10 +155,10 @@ class Web:
         except OSError:
             pass                    # a full disk must not stop the update
 
-    def read(self, url, parse, tag=''):
-        """parse(bytes) of a page, from the cache while it is fresh. Raises FormatError or OSError."""
+    def read(self, url, parse, tag='', fresh=FRESH):
+        """parse(bytes) of a page, from the cache while it is fresh (`fresh` seconds). Raises FormatError or OSError."""
         kept, now = self._kept(url, tag), self.clock()
-        if kept and (not self.refresh or now - kept[0] < FRESH):
+        if kept and (not self.refresh or now - kept[0] < fresh):
             return self._used(*kept)
         if not self.refresh:
             raise NoCopy('there is no saved copy')

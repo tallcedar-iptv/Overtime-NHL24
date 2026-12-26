@@ -3,7 +3,8 @@
 The bundled list knows the club that drafted a player. Rights are traded: Will Zellers (drafted by Colorado) is
 Boston's, Michael Hage (Montreal) is Detroit's. NHL.com's player search lists every player an NHL club holds, with
 that club, in one page, so nothing has to be kept up by hand. Its club prospect lists and draft pages give the birth
-date and the pick of drafted players nobody here has stats for; they are rated on their pick and age only. The same
+date and the pick of drafted players nobody here has stats for; they are rated on their pick and age only. The club lists
+leave many out, so a pick of the first two rounds who is on none is read from his own page. The same
 pages say who was drafted among the players the game has already (`in_game`).
 
 `gather` reads the pages (sources.Web: cached, HTTPS, the hosts sources.HOSTS names). The rest is pure.
@@ -18,6 +19,9 @@ from .world import CODES, NUMBERS
 SEARCH = 'https://search.d3.nhle.com/api/v1/search/player?culture=en-us&limit=25000&q=*&active=true'
 CLUB = sources.NHL + '/prospects/{club}'
 PICKS = sources.NHL + '/draft/picks/{year}/all'
+PLAYER = sources.NHL + '/player/{id}/landing'
+PAGE_ROUNDS = 2                 # rounds whose picks are looked up one by one when no club list has them
+PAGE_FRESH = 7 * 24 * 3600      # seconds: what is read from a player's page hardly changes
 YEARS = 4                       # drafts looked at for missing players: the last four before the target class
 KEEP = 8                        # unsigned prospects a club keeps; its others go back into the draft (see `overflow`)
 LEAST_PLAYERS, LEAST_CLUBS = 1000, 30
@@ -25,9 +29,9 @@ MOVED = {'ARI': 'UTA'}           # a drafting club that is another one now
 
 
 def parse_holders(raw):
-    out = [[str(p['name']).strip(), str(p['teamAbbrev']).strip().upper(), bool(p.get('lastSeasonId'))] for p in json.loads(raw)
-           if p.get('name') and p.get('teamAbbrev')]
-    if len(out) < LEAST_PLAYERS or len({club for _n, club, _played in out if club in NUMBERS}) < LEAST_CLUBS:
+    out = [[str(p['name']).strip(), str(p['teamAbbrev']).strip().upper(), bool(p.get('lastSeasonId')),
+            str(p.get('playerId') or '')] for p in json.loads(raw) if p.get('name') and p.get('teamAbbrev')]
+    if len(out) < LEAST_PLAYERS or len({row[1] for row in out if row[1] in NUMBERS}) < LEAST_CLUBS:
         raise sources.FormatError("NHL.com's player list is not a whole one")
     return out
 
@@ -58,6 +62,39 @@ def parse_picks(raw):
     return out
 
 
+def parse_player(raw):
+    """A player's own page as a row of `parse_prospects`, with his club, his draft ('drafted': [year, overall pick]) and
+    whether he is an NHL player now ('in_nhl': the last club he played for is an NHL one). None without what is needed."""
+    p = json.loads(raw)
+    born, draft = p.get('birthDate') or '', p.get('draftDetails') or {}
+    if len(born) != 10 or p.get('position') not in ('C', 'L', 'R', 'D', 'G') or not draft.get('overallPick'):
+        return None
+    seasons = p.get('seasonTotals') or []
+    return {'nhl': int(p['playerId']), 'first': sources._word(p, 'firstName'), 'last': sources._word(p, 'lastName'),
+            'birth': born, 'position': p['position'], 'hand': p.get('shootsCatches') or '',
+            'height_cm': p.get('heightInCentimeters'), 'weight_kg': p.get('weightInKilograms'),
+            'country': p.get('birthCountry') or '', 'birthplace': sources._word(p, 'birthCity'),
+            'club': p.get('currentTeamAbbrev') or '', 'drafted': [int(draft['year']), int(draft['overallPick'])],
+            'in_nhl': bool(seasons) and seasons[-1].get('leagueAbbrev') == 'NHL'}
+
+
+def _unlisted(holders, prospects, picks):
+    """{NHL.com id: (year, overall pick)} of the early picks no club list has whom the player search names once."""
+    from . import prospect_data
+    listed = {update.norm(p['first'] + p['last']) for p in prospects} | {
+        update.norm((p.get('identity') or {}).get('name') or '') for p in prospect_data.load_dataset()['prospects']}
+    ids = collections.defaultdict(set)
+    for name, _club, _played, *number in holders:       # a page saved by an older version has no number
+        ids[update.norm(name)].update(x for x in number if x)
+    out = {}
+    for year, rows in picks.items():
+        for p in rows:
+            key = update.norm(p['first'] + p['last'])
+            if p['round'] <= PAGE_ROUNDS and key not in listed and len(ids[key]) == 1:
+                out[next(iter(ids[key]))] = [int(year), p['overall']]
+    return out
+
+
 def gather(target_year, refresh=True):
     """{'holders', 'prospects', 'picks', 'saved', 'notes'}. SyncError when the list of who holds whom cannot be read."""
     web = sources.Web(refresh)
@@ -70,13 +107,19 @@ def gather(target_year, refresh=True):
     jobs.update({('year', y): lambda y=y: web.read(PICKS.format(year=y), parse_picks) for y in years})
     pages = web.each(jobs, lambda: None)
     lost = [k for k, v in pages.items() if isinstance(v, Exception)]
+    prospects = [{**p, 'club': k[1]} for k in jobs if k not in lost and k[0] == 'club' for p in pages[k]]
+    picks = {k[1]: pages[k] for k in jobs if k not in lost and k[0] == 'year'}
+    # without every club list nobody can tell who is on none
+    early = _unlisted(holders, prospects, picks) if not any(k[0] == 'club' for k in lost) else {}
+    single = web.each({n: lambda n=n: web.read(PLAYER.format(id=n), parse_player, fresh=PAGE_FRESH) for n in early}, lambda: None)
+    lost += [n for n, v in single.items() if isinstance(v, Exception)]
+    prospects += [single[n] for n in early if n not in lost and single[n] and single[n]['drafted'] == early[n]]
+    jobs.update(single)
     notes = []
     if lost:
-        notes.append(f"{len(lost)} of NHL.com's {len(jobs)} prospect and draft pages could not be read, so some drafted "
+        notes.append(f"{len(lost)} of NHL.com's {len(jobs)} prospect, player and draft pages could not be read, so some drafted "
                      'players may be missing. Check again later.')
-    good = {k: v for k, v in pages.items() if k not in lost}
-    return {'holders': holders, 'prospects': [{**p, 'club': k[1]} for k, v in good.items() if k[0] == 'club' for p in v],
-            'picks': {k[1]: v for k, v in good.items() if k[0] == 'year'}, 'saved': web.saved, 'notes': notes}
+    return {'holders': holders, 'prospects': prospects, 'picks': picks, 'saved': web.saved, 'notes': notes}
 
 
 def target_year():
@@ -96,7 +139,7 @@ class Holders:
     def __init__(self, rows):
         self.whole, self.last = collections.defaultdict(set), collections.defaultdict(list)
         self.played = set()                     # who has been in the NHL: the roster update's, not a prospect
-        for name, club, played in rows:
+        for name, club, played, *_number in rows:
             if club in NUMBERS:
                 self.whole[update.norm(name)].add(club)
                 if played:
@@ -148,7 +191,8 @@ def missing(live, holders, known):
     for p in live['prospects']:
         name, key = f"{p['first']} {p['last']}", update.norm(p['first'] + p['last'])
         mine, club = picks.get(key, ()), holders.club(name)
-        if key in known or key in seen or key in holders.played or len(mine) != 1 or not club:
+        # one who has been in the NHL is the roster update's, unless his own page says he is not there now
+        if key in known or key in seen or p.get('in_nhl', key in holders.played) or len(mine) != 1 or not club:
             continue
         seen.add(key)
         year, pick = mine[0]
