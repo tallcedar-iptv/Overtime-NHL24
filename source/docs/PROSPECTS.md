@@ -41,7 +41,7 @@ Apply and Undo.
   calendar), plus refilled lines. Never a national team, teams 264-268 or the free agents (Franchise drops
   prospects there), and no team-0 key-only rows. A new prospect no such club has room for is not added; the plan
   names him. Unsigned drafted amateurs are
-  folded into the 2027 class and therefore also map to game 2024; undrafted 2028 prospects map to game 2025, and 2029, 2030 and 2031 to
+  folded into the 2027 class and therefore also map to game 2024 (unless `rights=True`, see "Rights mode" below); undrafted 2028 prospects map to game 2025, and 2029, 2030 and 2031 to
   game 2026, 2027 and 2028.
   Existing matching players outside NHL/AHL are updated in place, so re-running the same dataset plans no changes;
   NHL/AHL players are left alone. A prospect with only a birth year is added as born on 1 July and the list says the day is an estimate; one with neither a date nor a year is skipped with a reason.
@@ -160,9 +160,39 @@ option off, save, start a new Franchise and write each named player's position o
 the key, or says the board did not tell them apart. If every 20+ year old sits far down whatever his ratings, the board
 has an age discount that reordering cannot fix (the H4 hypothesis); keep the option off then.
 
-Not in it: writing drafted-but-unsigned players as their NHL club's prospects ("rights mode") instead of putting them
-into the game's 2024 draft. That needs its own in-game check (that Franchise keeps an unsigned prospect with a past
-`YKzW` and `dbBW` = an NHL club, and lets that club sign him) and is only a proposal.
+With rights mode on, drafted players are in no draft class, so the order neither moves them nor hands their ratings to
+anybody else. Fill in the probe sheet with both options off.
+
+## Rights mode (option, off by default)
+
+**Keep drafted players with their NHL club** on the Prospects card (`board_rights`; `rights=True` of `load_plan`,
+`preview` and the time shift's two previews). It is about players an NHL club drafted but has not signed
+(`drafted_amateur`: 80 on the bundled seed, Letourneau, Hage and Perron among them).
+
+- **Off:** they go back into the game's 2024 draft, as before. The plan is the same, byte for byte.
+- **On:** each is written as a prospect of the club that drafted him, and is in no draft class. He goes to the same
+  junior or European club as with it off. No NHL or AHL roster changes, and nobody is dropped.
+
+| field | written | why |
+|---|---|---|
+| `vgWu`, `ccjU`, `tTfW` | club, round, **overall** pick | his real draft |
+| `YKzW` | real draft year - 3 (2024 -> 2021) | moves as far as his birth date |
+| `dbBW` | the club that drafted him | the club with his rights |
+| `GowQ` | 1 | meaning unknown; 1 on every rights-held player off the NHL and AHL clubs, 0 on undrafted ones |
+| `BQVU`, `oENT` | 0, draft year + 1 | `BQVU`'s meaning is unknown; the common pattern on those players |
+
+The last two rows copy what a real roster holds (304 such players with nothing in `DECd`: `GowQ` 1 on all, `BQVU` 0 on
+283, and `oENT` one year after the draft on 263 of those). The other 21, Danny Nelson among them, have `BQVU` 1 and
+`oENT` 0. Players who were unsigned are in both groups, so neither field says "signed". If the game ignores rights mode,
+that second pattern is the next thing to try.
+
+A drafted player whose club the game does not know, or whose draft year, round or overall pick the data does not give,
+is left out by name with the reason; the others are applied. Turning the option off and applying again puts the same
+players back in the draft.
+
+**The in-game check (not done yet).** Apply with the option on, save, start a new Franchise. Boston's prospect list
+should show Letourneau, he should not be on the 2024 draft board, and Boston should be able to sign him. Note when the
+game says his rights end. If Franchise ignores `dbBW` on such a player, the option cannot ship.
 
 ## Next steps
 

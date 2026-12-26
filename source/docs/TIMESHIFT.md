@@ -29,6 +29,10 @@ For every named player (`world.named()`), by `delta` = target offset − the off
 | `GKKz` | year the player can leave as a free agent (stock: birth year + 27 born January to June, + 28 else, or sooner after seven seasons) | moved with the birth date, only when it holds a plausible year (1920–2100) |
 | `oENT` | year the player first signed (stock: draft year + 1 or 2) | the same rule |
 
+A drafted, unsigned player the prospects update wrote with its rights option on (`_rights_made`) is on the game's
+calendar already, birth date and draft year both, like the rest of that update's players: shifting the roster does not
+move his draft year a second time, and going back to real dates leaves him where the prospects update put him.
+
 No contract-year or rookie-flag field is named in this roster format (`players.BLANK` clears the template's career
 and contract bytes on a new player, and Franchise generates contracts itself), so none is touched. The prospects
 update's rookie/junior flags do not depend on the year.
@@ -128,6 +132,7 @@ These need the game; the save format and the tests cannot show them:
 
 1. Load the shifted custom roster, open a player card: McDavid shows 29, Bedard 21, Celebrini 20.
 2. Start a new Franchise: the 2024 draft class lists the real 2027 class at 17–18, the 2025 class the real 2028 class.
-3. A real 2025/2026 draftee still unsigned shows draft rights with a past draft year, not a future one.
+3. With "Keep drafted players with their NHL club" on, a real 2025/2026 draftee still unsigned shows draft rights with a
+   past draft year, not a future one. With it off he is in the 2024 draft class.
 4. Stock undrafted 2024 prospects now on a past draft year show as undrafted free agents and can be signed.
 5. Sim through one season and the 2024 draft: draftees sign and age normally (`GKKz` behaves).

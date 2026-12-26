@@ -230,13 +230,32 @@ def _undrafted(world, w):
     return all(not (tag in world.fields['ubPc'] and world.bio(w, tag)) for tag in DRAFTED_BY)
 
 
+def _rights_made(world, w):
+    """Whether the prospects update wrote this player as an NHL club's unsigned prospect (its `rights` option): drafted
+    in a year before the game's first draft, with a rights club, the option's fields (`prospect_update._rights_bio`),
+    the update's flags and generic head, and nothing of a career."""
+    fields = world.fields['ubPc']
+    ones = ('AEHM', 'QOur', 'dCnv', 'ywRO', 'kKYN', 'GowQ')
+    if not all(tag in fields for tag in (*ones, *DRAFTED_BY, 'BQVU', 'dbBW', 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
+        return False
+    return (0 < world.bio(w, DRAFT_YEAR) < prospect_update.GAME_TARGET_DRAFT_YEAR - 1900
+            and world.bio(w, SIGNED_YEAR) == world.bio(w, DRAFT_YEAR) + 1
+            and all(world.bio(w, tag) for tag in (*DRAFTED_BY, 'dbBW'))
+            and all(world.bio(w, tag) == 1 for tag in ones) and world.bio(w, 'BQVU') == 0
+            and world.bio(w, 'pPaD') in players.HEADS.values()
+            and not any(world.bio(w, tag) for tag in players.BLANK if tag in fields and tag not in DRAFTED_BY))
+
+
 def _update_made(world, w):
     """Whether the prospects update wrote this player, by what it leaves on him: undrafted, a class the game has not
-    drafted, its flags and generic head, and no year first signed."""
+    drafted, its flags and generic head, and no year first signed; or what its `rights` option leaves
+    (`_rights_made`)."""
     fields = world.fields['ubPc']
     tags = ('AEHM', 'QOur', 'dCnv', 'ywRO', 'BQVU', 'kKYN')
     if not all(tag in fields for tag in (*tags, 'pPaD', DRAFT_YEAR, SIGNED_YEAR)):
         return False
+    if _rights_made(world, w):
+        return True
     return (prospect_update.GAME_TARGET_DRAFT_YEAR - 1900 <= world.bio(w, DRAFT_YEAR) < UNDRAFTED
             and _undrafted(world, w)
             and all(world.bio(w, tag) == 1 for tag in tags) and world.bio(w, SIGNED_YEAR) == 0
@@ -516,7 +535,7 @@ def shift_dataset(dataset, years):
 
 
 def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, offset=None, refs=None,
-                      assume_current=None, today=None, board=None):
+                      assume_current=None, today=None, board=None, rights=False):
     """The prospects update planned for a roster on `offset` (default: the dataset's draft offset). The model rates
     every prospect on his real birth date; the roster gets the shifted one, so existing prospects are matched (never
     added twice) and new ones arrive at their real age. Refuses a roster that is not on `offset` yet."""
@@ -535,27 +554,28 @@ def prospects_preview(world, dataset=None, dataset_path=None, as_of=None, *, off
     if current != offset:
         raise EditError(f"Shift the roster to {offset} years back before adding prospects "
                         f"(it is {'not measurable' if current is None else str(current) + ' years back'}).")
-    out = prospect_update.preview(world, dataset=dataset, as_of=as_of, birth_shift=-offset, board=board)
+    out = prospect_update.preview(world, dataset=dataset, as_of=as_of, birth_shift=-offset, board=board,
+                                  rights=rights)
     out['time_shift'] = offset
     return out
 
 
-def app_prospects_preview(world, csv_folder=None, refs=None, board=None):
+def app_prospects_preview(world, csv_folder=None, refs=None, board=None, rights=False):
     """The Patch tab's prospects Check: the plain preview on a roster on real dates, `prospects_preview` on a
     time-shifted one. Without this a shifted roster's prospects were matched on their real birth dates, so every
     existing prospect was missed and a second copy planned with an unshifted birth date. A roster whose references
-    disagree is refused, as for the roster update (`on_real_dates`). `board`: `prospect_update.load_plan`'s option
-    (None: off)."""
+    disagree is refused, as for the roster update (`on_real_dates`). `board` and `rights`: `prospect_update.load_plan`'s
+    options (None and False: off)."""
     dataset = prospect_update.load_dataset_with_csv(csv_folder=csv_folder) if csv_folder else None
     if not hasattr(world, 'named'):         # a stand-in without players' dates (tests): nothing to shift
-        return prospect_update.preview(world, dataset=dataset, board=board)
+        return prospect_update.preview(world, dataset=dataset, board=board, rights=rights)
     if refs is None:
         refs = default_references() if dataset is None else references(dataset)
     det = detect(world, refs)
     if det['offset'] is None and det['matched'] >= MIN_REFERENCES:
         raise _mixed(world, det, 'check prospects again')
     if not det['offset']:
-        out = prospect_update.preview(world, dataset=dataset, board=board)
+        out = prospect_update.preview(world, dataset=dataset, board=board, rights=rights)
         if det['offset'] == 0:
             years = draft_offset(dataset)
             out['notes'].append(f'This roster has real birth dates, so in the game everybody but these prospects is '
@@ -564,7 +584,8 @@ def app_prospects_preview(world, csv_folder=None, refs=None, board=None):
     if dataset is None:
         from . import prospect_data
         dataset = prospect_data.load_dataset()
-    return prospects_preview(world, dataset, refs=refs, assume_current=det['offset'], board=board)
+    return prospects_preview(world, dataset, refs=refs, assume_current=det['offset'], board=board,
+                             rights=rights)
 
 
 def import_prospects(world, plan_or_dataset=None, **kw):

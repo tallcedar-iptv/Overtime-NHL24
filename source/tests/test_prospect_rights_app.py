@@ -1,0 +1,73 @@
+"""Patch tab: the prospects card's third option, "Keep drafted players with their NHL club" (rights mode)."""
+import pathlib
+
+from test_patch_roster import app, settle, web  # noqa: F401  (fixtures)
+from test_prospect_board_app import _plan
+
+PATCH_JS = pathlib.Path(__file__).resolve().parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'patch.js'
+
+
+def _watch(monkeypatch):
+    from overtime_roster.app import prospectupdate_ctl
+    seen = []
+
+    def preview(world, **kw):
+        seen.append(kw)
+        return _plan(**({'rights': {'kept': 5}} if kw.get('rights') else {}))
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', preview)
+    return seen
+
+
+def test_it_is_off_until_ticked_then_kept_passed_on_and_shown(app, monkeypatch):
+    ctl, api, _fake = app
+    seen = _watch(monkeypatch)
+    view = lambda: ctl.host.sources['prospectupdate']()  # noqa: E731
+    api.prospectupdate_toggle(True)
+    assert view()['board']['rights'] is False
+    api.prospectupdate_check()
+    settle(ctl)
+    assert seen == [{'csv_folder': None}] and view()['checked'] and view()['meta']['rights'] is None
+    assert api.prospectupdate_board('rights', True) == {'ok': True}
+    assert ctl.prefs['prospectupdate']['board_rights'] is True
+    assert view()['board'] == {'order': False, 'certainty': False, 'rights': True}
+    assert view()['checked'] is False and view()['can']['apply'] is False       # the old Check does not count any more
+    api.prospectupdate_check()
+    settle(ctl)
+    assert seen[-1] == {'csv_folder': None, 'rights': True}                     # without the board order
+    assert view()['meta']['rights'] == {'kept': 5}
+    api.prospectupdate_board('order', True)
+    api.prospectupdate_check()
+    settle(ctl)
+    assert seen[-1] == {'csv_folder': None, 'board': {'certainty': 0}, 'rights': True}
+    api.prospectupdate_board('rights', False)
+    assert view()['checked'] is False
+    api.prospectupdate_check()
+    settle(ctl)
+    assert 'rights' not in seen[-1]
+
+
+def test_players_kept_with_their_club_are_in_no_class_row():
+    from nhl24_core import prospect_data
+    from overtime_roster.app.prospectupdate_ctl import _class_counts
+    data = prospect_data.load_dataset()['prospects']
+    drafted = sum(p['status']['roster_status'] == 'drafted_amateur' for p in data)
+    changes = [{'prospect_id': p['prospect_id'], 'action': 'add'} for p in data]
+    total = lambda plan: sum(row['add'] for row in _class_counts(plan, ''))  # noqa: E731
+    assert drafted and total({'changes': changes}) == len(changes)
+    assert total({'changes': changes, 'rights': {'kept': drafted}}) == len(changes) - drafted
+
+
+def test_it_waits_while_something_runs(app):
+    ctl, api, _fake = app
+    ctl.busy = 'Saving'
+    try:
+        assert 'Wait for this to finish first' in api.prospectupdate_board('rights', True)['error']
+    finally:
+        ctl.busy = None
+    assert ctl.host.sources['prospectupdate']()['board']['rights'] is False
+
+
+def test_the_card_says_what_it_does_in_plain_words():
+    js = PATCH_JS.read_text(encoding='utf-8')
+    assert 'Keep drafted players with their NHL club' in js and "call('prospectupdate_board', 'rights', on)" in js
+    assert 'instead of going back into the draft' in js and 'kept with their NHL club' in js

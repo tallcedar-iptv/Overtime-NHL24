@@ -233,6 +233,7 @@ async function saveProspectsTemplates() {
 
 const BOARD_HELP = "Reorders each draft class's own ratings so the players the public rankings put first get the best of them. It adds no potential: the class has the same ratings as before, on other players.";
 const SURER_HELP = 'Up to 32 players per class with strong public rankings get one likelihood step. It never changes a role or an overall.';
+const RIGHTS_HELP = 'Players an NHL club drafted but has not signed stay that club\'s prospects, as in real life, instead of going back into the draft.';
 
 function BoardOptions({ u, busy }) {
   const b = u.board || {};
@@ -244,6 +245,10 @@ function BoardOptions({ u, busy }) {
     <div class="gp-prospects-opt">
       <${Checkbox} on=${!!b.certainty} disabled=${busy || !b.order} onChange=${(on) => call('prospectupdate_board', 'certainty', on)}>Make the strongest first-rounders surer<//>
       <${Info} text=${SURER_HELP} label="What making first-rounders surer does"/>
+    </div>
+    <div class="gp-prospects-opt">
+      <${Checkbox} on=${!!b.rights} disabled=${busy} onChange=${(on) => call('prospectupdate_board', 'rights', on)}>Keep drafted players with their NHL club<//>
+      <${Info} text=${RIGHTS_HELP} label="What keeping drafted players with their club does"/>
     </div>
   </div>`;
 }
@@ -263,6 +268,11 @@ const PROSPECTS = [
     "Off by default. On, each draft class keeps exactly the ratings the model gave it, but they are handed out again so the players the public rankings put first get the best of them (forwards, defence and goalies each among themselves). Nobody's potential goes up; a player can get a lower overall or role than before.",
     'Surer first-rounders (needs the order): up to 32 players per class whom two or more public lists rank, or whom an NHL club drafted in the first two rounds, get one likelihood step. It never changes a role or an overall, and it is the only part that can raise a peak (by one or two).',
     "Both change only what the next Check plans. Turn them off and press Check again to go back to the model's own ratings.",
+  ] },
+  { head: 'Drafted players', items: [
+    'Off by default: a player an NHL club drafted but has not signed goes back into the game\'s 2024 draft, so any club can take him.',
+    'On, he is written as a prospect of the club that drafted him, with his real round and pick and his draft year moved back three years like his birth date. He plays for the same junior or European club either way, no NHL or AHL roster changes, and he is in no draft class.',
+    'It changes only what the next Check plans. Turn it off, press Check again and Apply to put them back in the draft.',
   ] },
   { head: 'Your own prospects', items: [
     'A CSV folder adds or corrects prospects on top of the bundled ones. Save the templates into an empty folder, put your own players in place of the example rows (the examples are never added), then add the folder and press Check.',
@@ -310,6 +320,7 @@ function ProspectsCard({ u }) {
           <${Tag} tone=${counts.skip ? 'caution' : ''}>${counts.skip || 0} skipped<//>
           ${meta.board && html`<${Tag} title="Players who carry another player's ratings from their own class">${meta.board.reordered} ordered by public rankings<//>`}
           ${meta.board && meta.board.certainty > 0 && html`<${Tag}>${meta.board.surer} surer first-rounders<//>`}
+          ${meta.rights && html`<${Tag} title="Drafted but unsigned players, written as prospects of the club that drafted them">${meta.rights.kept} kept with their NHL club<//>`}
           ${meta.dataset_id && html`<span class="small-note">${meta.dataset_id}${meta.as_of ? ` · as of ${meta.as_of}` : ''}</span>`}
         </div>`}
         ${u.checked && (u.classes || []).length > 0 && html`<div class="gp-prospects-classes">

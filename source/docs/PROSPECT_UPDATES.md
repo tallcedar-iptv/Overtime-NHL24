@@ -57,7 +57,8 @@ How the model uses them:
   - `undrafted_amateur` (2027 or 2028): `include_in_draft_pool_default = true`, `draft.status = "not_drafted"`.
   - `drafted_amateur` (not on an NHL/AHL roster): `include_in_draft_pool_default = true`, keep real
     `draft {status:"drafted", year, round, pick/overall, team}` and `draft_class_year = actual draft year` for model
-    pedigree; the game updater maps the 2027 class to the game 2024 draft (`YKzW=124`).
+    pedigree; the game updater maps the 2027 class to the game 2024 draft (`YKzW=124`). With the rights option on the
+    updater writes this draft into the save, so `team`, `year`, `round` and `overall` must all be there and right.
   - `nhl_roster` / `ahl_roster`: leave out or mark `include_in_draft_pool_default = false`.
   - 2028 players keep `draft_class_year = 2028`, `include_in_draft_pool_default = true`; the updater writes game 2025 (`YKzW=125`).
 

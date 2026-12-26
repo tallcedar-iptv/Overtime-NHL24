@@ -4,7 +4,8 @@ Off by default. Check previews the bundled credited draft-class seed against the
 Apply creates/updates the default-pool prospects in the open roster as one edit for Save/Undo; nothing is saved here.
 The dataset/model and headless game-apply engine live in nhl24_core (prospect_data.py, prospect_model.py,
 prospect_update.py); this part only exposes them in Patch. The draft-board options (off by default) reorder each class's
-own ratings by public rankings (prospect_board.py); they only change what the next Check plans.
+own ratings by public rankings (prospect_board.py), and the rights option (off by default) keeps drafted, unsigned
+players with their NHL club; they only change what the next Check plans.
 """
 import os
 
@@ -17,7 +18,7 @@ from .shell import friendly_date
 
 def _class_counts(plan, folder):
     """One row per draft class in the plan: its real year, the year the game gets, and how many prospects are new,
-    updated, unchanged or skipped."""
+    updated, unchanged or skipped. Players kept with their NHL club are in no class."""
     actions = {x.get('prospect_id'): x.get('action') for x in plan.get('skipped') or [] if x.get('prospect_id')}
     actions = {key: 'skip' for key in actions}
     actions.update({x.get('prospect_id'): x.get('action') for x in plan.get('changes') or []})
@@ -28,7 +29,7 @@ def _class_counts(plan, folder):
     out = {}
     for p in prospect_update.load_dataset_with_csv(csv_folder=folder or None).get('prospects', []):
         action = actions.get(p.get('prospect_id'))
-        if not action:
+        if not action or plan.get('rights') and prospect_update._is_drafted(p):
             continue
         year = prospect_update._draft_class_year(p, {'target_year': target})
         row = out.setdefault(year, {'year': year, 'game_year': year + shift, 'add': 0, 'update': 0, 'same': 0,
@@ -90,9 +91,9 @@ class ProspectUpdateCtl(Part):
         return None
 
     def board(self):
-        """The draft-board options the player picked: {'order': bool, 'certainty': bool}, both off by default."""
+        """The options the player picked, all off by default: {'order': bool, 'certainty': bool, 'rights': bool}."""
         prefs = self._prefs()
-        return {'order': bool(prefs.get('board_order', False)), 'certainty': bool(prefs.get('board_certainty', False))}
+        return {name: bool(prefs.get(f'board_{name}', False)) for name in ('order', 'certainty', 'rights')}
 
     def board_option(self):
         """`prospect_update.load_plan`'s `board` for the options picked, or None when the order is off (then the plan is
@@ -104,10 +105,11 @@ class ProspectUpdateCtl(Part):
 
     def set_board(self, name, on):
         """Order real prospects by public rankings ('order'), and make the strongest first-rounders one likelihood step
-        surer ('certainty', only used with the order). The next Check uses them; nothing is changed until Apply."""
+        surer ('certainty', only used with the order); keep drafted, unsigned players with their NHL club ('rights'). The
+        next Check uses them; nothing is changed until Apply."""
         if self.ctl.busy:
             return self._refuse(f'Wait for this to finish first: {self.ctl.busy}')
-        if name not in ('order', 'certainty'):
+        if name not in ('order', 'certainty', 'rights'):
             return self._refuse('There is no such option.')
         self._remember(**{f'board_{name}': bool(on)})
         self.plan = None
@@ -169,7 +171,7 @@ class ProspectUpdateCtl(Part):
         if not self.enabled():
             return self._refuse('Switch on the prospects update first.')
         folder = self.csv_folder()
-        board = self.board_option()
+        board, rights = self.board_option(), self.board()['rights']
         if folder and not os.path.isdir(folder):
             return self._refuse(f'Your prospects CSV folder is not there any more: {folder}')
         self.running = 'check'
@@ -179,7 +181,8 @@ class ProspectUpdateCtl(Part):
             with c.lock:
                 # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
                 plan = timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None,
-                                                       **({'board': board} if board else {}))
+                                                       **({'board': board} if board else {}),
+                                                       **({'rights': True} if rights else {}))
             for row in prospect_data.template_example_rows(folder) if folder else []:
                 where, name = row.split(' (', 1)
                 plan['skipped'] = list(plan.get('skipped') or []) + [{
@@ -336,7 +339,8 @@ class ProspectUpdateCtl(Part):
                                 'text': item.get('reason', ''), 'reason': item.get('reason', '')})
             meta = {'dataset_id': plan.get('dataset_id', ''), 'as_of': plan.get('as_of', ''),
                     'source': plan.get('source', ''), 'target_year': plan.get('target_year', 2027),
-                    'draft_classes': plan.get('draft_classes', []), 'board': plan.get('board')}
+                    'draft_classes': plan.get('draft_classes', []), 'board': plan.get('board'),
+                    'rights': plan.get('rights')}
         return {'enabled': enabled, 'roster': roster_name if roster_open else '', 'roster_open': roster_open,
                 'csv_folder': self.csv_folder(), 'board': self.board(),
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,

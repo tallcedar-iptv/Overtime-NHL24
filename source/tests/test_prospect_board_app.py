@@ -18,7 +18,7 @@ def test_both_options_are_off_by_default_and_the_preview_is_called_as_before(app
     ctl, api, _fake = app
     api.prospectupdate_toggle(True)
     view = ctl.host.sources['prospectupdate']()
-    assert view['board'] == {'order': False, 'certainty': False}
+    assert view['board'] == {'order': False, 'certainty': False, 'rights': False}
     seen = []
 
     def old_preview(world, csv_folder=None):            # main's signature: no board option reaches it
@@ -50,7 +50,7 @@ def test_the_order_is_remembered_passed_to_the_preview_and_shown(app, monkeypatc
     assert api.prospectupdate_board('order', True) == {'ok': True}
     assert ctl.prefs['prospectupdate']['board_order'] is True
     view = ctl.host.sources['prospectupdate']()
-    assert view['board'] == {'order': True, 'certainty': True}
+    assert view['board'] == {'order': True, 'certainty': True, 'rights': False}
     assert view['checked'] is False                     # a new option asks for a new Check
     api.prospectupdate_check()
     settle(ctl)
