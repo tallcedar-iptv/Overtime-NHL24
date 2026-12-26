@@ -149,6 +149,18 @@ def test_early_picks_on_no_club_list_are_read_from_their_own_page(monkeypatch):
     assert pr.gather(2027, refresh=False) == live and not asked             # the saved pages do without a connection
 
 
+def test_the_player_search_is_kept_apart_from_an_older_versions(monkeypatch):
+    old = [[f'A B{i}', c, False] for c in sources.CLUBS for i in range(40)]
+    sources.Web()._keep(pr.SEARCH, 0, old)                                  # as 0.1.31 saved it
+    monkeypatch.setattr(sources, '_get', lambda url: (_ for _ in ()).throw(OSError('down')))
+    live = pr.gather(2027)
+    assert live['holders'] == old and live['saved']                         # without a connection it still does
+    page = [{'name': n, 'teamAbbrev': c, 'playerId': '1'} for n, c, _p in old]
+    monkeypatch.setattr(sources, '_get', lambda url: json.dumps(page).encode() if url == pr.SEARCH else b'{}')
+    assert len(pr.gather(2027)['holders'][0]) == 4
+    assert sources.Web(False).read(pr.SEARCH, pr.parse_holders) == old      # and 0.1.31 can read its own
+
+
 def test_a_player_search_saved_by_an_older_version_still_reads():
     assert pr._unlisted([['Early Pick', 'BUF', True]], [], {2025: [_pick(9, 'Early', 'Pick')]}) == {}
     assert pr._unlisted([['Early Pick', 'BUF', True, '100']], [], {2025: [_pick(9, 'Early', 'Pick')]}) == {'100': [2025, 9]}
