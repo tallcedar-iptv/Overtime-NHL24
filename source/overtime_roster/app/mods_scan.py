@@ -30,6 +30,7 @@ TOC_MAX = 256 << 20                  # no chunk table is anywhere near this
 HEAD = 512                          # bytes kept of each new asset: enough for a texture's header
 TEXTURE = 0x6BDE20BA                # the res type of a texture
 SPEED = 330e6                       # unpacked bytes a second, all workers together; only for the expected time
+KEEP_MAX = 2 << 30                  # bytes the scan may keep of a package in all: a real one needs a few hundred MB
 
 
 def _norm(rel):
@@ -423,7 +424,8 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
             digests.clear()
             for rows in moved.values():
                 for walk in rows.values():
-                    want(_loc(walk[0]))
+                    if 0 < walk[0]['size'] <= g4.MANIFEST_MAX:     # a larger one is no manifest: its bundle is unread
+                        want(_loc(walk[0]))
                     for e in walk[1:]:
                         loc = _loc(e)
                         if want(loc, HEAD) and (layers.rel(loc), loc[3], loc[4]) not in layers.digests:
@@ -434,6 +436,9 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
                         want(_loc(e))
             if turn and not wants:
                 break
+            if layers.kept.bytes + sum(n for got in wants.values() for n in got.values()) > KEEP_MAX:
+                raise ModsError('This mod package points at far more data than any mod needs, so it was not scanned. '
+                                'Nothing was changed.', code='damaged')
             _stream(layers, path, wants, digests, () if turn else check,
                     (lambda share: say('package', 1)) if turn else (lambda share: say('package', share)), cancelled)
             if not turn:
