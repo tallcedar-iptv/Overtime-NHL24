@@ -190,7 +190,7 @@ def missing(live, holders, known):
     picks, out, seen = _picks(live), [], set()
     for p in live['prospects']:
         name, key = f"{p['first']} {p['last']}", update.norm(p['first'] + p['last'])
-        mine, club = picks.get(key, ()), holders.club(name)
+        mine, club = picks.get(key, ()), holders.club(name) or p.get('club')     # on a club's own list
         # one who has been in the NHL is the roster update's, unless his own page says he is not there now
         if key in known or key in seen or p.get('in_nhl', key in holders.played) or len(mine) != 1 or not club:
             continue

@@ -64,6 +64,12 @@ def test_missing_players_are_added_only_when_they_are_sure():
     assert not _of(pu.load_plan(rights=True, live=live, clubs={'newman': 'game'}), 'New Man')
 
 
+def test_a_player_the_search_leaves_out_is_with_the_club_that_lists_him():
+    live = _live((), [{**_listed(1), 'club': 'SEA'}, _listed(2, 'No', 'Club')], {2026: [_pick(38), _pick(39, 'No', 'Club')]})
+    assert [(p['identity']['name'], p['status']['rights_team']) for p in pr.missing(live, pr.Holders(()), set())] == [
+        ('New Man', 'SEA')]
+
+
 def test_a_club_keeps_its_best_and_the_others_go_into_the_draft():
     n = pr.KEEP + 3
     names = [f'P{chr(97 + i)}' for i in range(n)]
