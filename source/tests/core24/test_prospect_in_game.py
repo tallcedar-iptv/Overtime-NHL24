@@ -117,6 +117,25 @@ def test_a_high_pick_on_an_ahl_club_is_raised_and_nobody_is_lowered():
 
 
 # --- on a real roster ----------------------------------------------------------------------------------------------------
+def test_desnoyers_is_utahs_on_a_real_slot(real_slot, savedata):
+    """The fourth pick of 2025 is on his junior club in the stock roster; NHL.com's lists of players leave him out."""
+    from nhl24_core import open_slot
+    dst = savedata / os.path.basename(real_slot)
+    shutil.copytree(real_slot, dst)
+    w = open_slot(str(savedata), dst.name)._world
+    ts.apply(w, ts.plan(w, 3, refs=ts.default_references(), assume_current=0))
+    he = [i for i in w.named() if w.name(i) == 'Caleb Desnoyers']
+    if len(he) != 1 or w.club(he[0]) <= 68 or w.bio(he[0], 'dbBW'):
+        pytest.skip('this roster has him elsewhere')
+    live = _live([('No Body', 'SEA', False)], (), {2025: [_pick(4, 'Caleb', 'Desnoyers', 'UTA')]})
+    plan = ts.app_prospects_preview(w, rights=True, live=live)
+    row = next(c for c in plan['changes'] if c['id'] == he[0])
+    assert row['action'] == 'update' and 'prospect (drafted 2025, round 1, pick 4)' in row['text']
+    pu.apply(w, plan)
+    assert (CODES[w.bio(he[0], 'dbBW')], w.bio(he[0], 'YKzW')) == ('UTA', 122)
+    assert sum(w.name(i) == 'Caleb Desnoyers' for i in w.named()) == 1
+
+
 def test_stock_juniors_get_their_club_on_a_real_slot(real_slot, savedata):
     from nhl24_core import open_slot
     dst = savedata / os.path.basename(real_slot)
