@@ -93,6 +93,29 @@ def test_on_real_dates_they_wait_for_the_ages():
     assert any(n.startswith("1 drafted player of the game's own roster can get their NHL club once") for n in plan['notes'])
 
 
+# --- recent picks on AHL clubs --------------------------------------------------------------------------------------------
+def test_a_high_pick_on_an_ahl_club_is_raised_and_nobody_is_lowered():
+    w = _world(3)
+    people = ((60, 'Ahl', 40, 55), (61, 'Good', 40, 90), (62, 'Nhl', 3, 55))
+    for i, first, club, own in people:
+        w.add(i, first, 'Kraken', '2004-05-05', club=club, draft=122)
+        players.write_overall(w, i, own)
+        w.set_rating(i, 'QoMA', 6)
+        w.set_rating(i, 'mBef', 1)
+    live = _live([(f'{f} Kraken', 'SEA', False) for _i, f, _c, _o in people],
+                 [_listed(i, f, 'Kraken') for i, f, _c, _o in people],
+                 {2025: [_pick(8 + i, f, 'Kraken') for i, (_n, f, _c, _o) in enumerate(people)]})
+    found = pr.in_game(w, live, 3)
+    assert set(found) == {60, 61, 62}
+    rows = pu._raises(w, found, '2026-12-26')
+    assert [r['id'] for r in rows] == [60] and rows[0]['text'].startswith('Update: overall 55 -> ')
+    before = {k: dict(v) for k, v in w._ratings.items()}, {k: dict(v) for k, v in w._bio.items()}
+    to = pu._lift(w, 60, rows[0]['result'], write=True)
+    assert w.overall(60) == to > 60 and w.rating(60, 'QoMA') < 6 and w.rating(60, 'mBef') == 1
+    assert w._bio == before[1] and all(w._ratings[i] == before[0][i] for i in (61, 62))
+    assert not pu._raises(w, found, '2026-12-26')                           # once is enough
+
+
 # --- on a real roster ----------------------------------------------------------------------------------------------------
 def test_stock_juniors_get_their_club_on_a_real_slot(real_slot, savedata):
     from nhl24_core import open_slot
@@ -111,8 +134,14 @@ def test_stock_juniors_get_their_club_on_a_real_slot(real_slot, savedata):
             and names[pu._norm(w.name(i))] == 1 and pu._norm(w.name(i)) not in known][:40]
     assert len(free) > 20
     overall = {i: w.overall(i) for i in w.rated}
+    farm = min((i for i in w.rated if 37 <= w.club(i) <= 68 and w.bio(i, 'dbBW') and names[pu._norm(w.name(i))] == 1
+                and pu._norm(w.name(i)) not in known and '2000-09-16' <= players.birth(w, i) <= '2004-09-15'
+                and w.overall(i) < 66), key=w.overall)
+    top = _pick(1, w.first(farm), w.last(farm), CODES[w.bio(farm, 'dbBW')])
     live = _live([(w.name(i), TEAM[k % 2], False) for k, i in enumerate(free)], (),
-                 {2025: [_pick(k + 1, w.first(i), w.last(i), TEAM[k % 2]) for k, i in enumerate(free)], 2026: [_pick(1, 'No', 'Body')]})
+                 {2025: [_pick(k + 2, w.first(i), w.last(i), TEAM[k % 2]) for k, i in enumerate(free)] + [top],
+                  2026: [_pick(1, 'No', 'Body')]})
+    clubs = {i: w.club(i) for i in w.rated if 1 <= w.club(i) <= 68}
     people = len(w.at)
 
     def work(world):
@@ -124,14 +153,16 @@ def test_stock_juniors_get_their_club_on_a_real_slot(real_slot, savedata):
     kept, back = [i for i in free if w.bio(i, 'dbBW')], [i for i in free if not w.bio(i, 'dbBW')]
     assert kept and back and all(w.bio(i, 'dbBW') == NUMBERS[TEAM[k % 2]] for k, i in enumerate(free) if i in kept)
     for i in kept:
-        assert (w.bio(i, 'YKzW'), CODES[w.bio(i, 'vgWu')], w.bio(i, 'tTfW')) == (122, TEAM[free.index(i) % 2], free.index(i) + 1)
+        assert (w.bio(i, 'YKzW'), CODES[w.bio(i, 'vgWu')], w.bio(i, 'tTfW')) == (122, TEAM[free.index(i) % 2], free.index(i) + 2)
     for i in back:                                                          # in the 2024 draft by his birth date
         assert w.bio(i, 'YKzW') == 124 and '2005-09-16' <= players.birth(w, i) <= '2006-09-15'
     assert all(w.overall(i) >= overall[i] for i in free) and any(w.overall(i) > overall[i] for i in free)
     assert all(w.bio(i, 'dbBW') == club for i, club in held.items() if pu._norm(w.name(i)) not in known)
     names = collections.Counter(pu._norm(w.name(i)) for i in w.named())
     assert len(w.at) > people and all(names[pu._norm(w.name(i))] == 1 for i in free)            # nobody a second time
-    assert not players.franchise_check(w, free)
+    assert w.overall(farm) > overall[farm]                                  # the first pick, on an AHL club
+    assert all(w.club(i) == club and (i == farm or w.overall(i) == overall[i]) for i, club in clubs.items())
+    assert not players.franchise_check(w, [*free, farm])
     again = ts.app_prospects_preview(w, rights=True, live=live)['counts']
     assert again['add'] == again['update'] == 0
     assert not {c['id'] for c in ts.plan(w, 3, refs=refs)['changes']} & set(free)

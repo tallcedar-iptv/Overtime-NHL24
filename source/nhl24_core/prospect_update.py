@@ -12,8 +12,8 @@ years.  Unsigned and undrafted players of earlier classes are in the 2024 draft;
 `rights` (off by default) the unsigned ones an NHL club drafted stay that club's prospects
 instead, with their real draft moved by the same three years.  Existing
 matching players
-outside NHL/AHL clubs are updated in place (idempotent re-runs); NHL/AHL roster players
-are never touched.  No network here (`live` is read by prospect_rights.gather), no I/O except loading the dataset.  Callers
+outside NHL/AHL clubs are updated in place (idempotent re-runs); of the players on NHL and
+AHL clubs only recent picks in the AHL rated too low for their pick are raised (`_raises`).  No network here (`live` is read by prospect_rights.gather), no I/O except loading the dataset.  Callers
 own saving/undo/backups.
 """
 from __future__ import annotations
@@ -571,11 +571,9 @@ def _lift(world, w, result, write=False):
     if write:
         _check_codes(result)
         players.write_overall(world, w, target)
-        own = world.rating(w, 'QoMA') or 99, world.rating(w, 'mBef') or 99
-        better = int(result['potential_tier']['code']), int(result['potential_letter']['raw_field_value'])
-        if better < own:
-            world.set_rating(w, 'QoMA', better[0])
-            world.set_rating(w, 'mBef', better[1])
+        for tag, value in (('QoMA', result['potential_tier']['code']), ('mBef', result['potential_letter']['raw_field_value'])):
+            if int(value) < (world.rating(w, tag) or 99):       # 1 is the best, 0 unknown
+                world.set_rating(w, tag, int(value))
     return got
 
 
@@ -884,6 +882,8 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         if row['action'] == 'skip':
             skipped.append({'prospect_id': row.get('prospect_id'), 'name': row.get('name'),
                             'reason': row.get('reason') or row.get('text')})
+    raises = _raises(world, in_game, loaded['as_of'])
+    changes += raises
     counts = {'add': 0, 'update': 0, 'same': 0, 'skip': 0}
     for c in changes:
         counts[c['action']] = counts.get(c['action'], 0) + 1
@@ -911,6 +911,10 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
                      f"{'their NHL clubs' if kept != 1 else 'his NHL club'}, not in a draft class.")
         if back:
             notes.append(f'{back} more go into the 2024 draft: their clubs have no place for them in Franchise.')
+    if raises:
+        notes.append(f"{len(raises)} drafted player{'s' if len(raises) != 1 else ''} on AHL clubs rated too low for "
+                     f"{'their picks are' if len(raises) != 1 else 'his pick is'} raised, so that Franchise is less likely "
+                     'to release them.')
     if stock:
         notes.append(f"{len(stock)} of the drafted players are the game's own. They keep their ratings, or are raised to what "
                      'the model gives a player of their pick and age.')
@@ -964,6 +968,25 @@ def _restore(world, point):
         world.db[:] = point
         world.__init__(world.db)
         world.utah_display = utah
+
+
+def _raises(world, in_game, as_of):
+    """Changes for the drafted players on AHL clubs who are rated below what the model gives one of their pick and age.
+    Franchise lets go of the lowest rated players of a club that has too many, first-round picks among them."""
+    out = []
+    for w, prospect in sorted(in_game.items()):
+        if not 37 <= world.club(w) <= 68:
+            continue
+        result = prospect_model.evaluate_player(prospect_data.canonical_to_model_player(prospect, None), as_of=as_of)
+        to = _lift(world, w, result) if result.get('status') == 'ok' and result['group'] == world.group(w) else None
+        if to is not None:
+            draft = prospect['status']['draft']
+            out.append({'key': f'raise:{w}', 'action': 'update', 'id': w, 'name': world.name(w), 'raise': True,
+                        'position': world.position(w), 'team': world.team_name(world.club(w)), 'reason': '',
+                        'text': f"Update: overall {world.overall(w)} -> {to}, the least for his age and pick (drafted "
+                                f"{draft['year']}, {draft['overall']} overall)",
+                        'prospect_id': prospect['prospect_id'], 'prospect': prospect, 'result': result, 'desired': {}})
+    return out
 
 
 def _in_game(world):
@@ -1071,7 +1094,10 @@ def _apply(world, plan, skip, careful=False):
                         if 'mCcl' in world.row_fields:
                             row['mCcl'] = 0
                     touched_teams.add(team)
-                _write_prospect(world, w, prospect, result, desired, created=False)
+                if change.get('raise'):
+                    _lift(world, w, result, write=True)
+                else:
+                    _write_prospect(world, w, prospect, result, desired, created=False)
                 updated.append(w)
         except EditError as exc:
             _restore(world, point)
