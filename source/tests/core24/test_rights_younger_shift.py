@@ -34,3 +34,32 @@ def test_one_whose_date_does_not_give_his_class_is_still_moved(monkeypatch):
     w.add(50, 'Danny', 'Nelson', '2007-08-03', club=120, draft=124)     # 16 at the 2024 draft: not where the game needs him
     monkeypatch.setattr(ts, '_update_made', lambda world, i: i == 50)
     assert [c for c in ts.plan(w, 3, refs=ts.references())['changes'] if c['id'] == 50]
+
+
+def _stock_junior(born='2006-05-17'):
+    """One of EA's own undrafted juniors: the fields the prospects update leaves are his by chance."""
+    w = _world(0)
+    w.add(50, 'Stock', 'Junior', born, club=120, draft=124, pos=4)
+    for tag in ('AEHM', 'QOur', 'dCnv', 'ywRO', 'BQVU', 'kKYN'):
+        w.set_bio(50, tag, 1)
+    w.set_bio(50, 'oENT', 0)
+    w.set_bio(50, 'pPaD', players.HEADS['S'])
+    assert ts._update_made(w, 50)
+    return w
+
+
+def _ref(first, born):
+    return {'first': first, 'last': 'Junior', 'birth': born, 'source': 'prospect'}
+
+
+@pytest.mark.parametrize('more', [[], [('Stock', '2002-05-18')], [('Peter', '2002-05-17')]])
+def test_an_untouched_stock_junior_moves_with_the_ages(more):
+    w = _stock_junior()                 # nobody knows a real birth date for him; another day or first name is another man
+    ts.apply(w, ts.plan(w, 3, refs=ts.references(dataset=False) + [_ref(*x) for x in more]))
+    assert players.birth(w, 50) == '2003-05-17'
+
+
+def test_with_a_known_earlier_birth_date_he_was_made_younger_and_stays():
+    w = _stock_junior()
+    refs = ts.references(dataset=False) + [_ref('Stock', '2002-05-17')]
+    assert not [c for c in ts.plan(w, 3, refs=refs)['changes'] if c['id'] == 50]
