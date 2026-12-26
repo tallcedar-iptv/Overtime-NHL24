@@ -70,6 +70,18 @@ def test_a_player_the_search_leaves_out_is_with_the_club_that_lists_him():
         ('New Man', 'SEA')]
 
 
+def test_a_younger_namesake_in_the_bundled_list_does_not_hide_a_pick():
+    seed = pu.load_dataset_with_csv()['prospects']
+    west = [p['identity']['birth_date'] for p in seed if p['identity']['name'] == 'Mason West']
+    assert west == ['2011-10-22']                                           # Chicago's first-rounder of 2025 is another one
+    live = _live([('Mason West', 'CHI', False)], [_listed(1, 'Mason', 'West', '2007-08-03')], {2025: [_pick(29, 'Mason', 'West', 'CHI')]})
+    found = _of(pu.load_plan(rights=True, live=live), 'Mason West')
+    assert sorted(e['prospect']['identity']['birth_date'] for e in found) == ['2007-08-03', *west]
+    drafted = {'identity': {'name': 'A B', 'birth_date': '2009-01-01'}, 'status': {'roster_status': 'drafted_amateur'}}
+    unknown = {'identity': {'name': 'C D'}, 'status': {}}
+    assert pr.known_names([drafted, unknown], 2025) == {'ab', 'cd'}
+
+
 def test_a_club_keeps_its_best_and_the_others_go_into_the_draft():
     n = pr.KEEP + 3
     names = [f'P{chr(97 + i)}' for i in range(n)]

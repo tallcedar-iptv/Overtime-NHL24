@@ -106,7 +106,7 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, boar
     pool = list(enriched.get('prospects', []))
     if live:
         holders = prospect_rights.Holders(live['holders'])
-        known = {update.norm((p.get('identity') or {}).get('name') or '') for p in pool}
+        known = prospect_rights.known_names(pool, max(map(int, live['picks']), default=0))
         pool = [prospect_rights.with_holder(p, holders) if _is_drafted(p) else p for p in pool]
         pool += prospect_rights.missing(live, holders, known | set(clubs))
         pool += [p for p in (in_game or {}).values() if update.norm(p['identity']['name']) not in known]

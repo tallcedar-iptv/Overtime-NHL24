@@ -78,11 +78,24 @@ def parse_player(raw):
             'in_nhl': bool(seasons) and seasons[-1].get('leagueAbbrev') == 'NHL'}
 
 
+def known_names(prospects, year):
+    """{normal name} of the bundled list's players who can be a pick of `year` or of the drafts before it by that name. One
+    who was drafted, or whose birth date is not known, can; a boy too young for that draft is another player."""
+    out = set()
+    for p in prospects:
+        ident, status = p.get('identity') or {}, p.get('status') or {}
+        born = ident.get('birth_date') or ''
+        if status.get('roster_status') == 'drafted_amateur' or len(born) != 10 or (
+                year - int(born[:4]) - (born[5:] > '09-15') >= 18):
+            out.add(update.norm(ident.get('name') or ''))
+    return out
+
+
 def _unlisted(holders, prospects, picks):
     """{NHL.com id: (year, overall pick)} of the early picks no club list has whom the player search names once."""
     from . import prospect_data
-    listed = {update.norm(p['first'] + p['last']) for p in prospects} | {
-        update.norm((p.get('identity') or {}).get('name') or '') for p in prospect_data.load_dataset()['prospects']}
+    listed = {update.norm(p['first'] + p['last']) for p in prospects} | known_names(
+        prospect_data.load_dataset()['prospects'], max(map(int, picks), default=0))
     ids = collections.defaultdict(set)
     for name, _club, _played, *number in holders:       # a page saved by an older version has no number
         ids[update.norm(name)].update(x for x in number if x)
