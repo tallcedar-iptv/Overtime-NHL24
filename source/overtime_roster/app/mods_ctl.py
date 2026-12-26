@@ -636,7 +636,7 @@ class ModsCtl(Part):
         for t in scan['types']:
             parts = []
             if t['pictures']:
-                parts.append(f"{t['pictures']:,} pictures" + (f", {t['new']:,} of them new" if t['new'] else ''))
+                parts.append(f"{t['pictures']:,} picture{'s' if t['pictures'] != 1 else ''}" + (f", {t['new']:,} of them new" if t['new'] else ''))
             if t['files']:
                 parts.append(f"{t['files']:,} file{'s' if t['files'] != 1 else ''}")
             if not parts:
@@ -731,7 +731,8 @@ class ModsCtl(Part):
             self._scans[result['package']] = result
             self._ticked.pop(result['package'], None)
             n = len(result['types'])
-            c.say(f'Scanned in {round(result["seconds"])} seconds: {n} type{"s" if n != 1 else ""} of changes. '
+            took = max(1, round(result['seconds']))
+            c.say(f'Scanned in {took} second{"s" if took != 1 else ""}: {n} type{"s" if n != 1 else ""} of changes. '
                   'Tick what to install.', 'good')
             c.host.log('Scan: ' + ', '.join(f"{t['label']} {t['pictures'] or t['files'] or t['pieces']}"
                                             for t in result['types']))
