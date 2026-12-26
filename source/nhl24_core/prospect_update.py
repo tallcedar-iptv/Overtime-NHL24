@@ -108,7 +108,9 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, boar
     if live:
         holders = prospect_rights.Holders(live['holders'])
         known = prospect_rights.known_names(pool, max(map(int, live['picks']), default=0))
-        pool = [prospect_rights.with_holder(p, holders) if _is_drafted(p) else p for p in pool]
+        pages = {(update.norm(p['first'] + p['last']), p['birth']): p for p in live['prospects']}
+        pool = [prospect_rights.with_holder(p, holders, pages.get((update.norm(p['identity']['name']), p['identity'].get('birth_date'))))
+                if _is_drafted(p) else p for p in pool]
         alike = collections.defaultdict(list)
         for p in pool:
             ident = p.get('identity') or {}
@@ -924,7 +926,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     if raises:
         notes.append(f"{len(raises)} drafted player{'s' if len(raises) != 1 else ''} on AHL clubs rated too low for "
                      f"{'their picks are' if len(raises) != 1 else 'his pick is'} raised, so that Franchise is less likely "
-                     'to release them.')
+                     'to release them. This goes above the Ratings Model, because AHL numbers say little about NHL level.')
     if drafts:
         notes.append(f"{len(drafts)} player{'s' if len(drafts) != 1 else ''} on NHL and AHL clubs shown as undrafted "
                      f"{'get their' if len(drafts) != 1 else 'gets his'} real draft year, club, round and pick.")
