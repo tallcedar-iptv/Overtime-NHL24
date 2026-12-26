@@ -29,8 +29,8 @@ Read from a real 0.1.31 Franchise. The changes below have not been checked in th
 - **Drafted players the game already had now belong to their NHL club,** such as Caleb Desnoyers, Cayden Lindstrom and Brady
   Martin. Apply Franchise ages first: on real dates they are left alone, and a note says so.
 - **Missing first- and second-round picks are added,** such as Radim Mrtka.
-- **Recent high picks on AHL clubs are no longer rated far too low,** so Franchise is less likely to release them. Ratings
-  are only raised, never lowered.
+- **Recent high picks on AHL clubs are no longer rated far too low,** so Franchise is less likely to release them. This
+  step only raises ratings. It goes above the Ratings Model, because AHL numbers say little about NHL level.
 - **Recent picks show their real draft** year, club, round and pick, instead of "undrafted".
 - **Nobody is added twice** because his name is spelt two ways, and a prospect never gets the club of a veteran with a
   similar name.
