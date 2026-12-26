@@ -4,7 +4,7 @@ This is the repeatable runbook for a future agent/owner update of the bundled pr
 (`nhl24_core/prospects_2027.seed.json`). The feature is offline at runtime; all gathering is done now, by a person/agent,
 with facts + per-fact provenance committed to the seed. Do not add automatic fetching to the app.
 
-## Current snapshot (v0.1.26, 2026-12-25)
+## Current snapshot (seed of 2026-12-25, shipped since v0.1.26 and still the one in v0.1.32)
 
 - Seed: **677 prospects**: 247 for 2027 (undrafted and unsigned older players included), 250 for 2028, 150 for 2029 and
   30 for 2030. In game these are the 2024, 2025, 2026 and 2027 drafts.
@@ -250,7 +250,7 @@ keep `test_prospect_board.py` passing: the board order must stay a permutation o
   Never rename published assets; release body warns GitHub's "Source code (zip)" is incomplete.
 - In-app updates replace only `OvertimeNHL24.exe`; rosters/saves/game files/textures/scorebugs/settings/backups stay.
 
-## Known gaps after the v0.1.26 snapshot
+## Known gaps in the current snapshot
 
 - World Junior rosters and stats are to be refreshed after the tournament.
 - The 2030 class is thin: those players are 14 and 15 and little is published about them.

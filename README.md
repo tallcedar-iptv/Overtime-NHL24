@@ -72,7 +72,8 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
   **Update & save** does all three.
 - **Franchise ages** moves birth dates 3 years back, because Franchise starts in 2023. Players then have their real ages
   in a new Franchise. The app goes on showing real ages, and **Back to real birth dates** takes it back.
-- **Prospects update** adds real draft prospects. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
+- **Prospects update** adds real draft prospects and keeps drafted players with the NHL club that holds them today.
+  Those no club keeps go into the 2024 draft. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
   the files to fill in.
 - A card for checking newer hilals and HajDEO builds is on the same tab.
 
@@ -238,8 +239,9 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 
 - **Mods by type.** Scan any `.cimspkg` package, see what is in it and install only what you tick, for example the
   goalie masks and jerseys without the rosters.
-- **Overtime's own Utah colours and centre ice logos no longer block a mod package.** They are taken off by themselves
+- **Overtime's own Utah colours and center ice logos no longer block a mod package.** They are taken off by themselves
   before an install.
+- **The Mods and Suite pages say less** and name no particular mod.
 
 ## What's new in 0.1.31
 

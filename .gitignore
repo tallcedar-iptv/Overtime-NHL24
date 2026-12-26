@@ -27,6 +27,9 @@ emulator/dist/user/texture_override/
 *.zip
 *.pkg
 *.roster
+*.cimspkg
+*.nhl24bug
+oo2core_*.dll
 RosterCustom*/
 # In-app updater temporary files (a completed update replaces OvertimeNHL24.exe itself)
 *.ot24-new

@@ -11,6 +11,7 @@
   and takes them off by itself just before the package goes in. The question before the install names them.
 - **Revert works after Suite edits on top of a package.** They are taken off first; before, Revert refused.
 - When something else changed the game files, the message now says what to do.
+- **The Mods and Suite pages are neutral.** Before you choose a package they say little, and they name no particular mod.
 - The Utah team colours stay on when the installed types do not bring team colours of their own, and come back after a
   Revert.
 
