@@ -449,7 +449,7 @@ def _draft_rights(prospect, meta):
     """(drafting club's team number, real draft year, round, overall pick) of a drafted, unsigned player. EditError, which the
     list shows as the reason he is left out, when the data does not say enough to write his draft."""
     draft = (prospect.get('status') or {}).get('draft') or {}
-    code = str(draft.get('team') or '').strip().upper()
+    code = prospect_rights.code(draft.get('team'))
     club = NUMBERS.get(code, 0)
     if not 1 <= club <= 32:
         raise EditError(f'Not added: "{code}" is not an NHL club the game knows, so nobody can hold his rights.' if code
@@ -477,7 +477,7 @@ def _rights_bio(prospect, meta):
     the three is for the check in the game (docs/PROSPECTS.md)."""
     club, year, round_, pick = _draft_rights(prospect, meta)
     game_year = _game_draft_year(year, meta) - 1900
-    holder = NUMBERS.get(str(prospect['status'].get('rights_team') or '').upper(), 0)
+    holder = NUMBERS.get(prospect_rights.code(prospect['status'].get('rights_team')), 0)
     return {'YKzW': game_year, 'vgWu': club, 'ccjU': round_, 'tTfW': pick, 'dbBW': holder if 1 <= holder <= 32 else club,
             'oENT': game_year + 1, 'GowQ': 1, 'BQVU': 0}
 

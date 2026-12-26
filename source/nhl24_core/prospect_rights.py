@@ -25,7 +25,13 @@ PAGE_FRESH = 7 * 24 * 3600      # seconds: what is read from a player's page har
 YEARS = 4                       # drafts looked at for missing players: the last four before the target class
 KEEP = 8                        # unsigned prospects a club keeps; its others go back into the draft (see `overflow`)
 LEAST_PLAYERS, LEAST_CLUBS = 1000, 30
-MOVED = {'ARI': 'UTA'}           # a drafting club that is another one now
+MOVED = {'ARI': 'UTA'}          # Arizona's picks (NHL.com's 2023 draft page still says ARI) are Utah's: the game's club 23
+
+
+def code(club):
+    """An NHL club's code as the game knows it: ARI is Utah."""
+    club = str(club or '').strip().upper()
+    return MOVED.get(club, club)
 
 
 def parse_holders(raw):
@@ -55,7 +61,7 @@ def parse_picks(raw):
     for p in json.loads(raw)['picks']:
         first, last = sources._word(p, 'firstName'), sources._word(p, 'lastName')
         if first and last:                      # a forfeited pick has no player
-            out.append({'first': first, 'last': last, 'club': p['teamAbbrev'], 'round': int(p['round']),
+            out.append({'first': first, 'last': last, 'club': code(p['teamAbbrev']), 'round': int(p['round']),
                         'pick': int(p['pickInRound']), 'overall': int(p['overallPick'])})
     if not out:
         raise sources.FormatError("NHL.com's draft page has no players")
@@ -182,7 +188,7 @@ def _picks(live):
     out = collections.defaultdict(list)
     for year, rows in live['picks'].items():
         for p in rows:
-            out[update.norm(p['first'] + p['last'])].append((int(year), {**p, 'club': MOVED.get(p['club'], p['club'])}))
+            out[update.norm(p['first'] + p['last'])].append((int(year), {**p, 'club': code(p['club'])}))
     return out
 
 
@@ -302,7 +308,7 @@ def overflow(entries, keep=KEEP):
     clubs = collections.defaultdict(list)
     for e in entries:
         status = e['prospect']['status']
-        clubs[status.get('rights_team') or (status.get('draft') or {}).get('team')].append(e)
+        clubs[code(status.get('rights_team') or (status.get('draft') or {}).get('team'))].append(e)
     out = set()
     for rows in clubs.values():
         rows.sort(key=lambda e: (-max(int(e['result']['projected_current_ovr']), e.get('own_overall') or 0),
