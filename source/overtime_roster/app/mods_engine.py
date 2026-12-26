@@ -842,9 +842,13 @@ def find_states(root, backups_dir):
 
 def sets_teams(root):
     """True when an installed (or half installed) mod package decides this game's team and arena colours."""
+    found = find_states(root, paths.app_path(paths.BACKUPS, 'mods'))
+    here = os.path.normcase(os.path.abspath(root)) if root else ''
+    if any(p.get('root') and os.path.normcase(os.path.abspath(p['root'])) == here for p in found['problems']):
+        return True                         # a backup that cannot be read: something is installed, nobody knows what
     return any(s.get('status') != 'installed' or not isinstance(s.get('types'), list)
                or not {'jerseys', 'arena', 'rosters'}.isdisjoint(s['types'])
-               for s in find_states(root, paths.app_path(paths.BACKUPS, 'mods'))['states'])
+               for s in found['states'])
 
 
 # --- apply / rollback / revert -----------------------------------------------------------------------------------------
@@ -1033,7 +1037,7 @@ def _stock_mismatch_message(snapshot, problems):
 
 def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, game_problem=None, hash_file=None,
           skip=(), finish=None):
-    """Installs the package. `skip` leaves out whole files (lower-case paths); `finish(state, save)` runs before the
+    """Installs the package. `skip` leaves out whole files (lower-case paths); `finish(state, save, data_path)` runs before the
     backup is marked installed and may change installed files further (mods_part): then each .toc is backed up whole."""
     say = report or (lambda text, progress=None, amount='': None)
     is_cancelled = cancelled or (lambda: False)
@@ -1228,7 +1232,7 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
                 _remove_temp(temp)
                 raise
         if finish is not None:
-            finish(state, lambda: _write_state(backup_dir, state))
+            finish(state, lambda: _write_state(backup_dir, state), data_path)
             state['left_out'] = len(package['entries']) - len(entries)
         state['status'] = 'installed'
         _write_state(backup_dir, state)
@@ -1376,6 +1380,9 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
     k = 0
     already = 0
     failures = []
+    for rec in recs:                        # a power cut can leave this behind (mods_part writes tables through it)
+        if rec['path'].lower().endswith('.toc'):
+            _remove_temp(_target_path(root, rec['path']) + '.overtime-new')
     data_path = os.path.join(backup_dir, 'data.bin')
     for rec in reversed(recs):
         if is_cancelled():

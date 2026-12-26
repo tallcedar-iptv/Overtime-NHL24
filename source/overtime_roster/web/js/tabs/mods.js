@@ -79,7 +79,12 @@ function Contents({ u }) {
       ${t.locked && html`<div class="md-note">Cannot be left out: ${t.locked}.</div>`}
     </div>`)}</div>
     ${s.problem && html`<div class="md-problem" role="alert">${s.problem}</div>`}
+    ${!s.types.length && html`<div class="md-note">Nothing in this package was recognised, so it can only be installed whole.</div>`}
     <div class="md-note">What you leave unticked stays as in the original game. To change it later, revert and install again.</div>
+    ${(u.can.scan || scanning) && html`<div class="md-buttons">
+      <${Button} small kind="link" disabled=${!u.can.scan} onClick=${() => call('mods_scan')}
+        title="Reads the package again and forgets the remembered list">${scanning ? 'Scanning…' : 'Scan again'}<//>
+    </div>`}
   </div>`;
 }
 

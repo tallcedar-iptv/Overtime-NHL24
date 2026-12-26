@@ -20,13 +20,15 @@ from .suite_common import SuiteError
 
 MSG_CHANGED = 'The installed files are not the ones that were scanned. Scan the package again.'
 MSG_PROOF = 'An unticked part did not come back to the original.'
-SWAPPED = {'jerseys', 'arena'}                  # art tables that must match the installed art, even with new rosters
+SWAPPED = {'jerseys', 'arena', 'masks'}                  # art tables that must match the installed art, even with new rosters
 
 
 def problem(scan, chosen):
     """'' when this choice can be installed, else the plain reason."""
     rows = {r['id']: r for r in scan['types']}
     chosen = set(chosen)
+    if not rows:
+        return ''                                    # nothing was recognised: the package goes in whole
     if not chosen & set(rows):
         return 'Tick at least one type to install.'
     for ident, row in rows.items():
@@ -101,12 +103,14 @@ def _same_but(walk, old, new, refs):
 class _Plan:
     """Every byte the step will write, worked out before the first one is written."""
 
-    def __init__(self, root, state):
+    def __init__(self, root, state, data_path, altered):
         self.root = os.path.abspath(root)
+        self.data_path, self.altered = data_path, altered
         self.recs = {_norm(r['path']): r for r in state['entries']}
         self.tocs = {}                                   # rel -> bytearray
         self.adds = collections.defaultdict(list)        # cas -> [bytes or (cas, offset, size)]
         self.next = {}
+        self.copies = {}
         self.handles = g4.CasHandles(self.root)
 
     def toc(self, rel):
@@ -131,6 +135,30 @@ class _Plan:
         self.adds[cas].append(what)
         return at
 
+    def original(self, loc):
+        """The stock bytes at a stock location, also where the package wrote over them (then from the backup)."""
+        data, rec = bytearray(self.read(loc)), self.recs.get(self.cas(loc))
+        a, b = loc[3], loc[3] + loc[4]
+        for off, length, pos in rec['saved'] if rec else ():
+            start, end = max(a, off), min(b, off + length)
+            if start < end:
+                with open(self.data_path, 'rb') as f:
+                    f.seek(pos + start - off)
+                    part = f.read(end - start)
+                if len(part) != end - start:
+                    raise ModsError(MSG_PROOF)
+                data[start - a:end - a] = part
+        return bytes(data)
+
+    def place(self, cas, was):
+        """Where in `cas` the original of `was` is: its old place when it is still there, else a copy at the end."""
+        key = self.cas(was)
+        if key == cas and not any(was[3] < e and s < was[3] + was[4] for s, e in self.altered.get(key, ())):
+            return was[3]
+        if (cas, was) not in self.copies:
+            self.copies[cas, was] = self.add(cas, was, was[4])
+        return self.copies[cas, was]
+
     def read(self, loc):
         data = self.handles.read_path(os.path.join(self.root, self.cas(loc)), loc[3], loc[4])
         if len(data) != loc[4]:
@@ -145,11 +173,11 @@ def _databases(root, scan, chosen, oodle, plan, cancelled):
         if cancelled():
             raise Cancelled('Cancelled.')
         db, ticked = row['type'] == 'rosters', row['type'] in chosen
-        if ticked and not (db and SWAPPED - chosen):
+        if 'loc' not in row or ticked and not (db and SWAPPED - chosen):
             continue
         key = tuple(row['loc'])
         if key not in stock:
-            stock[key] = g4.ChunkBlocks.decode_or_raw(plan.read(key), oodle)
+            stock[key] = g4.ChunkBlocks.decode_or_raw(plan.original(key), oodle)
         old = stock[key][row['at']:row['at'] + row['size']]
         if hashlib.sha256(old).hexdigest() != row['sha256']:
             raise ModsError(MSG_PROOF)
@@ -160,7 +188,7 @@ def _databases(root, scan, chosen, oodle, plan, cancelled):
     return out
 
 
-def leave_out(root, state, save, scan, chosen, *, oodle=None, say=None, cancelled=None):
+def leave_out(root, state, save, data_path, scan, chosen, *, oodle=None, say=None, cancelled=None):
     """Runs inside the engine's install, before the backup is marked installed: any error puts the stock files back."""
     say = say or (lambda text, progress=None, amount='': None)
     cancelled = cancelled or (lambda: False)
@@ -170,7 +198,7 @@ def leave_out(root, state, save, scan, chosen, *, oodle=None, say=None, cancelle
         raise ModsError(why)
     if state['package']['manifest_sha256'] != scan['package']:
         raise ModsError(MSG_CHANGED)
-    plan = _Plan(root, state)
+    plan = _Plan(root, state, data_path, scan['altered'])
     try:
         _run(plan, state, save, scan, chosen, oodle, say, cancelled)
     except SuiteError as err:
@@ -195,7 +223,7 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
     for ref in scan['bundle_refs']:
         if ref[3] not in chosen:
             groups[ref[0], ref[1]].append(ref)
-    copies, manifests, proof = {}, {}, []
+    manifests, proof = {}, []
     for (t, at), refs in sorted(groups.items()):
         if cancelled():
             raise Cancelled('Cancelled.')
@@ -207,13 +235,7 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
             entry, was = walk[ref[2]], tuple(ref[6])
             if _loc(entry) != tuple(ref[5]):
                 raise ModsError(MSG_CHANGED)
-            cas = plan.cas(ref[5])
-            if cas == plan.cas(was):
-                where = was[3]
-            elif (cas, was) in copies:
-                where = copies[cas, was]
-            else:
-                where = copies[cas, was] = plan.add(cas, was, was[4])
+            where = plan.place(plan.cas(ref[5]), was)
             struct.pack_into('>II', toc, entry['pair_pos'], where, was[4])
             _patch_manifest(raw, man, ref)
         cas, new = plan.cas(_loc(walk[0])), bytes(raw)
@@ -222,6 +244,22 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
             manifests[cas, new] = plan.add(cas, new, len(new))
         struct.pack_into('>II', toc, walk[0]['pair_pos'], manifests[cas, new], len(new))
         proof.append((tocs[t], at, refs))
+
+    # bundles that stayed in place while the package wrote over them: each entry points at a copy of the original
+    groups = collections.defaultdict(list)
+    for ref in scan['raw_refs']:
+        if ref[3] not in chosen:
+            groups[ref[0], ref[1]].append(ref)
+    raws = []
+    for (t, at), refs in sorted(groups.items()):
+        toc = plan.toc(tocs[t])
+        walk = g4.walk_bundle_record(toc, at)
+        for ref in refs:
+            entry, was = walk[ref[2]], tuple(ref[4])
+            if _loc(entry) != was:
+                raise ModsError(MSG_CHANGED)
+            struct.pack_into('>II', toc, entry['pair_pos'], plan.place(plan.cas(was), was), was[4])
+        raws.append((tocs[t], at, refs))
 
     # chunk tables: the location becomes the stock one again
     tables = collections.defaultdict(dict)
@@ -239,11 +277,13 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
             if uses[pos] != listed[pos]:
                 raise ModsError(MSG_CHANGED)              # shared with something that must keep the package's bytes
             view.check_location(pos, *now)
-            view.repoint_to(pos, *was)
+            back = was[:3] + (plan.place(plan.cas(was), was), was[4])
+            view.repoint_to(pos, *back)
+            spots[pos] = now, back, _sha
         toc[:] = view.data
 
     _commit(plan, save, say, cancelled)
-    _prove(plan, proof, tables, tocs, cancelled)
+    _prove(plan, proof, raws, tables, tocs, cancelled)
     if loose:
         loose['readback']()
     state['types'] = sorted(chosen)
@@ -253,8 +293,10 @@ def _commit(plan, save, say, cancelled):
     root = plan.root
     grow = sum(plan.next[c] - plan.recs[c]['mod_size'] for c in plan.next)
     free = _free_space(root, None)
-    if free < grow + SAFETY:
-        raise ModsError(f'Not enough disk space: leaving types out needs {_gb(grow + SAFETY)} more; {_gb(free)} free.',
+    # putting the originals back, now or by Revert, writes the largest file beside itself
+    need = grow + SAFETY + max((max(r['stock_size'], r['mod_size']) for r in plan.recs.values()), default=0)
+    if free < need:
+        raise ModsError(f'Not enough disk space: leaving types out needs {_gb(need)} more; {_gb(free)} free.',
                         code='disk')
     final = {}
     for i, (cas, parts) in enumerate(plan.adds.items()):
@@ -264,7 +306,7 @@ def _commit(plan, save, say, cancelled):
         if digest.hexdigest() != rec['mod_sha256']:
             raise ModsError(MSG_CHANGED)
         for part in parts:
-            digest.update(part if isinstance(part, bytes) else plan.read(part))
+            digest.update(part if isinstance(part, bytes) else plan.original(part))
         final[cas] = plan.next[cas], digest.hexdigest()
     for rel, data in plan.tocs.items():
         final[_norm(rel)] = len(data), hashlib.sha256(data).hexdigest()
@@ -281,7 +323,7 @@ def _commit(plan, save, say, cancelled):
             for part in parts:
                 if cancelled():
                     raise Cancelled('Cancelled.')
-                f.write(part if isinstance(part, bytes) else plan.read(part))
+                f.write(part if isinstance(part, bytes) else plan.original(part))
             f.truncate(rec['mod_size'])
         durable.flush(path)
     for rel, data in plan.tocs.items():
@@ -297,7 +339,7 @@ def _commit(plan, save, say, cancelled):
                 os.remove(temp)
 
 
-def _prove(plan, bundles, tables, tocs, cancelled):
+def _prove(plan, bundles, raws, tables, tocs, cancelled):
     """Reads everything back from the disk: each unticked thing must be the original, byte for byte."""
     plan.handles.close()
     plan.tocs.clear()
@@ -318,6 +360,10 @@ def _prove(plan, bundles, tables, tocs, cancelled):
         for ref in refs:
             if raw[16 + 20 * ref[2]:36 + 20 * ref[2]] != bytes.fromhex(ref[7]) or digest(_loc(walk[ref[2]])) != ref[11]:
                 raise ModsError(MSG_PROOF)
+    for rel, at, refs in raws:
+        walk = g4.walk_bundle_record(plan.toc(rel), at)
+        if any(digest(_loc(walk[ref[2]])) != ref[5] for ref in refs):
+            raise ModsError(MSG_PROOF)
     for t, spots in tables.items():
         found = {e['loc_pos']: _loc(e) for e in g4.TocFile.load(plan.toc(tocs[t])).entries()}
         if any(found.get(pos) != was for pos, (_now, was, _sha) in spots.items()) \

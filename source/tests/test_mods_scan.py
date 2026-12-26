@@ -20,7 +20,8 @@ def scan_of(game, tmp_path, **kw):
 
 def install(game, tmp_path, scan, package, chosen, **kw):
     root, backups = str(game['root']), str(tmp_path / 'backups')
-    finish = kw.pop('finish', None) or (lambda state, save: mods_part.leave_out(root, state, save, scan, chosen))
+    finish = kw.pop('finish', None) or (
+        lambda state, save, data: mods_part.leave_out(root, state, save, data, scan, chosen))
     mods_engine.apply(root, package, mods_pkg.snapshot_model(package), backups, game_problem=lambda: '',
                       skip=mods_part.skipped_files(scan, chosen), finish=finish, **kw)
     return mods_engine.find_states(root, backups)['states'][0]
@@ -166,14 +167,14 @@ def test_a_stop_part_way_can_be_reverted(tmp_path, monkeypatch, where):
             raise Killed
         return real(path)
 
-    def finish(state, save):
+    def finish(state, save, data):
         monkeypatch.setattr(mods_part.durable, 'flush', flush)
         if where == 'saved':
             def save_then_die():
                 save()
                 raise Killed
-            mods_part.leave_out(str(root), state, save_then_die, scan, {'portraits'})
-        mods_part.leave_out(str(root), state, save, scan, {'portraits'})
+            mods_part.leave_out(str(root), state, save_then_die, data, scan, {'portraits'})
+        mods_part.leave_out(str(root), state, save, data, scan, {'portraits'})
     monkeypatch.setattr(mods_engine, '_rollback', lambda *a: ['killed'])
     with pytest.raises(ModsError):
         install(game, tmp_path, scan, package, {'portraits'}, finish=finish)
@@ -278,7 +279,7 @@ def test_tab_scan_tick_install_and_revert(app):
     assert s['ready'] and {t['id']: t['on'] for t in s['types']} == {
         'jerseys': True, 'portraits': True, 'text': True, 'sound': True, 'rosters': False, 'other': False}
     assert next(t for t in s['types'] if t['id'] == 'jerseys')['text'] == '2 pictures, 1 of them new'
-    assert not view(ctl)['can']['scan'] and not s['all']
+    assert view(ctl)['can']['scan'] and not s['all']            # Scan again
     do_check(app)
     for ident in ('jerseys', 'text', 'sound', 'portraits'):
         api.mods_choose(ident, False)

@@ -394,8 +394,7 @@ class ModsCtl(Part):
             'revert': bool(state is not None and not busy and root and facts.get('shape_ok')
                            and not unreadable and not process_problem),
             'cancel': bool(busy and self.run in ('scan', 'check', 'apply', 'revert')),
-            'scan': bool(snap is not None and not busy and game_ok and not self.package_problem
-                         and self._scan() is None),
+            'scan': bool(snap is not None and not busy and game_ok and not self.package_problem and not state),
         }
         if can['apply'] and self._choice_problem():
             can['apply'] = False
@@ -586,12 +585,30 @@ class ModsCtl(Part):
             try:
                 with gzip.open(paths.app_path(paths.CACHE, self._scan_file(key)), 'rt', encoding='utf-8') as f:
                     data = json.load(f)
-                if data.get('schema') != mods_scan.SCHEMA or data.get('package') != key or not data.get('types'):
+                if data.get('schema') != mods_scan.SCHEMA or data.get('package') != key \
+                        or data.get('file') != self._package_file():
                     data = None
             except (OSError, ValueError, AttributeError, EOFError, zlib.error):
                 data = None
             self._scans[key] = data
         return self._scans[key]
+
+    def _package_file(self):
+        """[size, time] of the picked package file: a fresh copy of a damaged download is scanned again."""
+        try:
+            st = os.stat(self.package['package']['path'])
+        except OSError:
+            return None
+        return [st.st_size, st.st_mtime_ns]
+
+    def _drop_scan(self):
+        key = self.package['package']['manifest_sha256']
+        self._scans[key] = None
+        self._ticked.pop(key, None)
+        try:
+            os.remove(paths.app_path(paths.CACHE, self._scan_file(key)))
+        except OSError:
+            pass
 
     def _chosen(self):
         scan = self._scan()
@@ -606,7 +623,10 @@ class ModsCtl(Part):
     def _scan_view(self, state):
         snap, scan = self.package, self._scan()
         out = {'ready': scan is not None, 'types': [], 'problem': self._choice_problem(), 'all': False, 'expected': '',
-               'installed': bool(state)}
+               'installed': bool(state and snap
+                                 and state['package'].get('manifest_sha256') == snap['package']['manifest_sha256'])}
+        if not out['installed']:
+            state = None
         if snap is not None:
             minutes = max(1, math.ceil(mods_scan.expected_seconds(snap) / 60))
             out['expected'] = f'about {minutes} minute{"s" if minutes > 1 else ""}'
@@ -693,6 +713,9 @@ class ModsCtl(Part):
                 return {'cancelled': True}
             except SuiteError as err:
                 raise ModsError(str(err)) from err
+            except OSError as err:
+                raise ModsError(f'The scan could not read or write a file: {err.strerror or err}. Nothing was changed.') from err
+            result['file'] = self._package_file()
             self._save_scan(result)
             return result
 
@@ -707,6 +730,7 @@ class ModsCtl(Part):
                 c.host.log('Scan refused: ' + result['blocked'])
                 return
             self._scans[result['package']] = result
+            self._ticked.pop(result['package'], None)
             n = len(result['types'])
             c.say(f'Scanned in {round(result["seconds"])} seconds: {n} type{"s" if n != 1 else ""} of changes. '
                   'Tick what to install.', 'good')
@@ -889,8 +913,9 @@ class ModsCtl(Part):
         lines = [f'This installs the mod into {root}. It replaces {n} game files. '
                  f'Original bytes are backed up first.']
         scan, chosen = self._scan(), self._chosen()
-        if scan is None:
-            lines.append('The package has not been scanned, so everything in it is installed, rosters and ratings too.')
+        if scan is None or not scan['types']:
+            lines.append(('The package has not been scanned' if scan is None else 'The scan did not recognise anything in it')
+                         + ', so everything in it is installed, rosters and ratings too.')
         else:
             named = {True: [], False: []}
             for t in scan['types']:
@@ -942,13 +967,15 @@ class ModsCtl(Part):
                 if not suite_oodle.available():
                     suite_oodle.discover()
                 some = {'skip': mods_part.skipped_files(scan, chosen),
-                        'finish': lambda state, save: mods_part.leave_out(root, state, save, scan, chosen, say=report,
+                        'finish': lambda state, save, data: mods_part.leave_out(root, state, save, data, scan, chosen, say=report,
                                                                           cancelled=self._stop.is_set)}
             off = self._take_off(root)
             try:
                 result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
                                            cancelled=self._stop.is_set, game_problem=gp, **some)
             except ModsError as err:
+                if str(err).startswith((mods_part.MSG_CHANGED, mods_part.MSG_PROOF)):
+                    self._drop_scan()               # it does not describe these files: the next try scans again
                 if off:
                     raise type(err)(f"{err} Overtime's own edits were already taken off: {off}.", code=err.code) from err
                 raise

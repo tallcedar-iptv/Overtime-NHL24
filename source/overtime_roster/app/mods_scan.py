@@ -25,6 +25,8 @@ from .suite_common import OodleMissing, SuiteError
 
 WORKERS = 4                         # package files unpacked at once (threads: zlib works outside Python's lock)
 READ = 4 << 20                      # compressed bytes read at a time
+READ_OUT = 16 << 20
+TOC_MAX = 256 << 20                  # no chunk table is anywhere near this
 HEAD = 512                          # bytes kept of each new asset: enough for a texture's header
 TEXTURE = 0x6BDE20BA                # the res type of a texture
 SPEED = 330e6                       # unpacked bytes a second, all workers together; only for the expected time
@@ -45,17 +47,19 @@ def _damaged(path):
 def inflate(package_path, entry, cancelled=None):
     """The unpacked bytes of one package file, in order: yields (offset in the finished file, bytes)."""
     ranges, at, done, total = entry['ranges'], 0, 0, 0
-    d = zlib.decompressobj(-15)
+    d = zlib.decompressobj(-15)                       # never more than READ_OUT bytes unpacked at once
     left = entry['blob_length']
     with open(package_path, 'rb') as f:
         f.seek(entry['blob_offset'])
-        while left > 0 or not d.eof:
+        while not d.eof:
             if cancelled and cancelled():
                 raise Cancelled('Cancelled.')
-            raw = f.read(min(READ, left)) if left > 0 else b''
-            left -= len(raw)
+            raw = d.unconsumed_tail
+            if not raw and left > 0:
+                raw = f.read(min(READ, left))
+                left -= len(raw)
             try:
-                out = d.decompress(raw) if raw else d.flush()
+                out = d.decompress(raw, READ_OUT)
             except zlib.error:
                 raise _damaged(entry['path']) from None
             view, p = memoryview(out), 0
@@ -70,7 +74,7 @@ def inflate(package_path, entry, cancelled=None):
                 total += take
                 if done == length:
                     at, done = at + 1, 0
-            if not raw:
+            if not raw and not out:
                 break
     if not d.eof or d.unused_data or left or at != len(ranges) or total != entry['range_bytes']:
         raise _damaged(entry['path'])
@@ -115,6 +119,7 @@ class Layers:
         self.stock = g4.CasHandles(self.root)
         self._rel = {}
         self.altered = {}                                 # cas -> [(start, end)] stock bytes the package really changes
+        self.digests = {}                                 # (cas, offset, size) -> sha1 of new bytes, from the stream
 
     def rel(self, loc):
         """The CAS file a location names, once the package's own new files count as present."""
@@ -158,9 +163,9 @@ class Layers:
         return data if len(data) == size else None
 
 
-def _stream(layers, package_path, wants, compare, say, cancelled):
-    """Unpack the named files once, keeping the wanted pieces; notes stock bytes that a package file changes."""
-    entries = [layers.entries[c] for c in sorted(set(wants) | set(compare))]
+def _stream(layers, package_path, wants, digests, compare, say, cancelled):
+    """Unpack the named files once, keeping the wanted pieces and the sha1 of others; notes stock bytes that change."""
+    entries = [layers.entries[c] for c in sorted(set(wants) | set(digests) | set(compare))]
     total = sum(e['range_bytes'] for e in entries) or 1
     lock, done, stop = threading.Lock(), [0], threading.Event()
 
@@ -171,6 +176,7 @@ def _stream(layers, package_path, wants, compare, say, cancelled):
         cas = _norm(entry['path'])
         todo = sorted(wants.get(cas, {}).items())         # (offset, size)
         i, live, changed = 0, [], []                      # live: [offset, size, bytearray]
+        sums, j, open_sums = sorted(digests.get(cas, ())), 0, []      # open_sums: [offset, size, sha1, bytes done]
         stock = open(os.path.join(layers.root, entry['path']), 'rb') if cas in compare else None
         try:
             for off, data in inflate(package_path, entry, halted):
@@ -189,12 +195,30 @@ def _stream(layers, package_path, wants, compare, say, cancelled):
                     elif end < stop_at and start >= off:
                         rest.append(item)
                 live = rest
+                while j < len(sums) and sums[j][0] < end:
+                    open_sums.append([*sums[j], hashlib.sha1(), 0])
+                    j += 1
+                rest = []
+                for item in open_sums:
+                    start, stop_at = item[0] + item[3], item[0] + item[1]
+                    if start < off:
+                        continue                          # its first bytes are stock ones: read it from the disk instead
+                    if start < end:
+                        item[2].update(data[start - off:min(stop_at, end) - off])
+                        item[3] = min(stop_at, end) - item[0]
+                    if item[3] == item[1]:
+                        layers.digests[cas, item[0], item[1]] = item[2].hexdigest()
+                    else:
+                        rest.append(item)
+                open_sums = rest
                 if stock is not None and off < entry['stock_size']:
                     stock.seek(off)
                     for p in range(0, min(len(data), entry['stock_size'] - off), 1 << 16):
                         n = min(1 << 16, entry['stock_size'] - off - p, len(data) - p)
-                        if stock.read(n) != bytes(data[p:p + n]):
-                            changed.append((off + p, off + p + n))
+                        was, now = stock.read(n), bytes(data[p:p + n])
+                        if was != now:
+                            diff = [k for k in range(0, n, 64) if was[k:k + 64] != now[k:k + 64]]
+                            changed.append((off + p + diff[0], off + p + min(n, diff[-1] + 64)))
                 with lock:
                     done[0] += len(data)
                     say(done[0] / total)
@@ -243,11 +267,15 @@ def _tocs(layers, package_path, cancelled, under=None):
         if not cas.endswith('.toc') or entry['action'] == 'delete':
             continue
         rel = names.get(cas, entry['path'].replace('/', '\\'))
+        if entry['mod_size'] > TOC_MAX:
+            raise _damaged(entry['path'])
         stock = out.get(rel, (None,))[0]
         buf = bytearray(stock or b'')[:entry['mod_size']]
         buf.extend(bytes(entry['mod_size'] - len(buf)))
         for off, data in inflate(package_path, entry, cancelled):
             buf[off:off + len(data)] = data
+        if hashlib.sha256(buf).hexdigest() != entry['mod_sha256']:
+            raise _damaged(entry['path'])
         out[rel] = (stock, bytes(buf))
     return {rel: pair for rel, pair in out.items()
             if pair[1][1:3] == g4.TOC_MAGIC[1:3] and not g4.is_layout_toc(pair[1])}
@@ -340,7 +368,10 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
         old_chunks = {rel: _chunks(a) for rel, (a, _b) in tocs.items()}
         new_chunks = {rel: old_chunks[rel] if a is b else _chunks(b) for rel, (a, b) in tocs.items()}
         same = {rel: {tuple(map(_loc, w)) for w in rows.values()} for rel, rows in before.items()}
-        kept_as_is = {rel: {tuple(map(_loc, w)) for w in rows.values()} for rel, rows in after.items()}
+        kept_as_is = {rel: collections.defaultdict(list) for rel in after}
+        for rel, rows in after.items():
+            for at, w in rows.items():
+                kept_as_is[rel][tuple(map(_loc, w))].append(at)
         moved = {rel: {at: w for at, w in rows.items() if tuple(map(_loc, w)) not in same[rel]}
                  for rel, rows in after.items()}
         gone = {rel: {at: w for at, w in rows.items() if tuple(map(_loc, w)) not in kept_as_is[rel]}
@@ -349,29 +380,46 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
         old_legacy = _legacy_index(old_chunks, layers.read_stock, oodle)
         legacy_guids = set(old_legacy) | {r['guid'] for files in old_legacy.values() for r in files.values()}
 
-        wants, check = collections.defaultdict(dict), set()
+        wants, digests, check, asked = collections.defaultdict(dict), collections.defaultdict(set), set(), set()
 
         def want(loc, size=None):
             if layers.is_new(loc):
                 size = loc[4] if size is None else min(size, loc[4])
-                got = wants[layers.rel(loc)]
-                got[loc[3]] = max(size, got.get(loc[3], 0))
+                if (loc, size) not in asked:
+                    asked.add((loc, size))
+                    got = wants[layers.rel(loc)]
+                    got[loc[3]] = max(size, got.get(loc[3], 0))
+                return True
+            return False
 
-        for rows in moved.values():
-            for walk in rows.values():
-                want(_loc(walk[0]))
-                for e in walk[1:]:
-                    want(_loc(e), HEAD)
-        for table in new_chunks.values():
-            for (guid, _p), e in table.items():
-                if guid in legacy_guids:
-                    want(_loc(e))
         for cas, entry in layers.entries.items():
             if cas.endswith('.cas') and any(off < entry['stock_size'] for off, _n in entry['ranges']):
                 check.add(cas)
-        _stream(layers, path, wants, check, lambda share: say('package', share), cancelled)
+        # Once is enough for most packages. A second look is needed for what only the first one shows: originals written
+        # over in place, and loose files moved to a chunk the original game does not have.
+        for turn in range(3):
+            wants.clear()
+            digests.clear()
+            for rows in moved.values():
+                for walk in rows.values():
+                    want(_loc(walk[0]))
+                    for e in walk[1:]:
+                        loc = _loc(e)
+                        if want(loc, HEAD) and (layers.rel(loc), loc[3], loc[4]) not in layers.digests:
+                            digests[layers.rel(loc)].add((loc[3], loc[4]))
+            for table in new_chunks.values():
+                for (guid, _p), e in table.items():
+                    if guid in legacy_guids:
+                        want(_loc(e))
+            if turn and not wants:
+                break
+            _stream(layers, path, wants, digests, () if turn else check,
+                    (lambda share: say('package', 1)) if turn else (lambda share: say('package', share)), cancelled)
+            new_legacy = _legacy_index(new_chunks, layers.read, oodle, only=old_legacy)
+            legacy_guids |= {r['guid'] for files in new_legacy.values() for r in files.values()}
         return {'layers': layers, 'tocs': tocs, 'moved': moved, 'gone': gone, 'before': before, 'after': after,
-                'old_chunks': old_chunks, 'new_chunks': new_chunks, 'old_legacy': old_legacy}
+                'old_chunks': old_chunks, 'new_chunks': new_chunks, 'old_legacy': old_legacy, 'new_legacy': new_legacy,
+                'as_is': kept_as_is}
     except BaseException:
         kept.close()
         layers.stock.close()
@@ -521,7 +569,7 @@ def art_db(stock, mod, types):
 
 # ---------------------------------------------------------------- the scan
 
-SCHEMA = 1
+SCHEMA = 2
 
 
 def expected_seconds(package):
@@ -570,6 +618,7 @@ def _sort(c, package, oodle, say, cancelled):
     toc_names = sorted(c['tocs'])
     toc_at = {rel: i for i, rel in enumerate(toc_names)}
     locked = {}                                             # type -> why it cannot be left out
+    loose = collections.defaultdict(set)                    # type -> its pieces that are not pictures
 
     def stop():
         if cancelled and cancelled():
@@ -578,6 +627,7 @@ def _sort(c, package, oodle, say, cancelled):
     # the stock side of every bundle the package replaced
     say('sort', 0)
     by_toc, anywhere, metas = {}, collections.defaultdict(dict), {}
+    lost = {}                                               # (toc, bundle) -> original things not seen after it yet
     for rel, rows in c['gone'].items():
         here = by_toc[rel] = collections.defaultdict(dict)
         for walk in rows.values():
@@ -586,9 +636,21 @@ def _sort(c, package, oodle, say, cancelled):
             items = _items(walk, man)
             if items:
                 metas.setdefault((rel, items[0][0], items[0][1]), set()).add(man.chunk_meta)
+                lost.setdefault((rel, *items[0][:2]), set()).update(i[:2] for i in items)
             for kind, name, item, e, _n in items:
                 here[kind, name].setdefault(item['sha1'], (item, _loc(e)))
                 anywhere[kind, name].setdefault(item['sha1'], (item, _loc(e)))
+
+    def same_bytes(sha1, loc, was):
+        """A manifest's own sha1 is only trusted when the package's bytes really have it."""
+        if loc == was:
+            return True
+        now = layers.digests.get((layers.rel(loc), loc[3], loc[4])) if layers.is_new(loc) else None
+        if now == sha1.hex():
+            return True
+        raw = layers.read(loc) if now is None else b''
+        old = layers.read_stock(was)
+        return None not in (raw, old) and (now or hashlib.sha1(raw).hexdigest()) == hashlib.sha1(old).hexdigest()
 
     # the package's side
     changed, news, textures = [], {}, {}
@@ -603,6 +665,7 @@ def _sort(c, package, oodle, say, cancelled):
             items = _items(walk, man)
             unread += not items
             top = items[0][:2] if items else ('', '')
+            lost.get((rel, *top), set()).difference_update(i[:2] for i in items)
             for kind, name, item, e, n in items:
                 loc = _loc(e)
                 if kind == 'res' and item['type'] == TEXTURE and name not in textures:
@@ -612,7 +675,7 @@ def _sort(c, package, oodle, say, cancelled):
                 if was is None:
                     if layers.is_new(loc):
                         news.setdefault((kind, name), top[1])
-                elif item['sha1'] not in was:
+                elif item['sha1'] not in was or not same_bytes(item['sha1'], loc, was[item['sha1']][1]):
                     olds = by_toc[rel].get((kind, name)) or was
                     changed.append({'toc': rel, 'at': at, 'n': n, 'kind': kind, 'name': name, 'top': top, 'item': item,
                                     'loc': loc, 'olds': list(olds.values()),
@@ -621,40 +684,58 @@ def _sort(c, package, oodle, say, cancelled):
     for name, guid in textures.items():
         if guid:
             owner.setdefault(guid, name)
-    tops = {(r['kind'], r['name']): r['top'][1] for r in changed}
+    homes = collections.defaultdict(set)                    # changed data with no name of its own: its bundles' types
+    for r in changed:
+        if r['kind'] == 'chunk':
+            homes[r['name']].add(type_of(r['top'][1]))
     users = _users(c, changed, owner, oodle, stop)
 
-    def kind_of(kind, name, top=''):
+    def kind_of(kind, name):
         if kind != 'chunk':
             return type_of(name)
         if name in users:
             return type_of(sorted(users[name])[0])
-        return type_of(owner.get(name) or top or news.get((kind, name)) or tops.get((kind, name), ''))
+        if name in owner or name not in homes:
+            return type_of(owner.get(name) or news.get((kind, name)))
+        return sorted(homes[name])[0]
 
     def lock(kind, why):
         locked.setdefault(kind, why)
 
-    for guid, names in users.items():
-        kinds = {type_of(n) for n in names}
+    def hold(kind, name, why):
+        """Something whose original cannot be put back: it is listed, and its type cannot be left out."""
+        loose[kind].add(name)
+        lock(kind, why)
+
+    if unread:
+        hold('other', 'unreadable', 'parts of it could not be read')
+    for names in lost.values():
+        for kind, name in names:
+            hold(kind_of(kind, name), name, 'the package removes some of the original')
+    raw_refs = _overwritten(c, owner, homes, kind_of, lock, stop)
+
+    for guid, kinds in [(g, {type_of(n) for n in names}) for g, names in users.items()] \
+            + [(g, kinds) for g, kinds in homes.items() if g not in owner and g not in users]:
         for kind in kinds if len(kinds) > 1 else ():
             lock(kind, 'it shares data with another type')
 
     # chunk tables: whole pictures and sounds, by guid
-    legacy_guids = set(c['old_legacy']) | {r['guid'] for files in c['old_legacy'].values() for r in files.values()}
+    legacy_guids = {g for side in ('old_legacy', 'new_legacy') for g in c[side]} \
+        | {r['guid'] for side in ('old_legacy', 'new_legacy') for files in c[side].values() for r in files.values()}
     table_refs, table_new, table_changed = [], set(), set()
     for rel, table in c['new_chunks'].items():
         old = {guid: _loc(e) for (guid, _p), e in c['old_chunks'][rel].items()}
+        for guid in old.keys() - {guid for guid, _p in table} - legacy_guids:
+            hold(kind_of('chunk', guid), guid, 'the package removes some of the original')
         for (guid, pos), e in table.items():
             loc = _loc(e)
-            if guid in legacy_guids or old.get(guid) == loc or not layers.is_new(loc):
+            if guid in legacy_guids or not layers.is_new(loc) and (guid not in old or old[guid] == loc):
                 continue
             if guid not in old:
                 table_new.add(guid)
                 continue
             table_changed.add(guid)
             kind = 'movies' if os.path.basename(rel).lower() == 'movies.toc' else kind_of('chunk', guid)
-            if layers.is_new(old[guid]):
-                lock(kind, 'the package writes over the original')
             table_refs.append([toc_at[rel], pos, kind, list(loc), list(old[guid])])
         # two things can share one place in a table; they can only go back to the original together
         spots = collections.defaultdict(set)
@@ -670,12 +751,10 @@ def _sort(c, package, oodle, say, cancelled):
 
     bundle_refs = []
     for r in changed:
-        kind = kind_of(r['kind'], r['name'], r['top'][1])
+        kind = kind_of(r['kind'], r['name'])
         item, was = r['olds'][0]
         if len(r['olds']) > 1:
             lock(kind, 'the original comes in more than one version')
-        elif layers.is_new(was):
-            lock(kind, 'the package writes over the original')
         elif not r['meta'] or (r['kind'] == 'res' and (item['type'], item['rid'])
                                != (r['item']['type'], r['item']['rid'])):
             lock(kind, 'the package rebuilt how it is stored')
@@ -688,14 +767,14 @@ def _sort(c, package, oodle, say, cancelled):
     # The original bytes' own digest: a manifest's sha1 is not always that of the bytes stored, even in the stock game.
     say('originals', 0)
     digests = {}
-    for ref, at in [(r, 6) for r in bundle_refs] + [(r, 4) for r in table_refs]:
+    for ref, at in [(r, 6) for r in bundle_refs] + [(r, 4) for r in table_refs + raw_refs]:
         was = tuple(ref[at])
         if was not in digests:
             stop()
             raw = layers.read_stock(was)
             digests[was] = hashlib.sha1(raw).hexdigest() if raw is not None else ''
             if raw is None:
-                lock(ref[3 if at == 6 else 2], 'its originals could not be read')
+                lock(ref[2 if ref in table_refs else 3], 'its originals could not be read')
         ref.append(digests[was])
 
     legacy = _legacy_changes(c, oodle, lock)
@@ -704,7 +783,8 @@ def _sort(c, package, oodle, say, cancelled):
     count = {t: {'new': 0, 'changed': 0, 'files': 0} for t, _l in TYPES}
     fresh, touched = table_new | {n for k, n in news if k == 'chunk'}, \
         table_changed | {r['name'] for r in changed if r['kind'] == 'chunk'}
-    loose = collections.defaultdict(set)
+    for ref in raw_refs:
+        loose[ref[3]].add(tuple(ref[4]))
     for guid in fresh | touched:
         kind = kind_of('chunk', guid)
         if guid in owner:
@@ -725,6 +805,8 @@ def _sort(c, package, oodle, say, cancelled):
         if not low.endswith(('.toc', '.cas')):
             plain[e['path']] = legacy_type(e['path'].replace('\\', '/'))
             count[plain[e['path']]]['files'] += 1
+            if low.endswith(('.sb', '.cat')):
+                lock('other', 'it holds game files Overtime does not know')
     rows = []
     for ident, label in TYPES:
         n = count[ident]
@@ -734,7 +816,7 @@ def _sort(c, package, oodle, say, cancelled):
             rows.append({'id': ident, 'label': label, 'pictures': pictures, 'new': n['new'], 'files': n['files'],
                          'pieces': extra, 'on': ident not in OFF, 'locked': locked.get(ident, '')})
     return {'schema': SCHEMA, 'package': package['package']['manifest_sha256'], 'types': rows, 'tocs': toc_names,
-            'table_refs': table_refs, 'bundle_refs': bundle_refs, 'legacy': legacy, 'plain': plain,
+            'table_refs': table_refs, 'bundle_refs': bundle_refs, 'raw_refs': raw_refs, 'altered': layers.altered, 'legacy': legacy, 'plain': plain,
             'unreadable': unread}
 
 
@@ -784,6 +866,46 @@ def _users(c, changed, owner, oodle, stop):
     return dict(out)
 
 
+def _overwritten(c, owner, homes, kind_of, lock, stop):
+    """[[toc, record, entry number, type, where]] for bundles that stay where they are while their bytes change.
+
+    The originals are then only in the backup; an install by type puts copies of them at the end of the file."""
+    layers, found = c['layers'], []
+    toc_at = {rel: i for i, rel in enumerate(sorted(c['tocs']))}
+    if not layers.altered:
+        return []
+    for rel, rows in c['before'].items():
+        for walk in rows.values():
+            hit = [n for n, e in enumerate(walk) if layers.is_new(_loc(e))]
+            spots = c['as_is'][rel].get(tuple(map(_loc, walk)), ()) if hit else ()
+            if not spots:
+                continue
+            stop()
+            items = _items(walk, _parse(layers.read_stock(_loc(walk[0]))))
+            if not items:
+                lock('other', 'the package writes over the original')
+            for kind, name, item, e, _n in items:
+                if kind == 'res' and item['type'] == TEXTURE:
+                    raw = layers.read_stock(_loc(e), HEAD)
+                    guid = _texture_chunk(raw, e['size']) if raw else None
+                    if guid:
+                        owner.setdefault(guid, name)
+                elif kind == 'chunk':
+                    homes[name].add(type_of(items[0][1]))
+            found.append((toc_at[rel], spots, hit, walk, items))
+    refs = []
+    for toc, spots, hit, walk, items in found:
+        names = {n: (kind, name) for kind, name, _i, _e, n in items}
+        kinds = {n: kind_of(*names[n]) if n in names else 'other' for n in hit if n}
+        if 0 in hit:                                         # the bundle's own list goes with everything in it
+            every = {kind_of(kind, name) for kind, name, _i, _e, _n in items} or {'other'}
+            kinds[0] = sorted(every)[0]
+            for kind in every if len(every) > 1 else ():
+                lock(kind, 'it shares data with another type')
+        refs += [[toc, at, n, kinds[n], list(_loc(walk[n]))] for at in spots for n in hit]
+    return refs
+
+
 def _legacy_changes(c, oodle, lock):
     """{file name: {'type', 'size'}} for every loose file whose bytes the package changes."""
     layers, out = c['layers'], {}
@@ -795,7 +917,7 @@ def _legacy_changes(c, oodle, lock):
                 found.setdefault(guid, _loc(e))
         return found
     old, new = table(c['old_chunks']), table(c['new_chunks'])
-    new_index = _legacy_index(c['new_chunks'], layers.read, oodle, only=c['old_legacy'])
+    new_index = c['new_legacy']
     cache = {}
 
     def body(side, rec):
@@ -812,7 +934,12 @@ def _legacy_changes(c, oodle, lock):
         after = new_index.get(guid, {})
         for name, rec in files.items():
             now = after.get(name)
-            if now is None or name in out:
+            if name in out:
+                continue
+            if now is None:
+                kind = legacy_type(name)
+                out[name] = {'type': kind, 'sha256': ''}
+                lock(kind, 'its files could not be read')
                 continue
             still = old.get(rec['guid']) == new.get(now['guid']) and rec['guid'] == now['guid'] \
                 and not layers.is_new(old.get(rec['guid'], (0, 0, 0, 0, 0)))
@@ -826,8 +953,6 @@ def _legacy_changes(c, oodle, lock):
             if a is None or b is None or rec['guid'] not in old:
                 lock(kind, 'its files could not be read')
                 continue
-            if layers.is_new(old[rec['guid']]):
-                lock(kind, 'the package writes over the original')
             out[name].update(loc=list(old[rec['guid']]), at=rec['raw_offset'], size=rec['raw_size'])
             if kind == 'rosters':
                 dbs[name] = a, b
@@ -836,4 +961,7 @@ def _legacy_changes(c, oodle, lock):
             art_db(a, b, {t for t, _l in TYPES})
         except (SuiteError, KeyError, IndexError, struct.error):
             lock('rosters', 'its databases cannot be separated from its art')
+    if any(row['type'] == 'rosters' and 'loc' not in row for row in out.values()):
+        for kind in ('jerseys', 'arena', 'masks'):           # their lists are in a database that cannot be rewritten
+            lock(kind, 'its lists could not be read')
     return out
