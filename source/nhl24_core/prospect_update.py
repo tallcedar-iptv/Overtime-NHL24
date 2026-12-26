@@ -715,7 +715,7 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
                                            ()) if update.same_first(_norm(world.first(w)), _norm(first))]
         moved = {'birth': birth} if matches else {}
     if not matches and only and preview.get('by_name'):
-        for date in dict.fromkeys((birth, real_birth or birth)):
+        for date in dict.fromkeys((birth, real_birth or birth, *(preview.get('other_births') or ()))):
             w = _match_other_date(world, preview['by_name'], first, last, date, result.get('group'))
             if w is not None and w not in preview.get('taken', ()):
                 matches, moved = [w], {'birth': birth}

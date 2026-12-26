@@ -133,6 +133,17 @@ def test_a_stock_prospect_whose_rights_were_traded():
     assert not pu.preview(w, dataset=data, live=live, calendar=3)['changes']
 
 
+def test_one_made_younger_is_still_found_with_a_month_that_differs(monkeypatch):
+    seed = pu.load_dataset_with_csv()
+    he = next(p for p in seed['prospects'] if p['identity']['name'] == 'Louis-Alex Tremblay')
+    born = ts.shift_date(he['identity']['birth_date'], -3)
+    assert pu._class_date(born, 2024) != born                               # his class makes him younger
+    w = _world(3)
+    w.add(50, 'Louis-Alex', 'Tremblay', f'{born[:5]}01{born[7:]}', club=122, draft=122, pos=4)
+    plan = pu.preview(w, dataset={**seed, 'prospects': [he]})
+    assert [(c['action'], c['id']) for c in plan['changes']] == [('update', 50)]
+
+
 # --- on a real roster ----------------------------------------------------------------------------------------------------
 def test_desnoyers_is_utahs_on_a_real_slot(real_slot, savedata):
     """The fourth pick of 2025 is on his junior club in the stock roster; NHL.com's lists of players leave him out."""
