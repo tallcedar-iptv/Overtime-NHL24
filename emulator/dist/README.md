@@ -15,7 +15,7 @@ one Tallcedar-native build:
 
 The `release\` folder contains the Windows build for download:
 
-- `nhl24.exe` — **NHL24 PC v1.1.2**, 61,075,456 bytes, SHA-256 `675297c69e1793633c7ae34ac568cec77b6b513f53acceaf6345aa0d934495f6` (FileVersion 1.1.2.0)
+- `nhl24.exe` — **NHL24 PC v1.1.2**, 61,074,432 bytes, SHA-256 `d537a9c838a1e7f1a9abe3cbcf96e005e9a9b33c5d73d754b0e2eb52cb03f5b6` (FileVersion 1.1.2.0)
 - `launcher.exe`, `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
 - `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
 - `LICENSE`, `LICENSES\`, `README.md`, `README.txt`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`
@@ -56,7 +56,7 @@ Settings (`config.json` under `user\`) are generated on first run; DLSS / FPS ca
 
 ## Building
 
-Requires the Windows toolchain (LLVM clang-cl + CMake + Ninja) and populated `externals\` submodules. This folder holds the ready-to-run Windows build, not the source: the source is in the standalone repository and in `nhl24-tallcedar-native.patch` (see `..\SOURCE.md` in the Overtime repository).
+Requires the Windows toolchain (LLVM clang-cl + CMake + Ninja) and populated `externals\` submodules. `release\` holds the ready-to-run Windows build produced from this source tree.
 
 ## Related project
 
