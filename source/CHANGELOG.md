@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.36
+
+### Tuner
+- **Plain names for the settings that are understood,** such as "Stick reach for a loose puck", with what is known of each. They
+  come first, in their own group, **Best known**. The other settings keep the game's own names.
+- **Search in your own words.** "stick reach", "tired goalies" or "slapper" finds the right settings, and so does the name in
+  the game's code. The search also reads the game's own categories.
+
+### Performance overlay
+- **1% lows in the compact F9 view,** and in the summary of a session, together with every freeze of 0.4 seconds or more and
+  when it happened.
+
+### Suite
+- **Prime scorebug: the power play is drawn again once the circle has turned.** The label and time could sit too high until the
+  penalty clock moved. The style has to be applied again. Not checked in the game yet.
+
+### App
+- **Overtime ends fully when it is closed.** A hidden copy could stay behind and keep the update button from replacing the app.
+  The button now also checks for another running copy before it downloads.
+
+### Tallcedar-native emulator 1.1.5
+- **Less work for each frame, and no stale pictures in new textures:** HajDEO's changes (PR #57 of their repository), joined
+  with this build's own texture code. Not measured in the game yet.
+- **Slow memory steps are written to the diagnostic log,** to find the cause of the freeze at some faceoffs. That freeze is
+  not fixed.
+- The update button in the app does not replace the emulator. Copy `emulator\dist\nhl24.exe` from the ZIP, or use the whole ZIP.
+
 ## 0.1.35
 
 ### Suite

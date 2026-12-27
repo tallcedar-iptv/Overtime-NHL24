@@ -15,6 +15,9 @@ CREDITS = (
     {'id': 'centre_ice_mods', 'name': 'Centre Ice Mods', 'licence': 'third-party',
      'text': 'The Centre Ice Modding Suite formats Overtime reimplements: textures, scorebugs, roster databases and mod packaging. Also the Centre Ice rating model ideas.',
      'url': ''},
+    {'id': 'hms', 'name': 'Hockey Modding Suite, by Sonku, with nkerling10 (Nick) and The Ice House', 'licence': 'used with their permission',
+     'text': "What NHL 24's gameplay settings do and which values played well: the Tuner's plain names follow their notes.",
+     'url': 'https://github.com/sonkumodz/hockeymoddingsuite'},
     {'id': 'moneypuck', 'name': 'MoneyPuck.com', 'licence': 'free for non-commercial use',
      'text': 'Public seasonSummary skater/goalie CSVs used (user-triggered, local cache only, raw data not redistributed) '
              'to estimate Centre Ice-style ratings for NHL players. Listed public CSVs only; no unlisted scraping.',

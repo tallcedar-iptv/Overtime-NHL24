@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.35**. Every version is on the
+Current version: **0.1.36**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -237,6 +237,17 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
 
+## What's new in 0.1.36
+
+- **Tuner in plain words:** the best understood settings have plain names and come first, and the search takes your own words,
+  such as "stick reach" or "tired goalies".
+- **1% lows and freezes:** 1% lows show in the compact F9 view, and the summary of a session lists the freezes and their times.
+- **Prime scorebug:** the power play text is drawn again once the circle has turned. Apply your scorebug again in the Suite to
+  get this.
+- **Closing Overtime ends it fully,** so a hidden copy no longer blocks the update button.
+- **Emulator 1.1.5:** less work for each frame, from HajDEO's PR #57. The update button in the app does not replace the
+  emulator: see Updating.
+
 ## What's new in 0.1.35
 
 - **The scorebug stays hidden until the game has sent the teams,** so AWAY and HOME no longer show before the opening faceoff.
@@ -347,7 +358,8 @@ copy the log and paste it into the issue.
 
 The source is GPL-2.0-or-later (`LICENSE`). Overtime NHL 24 is built on Overtime by MatusRiedl and Iksperial (MIT),
 hilals' NHL 24 Roster Tool, the NHL 24 PC builds by hilals and HajDEO, and shadPS4. The Suite reimplements formats of
-Centre Ice Mods and contains no Centre Ice code or packages. The Tallcedar-native build is GPL-2.0-or-later with its
+Centre Ice Mods and contains no Centre Ice packages. The Tuner's plain names and tested values follow Sonku's NHL 24 notes in
+[Hockey Modding Suite](https://github.com/sonkumodz/hockeymoddingsuite) and The Ice House's realism list. The Tallcedar-native build is GPL-2.0-or-later with its
 source patch in `emulator\dist\nhl24-tallcedar-native.patch`. The rebuilt hilals `nhl24.exe` has its patch in
 `emulator\hilals-1.0.2-utah.patch`. See [NOTICE.md](NOTICE.md) for the full list.
 
