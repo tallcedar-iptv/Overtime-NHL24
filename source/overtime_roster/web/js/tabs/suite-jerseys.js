@@ -6,6 +6,7 @@ import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Checkbox, Empty, ProgressBar, Select } from '../ui.js';
 import { Thumb, browseFor } from './suite-texbrowse.js';
+import { JerseyView } from './jersey-view.js';
 
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 const many = (n, one, more) => `${num(n)} ${n === 1 ? one : more}`;
@@ -17,7 +18,7 @@ const GROUPS = [
   ['gone', 'In this roster, but no longer in the game\'s list', 'They leave the list with the next jerseys you add.'],
 ];
 
-function Jersey({ j, team, src, busy, onEdit }) {
+function Jersey({ j, team, src, busy, onEdit, onTurn }) {
   return html`<div class=${cls('cm-jersey', j.status === 'new' && j.on && 'on')}>
     <span class="cm-picbox">${j.pic ? html`<${Thumb} row=${NO_PICTURE} src=${src}/>` : html`<span class="cm-noimg">${NO_PICTURE.none}</span>`}</span>
     <b>${j.title}</b>
@@ -25,6 +26,7 @@ function Jersey({ j, team, src, busy, onEdit }) {
     ${j.status === 'new' && html`<${Checkbox} on=${j.on} disabled=${j.fixed || busy}
       title=${j.fixed ? 'A home or away jersey always comes in: a team must never be without one.' : ''}
       onChange=${(on) => call('suite_jerseys_tick', team, j.style, on)}>${j.fixed ? 'Always added' : 'Add'}<//>`}
+    ${j.pic && html`<${Button} small onClick=${() => onTurn(j)} title="The jersey, pants and socks as a model you can turn">See it in 3D<//>`}
     ${j.folder && html`<${Button} small onClick=${() => onEdit(j.folder)} title="Opens the Textures page with only this jersey's pictures">Edit its pictures<//>`}
   </div>`;
 }
@@ -35,6 +37,7 @@ export default function SuiteJerseys({ go }) {
   const match = useSlice('suite_jersey_match');
   const meta = useMeta();
   const [picked, setLeague] = useState('');
+  const [turned, setTurned] = useState(null);          // the jersey shown in 3D
   if (!u) return null;
   const previewBase = String((meta && meta.preview_base) || '/scorebug-preview/');
   const src = (key) => `${previewBase}tex-thumb/${key}.png?v=${encodeURIComponent(u.key || '')}`;
@@ -63,6 +66,7 @@ export default function SuiteJerseys({ go }) {
   const other = u.other || {};
   const old = total.gone > 0 || other.changed > 0;
   const ready = u.state === 'ready';
+  const in3d = turned && (u.jerseys || []).find((j) => j.pic && j.pic === turned.pic);
   const follows = [
     other.fixed > 0 && `${many(other.fixed, 'new home or away jersey of another team comes', 'new home or away jerseys of other teams come')} in too.`,
     total.gone > 0 && `${many(total.gone, 'jersey that the game no longer lists leaves', 'jerseys that the game no longer lists leave')} this roster's list too.`,
@@ -104,12 +108,16 @@ export default function SuiteJerseys({ go }) {
               </div>
             </div>
             <div class="cm-texmain" key=${u.team}>
-              ${GROUPS.map(([id, title, note]) => {
+              ${in3d && html`<section class="cm-jersey3d">
+                <div class="cm-inline"><${Button} small onClick=${() => setTurned(null)}>Back to the jerseys<//><b>${in3d.title}</b><span class="cm-note">${in3d.sub}</span></div>
+                <${JerseyView} jersey=${in3d} base=${previewBase} version=${u.key}><${Thumb} row=${NO_PICTURE} src=${src(in3d.pic)}/><//>
+              </section>`}
+              ${!in3d && GROUPS.map(([id, title, note]) => {
                 const list = (u.jerseys || []).filter((j) => j.status === id);
                 return list.length > 0 && html`<section key=${id} class="cm-jerseygroup">
                   <div class="field-label">${title} (${num(list.length)})</div>
                   ${note && html`<div class="cm-note">${note}</div>`}
-                  <div class="cm-grid">${list.map((j) => html`<${Jersey} key=${j.style} j=${j} team=${u.team} busy=${u.busy} src=${src(j.pic)} onEdit=${edit}/>`)}</div>
+                  <div class="cm-grid">${list.map((j) => html`<${Jersey} key=${j.style} j=${j} team=${u.team} busy=${u.busy} src=${src(j.pic)} onEdit=${edit} onTurn=${setTurned}/>`)}</div>
                 </section>`;
               })}
               ${(u.jerseys || []).length === 0 && html`<${Empty} small>This team has no jerseys in the list.<//>`}

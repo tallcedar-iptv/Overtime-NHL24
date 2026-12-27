@@ -29,10 +29,12 @@ TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css'
          '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json',
          '.txt': 'text/plain', '.wasm': 'application/wasm', '.swf': 'application/x-shockwave-flash',
          '.md': 'text/plain'}
+LOOPBACK_ORIGIN = re.compile(r'http://(127\.0\.0\.1|localhost)(:\d{1,5})?')
 QUEUE = 64      # connections waiting to be taken: the page asks for its files at once (Python's 5 left it blank)
 PREVIEW_PREFIX = '/scorebug-preview/'
 LOGO_NAME = re.compile(r'^t(\d{1,4})\.png$')
 THUMB_NAME = re.compile(r'([0-9a-f]{16})\.png')
+MODEL_NAME = re.compile(r'([0-9a-f]{16})\.bin')
 
 
 def _loopback_host(handler):
@@ -137,6 +139,27 @@ def thumb_response(leaf, gone=None):
     return 200, body, 'image/png', 'no-cache'
 
 
+def model_response(leaf, gone=None):
+    """jersey-3d/<key>.bin: one jersey for the page's 3D view (suite_jersey3d.pack). 404 with a sentence for the player when
+    there is none, 503 when others wait already. Never stored: it is read again in a moment."""
+    from ..app import suite_jersey3d
+    from ..app.suite_common import SuiteError
+    match = MODEL_NAME.fullmatch(leaf)
+    try:
+        body = suite_jersey3d.get(match.group(1) if match else '', gone)
+    except suite_jersey3d.Busy:
+        return 503, b'', 'text/plain', 'no-store'
+    except SuiteError as exc:
+        return 404, str(exc).encode(), 'text/plain; charset=utf-8', 'no-store'
+    return 200, body, 'application/octet-stream', 'no-store'
+
+
+def loopback_origin(handler):
+    """The header that lets the app's own page read an answer with fetch: in the window the page comes from another port."""
+    origin = handler.headers.get('Origin') or ''
+    return (('Access-Control-Allow-Origin', origin), ('Vary', 'Origin')) if LOOPBACK_ORIGIN.fullmatch(origin) else ()
+
+
 def client_gone(handler):
     """True when the browser has closed the request's connection (nobody is waiting for the answer)."""
     try:
@@ -151,6 +174,8 @@ def preview_response(rel, gone=None):
     rel = str(rel or '')
     if rel.startswith('tex-thumb/'):
         return thumb_response(rel[len('tex-thumb/'):], gone)
+    if rel.startswith('jersey-3d/'):
+        return model_response(rel[len('jersey-3d/'):], gone)
     if rel.startswith('logos/'):
         leaf = rel[len('logos/'):]
         if '/' in leaf or '\\' in leaf:
@@ -333,7 +358,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
                                                         self.headers.get('If-None-Match') or '',
                                                         lambda: client_gone(self))
         try:
-            self._send(code, body, ctype, cache, extra)
+            self._send(code, body, ctype, cache, (*extra, *loopback_origin(self)))
         except ConnectionError:             # the picture was no longer wanted
             pass
 
