@@ -188,6 +188,8 @@ while the game is in front. Session logs are written to `%LOCALAPPDATA%\Overtime
 
 ## What you bring
 
+<img width="1540" height="1030" alt="image" src="https://github.com/user-attachments/assets/7fd26efb-acd2-4d5f-baec-38778294c974" />
+
 - **Your NHL 24 US base game, version 01.00** (`CUSA37933`) in `game\`. EU copies can be read but not written.
 - **A US 1.60 update**, as a fake-signed PKG or an extracted `game-UPDATE` folder. Overtime does not include or
   download it. Suite writes and the Mods tab need it. Install it from **Suite**, **Game**, **US 1.60 update**.
