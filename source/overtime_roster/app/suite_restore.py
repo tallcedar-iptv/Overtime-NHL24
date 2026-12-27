@@ -325,10 +325,9 @@ def _undo_newest(root, entry, **tx):
         raise SuiteError('The undo history changed meanwhile. Look at the list and try again.', 'undo_conflict')
 
 
-def _follow(root, entry, known_index):
-    """The caller's index, brought up to date after an undo; None when it holds none."""
+def _follow(root, entry, held):
+    """The caller's index, brought up to date after an undo; None when it holds none of the files as they were."""
     try:
-        held = known_index(root) if known_index else None
         return held and {'index': held[0], 'index_key': suite_gen4b.follow(held[0], root, entry['toc_written'])}
     except (OSError, KeyError, struct.error):
         return None
@@ -353,8 +352,10 @@ def restore(root, *, name='', slot=None, note='', progress=None, cancelled=None,
             raise SuiteError(MSG_UNKNOWN, 'unknown')
         note = note or f'Restore: {suite_keep.label_of(entry)}'
         if _name(entries[-1]) == name:                      # exact, and leaves nothing behind
+            held = known_index(root) if follow and known_index else None
+            held = held if held and held[1] == suite_gen4b.index_key(root) else None
             _undo_newest(root, entry, build_roots=build_roots, cancelled=cancelled)
-            return {'left': 0, **((_follow(root, entry, known_index) if follow else None) or {})}
+            return {'left': 0, **(_follow(root, entry, held) or {})}
     elif not entries:
         raise SuiteError(MSG_HALF if mods_own.interrupted(root) else MSG_SLOT, 'gone')
     recipe = {'kind': KIND, 'off': {}}

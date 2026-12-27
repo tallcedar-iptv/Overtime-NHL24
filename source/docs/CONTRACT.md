@@ -460,7 +460,10 @@ one by a new write of kind `restored`, planned from the .toc copies in the backu
 before are still there). It points only the edit's own chunks back; a database gets the edit's cells back one by one. A
 newer edit of the same thing, bytes that are not what the history says, another program's change or an edit without
 the details refuse with the reason, and nothing is written. The recipe `{'kind': 'restored', 'off': {backup folder: None | [pictures]}}`
-says what is out; `suite_keep.in_place` is the one place that reads it, so the list, "Put my edits back" and a package install agree. A
+says what is out. The Jerseys page's Restore stays a write of its own (`restore_textures`, recipe `restored`: the pictures it put back to before
+the first replacement): it needs only the newest entry to fit the files and one backup, not the whole history. `suite_keep._walk` is the
+one place that reads both, so the list, the "Replaced" tags on Jerseys (`replaced`), Teams, "Put my edits back" and a package install agree;
+what was put back and not changed again also leaves an older notice. After a Restore from the list or Teams the index in memory follows. A
 `restored` write can itself be undone with "Undo last change". The tuner row's Restore removes the tuner's file; the numbers stay on the Tuner page.
 A database opened on Teams & DB is refused at Save when the game's own has changed since (`MSG_DB_MOVED`).
 

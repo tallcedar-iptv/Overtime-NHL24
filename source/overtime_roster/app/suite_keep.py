@@ -164,12 +164,9 @@ def replaced(entries):
     """{slot: the undo entry of its first replacement} of the pictures that are replaced in the game now (entries: oldest
     first)."""
     out = {}
-    for entry in entries:
-        recipe = recipe_of(entry) if entry.get('kind') == TEXTURES else None
-        for slot in (recipe or {}).get('pictures') or ():
+    for entry, recipe in in_place(entries):
+        for slot in (recipe or {}).get('pictures') or () if entry.get('kind') == TEXTURES else ():
             out.setdefault(slot, entry)
-        for slot in (recipe or {}).get('restored') or ():
-            out.pop(slot, None)
     return out
 
 
@@ -183,26 +180,49 @@ def recipe_of(entry):
         return None
 
 
-def in_place(entries):
-    """[(undo entry, its recipe)] of the edits that are really in the game: not the ones that were taken out by themselves,
-    nor the entries that did it. A recipe of pictures names only the ones still in."""
-    off = {}
+def _walk(entries):
+    """(the edits that are in the game, what was put back) for undo entries, oldest first. Two kinds of write put something back:
+    a jersey's old picture (for_restored) takes that picture out of every edit before it, and suite_restore.py's names the
+    edits, or their pictures, that it took out. Their own Undo takes the entry away, and with it all it says here."""
+    gone, seen, back = {}, {}, []           # folder name -> None (all of it) or the pictures that are out
     for entry in entries:
+        name, recipe = os.path.basename(entry.get('dir') or ''), recipe_of(entry)
+        slots, keys = set(), set()
         if entry.get('kind') == RESTORED:
-            for name, slots in ((recipe_of(entry) or {}).get('off') or {}).items():
-                off[name] = None if slots is None or off.get(name, ()) is None else {*off.get(name, ()), *slots}
-    out = []
-    for entry in entries:
-        gone = off.get(os.path.basename(entry.get('dir') or ''), ())
-        if entry.get('kind') == RESTORED or gone is None:
+            for which, out in ((recipe or {}).get('off') or {}).items():
+                old, old_recipe = seen.get(which, ({}, None))
+                gone[which] = None if out is None or gone.get(which, ()) is None else {*gone.get(which, ()), *out}
+                if old.get('kind') == TEXTURES:
+                    slots |= set((old_recipe or {}).get('pictures') or () if out is None else out)
+                elif old:
+                    keys.add(key_of(old))
+        elif entry.get('kind') == TEXTURES and (recipe or {}).get('restored'):
+            slots = set(recipe['restored'])
+            for which, (old, old_recipe) in seen.items():
+                here = slots & set((old_recipe or {}).get('pictures') or ()) if old.get('kind') == TEXTURES else ()
+                if here and gone.get(which, ()) is not None:
+                    gone[which] = {*gone.get(which, ()), *here}
+        else:
+            seen[name] = entry, recipe
             continue
-        recipe = recipe_of(entry)
-        if gone and recipe:
-            recipe = {**recipe, 'pictures': {k: v for k, v in recipe['pictures'].items() if k not in gone}}
+        back.append((entry, slots, keys))
+    out = []
+    for name, (entry, recipe) in seen.items():
+        off = gone.get(name, ())
+        if off is None:
+            continue
+        if off and recipe:
+            recipe = {**recipe, 'pictures': {k: v for k, v in recipe['pictures'].items() if k not in off}}
             if not recipe['pictures']:
                 continue
         out.append((entry, recipe))
-    return out
+    return out, back
+
+
+def in_place(entries):
+    """[(undo entry, its recipe)] of the edits that are really in the game: not the ones that were taken out by themselves,
+    nor the entries that did it. A recipe of pictures names only the ones still in."""
+    return _walk(entries)[0]
 
 
 # --- edits as the player knows them -----------------------------------------------------------------------------------
@@ -259,7 +279,8 @@ def read_items(root, entries, get_index):
     """The items for undo entries that are still in the game (oldest first). `get_index()` gives the bundle index; it is
     asked for only when an edit has no recipe."""
     out, seen = [], set()
-    for entry, recipe in reversed(in_place(entries)):
+    edits, back = _walk(entries)
+    for entry, recipe in reversed(edits):
         key = key_of(entry)
         if key in seen and key != TEXTURES:
             continue                                    # a later edit replaced it
@@ -274,7 +295,15 @@ def read_items(root, entries, get_index):
             except Exception:  # noqa: BLE001 (an edit that cannot be read back never costs the others their place)
                 recipe = None
         out.append(_item(entry, recipe))
-    return out[::-1]
+    # what was put back and not changed again must not come back out of an older notice either
+    still = {slot for entry, recipe in edits if entry.get('kind') == TEXTURES for slot in (recipe or {}).get('pictures') or ()}
+    first = []
+    for entry, slots, keys in back:
+        said = {'when': entry['when'], 'dir': entry['dir'], 'nothing': True}
+        if slots - still:
+            first.append({**said, 'key': TEXTURES, 'recipe': {'kind': TEXTURES, 'pictures': {}, 'restored': sorted(slots - still)}})
+        first += [{**said, 'key': key} for key in sorted(keys - seen)]
+    return first + out[::-1]
 
 
 def fold(items, new):
@@ -282,7 +311,7 @@ def fold(items, new):
     if new.get('key') == TEXTURES and new['recipe'].get('restored'):
         for slot in new['recipe']['restored']:
             items = [i and _without(i, slot) if i and i['key'] == TEXTURES else i for i in items]
-        return [i for i in items if i]
+        return [i for i in items if i and not (i['key'].startswith('ice:') and _slot_name(i) in new['recipe']['restored'])]
     if new.get('key') == TEXTURES:
         old = next((i for i in items if i['key'] == TEXTURES), None)
         pictures = {k: dict(v) for k, v in old['recipe']['pictures'].items()} if old else {}
@@ -309,13 +338,13 @@ def _without(item, slot):
 
 def replaced_since(item, live):
     """True when an edit that is in the game now was made after this one and changes the same thing."""
-    for entry, recipe in in_place(live):
+    edits, back = _walk(live)
+    changed = [(entry, set((recipe or {}).get('pictures') or ()) if entry.get('kind') == TEXTURES else (), {key_of(entry)})
+               for entry, recipe in edits]
+    for entry, slots, keys in changed + back:
         if float(entry.get('when') or 0) <= item['when']:
             continue
-        if key_of(entry) == item['key'] != TEXTURES:
-            return True
-        if item['key'] == TEXTURES and entry.get('kind') == TEXTURES \
-                and set(item['recipe']['pictures']) <= {*((recipe or {}).get('pictures') or ()), *((recipe or {}).get('restored') or ())}:
+        if item['key'] in keys and item['key'] != TEXTURES or item['key'] == TEXTURES and set(item['recipe']['pictures']) <= set(slots):
             return True
     return False
 

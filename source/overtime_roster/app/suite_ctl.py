@@ -763,6 +763,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             changed = self._commit_fast_locked(data, undo, scan, backups_dir, root_id, allow_drop=True)
             self.mods_cache = mods
             self.mods_problem = mods_problem
+        self.ctl.changed('suite_jerseys', 'suite_team')     # what they say is replaced comes from the undo list
         return changed
 
     def _refresh_backups(self):

@@ -177,12 +177,12 @@ class ChangesCtl(Part):
             suite._ensure_oodle_job()
             live = suite_keep.live(root)['entries']
             teams = c.parts['teams']
-            follow = teams._now() is not None
+            shown, follow = teams._now() is not None, suite._known_index(root) is not None
             done = suite_restore.restore(root, progress=progress, cancelled=suite._stop.is_set, known_index=suite._known_index,
                                          build_roots=[b.root for b in c.builds.all()], name=name, follow=follow, **what)
             if any(_name(e) == name and e['kind'] == suite_keep.UTAH for e in live):
                 c.parts['setup'].colours_restored(root)
-            return done, teams._reload(root, done) if follow else None
+            return done, teams._reload(root, done) if shown else None
 
         def end(game=None):
             suite._refresh_after_write()
@@ -195,6 +195,9 @@ class ChangesCtl(Part):
             if name:
                 self._why.pop(name, None)
             end(game)
+            if result.get('index'):             # the next read, on any page, need not build it again
+                with c.lock:
+                    suite._index_mem, suite._index_mem_key = result['index'], result['index_key']
             left = result['left']
             text = f'Restored: {label}.' + (f" {left} of its pictures {'is' if left == 1 else 'are'} under a newer change and "
                                             f"{'stays' if left == 1 else 'stay'} in the list." if left else '')
