@@ -1,7 +1,7 @@
 """Keeps a scorebug style movie out of sight until the game has sent the teams.
 
 The style movies start with the names AWAY and HOME and two default colours, and the game shows the scorebug before it sends
-the real ones, so the player saw a wrong scorebug until the opening faceoff. `hold` adds a few instructions to the movie's own
+the real ones, so the player saw a wrong scorebug until the first draw. `hold` adds a few instructions to the movie's own
 ScoreClock class: its outer layer starts hidden and is shown by the first team colours, team name or practice text. A movie
 that does not look as expected is given back unchanged, and one that has the change already is left alone."""
 import struct
