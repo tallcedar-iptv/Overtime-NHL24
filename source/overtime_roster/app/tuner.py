@@ -429,6 +429,8 @@ class Tuner:
                 try:
                     if values or os.path.lexists(place.xml):
                         self.rev = write_file(place, self.catalog, values, self.rev)
+                    else:
+                        self.rev = ''           # the player deleted the file himself
                 except ValueError as err:       # SettingsError (NHL 24 runs, the file changed meanwhile...), too many numbers
                     self._look()
                     text = str(err)

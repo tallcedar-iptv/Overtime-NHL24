@@ -5,7 +5,12 @@
 ### Jerseys from a mod package
 - **Patch has "Use the game's jerseys".** Every roster keeps its own copy of the game's jersey list, so a roster saved before a
   mod package did not offer its jerseys. The button copies the installed game's list into the open roster, as one step for
-  Undo. Players, ratings and lines stay as they are. After a Revert it takes the package's jerseys out again.
+  Undo. Players, ratings and lines stay as they are. After a Revert it takes the package's jerseys out again. A roster with the
+  Utah colours keeps them.
+- **New Suite page: Jerseys.** Pick a team and see its jerseys as pictures: which the open roster has, and which only the
+  installed game has. Tick the ones you want and add them, for one team or for all. **Edit its pictures** opens Textures with
+  just that jersey's files. Start a new Franchise afterwards: one you already started keeps its old list. Not checked in the
+  game yet.
 
 ### Suite
 - **New page: Tuner.** Search about 21,000 of the game's own gameplay settings (skating, shooting, passing, goalies, computer
@@ -33,6 +38,7 @@
 - Reads the Tuner's file (`user\patches\nhl24.overtime.xml`) and can set the controller light by its battery. Without that file
   and that setting it does what 1.1.2 did.
 - The update button in the app does not replace the emulator. Copy `emulator\dist\nhl24.exe` from the ZIP, or use the whole ZIP.
+- To take a tuning off without the app, delete `user\patches\nhl24.overtime.xml` in the emulator's folder.
 
 ## 0.1.33
 

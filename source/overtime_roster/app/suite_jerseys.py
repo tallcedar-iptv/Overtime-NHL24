@@ -13,7 +13,7 @@ import nhl24_core as core
 from nhl24_core import jerseys
 from nhl24_core.world import CODES
 
-from . import suite_gen4b, suite_t3db, suite_texcat, suite_texthumb, suite_texture
+from . import suite_gen4b, suite_t3db, suite_texcat, suite_texthumb, suite_texture, utah_colours
 from .suite_common import OODLE_NOT_FOUND_MESSAGE, SuiteError
 
 ROOT = 'content/character/skater/league/'
@@ -107,11 +107,11 @@ class JerseysPage:
             c.say("Reading the game's jersey list...")
             db = suite_t3db.read_game_db(root, index, cancelled=self._stop.is_set)
             try:
-                lists, teams = jerseys.read(db), jerseys.teams(db)
+                (lists, utah), teams = utah_colours.jersey_lists(db), jerseys.teams(db)
             except core.CoreError as err:
                 raise SuiteError(str(err), 'jerseys') from err
             slots = picture_slots(index.get('res') or {})
-            return {'root': root, 'index': index, 'key': suite_gen4b.index_key(root), 'lists': lists,
+            return {'root': root, 'index': index, 'key': suite_gen4b.index_key(root), 'lists': lists, 'utah': utah,
                     'entries': jerseys.entries(lists), 'teams': teams, 'slots': slots,
                     'folders': team_folders(teams, slots), 'keys': {suite_texcat.key(s): s for s in slots.values()}, 'rows': {}}
 
@@ -165,7 +165,7 @@ class JerseysPage:
         mine = session.roster.jersey_lists()
         kept, answer = self._jersey_kept
         if kept is None or kept[0] is not game or kept[1] != mine:
-            diff = jerseys.compare(mine, game['lists'])
+            diff = jerseys.compare(mine, utah_colours.pick_lists(mine, game['lists'], game['utah']))
             answer = jerseys.entries(mine), diff
             self._jersey_kept = (game, mine), answer
         return answer
@@ -221,7 +221,8 @@ class JerseysPage:
             out = self._left_out(game, new, team)
             if not [k for k in new if k not in out and team in (None, k[0])]:
                 return self._refuse('Nothing is ticked.' if new else 'There is no new jersey to add.')
-            made = c.edit(lambda roster: roster.match_jerseys(game['lists'], out), team=team, tab='suite',
+            lists = utah_colours.pick_lists(c.session.roster.jersey_lists(), game['lists'], game['utah'])
+            made = c.edit(lambda roster: roster.match_jerseys(lists, out), team=team, tab='suite',
                           slices=('suite_jerseys',))
         if 'error' in made:
             return made

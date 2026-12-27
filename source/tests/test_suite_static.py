@@ -71,7 +71,7 @@ def test_needed_lists_all_suite_files_and_they_exist():
             'suite-teams.js', 'suite-tuner.js', 'echo.js', 'suite-mods.js', 'suite-package.js', 'suite-jerseys.js', 'score_clock_espn.gfx',
             'score_clock_prime.gfx', 'preview.html', 'espn.swf', 'prime.swf', 'ruffle.js'} <= needed
     assert app_main.missing_files() == []
-    assert len(SUITE_JS) == 9
+    assert len(SUITE_JS) == 10
 
 
 def test_registry_part_slices_and_calls():

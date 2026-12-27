@@ -25,6 +25,11 @@ if (seen.at(-1) !== 'connor ') throw new Error('the space went away');
 box.python(''); if (seen.at(-1) !== '') throw new Error('a search cleared by Python stays');
 box.type('x'); box.python('other'); await wait(5); if (seen.at(-1) !== 'x') throw new Error('overwritten');
 box.type('', true); if (sent.at(-1) !== '') throw new Error('Escape is not sent at once');
+box.stop();
+const slow = [];
+box = echo({ text: '', show: (t) => slow.push(t), delay: 5, quiet: 40, send: (t) => { setTimeout(() => box.python(t), 150); return wait(1); } });
+box.type('con'); await wait(300);
+if (slow.join('|') !== 'con') throw new Error('went back before the slow answer: ' + slow.join('|'));
 box.stop(); console.log('OK');
 '''
 

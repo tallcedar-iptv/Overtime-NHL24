@@ -111,7 +111,7 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 - It checks file sizes and SHA-256 hashes, needs the game closed, and never runs `CIMS-Mod-Installer.exe`.
 
 ### Suite
-The Suite has nine pages along the top: Game, Settings, Textures, Center Ice, Scorebug, Teams & DB, Tuner, Mods & restore and Package.
+The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center Ice, Scorebug, Teams & DB, Tuner, Mods & restore and Package.
 
 ![Game page](docs/screenshots/suite-game.png)
 
@@ -237,8 +237,8 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 
 ## What's new in 0.1.34
 
-- **Jerseys from a mod package in your roster.** Every roster keeps its own jersey list. **Patch**, **Use the game's jerseys**
-  brings it up to date with the installed game.
+- **Jerseys from a mod package in your roster.** Every roster keeps its own jersey list. On the new **Jerseys** page in the
+  Suite you see each team's jerseys and tick which to add. **Use the game's jerseys** on Patch adds them all.
 - **Tuner page in the Suite:** change the game's own gameplay settings, within the game's own ranges, without changing a
   game file. New, and not checked in play yet.
 - **Center ice logos show for every team.** For eleven teams the game uses the 1.60 update's copy, which Overtime did not write.

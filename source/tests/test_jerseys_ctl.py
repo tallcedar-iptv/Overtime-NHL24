@@ -27,7 +27,7 @@ class Ctl:
 
     def edit(self, work, tab=None, in_job=False):
         assert tab == 'patch' and in_job
-        work(SimpleNamespace(match_jerseys=self.games.append))
+        work(SimpleNamespace(match_jerseys=self.games.append, jersey_lists=lambda: None))
         return self.made
 
     def job(self, text, work, done, failed, expected=()):
@@ -47,7 +47,7 @@ def ctl(tmp_path):
 @pytest.fixture
 def part(ctl, monkeypatch):
     part = jerseys_ctl.JerseysCtl(ctl)
-    monkeypatch.setattr(part, '_read', lambda root: b'the game')
+    monkeypatch.setattr(part, '_read', lambda root: (b'the game', None))
     return part
 
 
@@ -87,7 +87,7 @@ def test_a_game_that_cannot_be_read_is_said_plainly(ctl, part, monkeypatch):
 def test_another_roster_opened_meanwhile_is_left_alone(ctl, part, monkeypatch):
     def slow(root):
         ctl.session = SimpleNamespace(name='Other')
-        return b'the game'
+        return b'the game', None
     monkeypatch.setattr(part, '_read', slow)
     part.match()
     assert ctl.games == [] and 'Another roster' in ctl.said[-1][0]
@@ -98,3 +98,16 @@ def test_a_refused_edit_is_an_error(ctl, part):
     part.match()
     assert ctl.said[-1] == ('This roster has no room.', 'bad')
     assert issubclass(core.EditError, core.CoreError)
+
+
+def test_utah_is_not_turned_back_to_arizona():
+    """The game is stock for a moment after a Revert: a roster with the Utah colours, or a package's list, keeps Utah."""
+    from overtime_roster.app.utah_colours import pick_lists
+
+    def lists(*rows):
+        return {'xjgw': ((), 1, [b'x']), 'hHbv': ((), 1, list(rows))}
+    stock, utah = lists(b'a', b'red', b'c'), lists(b'a', b'blue', b'c')
+    assert pick_lists(utah, stock, utah) is utah
+    assert pick_lists(lists(b'a', b'n', b'red', b'c'), stock, utah) is utah         # a package's longer list
+    assert pick_lists(stock, stock, utah) is stock                                  # the player's roster is Arizona's
+    assert pick_lists(utah, stock, None) is stock                                   # nothing to add: the game has its own

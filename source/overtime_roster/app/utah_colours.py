@@ -144,6 +144,29 @@ def plan_db(raw, edits, *, reverse=False, count_only=False):
     return bytes(saved) + trailer, changed, list(touched)
 
 
+def jersey_lists(db):
+    """(the jersey lists of the nhl_game database's bytes, the same lists with the Utah colours on). The second is None when
+    they are on already, or when a mod package has set the teams its own way."""
+    from nhl24_core import jerseys
+    lists = jerseys.read(db)
+    try:
+        edited, changed, _tags = plan_db(db, load_patch()['nhl_game']['edits'])
+    except SuiteError:
+        return lists, None
+    return lists, jerseys.read(edited) if changed else None
+
+
+def pick_lists(mine, lists, utah):
+    """Which of the two a roster with the lists `mine` gets. Overtime puts the Utah colours back into the game a little after a
+    Revert, so without them there now a roster must not go back to Arizona. One that has the Arizona colours keeps them."""
+    from nhl24_core.jerseys import COLOURS
+    if utah is None:
+        return lists
+    has, stock, new = mine[COLOURS][2], lists[COLOURS][2], utah[COLOURS][2]
+    other = [i for i, row in enumerate(stock) if row != new[i]]
+    return lists if other and all(i < len(has) and has[i] == stock[i] for i in other) else utah
+
+
 def plan_stadium(raw, *, reverse=False):
     """(new_bytes, changed). Needs exactly STADIUM_COUNT stock lights; an already patched file is a no-op."""
     raw = bytes(raw)
