@@ -80,6 +80,22 @@ is written before Save.
 
 `user\custom_configs\CUSA37933.json` would win over `config.json`. No build makes one by itself; when it is there the tab says so.
 
+## The light on the controller
+
+Controllers > Lightbar writes one of three things into the input file: the game's own colour (`override_controller_color`
+off), one colour (on, with three numbers), or following the battery, which only the Tallcedar-native build from version
+1.1.3 on knows:
+
+`battery_controller_color = true|false, <on battery>, <low>, <charging or full>` (three numbers from 0 to 255 a colour)
+
+- Low is 20 percent or less, for the light and for the battery line on Setup (`padbattery.LOW`).
+- The colours are the battery line's (`pad_colours` in settings.json). A change in either place changes both; one made while
+  the game runs reaches the input file at the next Play.
+- The version is the one in `nhl24.exe`. For any other build, or an older one, the choice is not offered, the line is never
+  written, and one that is there stays as it is. A file without the line gets it only when the player picks the battery.
+- Overtime sets no light itself. While the game is closed the light belongs to Windows, Steam or DS4Windows, and a write
+  over Bluetooth would also switch the controller to its full reports, which some older games cannot read.
+
 ## Starting the game
 
 `nhl24.exe` without arguments, in its own folder, as the launchers do. Added to the environment:

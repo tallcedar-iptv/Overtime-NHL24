@@ -15,6 +15,8 @@ DS5 = {0x0ce6: 'DualSense', 0x0df2: 'DualSense Edge'}
 ADAPTER, NOBODY = 0x0ba0, (None, 'nobody')          # Sony's USB adapter is there with no controller on it
 CHARGING, FULL, BATTERY, PLUGGED, UNKNOWN = 'charging', 'full', 'battery', 'plugged', 'unknown'
 ASLEEP, BLUETOOTH = 'asleep', '00001124'
+LOW = 20            # percent: at this and under it the battery counts as low (the emulator's light goes by the same)
+COLOURS = {'battery': '#aebac8', 'low': '#f8bf00', 'charging': '#31c778'}       # of the battery line and the light
 _ID = re.compile(r'vid(?:_|&\w{4})([0-9a-f]{4})[_&]+pid[_&]([0-9a-f]{4})', re.I)
 
 

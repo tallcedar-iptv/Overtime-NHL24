@@ -118,6 +118,8 @@
 .emu-zones { display: grid; grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 6px; }
 .emu-zone { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--text-2); }
 .emu-color { width: 44px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; }
+.emu-levels { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 8px; font-size: 13.5px; color: var(--text-2); }
+.emu-levels label, label.emu-levels { display: inline-flex; align-items: center; gap: 8px; }
 .emu-color:disabled { opacity: .4; cursor: default; }
 .emu-keys { display: flex; flex-direction: column; gap: 4px; }
 .emu-krow { display: grid; grid-template-columns: minmax(110px, 34%) minmax(0, 1fr); gap: 10px; align-items: center; }

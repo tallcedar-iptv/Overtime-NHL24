@@ -13,6 +13,7 @@ player's. No roster save is ever written by the Utah update.
 import re
 import os
 import shutil
+import threading
 import tempfile
 import time
 
@@ -59,13 +60,18 @@ def _stat_sig(path):
     return (s.st_mtime_ns, s.st_size)
 
 
-PAD_STATES = ('battery', 'low', 'charging')
+PAD_STATES = emuinput.LEVELS
 
 
 def pad_colours(prefs):
     kept = prefs.get('pad_colours')
     return {k: v for k, v in kept.items() if k in PAD_STATES and isinstance(v, str)
             and re.fullmatch('#[0-9a-fA-F]{6}', v)} if isinstance(kept, dict) else {}
+
+
+def pad_levels(prefs):
+    """The three colours of now: the player's, else the app's own."""
+    return {**padbattery.COLOURS, **pad_colours(prefs)}
 
 
 class SetupCtl(Part):
@@ -85,6 +91,7 @@ class SetupCtl(Part):
         self.game = launch.Game(ctl)
         self._gpu = None
         self._looked = None
+        self._light = threading.Lock()  # one write of the controller light's colours at a time: each takes the newest
         self._utah_auto_tried = False
         self._utah_bundle_problem = ''  # why the bundled textures cannot be used, told once
         self._utah_colours_tried = ''  # game root the automatic colour step already tried this session
@@ -154,7 +161,7 @@ class SetupCtl(Part):
                           for b in c.builds.all()],
                'current': now.id if now else None, 'busy': bool(c.busy), 'running': running, 'ram': ram,
                'ram_low': low and not running, 'gpu': self.gpu()['name'], 'perf': launch.perf_settings(c.prefs),
-               'pad_colours': pad_colours(c.prefs),
+               'pad_colours': pad_colours(c.prefs), 'pad_defaults': padbattery.COLOURS, 'pad_low': padbattery.LOW,
                'perf_env': [f'{k}={v}' for k, v in launch.perf.launch_env({'fps': True}).items()],
                'build': None, 'card': None, 'problems': [], 'vram': None,
                'get': [{'id': ident, 'name': builds.LABELS[ident], 'about': builds.ABOUT[ident],
@@ -485,15 +492,29 @@ class SetupCtl(Part):
             return []
 
     def pad_colour(self, state, colour):
-        """The colour of the battery line in one state ('battery', 'low', 'charging'); '' for the app's own."""
+        """The colour of the battery line in one state ('battery', 'low', 'charging'); '' for the app's own. The light on the
+        controller takes it too where it follows the battery."""
         if state not in PAD_STATES or not isinstance(colour, str) or not re.fullmatch('(#[0-9a-fA-F]{6})?', colour):
             return {'error': 'There is no such colour.'}
         self.ctl.remember_update('pad_colours', lambda now: {**pad_colours({'pad_colours': now}), state: colour})
+        self._recolour()
         self.ctl.changed('setup')
+
+    def _recolour(self):
+        """The battery line's colours into the light of the build in use, when that follows the battery. While the game runs
+        nothing is written: Play does it again before the next start."""
+        try:
+            with self._light:
+                build = self._now()
+                written = emuinput.recolour(build, pad_levels(self.ctl.prefs))
+            if written:
+                self._saved(build, "the controller light has the battery line's colours")
+        except (OSError, ValueError) as err:
+            self.ctl.host.log(f'The controller light keeps its colours for now: {err}')
 
     def input(self, kind):
         try:
-            return emuinput.view(self._now(), kind)
+            return emuinput.view(self._now(), kind, pad_levels(self.ctl.prefs))
         except ValueError as err:
             return {'error': str(err)}
 
@@ -503,6 +524,9 @@ class SetupCtl(Part):
             emuinput.save(build, kind, model, rev)
         except ValueError as err:
             return {'error': str(err), 'changed': isinstance(err, configfile.ChangedError)}
+        levels = model['color'].get('levels') if kind == 'pad' else None
+        if levels and levels != pad_levels(self.ctl.prefs):         # picked in this window: the battery line has them too
+            self.ctl.remember_update('pad_colours', lambda now: {k: v for k, v in levels.items() if v != padbattery.COLOURS[k]})
         self._saved(build, 'controller bindings saved' if kind == 'pad' else 'keyboard bindings saved')
         return self.input(kind)
 
@@ -1521,6 +1545,7 @@ class SetupCtl(Part):
         c = self.ctl
         try:
             with c.working('Starting NHL 24...'):
+                self._recolour()
                 self.game.start(self._now())
         except (launch.LaunchError, ValueError, RuntimeError) as err:       # RuntimeError: controller.Busy
             c.changed('app', 'setup')
