@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.33**. Every version is on the
+Current version: **0.1.34**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -111,7 +111,7 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 - It checks file sizes and SHA-256 hashes, needs the game closed, and never runs `CIMS-Mod-Installer.exe`.
 
 ### Suite
-The Suite has eight pages along the top: Game, Settings, Textures, Center Ice, Scorebug, Teams & DB, Mods & restore and Package.
+The Suite has nine pages along the top: Game, Settings, Textures, Center Ice, Scorebug, Teams & DB, Tuner, Mods & restore and Package.
 
 ![Game page](docs/screenshots/suite-game.png)
 
@@ -234,6 +234,19 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.1.34
+
+- **Jerseys from a mod package in your roster.** Every roster keeps its own jersey list. **Patch**, **Use the game's jerseys**
+  brings it up to date with the installed game.
+- **Tuner page in the Suite:** change the game's own gameplay settings, within the game's own ranges, without changing a
+  game file. New, and not checked in play yet.
+- **Center ice logos show for every team.** For eleven teams the game uses the 1.60 update's copy, which Overtime did not write.
+- **Put my edits back:** after a mod install or Revert took your logos, scorebug or Utah colours off, one button puts them back.
+- **Rights on the Roster tab:** a drafted player on a junior club shows which NHL club holds him.
+- **The controller's light can follow its battery,** and the Roster search box no longer drops letters.
+- **Emulator 1.1.3,** which the Tuner and the light need. The update button in the app does not replace the emulator: see
+  Updating.
 
 ## What's new in 0.1.33
 

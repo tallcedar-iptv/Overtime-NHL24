@@ -284,12 +284,12 @@ index 1c8516a7..00000000
 -} // namespace Example
 -```
 diff --git a/README.md b/README.md
-index 5541a0a8..56da1a8a 100644
+index 5541a0a8..9d7e7458 100644
 --- a/README.md
 +++ b/README.md
-@@ -1,411 +1,80 @@
+@@ -1,411 +1,82 @@
 -# NHL24 PC
-+# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.2)
++# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.3)
  
 -**NHL 24 (PS4, CUSA37933 / CUSA37934) running natively on Windows and Linux x86-64** – a single-game fork of the
 -[shadPS4](https://github.com/shadps4-emu/shadPS4) emulator, tuned and fixed for one title, with a launcher
@@ -341,7 +341,10 @@ index 5541a0a8..56da1a8a 100644
 -The PS4 is an x86-64 machine. NHL 24's executable (`eboot.bin`) and its modules are ordinary AMD64 code,
 -so this port **does not emulate a CPU**: the game code is loaded into the process and executed by your
 -CPU directly, at native speed. What the emulator provides is everything around it:
--
++| **HajDEO/nhl24pc `v0.9.5`** | the newer stable base |
++| **VRAM reclaim memory fix** | stops VRAM creeping over 2–3 full-game sessions |
++| **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
+ 
 -- **HLE of the PS4 operating system** – kernel calls, threads, memory, files, audio (AJM), pads, video
 -  output, trophies, saves… are implemented as native host code (shadPS4's "libraries"). NHL 24 needs
 -  about 91 % of its imports resolved by HLE; the rest comes from the game's own modules.
@@ -362,12 +365,10 @@ index 5541a0a8..56da1a8a 100644
 -  fullscreen, vsync, sharpening, language, controls, all controllers as player 1) and starts the game.
 -  Linux uses the Python CLI and optional Tk launcher in `docs/linux/`, which call the same extractor
 -  of the native `nhl24` executable.
-+| **HajDEO/nhl24pc `v0.9.5`** | the newer stable base |
-+| **VRAM reclaim memory fix** | stops VRAM creeping over 2–3 full-game sessions |
-+| **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
++**Current build:** `NHL24 PC v1.1.3`, included with Overtime NHL 24 from `v0.1.34`. The emulator has its own version series, separate from the Overtime app versions.
  
 -## What's new in v0.9.5
-+**Current build:** `NHL24 PC v1.1.2`, included with Overtime NHL 24 from `v0.1.33`. The emulator has its own version series, separate from the Overtime app versions.
++**New in v1.1.3:** the emulator also reads `user\patches\nhl24.overtime.xml`, the file the Tuner in Overtime writes; without it nothing changes. The light on the controller can follow its battery (`battery_controller_color` in the input settings, off by default).
  
 -- **NHL24 PC now runs natively on Linux.** The release has a Linux build next to the Windows one: a
 -  one-file **AppImage** that carries the emulator, the launcher and everything they need, and a
@@ -416,7 +417,7 @@ index 5541a0a8..56da1a8a 100644
 +The `release\` folder contains the Windows build for download:
  
 -## What's new in v0.9.3c
-+- `nhl24.exe` — **NHL24 PC v1.1.2**, 61,074,432 bytes, SHA-256 `d537a9c838a1e7f1a9abe3cbcf96e005e9a9b33c5d73d754b0e2eb52cb03f5b6` (FileVersion 1.1.2.0)
++- `nhl24.exe` — **NHL24 PC v1.1.3**, 61,087,232 bytes, SHA-256 `dacd2cdfe31723a3d71986a2c0c6dff36596a11fb50caf451a07321b38617881` (FileVersion 1.1.3.0)
 +- `launcher.exe`, `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
 +- `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
 +- `LICENSE`, `LICENSES\`, `README.md`, `README.txt`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`
@@ -8416,7 +8417,7 @@ index 7cac76f1..ca0e8d27 100644
 +
  </Patch>
 diff --git a/launcher/Launcher.cs b/launcher/Launcher.cs
-index 4f1f77ae..b63a02fb 100644
+index 4f1f77ae..dd78d439 100644
 --- a/launcher/Launcher.cs
 +++ b/launcher/Launcher.cs
 @@ -63,12 +63,41 @@ namespace NhlPort
@@ -8492,7 +8493,7 @@ index 4f1f77ae..b63a02fb 100644
      public class LauncherForm : Form
      {
 -        const string FallbackVersion = "0.9.5";
-+        const string FallbackVersion = "1.1.2";
++        const string FallbackVersion = "1.1.3";
          string PortVersion = FallbackVersion; // taken from the version resource of nhl24.exe when present
          const string DefaultTitleId = "CUSA37933";
          static readonly string[] SupportedTitleIds = { "CUSA37933", "CUSA37934" };
@@ -9317,19 +9318,28 @@ index c0fecbac..97820092 100644
          while (it) {
              if (static_cast<s64>(tick) - static_cast<s64>(it->tick) < 0) {
 diff --git a/src/common/memory_patcher.cpp b/src/common/memory_patcher.cpp
-index ec0b346d..0bf82678 100644
+index ec0b346d..d67b8c5a 100644
 --- a/src/common/memory_patcher.cpp
 +++ b/src/common/memory_patcher.cpp
-@@ -2,6 +2,8 @@
+@@ -2,10 +2,17 @@
  // SPDX-License-Identifier: GPL-2.0-or-later
  
  #include <algorithm>
++#include <charconv>
 +#include <cstring>
++#include <optional>
++#include <string_view>
++#include <utility>
 +#include <vector>
  #include <codecvt>
  #include <fstream>
  #include <sstream>
-@@ -14,6 +16,26 @@
+ #include <string>
++#include <fmt/format.h>
+ #include <nlohmann/json.hpp>
+ #include <pugixml.hpp>
+ #include "common/elf_info.h"
+@@ -14,6 +21,26 @@
  #include "core/emulator_state.h"
  #include "core/file_format/psf.h"
  #include "memory_patcher.h"
@@ -9356,10 +9366,144 @@ index ec0b346d..0bf82678 100644
  
  namespace MemoryPatcher {
  
-@@ -220,6 +242,333 @@ void ApplyPatchesFromXML(std::filesystem::path path) {
+@@ -220,6 +247,467 @@ void ApplyPatchesFromXML(std::filesystem::path path) {
      }
  }
  
++// Reads a whole string as one hex number; no sign, space or other character is accepted.
++static std::optional<u64> ParseHex(std::string_view text) {
++    u64 value = 0;
++    const char* const end = text.data() + text.size();
++    const auto [ptr, ec] = std::from_chars(text.data(), end, value, 16);
++    if (text.empty() || ec != std::errc{} || ptr != end) {
++        return std::nullopt;
++    }
++    return value;
++}
++
++static std::optional<std::vector<u8>> ParseHexBytes(std::string_view text) {
++    if (text.empty() || text.size() % 2 != 0) {
++        return std::nullopt;
++    }
++    std::vector<u8> bytes;
++    bytes.reserve(text.size() / 2);
++    for (size_t i = 0; i < text.size(); i += 2) {
++        const auto byte = ParseHex(text.substr(i, 2));
++        if (!byte) {
++            return std::nullopt;
++        }
++        bytes.push_back(static_cast<u8>(*byte));
++    }
++    return bytes;
++}
++
++// Applies the patch file the Overtime app writes (nhl24.overtime.xml). It has the layout of
++// nhl24.xml, but a program makes it for one exact eboot, so it is read strictly: only Type="bytes"
++// lines, and Expect="<hex>" on a line (optional) is what must be at the address before anything is
++// written. An entry is applied whole or not at all.
++static void ApplyOvertimePatches(const std::filesystem::path& path) {
++    constexpr u64 AddressBase = 0x400000;
++
++    std::error_code ec;
++    if (!std::filesystem::is_regular_file(path, ec)) {
++        return;
++    }
++
++    pugi::xml_document doc;
++    const pugi::xml_parse_result result = doc.load_file(path.c_str());
++    if (!result) {
++        LOG_ERROR(Loader, "Overtime patches: nhl24.overtime.xml could not be read ({}), ignored",
++                  result.description());
++        return;
++    }
++
++    // The image has unmapped gaps between its segments, so an address inside it is not enough.
++    std::vector<std::pair<VAddr, u64>> ranges;
++    Core::Memory::Instance()->ForEachReadableRange(
++        [&](VAddr base, u64 size) { ranges.emplace_back(base, size); });
++    const auto is_in_image = [&](u64 offset, u64 size) {
++        if (offset > g_eboot_image_size || size > g_eboot_image_size - offset) {
++            return false;
++        }
++        const VAddr address = g_eboot_address + offset;
++        return std::ranges::any_of(ranges, [&](const auto& range) {
++            return address >= range.first && address + size <= range.first + range.second;
++        });
++    };
++
++    struct Write {
++        u64 offset;
++        std::vector<u8> value;
++    };
++    const std::string_view app_version =
++        Common::Singleton<PSF>::Instance()->GetString("APP_VER").value_or("Unknown version");
++
++    // Fills `writes` and returns an empty string, or returns why the entry cannot be applied.
++    const auto check_entry = [&](const pugi::xml_node& entry,
++                                 std::vector<Write>& writes) -> std::string {
++        const std::string_view entry_version = entry.attribute("AppVer").value();
++        const std::string_view entry_elf = entry.attribute("AppElf").value();
++        if (entry_version != app_version) {
++            return fmt::format("it is for game version {}, not {}", entry_version, app_version);
++        }
++        if (entry_elf != g_eboot_name) {
++            return fmt::format("it is for {}, not {}", entry_elf, g_eboot_name);
++        }
++        for (const pugi::xml_node& line : entry.child("PatchList").children()) {
++            const std::string_view address_text = line.attribute("Address").value();
++            if (std::string_view{line.name()} != "Line" ||
++                std::string_view{line.attribute("Type").value()} != "bytes") {
++                return fmt::format("the line at \"{}\" is not a Line of Type bytes", address_text);
++            }
++            std::string_view digits = address_text;
++            if (digits.starts_with("0x") || digits.starts_with("0X")) {
++                digits.remove_prefix(2);
++            }
++            const auto address = ParseHex(digits);
++            auto value = ParseHexBytes(line.attribute("Value").value());
++            if (!address || !value) {
++                return fmt::format("the address or value of the line at \"{}\" is not hex",
++                                   address_text);
++            }
++            if (*address < AddressBase || !is_in_image(*address - AddressBase, value->size())) {
++                return fmt::format("{} is outside the loaded game", address_text);
++            }
++            const u64 offset = *address - AddressBase;
++            if (const pugi::xml_attribute expect_text = line.attribute("Expect")) {
++                const auto expect = ParseHexBytes(expect_text.value());
++                if (!expect) {
++                    return fmt::format("Expect of the line at \"{}\" is not hex", address_text);
++                }
++                if (!is_in_image(offset, expect->size()) ||
++                    std::memcmp(reinterpret_cast<const void*>(g_eboot_address + offset),
++                                expect->data(), expect->size()) != 0) {
++                    return fmt::format("the bytes at {} are not the expected ones", address_text);
++                }
++            }
++            writes.push_back({offset, std::move(*value)});
++        }
++        return writes.empty() ? "it has no lines" : "";
++    };
++
++    for (const pugi::xml_node& entry : doc.child("Patch").children("Metadata")) {
++        if (std::string_view{entry.attribute("isEnabled").value()} != "true") {
++            continue;
++        }
++        const std::string_view name = entry.attribute("Name").value();
++        std::vector<Write> writes;
++        const std::string problem = check_entry(entry, writes);
++        if (!problem.empty()) {
++            LOG_ERROR(Loader, "Overtime patch skipped: {}: {}", name, problem);
++            continue;
++        }
++        for (const Write& write : writes) {
++            std::memcpy(reinterpret_cast<void*>(g_eboot_address + write.offset),
++                        write.value.data(), write.value.size());
++        }
++        LOG_INFO(Loader, "Overtime patch applied: {}: {} lines", name, writes.size());
++    }
++}
++
 +typedef void (PS4_SYSV_ABI *UIInsertFn)(void* map, const char* key, const char* val);
 +static UIInsertFn s_orig_ui_insert = nullptr;
 +
@@ -9690,10 +9834,11 @@ index ec0b346d..0bf82678 100644
  void OnGameLoaded() {
      std::filesystem::path patch_dir = Common::FS::GetUserPath(Common::FS::PathType::PatchesDir);
      if (!patch_file.empty()) {
-@@ -273,6 +622,9 @@ void OnGameLoaded() {
+@@ -273,6 +761,10 @@ void OnGameLoaded() {
          }
      }
      ApplyPendingPatches();
++    ApplyOvertimePatches(patch_dir / "nhl24.overtime.xml");
 +    InstallUtahBrandingHook();
 +    ScanAndPatchUtahUniforms();
 +    StartUtahUniformMonitor();
@@ -9701,7 +9846,7 @@ index ec0b346d..0bf82678 100644
  
  void AddPatchToQueue(const patchInfo& patchToAdd) {
 diff --git a/src/common/port_version.h b/src/common/port_version.h
-index 2980f003..2beaaabb 100644
+index 2980f003..8f32233b 100644
 --- a/src/common/port_version.h
 +++ b/src/common/port_version.h
 @@ -4,8 +4,10 @@
@@ -9716,8 +9861,8 @@ index 2980f003..2beaaabb 100644
 +// Must stay numeric X.Y.Z[a-z]* (CMakeLists.txt regex parses this line for the version resource).
 +#define NHLPORT_VERSION_MAJOR 1
 +#define NHLPORT_VERSION_MINOR 1
-+#define NHLPORT_VERSION_PATCH 2
-+#define NHLPORT_VERSION "1.1.2"
++#define NHLPORT_VERSION_PATCH 3
++#define NHLPORT_VERSION "1.1.3"
  #define NHLPORT_TITLE "NHL24 PC v" NHLPORT_VERSION
 diff --git a/src/common/thread.cpp b/src/common/thread.cpp
 index b6d0942b..433f02c9 100644
@@ -11159,8 +11304,181 @@ index f824b277..df448cff 100644
  
      auto guest_eboot_path = "/app0/" + eboot_name.generic_string();
  
+diff --git a/src/input/controller.cpp b/src/input/controller.cpp
+index f68b7250..beaa9672 100644
+--- a/src/input/controller.cpp
++++ b/src/input/controller.cpp
+@@ -155,7 +155,9 @@ void GameController::SetTouchpadState(int touch_index, bool touch_down, float x,
+ void GameController::ConnectController(SDL_Gamepad* pad) {
+     std::lock_guard lock{m_state_mutex};
+     m_sdl_gamepad = pad;
+-    if (override_colour) {
++    if (m_follows_battery) {
++        UpdateBatteryLight(true);
++    } else if (override_colour) {
+         SetLightBarRGB({});
+     }
+     m_states_queue.Clear();
+@@ -216,6 +218,19 @@ void GameController::PushStateLocked(u64 timestamp) {
+ }
+ 
+ void GameController::SetLightBarRGB(u8 const r, u8 const g, u8 const b) {
++    if (m_follows_battery) {
++        std::lock_guard lock{m_battery_mutex};
++        if (m_battery_colours) {
++            if (!override_colour) {
++                colour = {r, g, b}; // what the game reads back, and the light once this is off
++            }
++            if (m_sdl_gamepad != nullptr) {
++                SDL_SetGamepadLED(m_sdl_gamepad, m_battery_light.r, m_battery_light.g,
++                                  m_battery_light.b);
++            }
++            return;
++        }
++    }
+     if (override_colour.has_value()) {
+         if (m_sdl_gamepad) {
+             SDL_SetGamepadLED(m_sdl_gamepad, override_colour->r, override_colour->g,
+@@ -238,13 +253,72 @@ Colour GameController::GetLightBarRGB() {
+ }
+ 
+ void GameController::PollLightColour() {
++    if (m_follows_battery) {
++        return;
++    }
+     if (m_sdl_gamepad != nullptr) {
+         SDL_SetGamepadLED(m_sdl_gamepad, colour.r, colour.g, colour.b);
+     }
+ }
+ 
++void GameController::SetBatteryColours(const std::optional<BatteryColours>& colours) {
++    {
++        std::lock_guard lock{m_battery_mutex};
++        const bool was_on = m_battery_colours.has_value();
++        m_battery_colours = colours;
++        m_follows_battery = colours.has_value();
++        if (!colours) {
++            // Give the light back. Black means that no colour was ever set.
++            const Colour previous = override_colour.value_or(colour);
++            if (was_on && m_sdl_gamepad != nullptr && previous != Colour{}) {
++                SDL_SetGamepadLED(m_sdl_gamepad, previous.r, previous.g, previous.b);
++            }
++            return;
++        }
++        m_battery_light = colours->on_battery;
++    }
++    UpdateBatteryLight(true);
++}
++
++void GameController::PollBattery() {
++    static constexpr u64 IntervalMs = 10'000;
++    if (!m_follows_battery) {
++        return;
++    }
++    const u64 now = SDL_GetTicks();
++    if (now < m_battery_read_ms + IntervalMs) {
++        return;
++    }
++    m_battery_read_ms = now;
++    // Gamepads are opened and closed on the main thread, so the handle is only safe to use there.
++    SDL_RunOnMainThread(
++        [](void* userdata) { static_cast<GameController*>(userdata)->UpdateBatteryLight(false); },
++        this, false);
++}
++
++void GameController::UpdateBatteryLight(bool force) {
++    std::lock_guard lock{m_battery_mutex};
++    if (!m_battery_colours || m_sdl_gamepad == nullptr) {
++        return;
++    }
++    m_battery_read_ms = SDL_GetTicks();
++    int percent = -1;
++    const SDL_PowerState state = SDL_GetGamepadPowerInfo(m_sdl_gamepad, &percent);
++    Colour light = m_battery_colours->on_battery;
++    if (state == SDL_POWERSTATE_CHARGING || state == SDL_POWERSTATE_CHARGED) {
++        light = m_battery_colours->charging;
++    } else if (state == SDL_POWERSTATE_ON_BATTERY && percent >= 0 && percent <= 20) {
++        light = m_battery_colours->low;
++    }
++    if (force || light != m_battery_light) {
++        m_battery_light = light;
++        SDL_SetGamepadLED(m_sdl_gamepad, light.r, light.g, light.b);
++    }
++}
++
+ void GameControllers::ResetLightbarColors() {
+     for (auto& c : controllers) {
++        c->SetBatteryColours(std::nullopt);
+         auto const* u = UserManagement.GetUserByID(c->user_id);
+         if (!u || !c->m_sdl_gamepad) {
+             continue;
+diff --git a/src/input/controller.h b/src/input/controller.h
+index 0ea5e09b..3e278e2b 100644
+--- a/src/input/controller.h
++++ b/src/input/controller.h
+@@ -4,6 +4,7 @@
+ #pragma once
+ 
+ #include <array>
++#include <atomic>
+ #include <mutex>
+ #include <optional>
+ #include <utility>
+@@ -39,6 +40,15 @@ struct TouchpadEntry {
+ 
+ struct Colour {
+     u8 r, g, b;
++
++    bool operator==(const Colour&) const = default;
++};
++
++/// Light colours that show the battery of the controller (battery_controller_color).
++struct BatteryColours {
++    Colour on_battery;
++    Colour low;      // 20 percent or less
++    Colour charging; // or full
+ };
+ static constexpr Input::Colour g_user_colours[4]{
+     {0, 0, 255},   // blue
+@@ -105,6 +115,11 @@ public:
+     void SetLightBarRGB(Colour const c);
+     Colour GetLightBarRGB();
+     void PollLightColour();
++    /// Makes the light follow the battery, or not when empty. While it does, neither the game nor
++    /// the override colour changes the light.
++    void SetBatteryColours(const std::optional<BatteryColours>& colours);
++    /// Called on every pad poll; has the main thread read the battery every 10 seconds.
++    void PollBattery();
+     bool SetVibration(u8 smallMotor, u8 largeMotor);
+     void SetTouchpadState(int touchIndex, bool touchDown, float x, float y);
+ 
+@@ -116,13 +131,23 @@ private:
+     // m_state_mutex must be held by the caller.
+     void PushStateLocked(u64 timestamp = 0);
+     void UpdateOrientationLocked(u64 timestamp);
++    // Reads the battery and sets the light if its colour changed, or in any case with `force`.
++    void UpdateBatteryLight(bool force);
+ 
+     u8 m_next_touch_id{1};
+     u64 m_touch_down_timestamp{};
+     u64 m_last_orientation_update{};
+-    Colour colour;
++    Colour colour{};
+     std::optional<Colour> override_colour{};
+ 
++    // Guards m_battery_colours and m_battery_light. m_state_mutex may be held when it is taken, not
++    // the other way round.
++    std::mutex m_battery_mutex;
++    std::optional<BatteryColours> m_battery_colours{};
++    Colour m_battery_light{};
++    std::atomic<bool> m_follows_battery{false}; // m_battery_colours is set
++    std::atomic<u64> m_battery_read_ms{};
++
+     State m_state;
+ 
+     std::mutex m_state_mutex;
 diff --git a/src/input/input_handler.cpp b/src/input/input_handler.cpp
-index 874a0694..e0a1789e 100644
+index 874a0694..96d70738 100644
 --- a/src/input/input_handler.cpp
 +++ b/src/input/input_handler.cpp
 @@ -3,6 +3,7 @@
@@ -11171,7 +11489,63 @@ index 874a0694..e0a1789e 100644
  #include <fstream>
  #include <iostream>
  #include <list>
-@@ -690,6 +691,7 @@ void ToggleKeyInList(InputID input) {
+@@ -379,6 +380,8 @@ void ParseInputConfig(const std::string game_id = "") {
+     lefttrigger_deadzone = default_deadzone;
+     righttrigger_deadzone = default_deadzone;
+ 
++    std::array<std::optional<BatteryColours>, 4> battery_colours{};
++
+     int lineCount = 0;
+ 
+     std::ifstream config_stream(config_file);
+@@ -552,6 +555,36 @@ void ParseInputConfig(const std::string game_id = "") {
+             LOG_DEBUG(Input, "Parsed color settings: {} {} - {} {} {}",
+                       enable == "true" ? "override" : "no override", output_gamepad_id, *r, *b, *g);
+             return;
++        } else if (output_string == "battery_controller_color") {
++            // true|false, then r, g, b on battery, r, g, b low, r, g, b charging or full
++            std::stringstream ss(input_string);
++            std::string enable, value;
++            std::getline(ss, enable, ',');
++            std::vector<u8> v;
++            bool valid = enable == "true" || enable == "false";
++            while (std::getline(ss, value, ',')) {
++                const int number = parseInt(value).value_or(-1);
++                valid = valid && number >= 0 && number <= 255;
++                v.push_back(static_cast<u8>(number));
++            }
++            if (!valid || v.size() != 9 || output_gamepad_id == 0 ||
++                output_gamepad_id < -1 || output_gamepad_id > 4) {
++                LOG_WARNING(Input, "Invalid battery colors at line {}: \"{}\", skipping line.",
++                            lineCount, line);
++                return;
++            }
++            std::optional<BatteryColours> colours;
++            if (enable == "true") {
++                colours = BatteryColours{
++                    {v[0], v[1], v[2]}, {v[3], v[4], v[5]}, {v[6], v[7], v[8]}};
++            }
++            // Every controller, unless the line names one.
++            if (output_gamepad_id == -1) {
++                battery_colours.fill(colours);
++            } else {
++                battery_colours[output_gamepad_id - 1] = colours;
++            }
++            return;
+         }
+ 
+         // normal cases
+@@ -611,6 +644,9 @@ void ParseInputConfig(const std::string game_id = "") {
+         ProcessLine();
+     }
+     config_stream.close();
++    for (size_t i = 0; i < battery_colours.size(); i++) {
++        ControllerOutput::controllers[i]->SetBatteryColours(battery_colours[i]);
++    }
+     std::sort(connections.begin(), connections.end());
+     for (auto& c : connections) {
+         LOG_DEBUG(Input, "Binding: {} : {}", c.output->ToString(), c.binding.ToString());
+@@ -690,6 +726,7 @@ void ToggleKeyInList(InputID input) {
  void ControllerOutput::ResetUpdate() {
      state_changed = false;
      new_button_state = false;
@@ -11179,7 +11553,7 @@ index 874a0694..e0a1789e 100644
      *new_param = 0; // bruh
  }
  void ControllerOutput::AddUpdate(InputEvent event) {
-@@ -714,6 +716,7 @@ void ControllerOutput::AddUpdate(InputEvent event) {
+@@ -714,6 +751,7 @@ void ControllerOutput::AddUpdate(InputEvent event) {
          }
  
      } else if (axis != SDL_GAMEPAD_AXIS_INVALID) {
@@ -11187,7 +11561,7 @@ index 874a0694..e0a1789e 100644
          *new_param = (event.active ? event.axis_value : 0) + *new_param;
      }
  }
-@@ -733,6 +736,16 @@ void ControllerOutput::FinalizeUpdate(u8 gamepad_index) {
+@@ -733,6 +771,16 @@ void ControllerOutput::FinalizeUpdate(u8 gamepad_index) {
      }
      old_button_state = new_button_state;
      old_param = *new_param;
@@ -11204,7 +11578,7 @@ index 874a0694..e0a1789e 100644
      GameController* controller;
      if (gamepad_index < 5)
          controller = controllers[gamepad_index];
-@@ -860,18 +873,18 @@ void ControllerOutput::FinalizeUpdate(u8 gamepad_index) {
+@@ -860,18 +908,18 @@ void ControllerOutput::FinalizeUpdate(u8 gamepad_index) {
              break;
          case Axis::TriggerLeft:
              ApplyDeadzone(new_param, lefttrigger_deadzone[gamepad_index]);
@@ -11332,7 +11706,7 @@ index 781469e4..69ea9f21 100644
      }
  
 diff --git a/src/sdl_window.cpp b/src/sdl_window.cpp
-index de13061a..d710280f 100644
+index de13061a..13b51611 100644
 --- a/src/sdl_window.cpp
 +++ b/src/sdl_window.cpp
 @@ -17,6 +17,8 @@
@@ -11352,7 +11726,15 @@ index de13061a..d710280f 100644
  #include "core/debug_state.h"
  #include "core/devtools/layer.h"
  #include "core/emulator_settings.h"
-@@ -358,6 +361,41 @@ void WindowSDL::WaitEvent() {
+@@ -98,6 +101,7 @@ static Uint32 SDLCALL PollControllers(void* userdata, SDL_TimerID timer_id, Uint
+     auto* controllers = reinterpret_cast<Input::GameControllers*>(userdata);
+     for (size_t i = 0; i < 4; ++i) {
+         (*controllers)[i]->PollState();
++        (*controllers)[i]->PollBattery();
+     }
+     return interval;
+ }
+@@ -358,6 +362,41 @@ void WindowSDL::WaitEvent() {
  }
  
  void WindowSDL::InitTimers() {

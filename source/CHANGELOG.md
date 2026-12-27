@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.1.34
+
+### Jerseys from a mod package
+- **Patch has "Use the game's jerseys".** Every roster keeps its own copy of the game's jersey list, so a roster saved before a
+  mod package did not offer its jerseys. The button copies the installed game's list into the open roster, as one step for
+  Undo. Players, ratings and lines stay as they are. After a Revert it takes the package's jerseys out again.
+
+### Suite
+- **New page: Tuner.** Search about 21,000 of the game's own gameplay settings (skating, shooting, passing, goalies, computer
+  players, physics and more), change them within the game's own ranges and press Apply. The next start of the game uses them.
+  Your game files are never changed, and Reset all takes everything back. A tuning can be saved as a small file and shared.
+  It needs emulator 1.1.3. No change has been seen in play yet.
+- **Center ice logos show for every team.** The 1.60 update has its own copy of eleven teams' logos: Winnipeg, Boston, Buffalo,
+  Calgary, Dallas, Florida, Los Angeles, Montreal, Philadelphia, San Jose and Vegas. Overtime wrote the older copy, which the
+  game does not use. Any other picture that the update also has is now read and written there too.
+
+### Mods
+- **Put my edits back.** When an install or a Revert takes your own edits off (center ice logos, scorebug, replaced pictures,
+  Utah colours), a note says which, and one button puts the ones you tick back on the new files. It stays until you answer.
+
+### Roster
+- **Who holds a prospect's rights** shows on the card and in the list, for example "Rights: Detroit". A drafted player who is
+  not signed sits on his junior or European club, so it looked as if the update had put him in the wrong place.
+- **The search box no longer drops or brings back letters** while you type.
+
+### Setup
+- **The light on the controller can follow its battery,** in the same three colours as the battery line: Setup, Controllers,
+  Lightbar. It needs emulator 1.1.3. Low now means 20 percent or less.
+
+### Tallcedar-native emulator 1.1.3
+- Reads the Tuner's file (`user\patches\nhl24.overtime.xml`) and can set the controller light by its battery. Without that file
+  and that setting it does what 1.1.2 did.
+- The update button in the app does not replace the emulator. Copy `emulator\dist\nhl24.exe` from the ZIP, or use the whole ZIP.
+
 ## 0.1.33
 
 ### Tallcedar-native emulator 1.1.2
