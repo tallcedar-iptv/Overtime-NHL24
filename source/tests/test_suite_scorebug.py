@@ -823,7 +823,7 @@ def test_ea_default_capture_restore_and_recovery(tmp_path):
 
 
 def test_bundled_style_movies_apply_to_game_legacy_movies(tmp_path):
-    from overtime_roster.app.suite_scorehold import hold
+    from overtime_roster.app.suite_scorehold import versions
     for sid in ('espn', 'prime'):
         root = _legacy_root(tmp_path, 'game-' + sid, {GAME_A: _stock_movie(), GAME_B: _stock_movie()})
         idx = suite_gen4b.build_index(root)
@@ -835,7 +835,7 @@ def test_bundled_style_movies_apply_to_game_legacy_movies(tmp_path):
                        backups_dir=str(tmp_path / ('backups-' + sid)), **_wk())
         assert res['style'] == sid and res['changed'] >= 1 and res['noop'] is False
         fresh = suite_gen4b.build_index(root)
-        expected = sb.write_settings(hold(movie), sb.settings_string(settings))      # hidden until the teams are there
+        expected = sb.write_settings(versions(movie)[-1], sb.settings_string(settings))      # with both repairs
         assert suite_legacy.read_legacy(root, fresh, GAME_A, oodle=None) == expected
         assert suite_legacy.read_legacy(root, fresh, GAME_B, oodle=None) == expected
         assert sb.read_game(root, fresh)['style'] == sid
