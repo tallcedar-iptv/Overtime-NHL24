@@ -200,7 +200,19 @@ function padText(p) {
   return 'Battery level not reported';
 }
 
-function PadRows() {
+const PAD_COLOURS = [['battery', 'On battery', '#aebac8'], ['low', 'Low (15% or less)', '#f8bf00'], ['charging', 'Charging or full', '#31c778']];
+const padState = (p) => (p.state === 'charging' || p.state === 'full' ? 'charging' : p.state === 'battery' ? (p.percent <= 15 ? 'low' : 'battery') : '');
+
+function PadRows({ colours }) {
+  const [pick, setPick] = useState(false);
+  const [draft, setDraft] = useState({});     // the colour being dragged: shown at once, saved when it rests
+  const rest = useRef({});
+  const choose = (k, v) => {
+    setDraft((d) => ({ ...d, [k]: v }));
+    clearTimeout(rest.current[k]);
+    rest.current[k] = setTimeout(() => call('setup_pad_colour', k, v), 300);
+  };
+  const reset = () => { Object.values(rest.current).forEach(clearTimeout); setDraft({}); PAD_COLOURS.forEach(([k]) => call('setup_pad_colour', k, '')); };
   const [pads, setPads] = useState([]);
   useEffect(() => {
     let here = true;
@@ -210,9 +222,15 @@ function PadRows() {
     window.addEventListener('focus', look);
     return () => { here = false; clearInterval(timer); window.removeEventListener('focus', look); };
   }, []);
-  return pads.map((p, i) => html`<div key=${i} class=${cls('su-state', 'su-pad', p.state === 'battery' && p.percent <= 15 && 'caution',
-      (p.state === 'charging' || p.state === 'full') && 'good')}>
-    <span class="su-st">${i ? '' : 'Battery'}</span><span>${p.name}${p.wireless ? ' (wireless)' : ''}: ${padText(p)}</span></div>`);
+  const own = (k) => draft[k] || colours[k] || (PAD_COLOURS.find((x) => x[0] === k) || [])[2];
+  if (!pads.length) return null;
+  return html`${pads.map((p, i) => html`<div key=${i} class="su-state su-pad"><span class="su-st">${i ? '' : 'Battery'}</span>
+      <span style=${{ color: own(padState(p)) }}>${p.name}${p.wireless ? ' (wireless)' : ''}: ${padText(p)}</span>
+      ${i === 0 && html`<${Button} small kind="ghost" onClick=${() => setPick(!pick)}>${pick ? 'Done' : 'Colours'}<//>`}</div>`)}
+    ${pick && html`<div class="su-state su-pad su-padpick"><span class="su-st"></span>
+      ${PAD_COLOURS.map(([k, label]) => html`<label key=${k}>${label}
+        <input type="color" class="emu-color" value=${own(k)} onChange=${(e) => choose(k, e.target.value)}/></label>`)}
+      <${Button} small kind="ghost" disabled=${!Object.keys({ ...colours, ...draft }).length} onClick=${reset}>Reset<//></div>`}`;
 }
 
 function BoostCard({ s }) {
@@ -242,7 +260,7 @@ function BoostCard({ s }) {
         <${Button} small disabled=${none} onClick=${() => setView('pad')}>${PAD_ICON}Controllers<//>
         <${Button} small disabled=${none} onClick=${() => setView('keys')}>${KEYS_ICON}Keyboard<//>
       </div>
-      <${PadRows}/>`}
+      <${PadRows} colours=${s.pad_colours || {}}/>`}
     </div>
     ${view === 'game' && html`<${GameSettings} onClose=${shut}/>`}
     ${view === 'pad' && html`<${Controllers} onClose=${shut}/>`}

@@ -65,7 +65,8 @@
   overflow: hidden; text-overflow: ellipsis; }
 .tab-setup .su-folder .field.path { min-width: 0; height: 28px; font-size: 13px; }
 
-.tab-setup .su-emu, .tab-setup .su-build, .tab-setup .su-res { flex-wrap: wrap; }
+.tab-setup .su-padpick label { display: inline-flex; align-items: center; gap: 6px; }
+.tab-setup .su-padpick, .tab-setup .su-emu, .tab-setup .su-build, .tab-setup .su-res { flex-wrap: wrap; }
 .tab-setup .su-pad .su-st, .tab-setup .su-emu .su-st, .tab-setup .su-build .su-st, .tab-setup .su-res .su-st { flex: 0 0 auto; width: 84px; }
 .tab-setup .su-every { margin-left: 6px; color: var(--text); }
 .tab-setup .su-buildpick { flex: 0 1 290px; }
