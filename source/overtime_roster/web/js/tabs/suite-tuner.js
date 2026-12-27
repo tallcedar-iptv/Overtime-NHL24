@@ -98,7 +98,8 @@ function Presets({ list, busy, onPick }) {
     <button type="button" class="cm-presethead" aria-expanded=${open} onClick=${() => setOpen(!open)}><b>${open ? '▾' : '▸'} Presets</b>
       <i>${on ? `${on} of ${list.length} on` : 'groups of settings that others have played with'}</i></button>
     ${open && html`<div class="cm-presetlist">${list.map((p) => html`<div key=${p.id} class=${cls('cm-preset', p.on && 'on')}>
-      <div><b>${p.name}</b><i>${p.about}</i><i class="by">From ${p.by} · ${p.count} ${p.count === 1 ? 'setting' : 'settings'}${p.left ? `, ${p.left} not in this game` : ''}</i></div>
+      <div><b>${p.name}</b><i>${p.about}</i><i class="by">From ${p.by} · ${p.count} ${p.count === 1 ? 'setting' : 'settings'}${p.left ? `, ${p.left} not in this game` : ''}${p.part ? ` · ${p.part} on` : ''}</i></div>
+      ${p.part > 0 && html`<${Button} small disabled=${busy} onClick=${() => onPick(p.id, false)} title="Takes this preset's settings off the page">Take out<//>`}
       <${Toggle} on=${p.on} label=${p.name} disabled=${busy || !p.count} onChange=${(v) => onPick(p.id, v)}/>
     </div>`)}</div>`}
   </div>`;

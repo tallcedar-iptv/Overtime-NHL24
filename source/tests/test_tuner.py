@@ -478,3 +478,24 @@ def test_the_presets_name_each_setting_once_and_who_played_with_it():
     codes = [c for p in tuner.tuner_presets.PRESETS for c in p[4]]
     assert len(codes) == len(set(codes)) and len({p[0] for p in tuner.tuner_presets.PRESETS}) == len(tuner.tuner_presets.PRESETS)
     assert all(p[1] and p[2] and p[3] and p[4] for p in tuner.tuner_presets.PRESETS)
+
+
+def test_a_preset_gives_the_players_own_numbers_back(page, build, monkeypatch):
+    ctl, api = page
+    monkeypatch.setattr(tuner.tuner_presets, 'PRESETS', (('a', 'A', 'Me', 'x', {'gSkateSpeedNarrow': 4, 'gPuckFrames': 7}),))
+    shown = lambda: {r['name']: r['value'] for r in api.suite_tuner_list({'changed': True})['rows']}
+    api.suite_tuner_set('gSkateSpeedNarrow', 6)
+    api.suite_tuner_preset('a', True)
+    assert shown() == {'gSkateSpeedNarrow': 4, 'gPuckFrames': 7} and '1 number of your own is replaced' in ctl.status['text']
+    api.suite_tuner_preset('a', False)
+    assert shown() == {'gSkateSpeedNarrow': 6} and 'Your own numbers are back' in ctl.status['text']
+    api.suite_tuner_preset('a', True)
+    api.suite_tuner_set('gPuckFrames', 9)
+    row = view(ctl)['presets'][0]
+    assert not row['on'] and row['part'] == 1
+    api.suite_tuner_preset('a', False)
+    assert shown() == {'gSkateSpeedNarrow': 6} and view(ctl)['presets'][0]['part'] == 0
+    api.suite_tuner_preset('a', True)
+    ctl.parts['tuner'].tuner._write({})             # what Reset all does once it is confirmed
+    api.suite_tuner_preset('a', False)
+    assert shown() == {}
