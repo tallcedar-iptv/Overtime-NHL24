@@ -3,7 +3,7 @@
 // changed, with the `rev` of the file they read: one changed outside the app meanwhile is loaded again, not written over.
 import { html, cls, useState, useEffect, useRef } from '../lib.js';
 import { call } from '../bridge.js';
-import { Button, Checkbox, Modal, Segmented, Select } from '../ui.js';
+import { Button, Checkbox, Modal, Select } from '../ui.js';
 
 // --- icons (Overtime's own) ----------------------------------------------------------------------------------------
 export const GEAR_ICON = html`<svg class="emu-ico" viewBox="0 0 20 20" aria-hidden="true"><path fill="none"
@@ -167,12 +167,13 @@ function Lightbar({ c, data, set }) {
     ...(data.light === 'yes' ? [{ value: 'battery', label: 'Follow the battery' }] : [])];
   const pick = (v) => set((n) => { n.on = v === 'own'; if (data.light === 'yes') n.battery = v === 'battery'; });
   return html`<section class="emu-group"><h4>Lightbar</h4>
-    <${Segmented} className="emu-light" options=${options} value=${how} onChange=${pick}/>
+    <div class="emu-map"><label class="emu-label">Light</label>
+      <${Select} className="emu-select emu-light" options=${options} value=${how} onChange=${pick}/></div>
     ${how === 'own' && html`<label class="emu-levels">Colour <input type="color" class="emu-color" value=${hex(c.rgb)} aria-label="Lightbar colour"
       onInput=${(e) => set((n) => { n.rgb = rgbOf(e.target.value); })}/></label>`}
     ${how === 'battery' && html`<div class="emu-levels">${padLevels(data.low).map(([k, label]) => html`<label key=${k}>${label}
         <input type="color" class="emu-color" value=${c.levels[k]} onInput=${(e) => set((n) => { n.levels[k] = e.target.value; })}/></label>`)}</div>
-      <p class="emu-small">While NHL 24 runs, the light on the controller shows how full it is. These are the colours of the battery line on Setup too: a change here changes both.</p>`}
+      <p class="emu-small">While NHL 24 runs, the light on the controller has the colour of its battery's state. The battery line on Setup uses the same three colours: a change here changes both.</p>`}
     ${data.light === 'later' && html`<p class="emu-small">From version 1.1.3 of this build on, the light can also follow the controller's battery.</p>`}
   </section>`;
 }

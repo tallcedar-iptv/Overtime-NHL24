@@ -553,6 +553,7 @@ select.field option { background: var(--panel); color: var(--text-soft); }
 
 /* --- Overtime's own edits came off (putback.js): a card on Mods, a line on the other tabs --- */
 .pb-card { flex: none; }
+.col > .pb-card ~ .card.grow { flex: 1 0 auto; }         /* the card under the notice keeps its height: the column scrolls */
 .pb-body { display: flex; flex-direction: column; gap: 8px; }
 .pb-lead { padding: 7px 10px; background: var(--tile); box-shadow: inset 3px 0 0 var(--caution); font-size: 14px; font-weight: 600;
   line-height: 1.4; }
