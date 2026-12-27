@@ -1204,3 +1204,18 @@ def test_cache_sidecar_skips_validate_only_when_it_matches(tmp_path):
     seen.clear()
     assert suite_common.read_cache_json(path, key='k', schema=1, validate=spy) is not None
     assert seen == [1]
+
+
+def test_a_name_in_the_update_and_the_base_game_is_the_updates(tmp_path):
+    """The game shows the update's picture. Reading and replacing the base copy changed nothing on the ice for 11 teams."""
+    import shutil
+    root, _info, _lay = _write_bundle_root(tmp_path, 'root', patch=False)
+    base = suite_gen4b.build_index(root)
+    assert not base['res']['res/one']['loc']['patch'] and not base['ebx']['ebx/one']['loc']['patch']
+    old_key = suite_gen4b.index_key(root)
+    _write_bundle_root(tmp_path, 'newer', patch=True, bundle_guid=G2, raw=b'the update')
+    shutil.copytree(tmp_path / 'newer' / 'game-UPDATE', root / 'game-UPDATE')
+    index = suite_gen4b.build_index(root)
+    for kind, name in (('res', 'res/one'), ('ebx', 'ebx/one')):
+        assert index[kind][name]['loc']['patch'] and index[kind][name]['bundle_id'].startswith('game-UPDATE\\Patch')
+    assert set(index['chunks']) >= {G1, G2} and len(index['bundles']) == 2 and suite_gen4b.index_key(root) != old_key
