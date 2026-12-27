@@ -131,22 +131,39 @@ def quick_status(folder):
             'wrong_size': wrong, 'extra': extra}
 
 
+def _is_bundle_file(path, item):
+    """True when `path` holds exactly the bundle's bytes for `item`."""
+    try:
+        return os.path.isfile(path) and os.path.getsize(path) == item['size'] and _sha256_file(path) == item['sha256']
+    except OSError:
+        return False
+
+
+def _keep_copy(source, backup):
+    tmp_b = backup + STAGED_SUFFIX
+    try:
+        shutil.copyfile(source, tmp_b)
+        durable.flush(tmp_b)
+        durable.replace(tmp_b, backup)
+    finally:
+        try:
+            os.remove(tmp_b)
+        except OSError:
+            pass
+
+
 def sync_folder(folder, entries_, backup_dir=None):
     """Copy/repair the bundle into `folder` atomically; returns added/repaired/unchanged/backed_up/extra lists.
 
     When `backup_dir` is given, a file that already exists with different bytes is copied there first so
-    restore_folder can put the player's previous file back."""
+    restore_folder can put the player's previous file back. When an older backup of that name is still there (the
+    player put their own file over the Utah one since), the older backup is kept beside it as `<name>.<sha>.older`, so
+    no file of the player's is ever lost."""
     os.makedirs(folder, exist_ok=True)
     added, repaired, unchanged, backed_up = [], [], [], []
     for item in entries_:
         dest = os.path.join(folder, item['name'])
-        same = False
-        try:
-            if os.path.isfile(dest) and os.path.getsize(dest) == item['size']:
-                same = _sha256_file(dest) == item['sha256']
-        except OSError:
-            same = False
-        if same:
+        if _is_bundle_file(dest, item):
             unchanged.append(item['name'])
             continue
         existed = os.path.exists(dest)
@@ -154,17 +171,16 @@ def sync_folder(folder, entries_, backup_dir=None):
             os.makedirs(backup_dir, exist_ok=True)
             backup = os.path.join(backup_dir, item['name'])
             if not os.path.isfile(backup):
-                tmp_b = backup + STAGED_SUFFIX
-                try:
-                    shutil.copyfile(dest, tmp_b)
-                    durable.flush(tmp_b)
-                    durable.replace(tmp_b, backup)
+                _keep_copy(dest, backup)
+                backed_up.append(item['name'])
+            else:
+                old = _sha256_file(backup)
+                if old != _sha256_file(dest):
+                    older = os.path.join(backup_dir, f"{item['name']}.{old[:16]}.older")
+                    if not os.path.isfile(older):
+                        _keep_copy(backup, older)
+                    _keep_copy(dest, backup)
                     backed_up.append(item['name'])
-                finally:
-                    try:
-                        os.remove(tmp_b)
-                    except OSError:
-                        pass
         staged = dest + STAGED_SUFFIX
         try:
             shutil.copyfile(item['path'], staged)
@@ -191,12 +207,19 @@ def sync_folder(folder, entries_, backup_dir=None):
 
 
 def restore_folder(folder, entries_, backup_dir=None):
-    """Undo a Utah bundle copy: restore backed-up originals and remove bundle files that Overtime wrote."""
+    """Undo a Utah bundle copy: restore backed-up originals and remove bundle files that Overtime wrote.
+
+    Only a file that is still the bundle's own (or is gone) is undone: a file the player put over the Utah one since
+    stays, and so does its backup, for a later Restore. A backup that was put back is used up and goes, so the next
+    Apply backs up whatever is there then."""
     restored, removed, skipped = [], [], []
     for item in entries_:
         dest = os.path.join(folder, item['name'])
         backup = os.path.join(backup_dir, item['name']) if backup_dir else ''
         if backup and os.path.isfile(backup):
+            if os.path.lexists(dest) and not _is_bundle_file(dest, item):
+                skipped.append(item['name'])
+                continue
             staged = dest + STAGED_SUFFIX
             try:
                 shutil.copyfile(backup, staged)
@@ -207,6 +230,10 @@ def restore_folder(folder, entries_, backup_dir=None):
                     os.remove(staged)
                 except OSError:
                     pass
+            try:
+                os.remove(backup)
+            except OSError:
+                pass
             restored.append(item['name'])
             continue
         try:

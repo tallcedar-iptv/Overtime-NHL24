@@ -53,6 +53,56 @@ def test_bundle_sync_backup_and_restore(tmp_path, monkeypatch):
     assert (target / 'extra.dds').read_bytes() == b'extra'
 
 
+def _one_file_bundle(tmp_path, monkeypatch):
+    bundle = tmp_path / 'bundle'
+    sha = make_bundle(bundle, {'a.dds': b'dds a'})
+    monkeypatch.setattr(utah_bundle, 'DIR', str(bundle))
+    monkeypatch.setattr(utah_bundle, 'MANIFEST_SHA256', sha)
+    target, backup = tmp_path / 'override', tmp_path / 'backup'
+    target.mkdir()
+    return utah_bundle.entries(verify_hashes=True), target, backup
+
+
+def test_restore_keeps_a_file_put_in_after_the_utah_one(tmp_path, monkeypatch):
+    """The player (or a texture tool) replaced the Utah file after the update: Restore must not put an older file over it."""
+    entries, target, backup = _one_file_bundle(tmp_path, monkeypatch)
+    (target / 'a.dds').write_bytes(b'first a')
+    utah_bundle.sync_folder(str(target), entries, backup_dir=str(backup))
+    (target / 'a.dds').write_bytes(b'newer a')
+    restored = utah_bundle.restore_folder(str(target), entries, backup_dir=str(backup))
+    assert (target / 'a.dds').read_bytes() == b'newer a'
+    assert restored['skipped'] == ['a.dds'] and restored['restored'] == []
+    assert (backup / 'a.dds').read_bytes() == b'first a'        # kept for a later Restore
+
+
+def test_apply_after_restore_backs_up_the_newer_file(tmp_path, monkeypatch):
+    """Apply, Restore, a new file of the player's, Apply again: that new file is what a second Restore brings back."""
+    entries, target, backup = _one_file_bundle(tmp_path, monkeypatch)
+    (target / 'a.dds').write_bytes(b'first a')
+    utah_bundle.sync_folder(str(target), entries, backup_dir=str(backup))
+    utah_bundle.restore_folder(str(target), entries, backup_dir=str(backup))
+    assert (target / 'a.dds').read_bytes() == b'first a'
+    (target / 'a.dds').write_bytes(b'newer a')
+    stats = utah_bundle.sync_folder(str(target), entries, backup_dir=str(backup))
+    assert stats['backed_up'] == ['a.dds'] and (target / 'a.dds').read_bytes() == b'dds a'
+    utah_bundle.restore_folder(str(target), entries, backup_dir=str(backup))
+    assert (target / 'a.dds').read_bytes() == b'newer a'
+
+
+def test_apply_over_a_replaced_utah_file_loses_no_bytes(tmp_path, monkeypatch):
+    """Apply, the player's own file over the Utah one, Apply again: neither of the player's files is lost."""
+    entries, target, backup = _one_file_bundle(tmp_path, monkeypatch)
+    (target / 'a.dds').write_bytes(b'first a')
+    utah_bundle.sync_folder(str(target), entries, backup_dir=str(backup))
+    (target / 'a.dds').write_bytes(b'newer a')
+    stats = utah_bundle.sync_folder(str(target), entries, backup_dir=str(backup))
+    assert stats['backed_up'] == ['a.dds'] and (target / 'a.dds').read_bytes() == b'dds a'
+    kept = sorted(p.read_bytes() for p in backup.iterdir() if p.is_file())
+    assert kept == [b'first a', b'newer a']
+    utah_bundle.restore_folder(str(target), entries, backup_dir=str(backup))
+    assert (target / 'a.dds').read_bytes() == b'newer a'
+
+
 def test_bundle_quick_status_and_damage_refusals(tmp_path, monkeypatch):
     bundle = tmp_path / 'bundle'
     sha = make_bundle(bundle, {'a.dds': b'dds a', 'b.dds': b'dds b'})
