@@ -39,6 +39,7 @@ BASE_CALLS = {
     'suite_centerice_path', 'suite_centerice_build', 'suite_centerice_export', 'suite_centerice_apply',
     'suite_centerice_verify', 'suite_centerice_undo',
     'suite_jerseys_read', 'suite_jerseys_team', 'suite_jerseys_tick', 'suite_jerseys_add',
+    'suite_jerseys_pick', 'suite_jerseys_give', 'suite_jerseys_remove', 'suite_jerseys_export', 'suite_jerseys_replace', 'suite_jerseys_restore',
 }
 UPDATE_CALLS = {'suite_update_pick', 'suite_update_check', 'suite_update_apply', 'suite_update_rollback'}
 ONLINE_BANNED = re.compile('puck ?' 'peak|shad' 'net|lob' 'by|multi' 'player|face' 'off|blue' 'line|dis' 'cord|cof' 'fee', re.I)
@@ -87,7 +88,7 @@ def test_registry_part_slices_and_calls():
     assert all(slices.get(name) == 'suite' for name in cls.SLICES)
     assert set(cls.CALLS) == BASE_CALLS | UPDATE_CALLS
     assert all(name.startswith('suite_') for name in cls.CALLS)
-    assert len(cls.CALLS) == 65
+    assert len(cls.CALLS) == 71
     assert 'suite_pkg_install' not in cls.CALLS and 'suite_pkg_revert' not in cls.CALLS
     pages = {p['id']: p['slice'] for p in suite_ctl.PAGES}
     assert pages == {'game': 'suite', 'settings': 'suite', 'textures': 'suite_textures',

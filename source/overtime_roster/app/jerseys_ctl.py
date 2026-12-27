@@ -36,15 +36,15 @@ class JerseysCtl(Part):
         return self.ctl.parts['setup']._utah_game_root(build) if build else None
 
     def _read(self, root):
-        """The jersey lists of the installed game, whatever package is in it (utah_colours.jersey_lists)."""
-        from . import suite_gen4b, suite_oodle, suite_t3db, utah_colours
+        """What the installed game has, whatever package is in it (suite_jerseys.game_facts)."""
+        from . import suite_gen4b, suite_jerseys, suite_oodle, suite_t3db
         if not suite_oodle.available():
             suite_oodle.discover()
         if not suite_oodle.available():
             raise SuiteError(suite_oodle.status().get('problem') or 'The Oodle library is needed to read the game.')
         self.ctl.say("Reading the game's jersey list. The first time takes about a minute...")
         index = suite_gen4b.load_or_build_index(root, cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'))
-        return utah_colours.jersey_lists(suite_t3db.read_game_db(root, index))
+        return suite_jerseys.game_facts(suite_t3db.read_game_db(root, index), index)
 
     def match(self):
         c = self.ctl
@@ -57,13 +57,15 @@ class JerseysCtl(Part):
         if not root or not os.path.isdir(root):
             return self._refuse(MSG_NO_GAME)
         self.problem = ''
-        from . import utah_colours
+        from . import suite_jerseys, utah_colours
 
         def work():
-            lists, utah = self._read(root)
+            game = self._read(root)
 
             def change(roster):
-                return roster.match_jerseys(utah_colours.pick_lists(roster.jersey_lists(), lists, utah))
+                mine = roster.jersey_lists()
+                return roster.match_jerseys(utah_colours.pick_lists(mine, game['lists'], game['utah']),
+                                            keep=suite_jerseys.added_here(game, mine, c.prefs.get('jerseys_added') or ()))
             with c.lock:
                 if c.session is not session:
                     raise core.EditError('Another roster was opened meanwhile, so nothing was changed.')

@@ -363,7 +363,8 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
             'suite_centerice_pick', 'suite_centerice_path', 'suite_centerice_build',
             'suite_centerice_export', 'suite_centerice_apply', 'suite_centerice_verify',
             'suite_centerice_undo', 'suite_jerseys_read', 'suite_jerseys_team',
-            'suite_jerseys_tick', 'suite_jerseys_add'}
+            'suite_jerseys_tick', 'suite_jerseys_add', 'suite_jerseys_pick', 'suite_jerseys_give', 'suite_jerseys_remove',
+            'suite_jerseys_export', 'suite_jerseys_replace', 'suite_jerseys_restore'}
     update = {'suite_update_pick', 'suite_update_check', 'suite_update_apply', 'suite_update_rollback'}
     assert set(part.CALLS) == base | update
     assert all(k.startswith('suite_') for k in part.CALLS)

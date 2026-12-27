@@ -219,6 +219,9 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         'suite_tex_clear': 'tex_clear', 'suite_tex_add_mod': 'tex_add_mod',
         'suite_jerseys_read': 'jerseys_read', 'suite_jerseys_team': 'jerseys_team',
         'suite_jerseys_tick': 'jerseys_tick', 'suite_jerseys_add': 'jerseys_add',
+        'suite_jerseys_pick': 'jerseys_pick', 'suite_jerseys_give': 'jerseys_give',
+        'suite_jerseys_remove': 'jerseys_remove', 'suite_jerseys_export': 'jerseys_export',
+        'suite_jerseys_replace': 'jerseys_replace', 'suite_jerseys_restore': 'jerseys_restore',
         'suite_centerice_slot': 'centerice_slot', 'suite_centerice_link': 'centerice_link',
         'suite_centerice_fetch': 'centerice_fetch', 'suite_centerice_pick': 'centerice_pick',
         'suite_centerice_path': 'centerice_path', 'suite_centerice_build': 'centerice_build',
@@ -1706,6 +1709,12 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         return self._start_preview(picked['slot'], selected or 0)
 
     def tex_export(self, folder=''):
+        with self.ctl.lock:
+            slot, layer = (self.picked or {}).get('slot', ''), self.layer
+        return self._export_picture(slot, layer, folder)
+
+    def _export_picture(self, slot, layer, folder, index=None):
+        """One texture as PNG files into a folder: the Textures page's Export, and the Jerseys page's."""
         c = self.ctl
         folder = _strip_path(folder or '')
         if folder and is_s_path(folder):
@@ -1722,10 +1731,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             folder = _strip_path(chosen)
             if is_s_path(folder):
                 return self._refuse(MSG_S_DRIVE)
-        with c.lock:
-            picked = dict(self.picked) if self.picked else None
-            layer = self.layer
-        if not picked:
+        if not slot:
             return self._refuse('Pick a texture slot first.')
         folder = os.path.abspath(folder)
         if not os.path.isdir(folder):
@@ -1735,10 +1741,10 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             root = self._current_root()
             self._ensure_oodle_job()
             with c.lock:
-                idx = self.index_cache
+                idx = index or self.index_cache
             if idx is None:
                 idx = self._index_for_job(root, progress=progress_cb)
-            written = suite_texture.export_png(root, idx, picked['slot'], folder, layer=layer,
+            written = suite_texture.export_png(root, idx, slot, folder, layer=layer,
                                                oodle=None, progress=progress_cb,
                                                cancelled=self._stop.is_set)
             return {'written': written, 'folder': folder}
@@ -1763,13 +1769,23 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                 self.exported = exported
             c.host.log(f'Exported texture PNG: {_app_rel(exported)}')
             c.say(msg, 'good')
-            c.changed('suite_textures')
+            c.changed('suite_textures', 'suite_jerseys')
 
         def failed(message):
             c.host.log(_sanitize_log_text('Texture export failed: ' + str(message)))
             c.say(message, 'bad')
 
         return self._job('export', 'Exporting the texture…', work, done, failed)
+
+    @staticmethod
+    def _picture_problem(path):
+        """Why a file cannot be a replacement picture, or ''."""
+        if is_s_path(path):
+            return MSG_S_DRIVE
+        if not os.path.isfile(path):
+            return f'The replacement picture is not there: {path}.'
+        ext = os.path.splitext(path)[1].lstrip('.').upper()
+        return suite_image._unsupported_ext(ext) if ext in ('JPG', 'JPEG', 'GIF', 'PSD') else ''
 
     def _set_replacement(self, path, problem=''):
         c = self.ctl
@@ -1789,14 +1805,10 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             c.say(msg, 'caution')
             c.changed('suite_textures')
             return {'error': msg}
-        if not exists:
-            problem = f'The replacement picture is not there: {path}.'
-        else:
+        problem = self._picture_problem(path) or problem
+        if exists:
             path = os.path.abspath(path)
             name = os.path.basename(path.replace('\\', '/'))
-            ext = os.path.splitext(path)[1].lstrip('.').upper()
-            if ext in ('JPG', 'JPEG', 'GIF', 'PSD'):
-                problem = suite_image._unsupported_ext(ext)
         with c.lock:
             self.replacement = {'path': path, 'name': name, 'exists': exists, 'problem': problem}
         if problem:
@@ -1806,7 +1818,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
 
     def tex_replace_pick(self):
         c = self.ctl
-        chosen = c.host.pick(False, '', ('Pictures (*.png;*.dds;*.bmp;*.tga)', 'All files (*.*)'))
+        chosen = c.host.pick(False, '', suite_jerseys.PICTURE_FILES)
         if chosen is None:
             return {'type': True}
         if not chosen:

@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.36**. Every version is on the
+Current version: **0.1.37**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -123,6 +123,10 @@ The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center
 
 ![Textures page](docs/screenshots/suite-textures.png)
 
+- **Jerseys** shows every team's jerseys as cards, with the picked one in 3D and its pictures beside it: replace a picture
+  with your own, export it, or restore the old one. **Unused** lists jerseys that are in the game's files but on no team's
+  list, and **Add to a team...** puts any jersey on any team's list in the open roster. New jerseys of a mod package come into
+  the roster here too.
 - **Scorebug** writes the ESPN+ or NHL on Prime Video scorebug to the game, with a live preview. Pick **EA default** as the style and press
   **Restore EA default** to put the original back. Packs import and export as `.nhl24bug` files.
 
@@ -236,6 +240,13 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.1.37
+
+- **A new Jerseys page in the Suite:** each team's jerseys, the chosen one in 3D on the game's own models, and its pictures with
+  Replace, Export and Restore, all in one place.
+- **Unused jerseys:** see the jerseys that are in the game's files but on no team's list, and add them to any team in your roster.
+- **Tuner presets:** five groups of settings from Sonku and The Ice House, each with its own switch.
 
 ## What's new in 0.1.36
 
@@ -358,7 +369,8 @@ copy the log and paste it into the issue.
 
 The source is GPL-2.0-or-later (`LICENSE`). Overtime NHL 24 is built on Overtime by MatusRiedl and Iksperial (MIT),
 hilals' NHL 24 Roster Tool, the NHL 24 PC builds by hilals and HajDEO, and shadPS4. The Suite reimplements formats of
-Centre Ice Mods and contains no Centre Ice packages. The Tuner's plain names and tested values follow Sonku's NHL 24 notes in
+Centre Ice Mods and contains no Centre Ice packages. The 3D jersey view, adding jerseys to a team, and the Tuner's plain names and
+presets follow the work of Sonku and nkerling10 (Nick) in
 [Hockey Modding Suite](https://github.com/sonkumodz/hockeymoddingsuite) and The Ice House's realism list. The Tallcedar-native build is GPL-2.0-or-later with its
 source patch in `emulator\dist\nhl24-tallcedar-native.patch`. The rebuilt hilals `nhl24.exe` has its patch in
 `emulator\hilals-1.0.2-utah.patch`. See [NOTICE.md](NOTICE.md) for the full list.

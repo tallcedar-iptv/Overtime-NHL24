@@ -17,6 +17,8 @@ LAYER_MESSAGE = 'That layer does not exist in this texture (it has {slices} laye
 NOTHING_MESSAGE = 'Nothing to write for {slot}.'
 CONFLICT_MESSAGE = 'Two replacements change the same texture file in different ways: {slot}.'
 PREVIEW_NOTE = 'Rough Overtime preview (downscaled).'
+MSG_RESTORE_CHANGED = ('The game files changed after Overtime last wrote them, so the old picture cannot be put back from here. '
+                       'Nothing was changed.')
 PREVIEW_MAX_SIDE = 640
 PREVIEW_SMALL_SIDE = 320
 PREVIEW_PNG_CAP = 512 * 1024
@@ -593,6 +595,48 @@ def apply_textures(root, backups_dir, index, replacements, *, oodle=None, progre
 
     return suite_engine.write_transaction(root, backups_dir, kind, note, planner, oodle=oodle,
                                           progress=progress, cancelled=cancelled, **tx)
+
+
+def can_write(slot, fmt):
+    """Can a replacement be made for a texture of this name and format?"""
+    return suite_bc.can_encode(fmt) and not str(slot).lower().endswith('_base_coeff')
+
+
+def chunk_guid(root, index, slot, *, oodle=None):
+    """The chunk a texture's picture is in."""
+    return _slot_header(root, index, slot, oodle=oodle).chunk_guid
+
+
+def restore_textures(root, backups_dir, slots, *, oodle=None, progress=None, cancelled=None, **tx):
+    """Put back the pictures that were there before Overtime replaced them. `slots`: {slot: the undo entry of its first
+    replacement (suite_keep.replaced)}. A write only adds to the `.cas` files, so the TOC copies of that entry's backup still
+    lead to the old bytes, as long as nothing but Suite writes touched the files: that is checked. One write, with its Undo."""
+    from . import suite_engine
+
+    def planner(ctx):
+        now = suite_engine.read_undo(root, backups_dir)
+        if now['problem'] or not now['entries'] or not suite_engine.matches_after(root, now['entries'][-1])[0]:
+            raise SuiteError(MSG_RESTORE_CHANGED, 'undo_conflict')
+        since, chunks = suite_engine._package_since(root, backups_dir), []
+        for slot, entry in slots.items():
+            _check_cancel(cancelled)
+            if float(entry.get('when') or 0) < since:
+                raise SuiteError(suite_engine.MSG_UNDER_PACKAGE, 'undo_conflict')
+            snap = suite_engine._snapshot_from_entry(backups_dir, entry)
+            tocs = {}
+            for toc in snap['tocs']:
+                data = suite_engine._read_bytes(os.path.join(snap['dir'], *suite_common.norm_rel(toc['copy']).split('\\')))
+                if suite_engine._sha256_bytes(data) != toc['sha256']:
+                    raise suite_engine._damaged(f'the TOC copy {toc["copy"]} is damaged')
+                if not suite_gen4b.is_layout_toc(data):
+                    tocs[toc['rel']] = suite_gen4b.TocFile.load(data, toc['rel'])
+            old = read_slot(root, ctx['index'], slot, oodle=oodle, tocs=tocs)
+            chunks.append((old['res'].chunk_guid, old['chunk']))
+        return suite_gen4b.plan_chunks(root, ctx['index'], chunks, oodle=oodle, progress=progress, cancelled=cancelled)
+
+    n = len(slots)
+    return suite_engine.write_transaction(root, backups_dir, 'textures', f'Put back {n} picture{"" if n == 1 else "s"}', planner,
+                                          oodle=oodle, progress=progress, cancelled=cancelled, **tx)
 
 
 # Convenience aliases for the tab layer.

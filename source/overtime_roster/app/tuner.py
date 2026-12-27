@@ -245,6 +245,7 @@ class Tuner:
         self.entries, self.at = (), {}
         self.codes = None, {}       # (the entries it is of, {name in the game's code: setting}), for the presets
         self.draft = {}             # {key: value}: what the page shows
+        self.under = {}             # {preset: the player's own values it replaced}, while the app is open
         self.applied = {}           # what the file in the build holds
         self.rev, self.stale = '', False
         self.gen = 0                # changes when the page must ask for its rows again
@@ -266,7 +267,7 @@ class Tuner:
                 fresh = False
             else:
                 self.place, self.catalog, self.entries, self.at = place, None, (), {}
-                self.draft, self.applied, self.state, self.text = {}, {}, 'reading', ''
+                self.draft, self.applied, self.state, self.text, self.under = {}, {}, 'reading', '', {}
                 self.gen += 1
                 fresh = True
         self._show()
@@ -361,7 +362,8 @@ class Tuner:
     def _preset(self, ident, name, by, about, wanted):
         values, left = self._values(wanted)
         on = sum(self.draft.get(k, self.at[k].setting.value) == v for k, v in values.items())
-        return {'id': ident, 'name': name, 'by': by, 'about': about, 'count': len(values), 'left': left, 'on': bool(values) and on == len(values)}
+        ours = sum(self.at[k].setting.value == v for k, v in values.items())        # the game's own number already
+        return {'id': ident, 'name': name, 'by': by, 'about': about, 'count': len(values), 'left': left, 'on': bool(values) and on == len(values), 'part': on - ours if ours < on < len(values) else 0}
 
     def _row(self, entry):
         s = entry.setting
@@ -429,8 +431,14 @@ class Tuner:
             values, left = self._values(found[4])
             if not values:
                 return self._no('This game has none of the settings of that preset.')
+            if on:              # the player's own numbers under the preset come back with "off"
+                own = {k: self.draft[k] for k, v in values.items() if self.draft.get(k, v) != v}
+                self.under[ident] = {**self.under.get(ident, {}), **own}
+            back = {} if on else self.under.pop(ident, {})
             for key, value in values.items():
-                if on and value != self.at[key].setting.value:
+                if not on:
+                    value = back.get(key, self.at[key].setting.value)
+                if value != self.at[key].setting.value:
                     self.draft[key] = value
                 else:
                     self.draft.pop(key, None)
@@ -438,8 +446,10 @@ class Tuner:
             self._keep()
         self._show()
         more = f' {left} of its settings are not in this game.' if left else ''
+        if on and own:
+            more += f" {many(len(own), 'number', 'numbers')} of your own {'is' if len(own) == 1 else 'are'} replaced; switching it off brings {'it' if len(own) == 1 else 'them'} back."
         self.ctl.say(f'"{found[1]}" is on this page now.{more} Press Apply to play with it.' if on
-                     else f"The settings of \"{found[1]}\" are the game's own again on this page. Press Apply to play without it.", 'good')
+                     else f'"{found[1]}" is taken out of this page.{" Your own numbers are back." if back else ""} Press Apply to play without it.', 'good')
         return None
 
     def reset_all(self):
@@ -484,6 +494,8 @@ class Tuner:
                 else:
                     text = ''
                     self.draft, self.applied, self.stale = dict(values), dict(values), False
+                    if not values:
+                        self.under = {}
                     self.gen += 1
                     self._keep()
         self._show()
@@ -547,7 +559,7 @@ class Tuner:
             with self.lock:
                 if self.state != 'ready' or self.moved:
                     return self._no(MSG_CLOSED)
-                self.draft = values
+                self.draft, self.under = values, {}
                 self.gen += 1
                 self._keep()
             self._show()

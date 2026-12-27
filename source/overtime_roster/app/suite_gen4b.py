@@ -1531,6 +1531,32 @@ def load_or_build_index(root, *, cache_dir, progress=None, cancelled=None):
     return index
 
 
+def follow_chunks(root, index, guids):
+    """Bring an index in memory up to date after a write that replaced only these chunks: a full build takes about a minute.
+    Such a write moves the chunks' copies and the manifests of their bundles, and nothing else. SuiteError when a TOC is not
+    as expected: then the index must be built again."""
+    tocs = {}
+
+    def toc_of(rel):
+        if rel not in tocs:
+            tocs[rel] = _load_toc_rel(index['root'], rel)
+        return tocs[rel]
+    for guid in {_canon_guid(g) for g in guids}:
+        for ref in index['toc_refs'].get(guid, ()):
+            now = next((e for e in toc_of(ref['toc']).entries() if e['loc_pos'] == ref['loc_pos']), None)
+            if now is None or now['guid'] != guid:
+                raise SuiteError(TOC_CHANGED_MESSAGE, 'toc_changed')
+            ref.update(_loc_of(now))
+        for ref in index['chunks'].get(guid, ()):
+            bundle = index['bundles'][ref['bundle_id']]
+            walk = walk_bundle_record(toc_of(bundle['toc']).data, bundle['record_at'])
+            now = next((e for e in walk if e['pair_pos'] == ref['pair_pos']), None)
+            if now is None or len(walk) != bundle['count']:
+                raise SuiteError(TOC_CHANGED_MESSAGE, 'toc_changed')
+            ref['loc'] = _loc_of(now)
+            bundle['manifest'].update(_loc_of(walk[0]))
+
+
 def _fresh_toc_map(root, index, tocs=None):
     if tocs is not None:
         if isinstance(tocs, dict):

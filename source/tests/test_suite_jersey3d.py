@@ -213,7 +213,7 @@ def test_the_route(tmp_path):
 def test_the_page_asks_with_the_key_of_the_small_picture(page):  # noqa: F811
     source = page['part'].jersey_model_source
     assert source('0' * 16) is None
-    pic = next(j['pic'] for j in read(page, BOSTON)['jerseys'] if j['pic'])
+    pic = next(j['pic'] for g in read(page, BOSTON)['groups'] for j in g['jerseys'] if j['pic'])
     root, index, slot, key = source(pic)
     assert suite_texcat.key(slot) == pic and slot in index['res'] and key == suite_gen4b.index_key(root) and source('0' * 16) is None
     page['part']._clear_jerseys_locked()

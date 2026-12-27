@@ -508,11 +508,22 @@ class Roster:
         return self._edit('repair', work)
 
     # --- jerseys
-    def match_jerseys(self, game, leave_out=()):
+    def match_jerseys(self, game, leave_out=(), keep=()):
         """Take the jersey lists of the installed game: `game` is its nhl_game database, as bytes, or what jerseys.read made
-        of it. `leave_out`: the (team, style) of new jerseys that stay out; a home or away jersey always comes in."""
+        of it. `leave_out`: the (team, style) of new jerseys that stay out; a home or away jersey always comes in.
+        `keep`: those of the roster's own jerseys that stay though the game does not list them."""
         from . import jerseys
-        return self._edit('jerseys', lambda world: jerseys.match(world, game, leave_out))
+        return self._edit('jerseys', lambda world: jerseys.match(world, game, leave_out, keep))
+
+    def add_jersey(self, team, art, era, folder, kind=2, light=None, source=None, game=None, name=''):
+        """One more jersey for a team, any team's: see jerseys.add."""
+        from . import jerseys
+        return self._edit('jerseys', lambda world: jerseys.add(world, team, art, era, folder, kind, light, source, game, name))
+
+    def remove_jersey(self, team, style, art=None, name=''):
+        """Take a jersey off a team's list: see jerseys.remove."""
+        from . import jerseys
+        return self._edit('jerseys', lambda world: jerseys.remove(world, team, style, art, name))
 
     def jersey_lists(self):
         """The roster's own jersey lists, as jerseys.read returns them (jerseys.entries and jerseys.compare read them)."""
