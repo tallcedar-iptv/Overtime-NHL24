@@ -447,3 +447,23 @@ def test_utah_colours_may_go_on_a_package_without_team_art(app, monkeypatch, cho
     assert mods_engine.sets_teams('x') is sets
     state['status'] = 'installing'
     assert mods_engine.sets_teams('x')
+
+
+def test_rosters_alone_leave_the_team_colours_to_utah(tmp_path, monkeypatch):
+    """By type, Rosters and ratings keep the original team, jersey and arena tables, so the Utah colours may go on."""
+    game = fm.make(tmp_path)
+    root, backups = str(game['root']), str(tmp_path / 'backups')
+    found = mods_engine.find_states
+    monkeypatch.setattr(mods_engine, 'find_states', lambda here, _folder: found(here, backups))
+    package, scan = scan_of(game, tmp_path)
+    state = install(game, tmp_path, scan, package, {'rosters'})
+    db = suite_legacy.read_legacy(root, {}, fm.DB)
+    assert suite_t3db.get_cell(db, 'kOtt', 0, 'UERs') == '89'                  # the package's ratings
+    assert suite_t3db._table_map(db)['xjgw'].count == 1                       # the original jersey list
+    assert suite_t3db.get_cell(db, 'kOtt', 0, 'cOLR') == '7'                  # and the original team art
+    assert not mods_engine.sets_teams(root)
+    mods_engine.revert(root, state, state['dir'], game_problem=lambda: '')
+    whole = install(game, tmp_path, scan, package, ALL, finish=lambda state, save, data: state.update(types=sorted(ALL)))
+    assert suite_t3db.get_cell(suite_legacy.read_legacy(root, {}, fm.DB), 'kOtt', 0, 'cOLR') == '16'
+    assert mods_engine.sets_teams(root)                                        # the package as made: its own team art
+    mods_engine.revert(root, whole, whole['dir'], game_problem=lambda: '')

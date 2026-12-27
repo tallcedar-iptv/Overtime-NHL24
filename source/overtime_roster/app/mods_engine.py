@@ -840,13 +840,19 @@ def find_states(root, backups_dir):
 
 
 def sets_teams(root):
-    """True when an installed (or half installed) mod package decides this game's team and arena colours."""
+    """True when an installed (or half installed) mod package decides this game's team and arena colours.
+
+    An install by type gives the databases the art of the ticked types only (mods_part), so there Rosters and ratings
+    alone bring no team colours: the team, jersey and arena tables stay the original ones."""
     found = find_states(root, paths.app_path(paths.BACKUPS, 'mods'))
     here = os.path.normcase(os.path.abspath(root)) if root else ''
     if any(p.get('root') and os.path.normcase(os.path.abspath(p['root'])) == here for p in found['problems']):
         return True                         # a backup that cannot be read: something is installed, nobody knows what
+
+    def team_art(s):
+        return {'jerseys', 'arena'} if s.get('split') is True else {'jerseys', 'arena', 'rosters'}
     return any(s.get('status') != 'installed' or not isinstance(s.get('types'), list)
-               or not {'jerseys', 'arena', 'rosters'}.isdisjoint(s['types'])
+               or not team_art(s).isdisjoint(s['types'])
                for s in found['states'])
 
 
