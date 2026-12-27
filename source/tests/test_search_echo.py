@@ -27,10 +27,10 @@ box.type('x'); box.python('other'); await wait(5); if (seen.at(-1) !== 'x') thro
 box.type('', true); if (sent.at(-1) !== '') throw new Error('Escape is not sent at once');
 box.stop();
 const slow = [];
-box = echo({ text: '', show: (t) => slow.push(t), delay: 5, quiet: 40, send: (t) => { setTimeout(() => box.python(t), 150); return wait(1); } });
-box.type('con'); await wait(300);
+const late = echo({ text: '', show: (t) => slow.push(t), delay: 5, quiet: 40, send: (t) => { setTimeout(() => late.python(t), 150); return wait(1); } });
+late.type('con'); await wait(300);
 if (slow.join('|') !== 'con') throw new Error('went back before the slow answer: ' + slow.join('|'));
-box.stop(); console.log('OK');
+late.stop(); console.log('OK');
 '''
 
 
