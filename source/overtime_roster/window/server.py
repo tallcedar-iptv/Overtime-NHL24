@@ -32,7 +32,7 @@ TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css'
 QUEUE = 64      # connections waiting to be taken: the page asks for its files at once (Python's 5 left it blank)
 PREVIEW_PREFIX = '/scorebug-preview/'
 LOGO_NAME = re.compile(r'^t(\d{1,4})\.png$')
-THUMB_NAME = re.compile(r'([0-9a-f]{16})\.png')
+THUMB_NAME = re.compile(r'([0-9a-f]{16}(?:-l)?)\.png')
 
 
 def _loopback_host(handler):

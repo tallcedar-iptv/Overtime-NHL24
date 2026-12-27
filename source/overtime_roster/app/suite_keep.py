@@ -130,6 +130,24 @@ def for_textures(replacements):
     return _recipe(make)
 
 
+def for_restored(slots):
+    """The recipe of a write that put pictures back (suite_texture.restore_textures): it leaves nothing to put in again."""
+    return {'kind': TEXTURES, 'pictures': {}, 'restored': list(slots)}
+
+
+def replaced(entries):
+    """{slot: the undo entry of its first replacement} of the pictures that are replaced in the game now (entries: oldest
+    first)."""
+    out = {}
+    for entry in entries:
+        recipe = recipe_of(entry) if entry.get('kind') == TEXTURES else None
+        for slot in (recipe or {}).get('pictures') or ():
+            out.setdefault(slot, entry)
+        for slot in (recipe or {}).get('restored') or ():
+            out.pop(slot, None)
+    return out
+
+
 def recipe_of(entry):
     """The recipe kept with an undo entry, or None."""
     try:
@@ -206,6 +224,10 @@ def read_items(root, entries, get_index):
 
 def fold(items, new):
     """The notice's list after one more edit came off: what the game last showed wins."""
+    if new.get('key') == TEXTURES and new['recipe'].get('restored'):
+        for slot in new['recipe']['restored']:
+            items = [i and _without(i, slot) if i and i['key'] == TEXTURES else i for i in items]
+        return [i for i in items if i]
     if new.get('key') == TEXTURES:
         old = next((i for i in items if i['key'] == TEXTURES), None)
         pictures = {k: dict(v) for k, v in old['recipe']['pictures'].items()} if old else {}
@@ -224,6 +246,8 @@ def _slot_name(item):
 
 
 def _without(item, slot):
+    if slot not in item['recipe']['pictures']:
+        return item
     pictures = {k: v for k, v in item['recipe']['pictures'].items() if k != slot}
     return {**item, 'recipe': {'kind': TEXTURES, 'pictures': pictures}, 'label': _pictures(len(pictures))} if pictures else None
 
@@ -236,7 +260,8 @@ def replaced_since(item, live):
         if key_of(entry) == item['key'] != TEXTURES:
             return True
         if item['key'] == TEXTURES and entry.get('kind') == TEXTURES \
-                and set(item['recipe']['pictures']) <= set((recipe_of(entry) or {}).get('pictures') or ()):
+                and set(item['recipe']['pictures']) <= {*((recipe_of(entry) or {}).get('pictures') or ()),
+                                                        *((recipe_of(entry) or {}).get('restored') or ())}:
             return True
     return False
 

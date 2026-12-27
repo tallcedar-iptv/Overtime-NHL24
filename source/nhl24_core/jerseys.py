@@ -194,6 +194,8 @@ def own_colours_off(mine, game):
 
 def _put_gear(colours, team, rows):
     """Rows of hHbv to the end of the team's own, without those it has. How many came in."""
+    if not rows:
+        return 0
     numbered = _numbered(colours)
     rows = [colours.put(row, **{C_TEAM: team, C_INDEX: 0}) for row in rows]
     had = {colours.put(row, **{C_INDEX: 0}) for row in colours.rows if colours.get(row, C_TEAM) == team}

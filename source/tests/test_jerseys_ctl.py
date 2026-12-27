@@ -5,8 +5,10 @@ from types import SimpleNamespace
 import pytest
 
 import nhl24_core as core
-from overtime_roster.app import jerseys_ctl
+from overtime_roster.app import jerseys_ctl, suite_jerseys
 from overtime_roster.app.suite_common import SuiteError
+
+GAME = {'lists': b'the game', 'utah': None}
 
 
 class Ctl:
@@ -27,7 +29,7 @@ class Ctl:
 
     def edit(self, work, tab=None, in_job=False):
         assert tab == 'suite' and in_job
-        work(SimpleNamespace(match_jerseys=self.games.append, jersey_lists=lambda: None))
+        work(SimpleNamespace(match_jerseys=lambda game, keep=(): self.games.append(game), jersey_lists=lambda: None))
         return self.made
 
     def job(self, text, work, done, failed, expected=()):
@@ -47,7 +49,8 @@ def ctl(tmp_path):
 @pytest.fixture
 def part(ctl, monkeypatch):
     part = jerseys_ctl.JerseysCtl(ctl)
-    monkeypatch.setattr(part, '_read', lambda root: (b'the game', None))
+    monkeypatch.setattr(part, '_read', lambda root: GAME)
+    monkeypatch.setattr(suite_jerseys, 'added_here', lambda game, mine: set())
     return part
 
 
@@ -87,7 +90,7 @@ def test_a_game_that_cannot_be_read_is_said_plainly(ctl, part, monkeypatch):
 def test_another_roster_opened_meanwhile_is_left_alone(ctl, part, monkeypatch):
     def slow(root):
         ctl.session = SimpleNamespace(name='Other')
-        return b'the game', None
+        return GAME
     monkeypatch.setattr(part, '_read', slow)
     part.match()
     assert ctl.games == [] and 'Another roster' in ctl.said[-1][0]
