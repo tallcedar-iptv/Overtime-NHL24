@@ -286,6 +286,12 @@ A moved roster stores earlier birth dates, and the app shows and takes real ones
 date, or takes one, goes through the part: `ctl.parts['ages'].calendar()` (`Calendar.real`, `.stored`, `.span`),
 `.births()`, `.player(Player)`. The calendar is measured once for each state of the open roster.
 
+## Jerseys in the roster (Patch)
+
+`JerseysCtl` (`jerseys_ctl.py`): slice `jerseys` (`roster`, `busy`, `problem`), call `jerseys_match`. A save carries its own
+jersey lists (`xjgw`, `hHbv`); the call reads the installed game's `nhl_game` database and gives both to the open roster
+(`Roster.match_jerseys`, `nhl24_core/jerseys.py`), one step for Undo. It changes no game file and never saves.
+
 ## Mods
 
 Settings key `mods`: `{package: '<abs path to .cimspkg>'}` (path only; no package content or hashes).

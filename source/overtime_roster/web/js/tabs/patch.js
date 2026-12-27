@@ -378,6 +378,20 @@ function AgesCard({ u }) {
   <//>`;
 }
 
+// a roster keeps its own copy of the game's jersey list
+function JerseysCard({ u }) {
+  return html`<${Card} title="Jerseys in this roster" className="gp-ages">
+    <div class="card-body gp-layers">
+      <${Note}>Every roster keeps its own jersey list. After installing or removing a mod package, copy the game's list into this roster. Players, ratings and lines stay as they are.<//>
+      <div class="gp-buttons">
+        <${Button} kind="primary" disabled=${!!u.busy} onClick=${() => call('jerseys_match')}>Use the game's jerseys<//>
+      </div>
+      ${u.problem && html`<${Why} text=${u.problem}/>`}
+      <${Note}>Press <b>Save</b> afterwards, then start a new Franchise.<//>
+    </div>
+  <//>`;
+}
+
 // counted from the open roster itself
 function NowCard({ u }) {
   const w = u.now;
@@ -447,6 +461,7 @@ export default function Patch({ go }) {
   const save = useSlice('save');
   const r = useSlice('rosters');
   const ages = useSlice('ages');
+  const jerseys = useSlice('jerseys');
   if (!s || !u) return null;
   return html`<div class="columns gp">
     <div class="col">${u.roster ? html`<${RosterCard} u=${u} save=${save} go=${go}/>`
@@ -462,6 +477,7 @@ export default function Patch({ go }) {
             <${Button} kind="primary" onClick=${() => go('setup')}>Go to Setup<//>
           </div><//>`}
       ${ages && ages.open && html`<${AgesCard} u=${ages}/>`}
+      ${jerseys && jerseys.roster && html`<${JerseysCard} u=${jerseys}/>`}
       ${pr && html`<${ProspectsCard} u=${pr}/>`}</div>
     <div class="col gp-side">
       ${u.roster && html`<${NowCard} u=${u}/>`}

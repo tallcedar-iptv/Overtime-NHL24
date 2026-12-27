@@ -179,6 +179,7 @@ When `readable` is false, `problem` says why and `units` is `[]`; see `repair_pr
 | `check_lines_health(league='nhl')` | `[{number, code, name, problems: [str], repair}]`, only teams with problems; `repair` is true when `repair_lines` can fix it |
 | `repair_preview(team)` | `{can_repair, steps: [str], reason}` |
 | `repair_lines(team)` | Edit |
+| `match_jerseys(game)` | Edit: the jersey lists of the installed game's `nhl_game` database (bytes) |
 
 ## CSV
 

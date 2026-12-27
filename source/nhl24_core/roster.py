@@ -507,6 +507,12 @@ class Roster:
             return f"{world.team_name(number)}'s lines are repaired.", said, ids
         return self._edit('repair', work)
 
+    # --- jerseys
+    def match_jerseys(self, game):
+        """Take the jersey lists of the installed game: `game` is its nhl_game database, as bytes."""
+        from . import jerseys
+        return self._edit('jerseys', lambda world: jerseys.match(world, game))
+
     # --- strategy
     def strategy(self, team):
         number = self._team(team)
