@@ -459,6 +459,15 @@ def _slot_header(root, index, slot, *, oodle=None):
     return TextureRes.parse(raw[:132], slot=slot)
 
 
+def slot_row(root, index, slot, key, *, oodle=None):
+    """One slot's row as scan_slots makes it, without a scan. `key`: the index's key."""
+    res = _slot_header(root, index, slot, oodle=oodle)
+    return {'slot': slot, 'kind': 'TextureArray' if res.slices > 1 else 'Texture', 'w': res.width, 'h': res.height,
+            'slices': res.slices, 'mips': res.mips, 'fmt': format_of(res.format_byte, res.block_bytes),
+            'block_bytes': res.block_bytes, 'bytes': res.payload_size * res.slices, 'chunk_guid': res.chunk_guid,
+            'res_loc': dict(index['res'][slot]['loc']), 'index_key': key}
+
+
 def build_texture(root, index, slot, *, source=None, layers=None, layer=None, oodle=None,
                   progress=None, cancelled=None):
     """Build one full replacement chunk (payload * slices) for a texture slot.

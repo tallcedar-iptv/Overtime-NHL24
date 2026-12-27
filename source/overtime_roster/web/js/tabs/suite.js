@@ -1,19 +1,20 @@
 // Suite: the Centre Ice Modding Suite formats reimplemented for your own NHL 24 game folder.
 // Top: sub-navigation (pages from the `suite` slice) and the shared status strip. Pages: Game + Settings (this file),
-// Textures, Scorebug, Teams & DB, Mods & restore, Package (each its own module and slice). Non-team: no rail or Save bar.
+// Textures, Jerseys, Scorebug, Teams & DB, Mods & restore, Package (each its own module and slice). Non-team: no rail or Save bar.
 // Slices: `suite` (suite_ctl.py) plus one slice per page. No network; local files only.
 import { html, cls, useState, useRef } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Tag, Why, Empty, PathText, TextField, ProgressBar } from '../ui.js';
 import TexturesPage from './suite-textures.js';
+import JerseysPage from './suite-jerseys.js';
 import CenterIcePage from './suite-centerice.js';
 import ScorebugPage from './suite-scorebug.js';
 import TeamsPage from './suite-teams.js';
 import ModsPage from './suite-mods.js';
 import PackagePage from './suite-package.js';
 
-export const tip = 'Suite: textures, scorebug, roster databases, mod list, package builder and the US 1.60 update helper for your own NHL 24 game folder.';
+export const tip = 'Suite: textures, jerseys, scorebug, roster databases, mod list, package builder and the US 1.60 update helper for your own NHL 24 game folder.';
 
 const WRITE_PAGES = new Set(['textures', 'centerice', 'scorebug', 'teams', 'mods']);
 
@@ -234,6 +235,7 @@ export default function Suite({ active, go }) {
     ${page === 'game' && html`<${GamePage} u=${u} go=${go}/>`}
     ${page === 'settings' && html`<${SettingsPage} u=${u} go=${go}/>`}
     ${page === 'textures' && html`<${TexturesPage} go=${go} active=${active}/>`}
+    ${page === 'jerseys' && html`<${JerseysPage} go=${go} active=${active}/>`}
     ${page === 'centerice' && html`<${CenterIcePage} go=${go} active=${active}/>`}
     ${page === 'scorebug' && html`<${ScorebugPage} go=${go} active=${active}/>`}
     ${page === 'teams' && html`<${TeamsPage} go=${go} active=${active}/>`}

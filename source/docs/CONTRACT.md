@@ -290,7 +290,8 @@ date, or takes one, goes through the part: `ctl.parts['ages'].calendar()` (`Cale
 
 `JerseysCtl` (`jerseys_ctl.py`): slice `jerseys` (`roster`, `busy`, `problem`), call `jerseys_match`. A save carries its own
 jersey lists (`xjgw`, `hHbv`); the call reads the installed game's `nhl_game` database and gives both to the open roster
-(`Roster.match_jerseys`, `nhl24_core/jerseys.py`), one step for Undo. It changes no game file and never saves.
+(`Roster.match_jerseys`, `nhl24_core/jerseys.py`), one step for Undo. It changes no game file and never saves. Picking single
+jerseys is the Suite's Jerseys page.
 
 ## Mods
 
@@ -340,7 +341,7 @@ The Mods tab is the `.cimspkg` package installer only; Scorebug and the Suite to
 The Suite tab (`SuiteCtl`, `suite_ctl.py`) is a non-team tab appended after Mods (after Strategy when Mods is absent),
 with no rail and no Save bar; Ctrl+1..9 follows `TABS`, so Suite is Ctrl+7 after Mods. Its pages come from the `suite`
 slice `pages` list (only built pages; no dead buttons): `game`/`settings` (slice `suite`), `textures`
-(`suite_textures`), `scorebug` (`suite_scorebug`), `teams` (`suite_teams`), `mods` (`suite_mods`), `package`
+(`suite_textures`), `jerseys` (`suite_jerseys`), `scorebug` (`suite_scorebug`), `teams` (`suite_teams`), `mods` (`suite_mods`), `package`
 (`suite_package`). There are no `suite_game`/`suite_settings` slices. Every `suite_*` call and slice name starts with
 `suite`; the base calls are the 46 in the stage 02 design plus the US 1.60 update helper calls
 `suite_update_pick`, `suite_update_check`, `suite_update_apply`, `suite_update_rollback` (no `suite_pkg_install` or
@@ -370,6 +371,18 @@ with every finished scan. The page asks `suite_tex_browse({cat, group, team, tex
 rows plus the counts, and loads `<preview_base>tex-thumb/<row key>.png`. `suite_texthumb` makes those on request (two at
 a time, 200 MB disk cache under `cache/suite/thumbs`) and only after a scan. `text` is `search_slots`' syntax and means
 file names; a team's nickname gives a `suggest` entry instead.
+
+Jerseys (`suite_jerseys.py`, `JerseysPage`, a piece of `SuiteCtl`): one team's jerseys as pictures, what the open roster has
+and what only the installed game has. `suite_jerseys_read` is a job the player starts: it takes the game index and reads
+`nhl_game` once, and the lists stay in memory until the game files change. `suite_jerseys_team(team)` shows a team (the core's
+team number), `suite_jerseys_tick(team, style, on)` keeps the choice (every new jersey starts ticked; another roster resets
+it) and `suite_jerseys_add(everything=False)` makes one edit of the open roster through `Roster.match_jerseys(game,
+leave_out)`: the shown team's ticked jerseys, or every team's. It writes no game file and never saves. A jersey's picture is
+`content/character/skater/league/<league>/<team>/<nineties|rbk|adidas>/<look>/jersey_<make>_<team>_<look>_color`. NHL folders come
+from `suite_texcat.nhl_folders`; other teams have pictures only when their name is the folder's inside their own league, else
+the page says "no picture". The pictures are `tex-thumb/` ones, made without a texture scan (`suite_texture.slot_row`). "Edit
+its pictures" opens Textures with the jersey's folder as the search text (`browseFor` in `suite-texbrowse.js`) and starts the
+texture scan when there was none. It has not been seen in the game yet where the added jerseys show; the page must not claim it.
 
 The Scorebug preview iframe loads once; the page sends each new `previewer.query` with `postMessage` (`ot24-preview`,
 `ot24-preview-idle`; the frame answers `ot24-preview-ready`, `ot24-preview-shown` and `ot24-preview-failed`) and the

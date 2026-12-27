@@ -9,6 +9,8 @@ const PAGE = 60;
 const RETRY_MS = [700, 2000];   // a picture that did not come is asked for again (the server can be busy)
 const START = { cat: '', group: '', team: '', text: '', maps: false };
 let memory = { ...START };
+// another page sends the player here: the list then shows only what has this text in its file name
+export function browseFor(text) { memory = { ...START, text }; }
 const names = { cat: {}, group: {}, team: {} };   // id -> label, so a choice keeps its name while a list is asked for
 
 const NHL = /^[A-Z]{3}$/;     // the catalog's NHL team ids; other leagues have longer ones and come after
@@ -47,7 +49,7 @@ function step(root, from, key) {
 }
 
 // The small picture, or the size and format while there is none. A tile that goes away drops its request.
-function Thumb({ row, src }) {
+export function Thumb({ row, src }) {
   const [state, setState] = useState({ src, tries: 0, bad: false });
   const now = state.src === src ? state : { src, tries: 0, bad: false };
   const img = useRef(null);
@@ -60,7 +62,7 @@ function Thumb({ row, src }) {
       timer.current = setTimeout(() => setState({ src, tries: now.tries + 1, bad: false }), RETRY_MS[now.tries]);
     }
   };
-  if (now.bad && !row.fmt) return html`<span class="cm-noimg"></span>`;
+  if (now.bad && !row.fmt) return html`<span class="cm-noimg">${row.none}</span>`;
   if (now.bad) return html`<span class="cm-noimg"><b>${row.w}×${row.h}</b><i>${String(row.fmt || '').toUpperCase()}</i></span>`;
   return html`<img ref=${img} loading="lazy" decoding="async" fetchpriority="low" alt="" src=${now.tries ? `${src}&again=${now.tries}` : src} onError=${onError}/>`;
 }

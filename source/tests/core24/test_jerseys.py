@@ -41,7 +41,8 @@ def test_undo_and_the_way_back(roster):
     assert bytes(roster._db) == before
     roster.match_jerseys(game)
     assert '1 fewer jersey entry.' in roster.match_jerseys(before)['message']
-    assert bytes(roster._db) == before
+    assert roster.jersey_lists() == jerseys.read(before)        # the bytes after the last row may be other ones
+    assert set(codec.changed_tables(before, bytes(roster._db))) <= {jerseys.LIST}
 
 
 def fake(monkeypatch, mine, game):
@@ -84,3 +85,97 @@ def test_a_game_that_does_not_fit_changes_nothing(monkeypatch, game):
 def test_a_broken_game_database_is_refused():
     with pytest.raises(core.EditError):
         jerseys.read(b'not a database')
+
+
+# --- picking which new jerseys come in
+COLS = ('mCXg', 10), ('tYnx', 8), ('UuZg', 4), ('cVLR', 2), ('FccT', 7), ('XMjH', 8)
+FIELDS = tuple((tag, 3, sum(b for _t, b in COLS[:i]), bits) for i, (tag, bits) in enumerate(COLS))
+
+
+def jersey(team, style, kind, folder=0, order=0):
+    """A row of the jersey list for the core's team number."""
+    v = 0
+    for (_tag, _k, at, _bits), value in zip(FIELDS, (team - 1, style, kind, 2, folder, order)):
+        v |= value << at
+    return v.to_bytes(5, 'little')
+
+
+HOME, AWAY = jersey(1, 0, 0), jersey(1, 1, 1)
+MINE = [HOME, AWAY, jersey(1, 2, 6), jersey(2, 0, 0), jersey(2, 1, 1)]
+
+
+def picked(monkeypatch, game, leave_out, mine=MINE, capacity=9):
+    world, written = fake(monkeypatch, {'xjgw': (FIELDS, capacity, mine), 'hHbv': (F, 5, [b'bb'])},
+                          {'xjgw': (FIELDS, 99, game), 'hHbv': (F, 9, [b'dd'])})
+    monkeypatch.setattr(codec, 'tables', lambda db, real=codec.tables: {
+        tag: SimpleNamespace(**{**vars(t), 'row_size': 5 if tag == 'xjgw' else 2}) for tag, t in real(db).items()})
+    return jerseys.match(world, 'game', leave_out), written
+
+
+def test_left_out_jerseys_stay_out_and_the_colours_come_whole(monkeypatch):
+    a, b, c = jersey(1, 3, 2), jersey(1, 4, 6), jersey(2, 5, 2)
+    made, written = picked(monkeypatch, MINE + [a, b, c], [(1, 4), (2, 5)])
+    assert written == {'xjgw': MINE + [a], 'hHbv': [b'dd']}
+    assert made[0] == "1 jersey added. 2 of the game's jerseys left out."
+
+
+def test_what_the_roster_has_follows_the_game_whatever_is_left_out(monkeypatch):
+    changed, new = jersey(1, 2, 6, folder=9), jersey(1, 7, 6)
+    game = [HOME, AWAY, changed, jersey(2, 0, 0), jersey(2, 1, 1), new]
+    made, written = picked(monkeypatch, game, [(1, 2), (1, 7)])
+    assert written['xjgw'] == game[:-1] and 'left out' in made[0]
+    game = [HOME, AWAY, jersey(2, 0, 0), jersey(2, 1, 1), new]                    # (1, 2) is gone from the game
+    made, written = picked(monkeypatch, game, [(1, 7)])
+    assert written['xjgw'] == game[:-1] and made[0].startswith('1 that the game no longer has taken out.')
+
+
+def test_a_new_home_or_away_jersey_always_comes_in(monkeypatch):
+    game = [jersey(1, 0, 6), AWAY, jersey(1, 8, 0), *MINE[2:]]                       # another jersey is the home one now
+    _made, written = picked(monkeypatch, game, [(1, 8)])
+    assert written['xjgw'] == game
+
+
+@pytest.mark.parametrize('leave_out', [(), [(1, 9)]])
+def test_no_team_may_lose_its_home_or_away_jersey(monkeypatch, leave_out):
+    with pytest.raises(core.EditError, match='home or away'):
+        picked(monkeypatch, MINE[1:] + [jersey(1, 9, 6)], leave_out)
+
+
+def test_the_room_is_counted_without_what_is_left_out(monkeypatch):
+    game = MINE + [jersey(1, 3, 2), jersey(1, 4, 6)]
+    _made, written = picked(monkeypatch, game, [(1, 4)], capacity=6)
+    assert len(written['xjgw']) == 6
+    with pytest.raises(core.EditError, match='room for 5'):
+        picked(monkeypatch, game, [(1, 4)], capacity=5)
+
+
+def test_reading_and_comparing():
+    game = {'xjgw': (FIELDS, 5, [HOME, jersey(1, 1, 1, folder=4), jersey(3, 2, 2, folder=22, order=7)]), 'hHbv': (F, 2, [])}
+    mine = {'xjgw': (FIELDS, 5, [HOME, AWAY, jersey(1, 5, 6)]), 'hHbv': (F, 2, [])}
+    assert jerseys.entries(game)[2] == {'team': 3, 'style': 2, 'kind': 2, 'era': 2, 'folder': 22, 'order': 7}
+    assert jerseys.compare(mine, game) == {'new': [(3, 2)], 'gone': [(1, 5)], 'changed': [(1, 1)]}
+
+
+def test_a_partial_choice_on_a_real_roster(roster):
+    """Saved, opened again and sound; no other table is touched."""
+    before = bytes(roster._db)
+    fields, size, rows = roster.jersey_lists()[jerseys.LIST]
+    at = {f[0]: f for f in fields}
+    old = {jerseys.key(e) for e in jerseys.entries(roster.jersey_lists())}
+    assert len(old) == len(rows)
+
+    def new(team, style, kind):
+        v = int.from_bytes(rows[0], 'little')
+        for tag, value in ((jerseys.TEAM, team - 1), (jerseys.STYLE, style), (jerseys.KIND, kind)):
+            _t, _k, off, bits = at[tag]
+            v = v & ~((1 << bits) - 1 << off) | value << off
+        return v.to_bytes(size, 'little')
+    game = game_with(before, lambda had: had + [new(1, 200, 2), new(1, 201, 6), new(3, 200, 2)])
+    made = roster.match_jerseys(jerseys.read(game), [(1, 201), (3, 200)])
+    assert made['changed'] and made['message'].startswith('1 jersey added.')
+    assert codec.changed_tables(before, bytes(roster._db)) == [jerseys.LIST]
+    roster.save()
+    helpers.sound(roster.folder)
+    again = core.open_folder(roster.folder)
+    assert again.jersey_lists()[jerseys.LIST][2] == rows + [new(1, 200, 2)]
+    assert jerseys.compare(again.jersey_lists(), jerseys.read(game)) == {'new': [(1, 201), (3, 200)], 'gone': [], 'changed': []}

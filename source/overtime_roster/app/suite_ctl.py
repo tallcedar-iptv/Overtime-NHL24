@@ -16,7 +16,7 @@ import weakref
 
 from nhl24_core import codec
 
-from . import (builds as builds_mod, paths, suite_centerice, suite_engine, suite_gen4b, suite_image,
+from . import (builds as builds_mod, paths, suite_centerice, suite_engine, suite_gen4b, suite_image, suite_jerseys,
                suite_modlib, suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texcat,
                suite_texthumb, suite_texture, suite_update)
 from .controller import Busy
@@ -28,6 +28,7 @@ PAGES = (
     {'id': 'game', 'label': 'Game', 'slice': 'suite'},
     {'id': 'settings', 'label': 'Settings', 'slice': 'suite'},
     {'id': 'textures', 'label': 'Textures', 'slice': 'suite_textures'},
+    {'id': 'jerseys', 'label': 'Jerseys', 'slice': 'suite_jerseys'},
     {'id': 'centerice', 'label': 'Center Ice', 'slice': 'suite_centerice'},
     {'id': 'scorebug', 'label': 'Scorebug', 'slice': 'suite_scorebug'},
     {'id': 'teams', 'label': 'Teams & DB', 'slice': 'suite_teams'},
@@ -204,10 +205,10 @@ def _skipped_zero():
     return {'not_texture': 0, 'damaged': 0, 'oodle': 0}
 
 
-class SuiteCtl(Part):
+class SuiteCtl(suite_jerseys.JerseysPage, Part):
     SLICES = {'suite': 'view', 'suite_textures': 'textures_view', 'suite_centerice': 'centerice_view',
               'suite_scorebug': 'scorebug_view', 'suite_teams': 'teams_view', 'suite_mods': 'mods_view',
-              'suite_package': 'package_view'}
+              'suite_package': 'package_view', 'suite_jerseys': 'jerseys_view'}
     CALLS = {
         'suite_page': 'page', 'suite_refresh': 'refresh', 'suite_cancel': 'cancel',
         'suite_open_folder': 'open_folder', 'suite_setting': 'setting', 'suite_pick_setting': 'pick_setting',
@@ -215,6 +216,8 @@ class SuiteCtl(Part):
         'suite_tex_layer': 'tex_layer', 'suite_tex_export': 'tex_export',
         'suite_tex_replace_pick': 'tex_replace_pick', 'suite_tex_replace_path': 'tex_replace_path',
         'suite_tex_clear': 'tex_clear', 'suite_tex_add_mod': 'tex_add_mod',
+        'suite_jerseys_read': 'jerseys_read', 'suite_jerseys_team': 'jerseys_team',
+        'suite_jerseys_tick': 'jerseys_tick', 'suite_jerseys_add': 'jerseys_add',
         'suite_centerice_slot': 'centerice_slot', 'suite_centerice_link': 'centerice_link',
         'suite_centerice_fetch': 'centerice_fetch', 'suite_centerice_pick': 'centerice_pick',
         'suite_centerice_path': 'centerice_path', 'suite_centerice_build': 'centerice_build',
@@ -276,6 +279,7 @@ class SuiteCtl(Part):
         self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': ''}
         self.layer = None
         self.exported = ''
+        self._init_jerseys()
         # center ice
         self.centerice_slot_id = suite_centerice.DEFAULT_SLOT
         self.centerice_link_text = ''
@@ -494,6 +498,7 @@ class SuiteCtl(Part):
         c = self.ctl
         teams = self._teams_from_roster()
         with c.lock:
+            self.jersey_off = set()
             style = self.scorebug_style_id
             settings = self.scorebug
             away = self.scorebug_away
@@ -507,7 +512,7 @@ class SuiteCtl(Part):
             self.teams_cache = teams
             self.scorebug_preview = preview
             self.scorebug_previewer = previewer
-        c.changed('suite_scorebug')
+        c.changed('suite_scorebug', 'suite_jerseys')
 
     def hide(self):
         return None
@@ -543,6 +548,7 @@ class SuiteCtl(Part):
         self.texture_scan = dict(_EMPTY_SCAN, skipped=_skipped_zero())
         self.slots_identity = ''
         self._clear_centerice_caches_locked()
+        self._clear_jerseys_locked()
 
     def _clear_centerice_caches_locked(self):
         self.centerice_stock = None
@@ -1293,7 +1299,7 @@ class SuiteCtl(Part):
         c = self.ctl
         try:
             if self._sync_if_game_changed():
-                c.changed('suite_textures')         # its list went with the old files
+                c.changed('suite_textures', 'suite_jerseys')         # their lists went with the old files
         except Exception:  # noqa: BLE001 (a read never takes the page down)
             pass
         with c.lock:
@@ -1523,6 +1529,8 @@ class SuiteCtl(Part):
                 self.layer = None
                 self.texture_scan = dict(_EMPTY_SCAN, state='error', error=str(message),
                                          skipped=_skipped_zero())
+                if self.jersey_game is not None:
+                    suite_texthumb.set_source(self.texture_thumb_source)     # the Jerseys page's pictures go on
             c.host.log(_sanitize_log_text('Texture scan failed: ' + str(message)))
             c.say(message, 'bad')
             c.changed('suite_textures')
@@ -1565,7 +1573,7 @@ class SuiteCtl(Part):
             root = (self.facts or {}).get('root', '')
         row = catalog.by_key(str(key or '')) if catalog is not None else None
         if row is None or index is None or not root:
-            return None
+            return self._jersey_thumb(str(key or ''))
         return root, index, row, catalog.paint_parts
 
     def _find_row(self, slots, slot):
