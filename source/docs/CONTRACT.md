@@ -15,7 +15,7 @@ with the same class names looks the same at once.
 | **Roster** | `roster_ctl.py`, `roster_check.py`, `roster_trial.py`, `trade_ctl.py`, `newplayer_ctl.py`, `sheets_ctl.py`, `sheets_xlsx.py`, `session.py`, `save_ctl.py`, `myedits.py`, `teamlook.py` | `js/tabs/roster.js`, `js/tabs/roster-*.js`, `js/savebar.js`, `css/tabs/roster.css` |
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
-| **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_engine.py`, `mods_scan.py`, `mods_part.py` | `js/tabs/mods.js`, `css/tabs/mods.css` (prefix `md-`) |
+| **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_engine.py`, `mods_scan.py`, `mods_part.py`, `mods_own.py`, `putback_ctl.py` | `js/tabs/mods.js`, `js/putback.js`, `css/tabs/mods.css` (prefix `md-`; `pb-` in `app.css`) |
 | **Suite** (`docs/CONTRACT.md` "Suite") | `suite_ctl.py`, `suite_*.py`, `mods_pkg.py` | `js/tabs/suite.js`, `js/tabs/suite-*.js`, `css/tabs/suite.css` (prefix `cm-`) |
 | **Performance overlay (F9)** | reserved: the new package `overtime_roster/perf/`, and `overtime_roster/hud/` | its switch goes on Setup, through Setup's builder |
 | **About: app updates** | `update_ctl.py` | `js/shell.js` (AboutWindow), `css/app.css` |
@@ -323,6 +323,13 @@ changed `layout.toc`, a loose file the original does not have, or one that two i
 with the originals in `backups/suite`. `look` follows that history back from the newest edit, as long as each step fits the
 files. Check and Scan read the originals under it and change nothing; Install and Revert call `take_off` (`undo_last`, newest
 first) before the engine runs. Revert takes off only edits newer than the package. History that does not fit is ignored.
+**Your edits came off** (`putback_ctl.py`, slice `putback`, `suite_keep.py`): just before a take-off, `_take_off` hands the
+edits to `before`, which writes what is needed to make them again to `suite/edits/off-<game folder key>.json`; `after`
+keeps only what really came off (an app that stopped half way does the same at its next start, from the undo list). The
+notice (a card on Mods, one line on the other tabs) stays until Put back or Leave them off, and never acts by itself. Put
+back makes each ticked edit again through its normal Suite write, so each has its own Undo and the next Revert takes it
+off first. What cannot be made again for certain (database edits, pictures of an older Overtime's mod list, team colours
+under a package with its own) is named with what to do. An item whose place was edited again since is not shown.
 The Mods page is ordered 1 Mod package -> 2 Game / Check game -> 3 Changes. A fresh confirmed check shows Game checked and
 disables repeated checking until the package or a target file's stat signature changes; suite apply never triggers a
 mod check. After a successful Install or Revert, `ModsCtl` calls `SuiteCtl.on_mods_changed(action)`: Suite clears cached
@@ -376,6 +383,12 @@ before `ctl.lock`, never inside it); the preview, team and style prefs are writt
 `PREF_SAVE_DELAY` and at exit (`ctl.shutdown()` → `SuiteCtl.flush_prefs`, which cancels the pending timer), and a preview edit pushes only the `suite_scorebug` slice. The
 preview route (`window/server.py` `preview_reply`) sends hashed Ruffle files as `immutable`, keeps asset bytes in memory
 and answers logo requests with an `ETag` and a 304.
+
+Every center ice, scorebug and mod list write keeps its recipe (`suite_keep.py`) in the `mod` field of its own
+`snapshot.json`, and the pictures or a movie that is not bundled in `suite/edits/<sha256><.ext>`. An edit without a recipe
+(0.1.33 and older) is read back from the game before it comes off: a logo from the very bytes that edit added, so also one
+that was written to a copy the game does not show; a scorebug from its movie. Kept files that no edit and no notice names
+are deleted after 30 days.
 
 Settings key `suite` keeps paths and short strings only (see "Settings" above). Folders: `backups/suite` (snapshots and
 undo JSON), `mods/suite` (mod JSON + history), `cache/suite` (index/slots/legacy caches), `backups/scorebug-stock/<rootkey>/`

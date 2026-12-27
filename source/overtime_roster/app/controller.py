@@ -127,7 +127,7 @@ class Controller:
         self._busy_changed()
 
     def _busy_changed(self):
-        self.changed('status', 'app', 'save', 'rosters', 'rosterupdate', 'ages', 'prospectupdate',
+        self.changed('status', 'app', 'save', 'rosters', 'rosterupdate', 'ages', 'prospectupdate', 'putback',
                      *(p.TAB for p in self.parts.values() if p.TAB))
 
     # --- the settings ------------------------------------------------------------------------------------------------

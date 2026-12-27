@@ -14,7 +14,7 @@ from .suite_common import SuiteError, norm_rel
 
 UTAH = 'utah-colours'
 NAMES = {UTAH: ('Utah team colours', 'Utah team colours'), 'centerice': ('a centre ice logo', '{n} centre ice logos'),
-         'scorebug': ('a scorebug', 'the scorebugs'), 'texture': ('a replaced picture', '{n} replaced pictures')}
+         'scorebug': ('a scorebug', 'the scorebugs'), 'textures': ('replaced pictures', 'replaced pictures')}
 
 
 def _folder():

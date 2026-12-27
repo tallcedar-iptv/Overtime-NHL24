@@ -1360,6 +1360,20 @@ class SetupCtl(Part):
         self._set_setup(utah_off=None if back and self._same_path(back, root) else root)
         self.forget_colour_look()
 
+    def put_colours_back(self, root):
+        """The player put the colours back after the Mods tab took them off: apply them and record the folder again."""
+        done = self._apply_utah_colours(root)
+        if done.get('state') not in ('applied', 'already'):
+            raise SuiteError(done.get('problem') or done.get('note') or 'The team colours could not be applied.', 'utah_colours')
+        res = done.get('result') or {}
+        now = {'root': root, 'when': time.strftime('%Y-%m-%d %H:%M'), 'backup_dir': res.get('dir', ''),
+               'counts': res.get('counts') or {}}
+        old = {k: v for k, v in ((self.ctl.prefs.get('setup') or {}).get('utah_colours') or {}).items()
+               if k not in ('state', 'problem_root', 'last_problem')}
+        others = [r for r in old.get('roots') or [] if isinstance(r, dict) and not self._same_path(r.get('root'), root)]
+        self._set_setup(utah_colours={**old, **now, 'applied': True, 'roots': [*others, now]}, utah_off=None)
+        self.forget_colour_look()
+
     def colours_still_off(self, root):
         """True once when the colours came off this folder and do not go on again by themselves (hilals and HajDEO)."""
         setup = self.ctl.prefs.get('setup') or {}

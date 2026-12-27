@@ -37,7 +37,7 @@ NOTE_TOO_MANY = 'Too many saved mod package records to search; pick the package 
 
 def _own_note(off):
     """The sentence that tells the player which of Overtime's own edits came off, or ''."""
-    return f" Overtime's own edits came off first: {off}." if off else ''
+    return f" Overtime's own edits came off first: {off}. See the note on this page." if off else ''
 
 
 def _team_art(state):
@@ -693,7 +693,10 @@ class ModsCtl(Part):
 
     def _take_off(self, root, since=0.0):
         """Overtime's own edits leave the game files (newest first) before a package goes in or comes out."""
-        c = self.ctl
+        c, keep = self.ctl, self.ctl.parts.get('putback')
+        on = mods_own.look(root, since) if keep else None
+        if on:
+            keep.before(root, on['entries'])
         try:
             off = mods_own.take_off(root, [b.root for b in c.builds.all()], since=since,
                                     say=lambda text, share: c.say(text, 'info', share))
@@ -701,6 +704,9 @@ class ModsCtl(Part):
             off = getattr(err, 'off', [])
             self._came_off(root, off)
             raise self._with_off(err, _join_and(mods_own.names(off))) from err
+        finally:
+            if on:
+                keep.after(root)
         self._came_off(root, off)
         return _join_and(mods_own.names(off))
 
@@ -988,7 +994,7 @@ class ModsCtl(Part):
                 lines.append(f"Stays original: {_join_and(named[False])}.")
         if d['check'].get('own'):
             lines.append(f"Overtime first takes its own edits off: {_join_and(d['check']['own'])}. "
-                         'Pictures you put in on the Suite tab can be put in again afterwards.')
+                         'Afterwards this page offers to put them back.')
         lines.extend(data.get('warnings') or [])
         plan = d['plan']
         if plan:

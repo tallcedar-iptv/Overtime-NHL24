@@ -16,7 +16,7 @@ import weakref
 
 from nhl24_core import codec
 
-from . import (builds as builds_mod, paths, suite_centerice, suite_engine, suite_gen4b, suite_image,
+from . import (builds as builds_mod, paths, suite_centerice, suite_engine, suite_gen4b, suite_image, suite_keep,
                suite_modlib, suite_oodle, suite_pkg, suite_scorebug, suite_t3db, suite_texcat,
                suite_texthumb, suite_texture, suite_update)
 from .controller import Busy
@@ -2366,7 +2366,7 @@ class SuiteCtl(Part):
             res = suite_centerice.apply_centerice(
                 root, backups_dir, slot, image, oodle=None, progress=progress,
                 cancelled=self._stop.is_set, build_roots=build_roots, cache_dir=cache_dir,
-                known_index=self._known_index)
+                known_index=self._known_index, mod=suite_keep.for_centerice(slot, image))
             return {'result': res, 'slot': slot}
 
         def progress(text, done_n, total):
@@ -2935,7 +2935,8 @@ class SuiteCtl(Part):
             result = suite_scorebug.apply(root, idx, style, settings, movie, backups_dir=backups_dir,
                                           oodle=None, progress=progress, cancelled=self._stop.is_set,
                                           legacy_cache_dir=legacy_cache,
-                                          build_roots=build_roots, cache_dir=cache_dir, known_index=self._known_index)
+                                          build_roots=build_roots, cache_dir=cache_dir, known_index=self._known_index,
+                                          mod=suite_keep.for_scorebug(style, settings, src.get('source'), movie))
             return {'result': result, 'source': src, 'style': style}
 
         def progress(text, done_n, total):
@@ -4035,7 +4036,8 @@ class SuiteCtl(Part):
             result = suite_engine.write_transaction(
                 root, backups_dir, 'textures', f'Apply {n} replacement(s)', planner, oodle=None,
                 build_roots=build_roots, cache_dir=cache_dir, progress=progress,
-                cancelled=self._stop.is_set, known_index=self._known_index)
+                cancelled=self._stop.is_set, known_index=self._known_index,
+                mod=suite_keep.for_textures(pre.get('replacements') or []))
             return {'result': result, 'n': n, 'm': len(mods)}
 
         def progress(text, done_n, total):
