@@ -27,6 +27,7 @@ import urllib.error
 
 from .. import EXE_NAME, REPO, VERSION
 from . import ghrelease as gh, net, paths, procs
+from .patch_ctl import program_path
 from .registry import Part
 from .shell import friendly_date
 
@@ -177,6 +178,19 @@ def _launch_helper(path):
                      creationflags=flags, close_fds=True, env=env)
 
 
+def other_copies():
+    """The process ids of other running copies of this exe. They keep the file locked, so it could not be replaced. Its own
+    two processes (a onefile exe has a parent that unpacks it) do not count. [] when Windows does not say."""
+    mine = {os.getpid(), os.getppid()}
+    me = os.path.normcase(os.path.abspath(sys.executable))
+    try:
+        running = procs.processes()
+    except OSError:
+        return []
+    return [pid for pid, name in running if pid not in mine and name.lower() == os.path.basename(me)
+            and os.path.normcase(program_path(pid)) == me]
+
+
 class UpdateCtl(Part):
     SLICES = {'appupdate': 'view'}
     CALLS = {'appupdate_check': 'check', 'appupdate_install': 'install', 'appupdate_cancel': 'cancel'}
@@ -300,6 +314,10 @@ class UpdateCtl(Part):
                                 'exe with source\\packaging\\build.ps1.')
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
+        if other_copies():
+            return self._refuse(f'Another Overtime from this folder is still running, so {EXE_NAME} cannot be replaced. Close '
+                                f'its window. If you see none, end the other {EXE_NAME} in Task Manager (Details). Then '
+                                'press Update again.')
         if getattr(c, 'close_app', None) is None:
             return self._refuse('The app cannot close itself to finish the update here. Close it and start the new version '
                                 'yourself.')

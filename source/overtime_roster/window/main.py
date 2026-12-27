@@ -359,6 +359,18 @@ def main(browser=False, port=0, open_browser=True):
         return run_browser(host, api, port, open_browser, quit=quit, why=why)
 
 
+def leave(code):
+    """End the exe's process now. The app has written everything by then (ctl.shutdown). Python's own way out also unloads
+    .NET (pythonnet's atexit handler), which can hang: the window was gone, but the process stayed and kept the exe locked, so
+    an update could not replace it."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (AttributeError, OSError, ValueError):
+            pass
+    os._exit(code or 0)
+
+
 # --- the exe's own switches -------------------------------------------------------------------------
 def _report(lines, name):
     """Print, or (the windowed exe has nowhere to print) write to %LOCALAPPDATA%\\OvertimeNHL24\\logs\\<name>."""

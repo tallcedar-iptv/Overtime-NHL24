@@ -3,6 +3,9 @@ only the app exe, checks size and sha256, and leaves a helper script that replac
 No test reaches GitHub; the helper script is never run."""
 import hashlib
 import os
+from pathlib import Path
+import subprocess
+import sys
 import pathlib
 import time
 
@@ -149,6 +152,33 @@ def test_a_newer_release_downloads_checks_and_writes_the_new_exe_beside_it(app, 
     assert str(exe) in text and str(new) in text and 'Start-Process' in text
     assert 'The app closes and starts the new version' in ctl.status['text']
     assert ctl.status['text'].endswith('If it does not open, start OvertimeNHL24.exe again.')
+
+
+def test_another_running_copy_is_named_before_anything_is_downloaded(app, monkeypatch, tmp_path):
+    ctl, api, exe, folder, events = frozen_app(app, monkeypatch, tmp_path)
+    publish(monkeypatch, release('0.2.0'))
+    api.appupdate_check()
+    settle(ctl)
+    where = {os.getpid(): str(exe), os.getppid(): str(exe), 990001: str(tmp_path / 'elsewhere' / exe.name)}
+    monkeypatch.setattr(U, 'program_path', lambda pid: where.get(pid, ''))
+    monkeypatch.setattr(U.procs, 'processes', lambda: [(pid, exe.name) for pid in [*where, 990003]])
+    assert U.other_copies() == []           # its own two, one in another folder, one Windows says nothing about
+    where[990002] = str(exe).upper()
+    assert U.other_copies() == [990002]
+    api.appupdate_install()
+    settle(ctl)
+    assert 'Another Overtime' in ctl.status['text'] and 'Task Manager' in ctl.status['text']
+    assert not events['closed'] and not events['scripts'] and not exe.with_name(exe.name + '.ot24-new').exists()
+
+
+def test_the_exe_ends_even_when_an_exit_handler_hangs(tmp_path):
+    """pythonnet's exit handler hung: the window was closed, the process stayed and kept the exe locked."""
+    code = ('import atexit, time\nfrom overtime_roster.window import main\natexit.register(time.sleep, 60)\n'
+            'print("said", end="")\nmain.leave(3)')
+    r = subprocess.run([sys.executable, '-c', code], cwd=Path(U.__file__).parents[2], capture_output=True, text=True, timeout=30)
+    assert (r.returncode, r.stdout) == (3, 'said')
+    launcher = (Path(U.__file__).parents[2] / 'packaging' / 'launcher.py').read_text(encoding='utf-8')
+    assert 'window.leave(window.entry())' in launcher and 'sys.exit' not in launcher
 
 
 def test_launch_helper_actually_runs_the_script(tmp_path):
