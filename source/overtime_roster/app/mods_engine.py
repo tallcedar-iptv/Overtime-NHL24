@@ -14,7 +14,7 @@ import stat
 import time
 import zlib
 
-from . import builds as builds_mod, durable, patch_ctl, paths, pcinfo, procs
+from . import builds as builds_mod, durable, patch_ctl, paths, pcinfo, procs, suite_engine
 from .mods_pkg import (
     HASH_RE, ModsError, check_rel_path, saved_bytes, verify_package_identity,
 )
@@ -438,8 +438,10 @@ def game_problem(root, build_roots=None, processes=None, program_path=None):
         running = pfn()
     except OSError:
         return MSG_PROCESSES
-    if any(str(name).lower() == procs.GAME_EXE for _pid, name in running):
+    if any(str(name).lower() in suite_engine._NAME_GAME for _pid, name in running):
         return MSG_GAME_RUNNING
+    if any(str(name).lower() == 'shadps4.exe' for _pid, name in running):
+        return suite_engine.MSG_SHADPS4         # the same programs the Suite tab waits for
     ppath = program_path if program_path is not None else patch_ctl.program_path
     launchers = []
     for base in [root] + list(build_roots or ()):
