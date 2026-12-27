@@ -299,7 +299,7 @@ def parse_meta(data):
                 continue
             tname = (el.get('name') or short).strip()
             fields = {}
-            for child in el:
+            for child in el.iter():
                 if _local(child.tag) != 'field':
                     continue
                 fshort = child.get('shortname') or child.get('name') or ''

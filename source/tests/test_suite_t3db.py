@@ -808,3 +808,11 @@ def test_dump_csv_sanitizes_malicious_table_tag_and_stays_in_folder(tmp_path):
     buf[0:4] = buf[0:4]  # keep valid db bytes
     changed = t3.import_csv(bytearray(db), db, str(out_dir))
     assert isinstance(changed, int)
+
+
+def test_meta_fields_inside_a_fields_element():
+    """The game's own file wraps a table's fields in one more element."""
+    from overtime_roster.app import suite_t3db as t3db
+    got = t3db.parse_meta(b'<database><table name="stockteamjerseys" shortname="xjgw"><fields>'
+                          b'<field name="teamartid" shortname="GDQL" rangelow="-1"/></fields></table></database>')
+    assert got['xjgw'] == {'name': 'stockteamjerseys', 'fields': {'GDQL': {'name': 'teamartid', 'rangelow': -1}}}
