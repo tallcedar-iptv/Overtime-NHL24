@@ -11,6 +11,7 @@ from .errors import EditError
 from .vendor.rostertool import eaattr, ovr_calc, xfdata
 
 OVERALL = (40, 99)
+AHL_LAST = 68               # the last club number of the NHL (1-32), the all-star teams and the AHL
 ATTRIBUTE = (1, 99)
 NUMBER = (1, 99)
 HEIGHT = (54, 85)           # the game keeps inches - 54 in 5 bits
@@ -122,18 +123,29 @@ def set_birth(world, w, text):
 
 
 # --- reading ---------------------------------------------------------------------------------------
+def rights_club(world, w):
+    """The NHL club that holds the NHL rights of a player who plays outside the NHL and the AHL (Detroit for Michael Hage
+    in the OHL), or 0. On an NHL or AHL club the same field names the club he plays for or its parent, and the all-time
+    teams are not today's players: 0 there, and for a free agent."""
+    number, owner = world.club(w), world.bio(w, 'dbBW')
+    if number == 0 or not 1 <= owner <= 32 or 1 <= number <= AHL_LAST or world.league(number).key == 'classic':
+        return 0
+    return owner
+
+
 def row(world, w, on=None):
     """A PlayerRow. `on`: his roster row where it is not his club's (a national team's)."""
     g, number = world.bio, world.club(w)
     position, born = world.position(w), birth(world, w)
     group, mine = W.group(position), on or world.club_row(w)
-    owner = g(w, 'dbBW')
+    owner, rights = g(w, 'dbBW'), rights_club(world, w)
     d = {'id': w, 'first': world.first(w), 'last': world.last(w), 'name': world.name(w), 'number': g(w, 'sVRt'),
          'position': position, 'group': group, 'age': age(born), 'birth_year': int(born[:4]), 'type': '',
          'type_name': '', 'role': None, 'role_name': '', 'potential': '', 'overall': None,
          'letter': LETTERS.get(mine['mCcl'], '') if mine else '', 'hand': 'R' if g(w, 'GRkp') else 'L', 'team': number,
          'team_code': W.CODES.get(number, ''), 'team_name': world.team_name(number),
-         'parent': '' if 1 <= number <= 32 else W.CODES.get(owner, ''), 'dressed': bool(mine and mine['hSZj']),
+         'parent': '' if 1 <= number <= 32 else W.CODES.get(owner, ''),
+         'rights': world.team_name(rights) if rights else '', 'dressed': bool(mine and mine['hSZj']),
          'rostered': mine is not None, 'gold': 0, 'silver': []}
     if w in world.rated:
         style = (GOALIE_TYPES if group == 'G' else TYPES).get(world.rating(w, 'QgFs'), ('', ''))

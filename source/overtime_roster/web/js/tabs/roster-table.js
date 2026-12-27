@@ -9,7 +9,7 @@ const SPARE = 8;        // rows drawn above and under the view
 const POS = { C: 0, LW: 1, RW: 2, LD: 3, RD: 4, G: 5 };
 
 // rows come as short lists (roster_ctl.py rows())
-export const toRow = (r) => ({ id: r[0], pos: r[1], num: r[2], name: r[3], letter: r[4], age: r[5], type: r[6], typeName: r[7], ovr: r[8], team: r[9] });
+export const toRow = (r) => ({ id: r[0], pos: r[1], num: r[2], name: r[3], letter: r[4], age: r[5], type: r[6], typeName: r[7], ovr: r[8], team: r[9], rights: r[10] });
 
 const nameOf = (team) => (team && team.name) || team || '';
 
@@ -19,6 +19,7 @@ function columnsFor(width, withTeam, teams, edited, drafts) {
     num: { key: 'num', label: '#', width: '34px', align: 'r', num: true },
     name: { key: 'name', label: 'Name', width: 'minmax(120px, 2fr)', bold: true,
       cell: (r) => html`<span class="ro-nm" title=${r.name}>${r.name}</span>${r.letter && html`<span class="ro-letter">${r.letter}</span>`}${
+        r.rights && html`<span class="ro-rights" title=${`${r.rights[1]} holds the NHL rights`}>Rights: ${r.rights[0]}</span>`}${
         drafts.has(r.id) ? html`<i class="ro-dot typed" title="Typed on the card, not applied yet"></i>`
           : edited.has(r.id) && html`<i class="ro-dot" title="Changed, not saved yet"></i>`}` },
     team: { key: 'team', label: 'Team', width: '56px', sort: (r) => nameOf(teams[r.team]).toLowerCase(),

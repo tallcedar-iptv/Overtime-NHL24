@@ -6,7 +6,7 @@ import { html, cls, useState, useEffect, useRef } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, PathText, Empty, Info, Modal, Segmented, Select, Switch, Checkbox, Tag } from '../ui.js';
-import { GameSettings, Controllers, Keyboard, GEAR_ICON, PAD_ICON, KEYS_ICON } from './emusettings.js';
+import { GameSettings, Controllers, Keyboard, padLevels, GEAR_ICON, PAD_ICON, KEYS_ICON } from './emusettings.js';
 
 export const tip = 'Pick the build you play and the roster you work on. Everything else follows them.';
 
@@ -191,20 +191,19 @@ function OverlayRow({ s }) {
 }
 
 const PAD_EVERY = 30000;                      // ms between looks at the controllers' batteries
-function padText(p) {
+function padText(p, low) {
   const level = p.percent === null ? '' : `About ${p.percent}%`;
   if (p.state === 'full') return 'Full, plugged in';
   if (p.state === 'charging') return level ? `${level}, charging` : 'Charging';
-  if (p.state === 'battery') return `${level}, on battery${p.percent <= 15 ? '. Charge it soon' : ''}`;
+  if (p.state === 'battery') return `${level}, on battery${p.percent <= low ? '. Charge it soon' : ''}`;
   if (p.state === 'plugged') return 'Plugged in';
   if (p.state === 'asleep') return 'level not sent yet';
   return 'Battery level not reported';
 }
 
-const PAD_COLOURS = [['battery', 'On battery', '#aebac8'], ['low', 'Low (15% or less)', '#f8bf00'], ['charging', 'Charging or full', '#31c778']];
-const padState = (p) => (p.state === 'charging' || p.state === 'full' ? 'charging' : p.state === 'battery' ? (p.percent <= 15 ? 'low' : 'battery') : '');
+const padState = (p, low) => (p.state === 'charging' || p.state === 'full' ? 'charging' : p.state === 'battery' ? (p.percent <= low ? 'low' : 'battery') : '');
 
-function PadRows({ colours }) {
+function PadRows({ colours, defaults, low }) {
   const [pick, setPick] = useState(false);
   const [draft, setDraft] = useState({});     // the colour being dragged: shown at once, saved when it rests
   const rest = useRef({});
@@ -213,7 +212,7 @@ function PadRows({ colours }) {
     clearTimeout(rest.current[k]);
     rest.current[k] = setTimeout(() => call('setup_pad_colour', k, v), 300);
   };
-  const reset = () => { Object.values(rest.current).forEach(clearTimeout); setDraft({}); PAD_COLOURS.forEach(([k]) => call('setup_pad_colour', k, '')); };
+  const reset = () => { Object.values(rest.current).forEach(clearTimeout); setDraft({}); padLevels(low).forEach(([k]) => call('setup_pad_colour', k, '')); };
   const [pads, setPads] = useState([]);
   useEffect(() => {
     let here = true;
@@ -223,15 +222,15 @@ function PadRows({ colours }) {
     window.addEventListener('focus', look);
     return () => { here = false; clearInterval(timer); window.removeEventListener('focus', look); };
   }, []);
-  const own = (k) => draft[k] || colours[k] || (PAD_COLOURS.find((x) => x[0] === k) || [])[2];
+  const own = (k) => draft[k] || colours[k] || defaults[k];
   const wake = () => call('setup_pads', true).then((d) => setPads(Array.isArray(d) ? d : []));
   if (!pads.length) return null;
   return html`${pads.map((p, i) => html`<div key=${i} class="su-state su-pad"><span class="su-st">${i ? '' : 'Battery'}</span>
-      <span style=${{ color: own(padState(p)) }}>${p.name}${p.wireless ? ' (wireless)' : ''}: ${padText(p)}</span>
+      <span style=${{ color: own(padState(p, low)) }}>${p.name}${p.wireless ? ' (wireless)' : ''}: ${padText(p, low)}</span>
       ${i === 0 && html`<${Button} small kind="ghost" onClick=${() => setPick(!pick)}>${pick ? 'Done' : 'Colours'}<//>`}
       ${p.state === 'asleep' && html`<${Button} small onClick=${wake} title="Over Bluetooth a PlayStation controller sends its battery level only after a program asks. NHL 24 asks when it runs. Until the controller is turned off, a few older games may not read it right.">Read level<//>`}</div>`)}
     ${pick && html`<div class="su-state su-pad su-padpick"><span class="su-st"></span>
-      ${PAD_COLOURS.map(([k, label]) => html`<label key=${k}>${label}
+      ${padLevels(low).map(([k, label]) => html`<label key=${k}>${label}
         <input type="color" class="emu-color" value=${own(k)} onChange=${(e) => choose(k, e.target.value)}/></label>`)}
       <${Button} small kind="ghost" disabled=${!Object.keys({ ...colours, ...draft }).length} onClick=${reset}>Reset<//></div>`}`;
 }
@@ -263,7 +262,7 @@ function BoostCard({ s }) {
         <${Button} small disabled=${none} onClick=${() => setView('pad')}>${PAD_ICON}Controllers<//>
         <${Button} small disabled=${none} onClick=${() => setView('keys')}>${KEYS_ICON}Keyboard<//>
       </div>
-      <${PadRows} colours=${s.pad_colours || {}}/>`}
+      <${PadRows} colours=${s.pad_colours} defaults=${s.pad_defaults} low=${s.pad_low}/>`}
     </div>
     ${view === 'game' && html`<${GameSettings} onClose=${shut}/>`}
     ${view === 'pad' && html`<${Controllers} onClose=${shut}/>`}

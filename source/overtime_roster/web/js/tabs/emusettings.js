@@ -158,6 +158,26 @@ export function GameSettings({ onClose }) {
 const hex = (rgb) => '#' + rgb.map((n) => n.toString(16).padStart(2, '0')).join('');
 const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
+// the battery's three states, each with its colour on the battery line and, where the build can, on the controller's light
+export const padLevels = (low) => [['battery', 'On battery'], ['low', `Low (${low}% or less)`], ['charging', 'Charging or full']];
+
+function Lightbar({ c, data, set }) {
+  const how = c.battery ? 'battery' : c.on ? 'own' : 'game';
+  const options = [{ value: 'game', label: "The game's own" }, { value: 'own', label: 'One colour' },
+    ...(data.light === 'yes' ? [{ value: 'battery', label: 'Follow the battery' }] : [])];
+  const pick = (v) => set((n) => { n.on = v === 'own'; if (data.light === 'yes') n.battery = v === 'battery'; });
+  return html`<section class="emu-group"><h4>Lightbar</h4>
+    <div class="emu-map"><label class="emu-label">Light</label>
+      <${Select} className="emu-select emu-light" options=${options} value=${how} onChange=${pick}/></div>
+    ${how === 'own' && html`<label class="emu-levels">Colour <input type="color" class="emu-color" value=${hex(c.rgb)} aria-label="Lightbar colour"
+      onInput=${(e) => set((n) => { n.rgb = rgbOf(e.target.value); })}/></label>`}
+    ${how === 'battery' && html`<div class="emu-levels">${padLevels(data.low).map(([k, label]) => html`<label key=${k}>${label}
+        <input type="color" class="emu-color" value=${c.levels[k]} onInput=${(e) => set((n) => { n.levels[k] = e.target.value; })}/></label>`)}</div>
+      <p class="emu-small">While NHL 24 runs, the light on the controller has the colour of its battery's state. The battery line on Setup uses the same three colours: a change here changes both.</p>`}
+    ${data.light === 'later' && html`<p class="emu-small">From version 1.1.3 of this build on, the light can also follow the controller's battery.</p>`}
+  </section>`;
+}
+
 export function Controllers({ onClose }) {
   const [data, setData] = useState(null);
   const [m, setM] = useState(null);
@@ -220,13 +240,7 @@ export function Controllers({ onClose }) {
             <div class="emu-zones"><span class="emu-label">Left stick</span>${zone('left', 0, 'Inner')}${zone('left', 1, 'Outer')}</div>
             <div class="emu-zones"><span class="emu-label">Right stick</span>${zone('right', 0, 'Inner')}${zone('right', 1, 'Outer')}</div>
           </section>
-          <section class="emu-group"><h4>Lightbar</h4>
-            <div class="emu-row check">
-              <${Checkbox} on=${m.color.on} onChange=${(v) => upd((n) => { n.color.on = v; })}>Own lightbar colour<//>
-              <input type="color" class="emu-color" value=${hex(m.color.rgb)} disabled=${!m.color.on} aria-label="Lightbar colour"
-                onInput=${(e) => upd((n) => { n.color.rgb = rgbOf(e.target.value); })}/>
-            </div>
-          </section>
+          <${Lightbar} c=${m.color} data=${data} set=${(fn) => upd((n) => fn(n.color))}/>
         </div>
       </div>`}
   <//>`;

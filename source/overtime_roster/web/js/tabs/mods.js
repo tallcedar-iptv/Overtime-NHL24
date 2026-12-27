@@ -3,6 +3,7 @@
 import { html, cls, useState, useRef } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
+import { PutBack } from '../putback.js';
 import { Card, Button, Checkbox, Field, PathText, Tag, ProgressBar, TextField } from '../ui.js';
 
 export const tip = 'Mods changes the game files in your game folder. Pick a .cimspkg mod package from your PC, scan it, tick what you want and check your game.';
@@ -180,6 +181,7 @@ export default function Mods({ active, go }) {
       <${GameCard} u=${u}/>
     </div>
     <div class="col">
+      <${PutBack}/>
       <${ChangesCard} u=${u}/>
     </div>
   </div>`;

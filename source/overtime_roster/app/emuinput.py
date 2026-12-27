@@ -8,13 +8,21 @@ or the keyboard by its inputs. The builds' launchers do go by the two stock head
 
 A save rewrites only its own kind of line (the controller's or the keyboard's, for what the window shows) and keeps every
 other line where it was: comments, key toggles, the other window's lines. Nothing is written when nothing changed.
+
+`battery_controller_color = true|false, <on battery>, <low>, <charging or full>` (three numbers a colour) lets the light on
+the controller follow its battery. Only the Tallcedar-native build from 1.1.3 on knows it (follows()): for every other build
+it is not offered, not written, and a line that is there is somebody else's and stays.
 """
 
 import json
 import os
+import re
 
-from . import builds, configfile
+from . import builds, configfile, padbattery
 from .configfile import SettingsError as InputError
+
+LIGHT_LINE, LIGHT_FROM = 'battery_controller_color', (1, 1, 3)
+LEVELS = ('battery', 'low', 'charging')          # the order of its colours
 
 # --- names the emulator knows (src/input/input_handler.h, the same file in both builds) ---
 PAD_BUTTONS = ('cross', 'circle', 'square', 'triangle', 'l1', 'r1', 'l2', 'r2', 'l3', 'r3', 'options', 'back',
@@ -174,6 +182,45 @@ def _numbers(line, count, cast=int):
         return None
 
 
+# ---- the light that follows the battery ----------------------------------------------------------------------------
+def follows(build):
+    """Can this build's emulator let the controller's light follow the battery? By the version in the program itself."""
+    return build.id == builds.VRAM and build.version_from == 'exe' and builds.version_key(build.version) >= LIGHT_FROM
+
+
+def light(text):
+    """(on, [nine numbers] or None) of the file's battery light line, or None when it has none. The last line counts."""
+    found = None
+    for line in text.splitlines():
+        if parse(line)[0] == LIGHT_LINE:
+            found = _raw_value(line).split(',')[0].strip().lower() == 'true', _numbers(line, 9)
+    return found
+
+
+def _nine(levels):
+    return [int(levels[k][i:i + 2], 16) for k in LEVELS for i in (1, 3, 5)]
+
+
+def _light_line(on, levels):
+    return f'{LIGHT_LINE} = {"true" if on else "false"}, ' + ', '.join(map(str, _nine(levels)))
+
+
+def recolour(build, levels):
+    """Give the light the battery line's colours of now, when this build's light follows the battery. True: written."""
+    path = input_file(build.user_dir)
+    data, rev = configfile.load(path)
+    if data is None or not follows(build):
+        return False
+    text = decode(data)
+    now = light(text)
+    if not now or not now[0] or now[1] == _nine(levels):
+        return False
+    line = _light_line(True, levels)
+    rows = [line + row[len(row.rstrip('\r\n')):] if parse(row)[0] == LIGHT_LINE else row for row in text.splitlines(True)]
+    configfile.write(build, path, _bytes(''.join(rows)), rev)
+    return True
+
+
 # ---- read ----------------------------------------------------------------------------------------------------------
 def pad_model(text):
     m = json.loads(json.dumps(DEFAULT_PAD))
@@ -233,15 +280,21 @@ def hotkeys(text):
     return {name: found.get(name, combo) for name, _label, combo in HOTKEYS}
 
 
-def view(build, kind):
-    """What the Controllers ('pad') or Keyboard ('keys') window shows."""
+def view(build, kind, levels=None):
+    """What the Controllers ('pad') or Keyboard ('keys') window shows. `levels`: the battery line's three colours."""
     if kind not in ('pad', 'keys'):
         raise InputError('Unknown view.')
     user_dir = build.user_dir
     text, rev = _text(user_dir), configfile.load(input_file(user_dir))[1]
     base = {'kind': kind, 'path': input_file(user_dir), 'blocked': configfile.blocked(), 'rev': rev, 'build': build.name}
     if kind == 'pad':
-        return {**base, 'model': pad_model(text), 'defaults': DEFAULT_PAD,
+        model, defaults = pad_model(text), DEFAULT_PAD
+        if follows(build):
+            levels, now = {**padbattery.COLOURS, **(levels or {})}, light(text)
+            model['color'].update(battery=bool(now and now[0]), levels=levels)
+            defaults = {**DEFAULT_PAD, 'color': {**DEFAULT_PAD['color'], 'battery': False, 'levels': levels}}
+        return {**base, 'model': model, 'defaults': defaults, 'low': padbattery.LOW,
+                'light': 'yes' if follows(build) else 'later' if build.id == builds.VRAM else '',
                 'outputs': [list(o) for o in PAD_OUTPUTS], 'choices': [list(c) for c in PAD_CHOICES]}
     data, keys_rev = configfile.load(global_file(user_dir))
     return {**base, 'rev': [rev, keys_rev], 'model': {**keys_model(text), 'hotkeys': hotkeys(decode(data))},
@@ -250,7 +303,7 @@ def view(build, kind):
 
 
 # ---- write ---------------------------------------------------------------------------------------------------------
-def _pad_block(m):
+def _pad_block(m, light_line=''):
     lines = [PAD_HEAD]
     lines += [f'{o} = {m["buttons"][o]}' for o, _ in PAD_OUTPUTS if m['buttons'][o] != 'unmapped']
     for side in STICKS:
@@ -262,6 +315,8 @@ def _pad_block(m):
     c = m['color']
     lines.append(f'override_controller_color = {"true" if c["on"] else "false"}, {c["rgb"][0]}, {c["rgb"][1]}, '
                  f'{c["rgb"][2]}')
+    if light_line:
+        lines.append(light_line)
     return lines
 
 
@@ -298,8 +353,14 @@ def _check_pad(m):
             or len(c['rgb']) != 3 or any(isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= 255
                                          for n in c['rgb'])):
         raise InputError('Lightbar colour: on or off and three numbers from 0 to 255.')
-    return {'buttons': dict(b), 'sticks': dict(s), 'deadzone': {k: list(v) for k, v in d.items()},
-            'color': {'on': c['on'], 'rgb': list(c['rgb'])}}
+    color = {'on': c['on'], 'rgb': list(c['rgb'])}
+    if 'battery' in c or 'levels' in c:
+        levels = c.get('levels')
+        if (not isinstance(c.get('battery'), bool) or not isinstance(levels, dict) or set(levels) != set(LEVELS)
+                or any(not isinstance(v, str) or not re.fullmatch('#[0-9a-fA-F]{6}', v) for v in levels.values())):
+            raise InputError('The light that follows the battery: on or off and three colours.')
+        color.update(on=c['on'] and not c['battery'], battery=c['battery'], levels=dict(levels))    # one of the two, not both
+    return {'buttons': dict(b), 'sticks': dict(s), 'deadzone': {k: list(v) for k, v in d.items()}, 'color': color}
 
 
 def _check_keys(m):
@@ -366,19 +427,19 @@ def _managed(kind, line):
     return out in ('mouse_to_joystick', 'mouse_movement_params') or out in dict(KEY_OUTPUTS)
 
 
-def rewrite(text, kind, model):
+def rewrite(text, kind, model, light_line=''):
     """`text` with the `kind` window's lines replaced by `model`'s, placed where the first of them was (else at the end);
-    every other line stays in order."""
+    every other line stays in order. `light_line`: the new battery light line, in place of the file's own ('': that stays)."""
     nl = '\r\n' if '\r\n' in text else '\n'
     lines = text.splitlines()
     if kind == 'pad':
-        block = _pad_block(model)
+        block = _pad_block(model, light_line)
     else:           # the mouse lines only when the file has them or the mouse is used: the shipped files have none
         had = any(parse(line)[0] in ('mouse_to_joystick', 'mouse_movement_params') for line in lines)
         block = _keys_block(model, had or model['mouse'] != DEFAULT_KEYS['mouse'])
     out, at = [], None
     for line in lines:
-        if _managed(kind, line):
+        if _managed(kind, line) or (light_line and parse(line)[0] == LIGHT_LINE):
             if at is None:
                 at = len(out)
             continue
@@ -429,8 +490,13 @@ def save(build, kind, model, rev):
     model = _check_pad(model) if kind == 'pad' else _check_keys(model)
     text = _text(user_dir)
     if kind == 'pad':
-        if model != pad_model(text):
-            configfile.write(build, path, _bytes(rewrite(text, kind, model)), rev)
+        color, now, line, moved = model['color'], light(text), '', False
+        on, levels = color.pop('battery', False), color.pop('levels', None)
+        if levels and follows(build) and (on or now):       # off and never used: the file stays without the line
+            line = _light_line(on, levels)
+            moved = not now or on != now[0] or on and now[1] != _nine(levels)
+        if moved or model != pad_model(text):
+            configfile.write(build, path, _bytes(rewrite(text, kind, model, line)), rev)
         return
     if not isinstance(rev, (list, tuple)) or len(rev) != 2:
         raise InputError('Nothing to save.')
