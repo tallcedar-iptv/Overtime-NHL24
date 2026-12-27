@@ -1271,6 +1271,9 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
                 _remove_temp(temp)
                 raise
         if finish is not None:
+            msg = gp()                      # hashing every changed file before it took a while
+            if msg:
+                raise ModsError(msg, code='process')
             finish(state, lambda: _write_state(backup_dir, state), data_path)
             state['left_out'] = len(package['entries']) - len(entries)
         state['status'] = 'installed'
@@ -1427,6 +1430,10 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
         if is_cancelled():
             raise Cancelled(f'Cancelled. Put back {k} of {total} files. Press Revert to try again; '
                             f'the backup is kept at {backup_dir}.')
+        msg = gp()                          # the check above reads every file, which can take minutes
+        if msg:
+            raise ModsError(_join_sentence(msg, f'Put back {k} of {total} files. Press Revert to try again; '
+                                                f'the backup is kept at {backup_dir}.'), code='process')
         say(f'Restoring {os.path.basename(rec["path"].replace("\\", "/"))}', k / total if total else 0,
             f'{k} of {total} files')
         if is_cancelled():
