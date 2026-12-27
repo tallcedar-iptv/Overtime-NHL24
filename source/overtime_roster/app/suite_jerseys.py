@@ -512,9 +512,16 @@ class JerseysPage:
         if entry is None:
             return self._refuse('This picture was not replaced here.')
 
+        label = file_label(slot)[0]
+
         def write(root, backups_dir, **tx):
             return suite_texture.restore_textures(root, backups_dir, {slot: entry}, mod=suite_keep.for_restored([slot]), **tx)
-        return self._jersey_write(game, slot, 'Putting the old picture back…', write, f'{file_label(slot)[0]}: the old picture is back.')
+
+        def go():
+            return self._jersey_write(game, slot, 'Putting the old picture back…', write, f'{label}: the old picture is back.')
+        return {'asked': self.ctl.shell.ask(
+            f'Put the old picture back: {label}?', ['The game gets the picture it had before yours. The game must be closed.'],
+            [('Restore', 'restore', 'primary'), ('Cancel', 'cancel', 'plain')], {'restore': go, 'go': go}, tone='caution')}
 
     def _jersey_write(self, game, slot, title, write, said):
         """One write of a jersey's picture. The page keeps its lists over it: the write moves one picture and nothing else, so
@@ -671,7 +678,7 @@ class JerseysPage:
             if game is None:
                 return out
             try:
-                diff, (free, other) = self._jersey_diff(game)[1:]
+                diff, (free, _other) = self._jersey_diff(game)[1:]
                 groups = self._jersey_groups(game)
             except core.CoreError as err:
                 out['problem'] = str(err)
@@ -693,7 +700,7 @@ class JerseysPage:
             out['groups'] = [{**group, 'jerseys': tiles} for group, tiles in groups]
             out['picked'] = self._jersey_picked_view(game, [t for _g, tiles in groups for t in tiles])
             here = {k for k in ticked if k[0] == team}
-            out.update(key=game['key'], ticked=len(here), unused=len(free) + len(other),
+            out.update(key=game['key'], ticked=len(here), unused=len(free),
                        total={'new': len(new), 'ticked': len(ticked), 'gone': len(gone)},
                        other={'fixed': len([k for k in new & fixed if k[0] != team]), 'changed': len(diff['changed'])})
             out['can'].update(add=bool(here) and not busy, all=bool(ticked) and not busy)

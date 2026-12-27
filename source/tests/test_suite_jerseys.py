@@ -283,7 +283,7 @@ def test_unused_jerseys_by_team_and_the_rest_under_other(page):
     read(page)
     call(page, 'suite_jerseys_team', suite_jerseys.UNUSED)
     s = view(page, 'suite_jerseys')
-    assert s['unused'] == 2 and [(g['name'], g['league']) for g in s['groups']] == [('Utah Mammoth', 'nhl'), ('Other', 'other')]
+    assert s['unused'] == 1 and [(g['name'], g['league']) for g in s['groups']] == [('Utah Mammoth', 'nhl'), ('Other', 'other')]
     assert set(unused_ids(s)) == {SHEETS[6], SHEETS[7]}
     utah = s['groups'][0]['jerseys'][0]
     assert utah['title'] == 'Reebok, style 5' and s['picked']['id'] == utah['id'] and s['picked']['give']      # the first one is shown
@@ -301,7 +301,7 @@ def test_an_unused_jersey_goes_to_a_team_and_comes_off_again(page):
     ident = unused_ids(view(page, 'suite_jerseys'))[SHEETS[6]]
     assert call(page, 'suite_jerseys_give', ident, BOSTON, 6, True) == {'ok': True} and page['edits'] == [(BOSTON, 'suite')]
     s = view(page, 'suite_jerseys')
-    assert s['team'] == BOSTON and s['unused'] == 1 and list(tiles(s, 'own')) == [7]      # 5 and 6 are the game's new ones
+    assert s['team'] == BOSTON and s['unused'] == 0 and list(tiles(s, 'own')) == [7]      # 5 and 6 are the game's new ones
     assert s['picked']['id'] == f'j:{BOSTON}:7' and s['picked']['slot'] == ROOT + SHEETS[6] and s['picked']['light']
     added = next(e for e in jerseys.entries(page['ctl'].session.roster.jersey_lists()) if e['style'] == 7)
     assert added == {'team': BOSTON, 'style': 7, 'kind': 6, 'era': 1, 'folder': 5, 'order': 1, 'art': UTAH - 1, 'light': 1}
@@ -310,7 +310,7 @@ def test_an_unused_jersey_goes_to_a_team_and_comes_off_again(page):
     assert 'already has this jersey' in call(page, 'suite_jerseys_give', f'j:{BOSTON}:7', BOSTON)['error']
     assert 'Only a jersey that was added' in call(page, 'suite_jerseys_remove', BOSTON, 1)['error']
     assert call(page, 'suite_jerseys_remove', BOSTON, 7) == {'ok': True}
-    assert page['ctl'].session.roster.jersey_lists() == before and view(page, 'suite_jerseys')['unused'] == 2
+    assert page['ctl'].session.roster.jersey_lists() == before and view(page, 'suite_jerseys')['unused'] == 1
 
 
 def test_any_teams_jersey_goes_to_any_team(page):
@@ -352,6 +352,10 @@ def picture(app, colour):
     return str(path)
 
 
+def restore(app, slot):
+    answer(app, call(app, 'suite_jerseys_restore', slot)['asked'], 'restore')
+
+
 def in_game(app, slot):
     """(the texture's first pixel, the index) read from the game's files as they are now."""
     index = suite_gen4b.build_index(app['root'])
@@ -382,8 +386,7 @@ def test_a_picture_is_replaced_and_put_back_from_here(page, monkeypatch):
     assert [f['changed'] for f in after['picked']['files']] == [True, False, False]
     replace(pants, (0, 255, 0))
     replace(slot, (255, 255, 0))
-    assert call(page, 'suite_jerseys_restore', slot) == {'ok': True}            # not only the newest change
-    settle(page['ctl'])
+    restore(page, slot)                                                         # not only the newest change
     assert in_game(page, slot)[0] == old and in_game(page, pants)[0][1] > 200
     s = view(page, 'suite_jerseys')
     assert [f['changed'] for f in s['picked']['files']] == [False, True, False] and s['state'] == 'ready'
@@ -398,8 +401,7 @@ def test_the_put_back_recipe_leaves_nothing_to_put_in_again(page):
     call(page, 'suite_jerseys_pick', f'j:{BOSTON}:0')
     slot = view(page, 'suite_jerseys')['picked']['files'][0]['slot']
     answer(page, call(page, 'suite_jerseys_replace', slot, picture(page, (0, 0, 255)))['asked'], 'replace')
-    call(page, 'suite_jerseys_restore', slot)
-    settle(page['ctl'])
+    restore(page, slot)
     items = []
     for item in suite_keep.read_items(page['root'], suite_keep.live(page['root'])['entries'], lambda: None):
         items = suite_keep.fold(items, item)
@@ -418,8 +420,7 @@ def test_a_picture_is_not_put_back_over_files_something_else_changed(page):
     read(page)
     call(page, 'suite_jerseys_pick', f'j:{BOSTON}:0')
     held = cas.read_bytes()
-    call(page, 'suite_jerseys_restore', slot)
-    settle(page['ctl'])
+    restore(page, slot)
     assert page['ctl'].status['text'] == suite_texture.MSG_RESTORE_CHANGED and cas.read_bytes() == held
     assert view(page, 'suite_jerseys')['state'] == 'ready'
 

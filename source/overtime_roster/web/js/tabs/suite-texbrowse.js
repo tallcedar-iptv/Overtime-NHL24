@@ -20,7 +20,7 @@ const num = (n) => Number(n || 0).toLocaleString('en-US');
 const leaf = (slot) => slot.slice(slot.lastIndexOf('/') + 1);
 
 // Arrow keys (and a controller mapped to them) move to the nearest button that way; the same list first.
-function step(root, from, key) {
+export function step(root, from, key) {
   const down = key === 'ArrowDown', up = key === 'ArrowUp', right = key === 'ArrowRight';
   const a = from.getBoundingClientRect();
   const zone = from.closest('[data-zone]');
