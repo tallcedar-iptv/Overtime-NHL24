@@ -11,7 +11,7 @@ import threading
 import time
 import zlib
 
-from . import durable, mods_engine, mods_own, mods_part, mods_pkg, mods_scan, patch_ctl, paths, pcinfo, procs, suite_oodle
+from . import durable, mods_engine, mods_own, mods_part, mods_pkg, mods_scan, patch_ctl, paths, pcinfo, procs, suite_keep, suite_oodle
 from .mods_pkg import IDENTITY_MESSAGE, ModsError
 from .registry import Part
 from .suite_common import SuiteError
@@ -736,7 +736,7 @@ class ModsCtl(Part):
         c = self.ctl
         if off:
             c.host.log(f"Took Overtime's own edits off {root}: " + ', '.join(e['note'] or e['kind'] for e in off))
-            if any(e['kind'] == mods_own.UTAH for e in off):
+            if any(e['kind'] == mods_own.UTAH for e, _recipe in suite_keep.in_place(off)):
                 setup = c.parts.get('setup')
                 if setup is not None:
                     setup.colours_taken_off(root)

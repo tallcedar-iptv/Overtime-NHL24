@@ -28,6 +28,7 @@ class Controller:
         self.builds = builds.Builds(self)
         self.session = None         # the open roster (session.RosterSession), or None
         self.busy = None            # what the running job does, in words
+        self.reading = threading.Lock()         # held by a thread that reads game files beside the jobs; job() waits for it
         self.status = {'text': '', 'tone': 'info', 'progress': None}
         self.tab_name = 'setup'
         self.league = None          # the rail's league and team (rail.py sets them)
@@ -98,6 +99,11 @@ class Controller:
             if status['text'] == text or status.get('progress') is not None:
                 self.say('')
 
+        def go():
+            with self.reading:              # such a thread looks at `busy` once it has the lock, so none starts after this
+                pass
+            return work()
+
         def good(result):
             self._release()
             clear_leftover()
@@ -109,7 +115,7 @@ class Controller:
             clear_leftover()
             (failed or (lambda m: self.say(m, 'bad')))(message)
         try:
-            return jobs.run(work, good, bad, expected)
+            return jobs.run(go, good, bad, expected)
         except BaseException:
             self._release()
             raise
@@ -128,6 +134,7 @@ class Controller:
 
     def _busy_changed(self):
         self.changed('status', 'app', 'save', 'rosters', 'rosterupdate', 'ages', 'suite_jersey_match', 'prospectupdate', 'putback',
+                     'suite_mods', 'suite_team',
                      *(p.TAB for p in self.parts.values() if p.TAB))
 
     # --- the settings ------------------------------------------------------------------------------------------------

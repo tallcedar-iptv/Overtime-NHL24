@@ -49,14 +49,23 @@ def history(root):
     return own['entries'] if own else []
 
 
-def why_not(root, entry):
-    """Why `entry` is not in history()."""
+def unfit(root):
+    """Why the history does not fit the files. Hashes the .toc files."""
+    if mods_own.interrupted(root, suite_engine._package_since(root, _folder())):
+        return MSG_HALF
+    if suite_engine.half_stock(root, _folder(), suite_keep.live(root)['entries']):
+        return suite_engine.MSG_HALF_STOCK.format(why='')
+    return MSG_OTHER
+
+
+def why_not(root, entry, why=''):
+    """Why `entry` is not in history(). `why`: what unfit() said, when the caller asks for several edits."""
     if not any(_name(e) == _name(entry) for e in suite_keep.live(root)['entries']):
         return MSG_GONE
     since = suite_engine._package_since(root, _folder())
     if float(entry.get('when') or 0) < since:
         return suite_engine.MSG_UNDER_PACKAGE
-    return MSG_HALF if mods_own.interrupted(root, since) else MSG_OTHER
+    return why or unfit(root)
 
 
 # --- the game files as they were at each step -------------------------------------------------------------------------
@@ -111,11 +120,16 @@ class _Past:
         if step not in self._touched:
             a, b = self.steps[step], self.steps[step + 1]
             rels = {rel for rel in a if rel not in b or a[rel][0] != b[rel][0]}
-            pairs = {rel: (self.toc(step, rel), self.toc(step + 1, rel)) for rel in rels if rel in b}
-            if len(pairs) != len(rels) or any(len(x) != len(y) for x, y in pairs.values()):
-                raise SuiteError(MSG_OTHER, 'undo_conflict')
-            self._touched[step] = {guid for guid, refs in self.places().items() for rel, at, _loc, _part in refs
-                                   if rel in pairs and pairs[rel][0][at:at + 8] != pairs[rel][1][at:at + 8]}
+            out, kept = set(), set(self._bytes)
+            for rel in rels:
+                x, y = (self.toc(step, rel), self.toc(step + 1, rel)) if rel in b else (b'', b' ')
+                if len(x) != len(y):
+                    raise SuiteError(MSG_OTHER, 'undo_conflict')
+                out |= {guid for guid, refs in self.places().items() for where, at, _loc, _part in refs
+                        if where == rel and x[at:at + 8] != y[at:at + 8]}
+                for sha in set(self._bytes) - kept:         # megabytes, for every edit of the history
+                    del self._bytes[sha]
+            self._touched[step] = out
         return self._touched[step]
 
     def copies(self, step, guid):
@@ -147,10 +161,10 @@ class _Past:
 
 
 def _whole(copies):
-    """The whole chunk out of its copies, when writing it to every copy gives back exactly these."""
+    """The whole chunk out of its copies, when writing it to every copy (suite_gen4b.plan_chunks) gives back exactly these."""
     whole = max((raw for (_rel, _at, part), raw in copies if part is None or part[0] == 0), key=len, default=None)
     for (_rel, _at, part), raw in copies:
-        if whole is None or raw != whole and (part is None or raw != whole[part[0]:part[0] + part[1]]):
+        if whole is None or raw != (whole if part is None else suite_gen4b.part_of(whole, *part, len(raw))):
             raise SuiteError(MSG_COPIES, 'copies')
     return whole
 
@@ -228,7 +242,7 @@ def _chunks_plan(past, live, wanted, slot, progress, cancelled):
     """({chunk: bytes to write}, {edit's folder name: the pictures that go, or None for all of it})"""
     root, index = past.root, past.index
     slots = {n: _slot_chunks(root, index, recipe) for n, recipe in live.items() if past.entries[n]['kind'] in CHUNKS}
-    has = {n: past.touched(n) | set(slots.get(n, ())) for n in live}
+    has = {n: set(past.touched(n)) for n in live}           # what it really changed: a mod list names pictures that were in already
     for n in slots:                                         # without the pictures that were taken out before
         whole = suite_keep.recipe_of(past.entries[n])
         if live[n] != whole:
@@ -270,6 +284,16 @@ def _chunks_plan(past, live, wanted, slot, progress, cancelled):
             off[_name(entry)] = sorted(set(live[n]['pictures']) - stay)
         else:                                   # which of its pictures stay is not known: all or nothing
             raise _covered(above)
+    # A newer edit that found a picture as it already was does not keep it, and one with nothing else left is out as well.
+    for n in slots:
+        name = _name(past.entries[n])
+        if past.entries[n]['kind'] != 'textures' or not live[n] or off.get(name, ()) is None:
+            continue
+        out = {s for g in write if g not in past.touched(n) for s in slots[n].get(g, ()) if slot is not None or n > wanted[0]}
+        out |= set(off.get(name, ()))
+        if out:
+            stays = any(g in past.touched(n) and set(names) - out for g, names in slots[n].items())
+            off[name] = sorted(out) if stays else None
     return write, off
 
 
@@ -325,11 +349,11 @@ def _undo_newest(root, entry, **tx):
         raise SuiteError('The undo history changed meanwhile. Look at the list and try again.', 'undo_conflict')
 
 
-def _follow(root, entry, held):
+def _follow(root, entry, held, made_from):
     """The caller's index, brought up to date after an undo; None when it holds none of the files as they were."""
     try:
-        return held and {'index': held[0], 'index_key': suite_gen4b.follow(held[0], root, entry['toc_written'])}
-    except (OSError, KeyError, struct.error):
+        return held and {'index': held[0], 'index_key': suite_gen4b.follow(held[0], root, entry['toc_written'], made_from)}
+    except (SuiteError, OSError, KeyError, struct.error):
         return None
 
 
@@ -352,10 +376,11 @@ def restore(root, *, name='', slot=None, note='', progress=None, cancelled=None,
             raise SuiteError(MSG_UNKNOWN, 'unknown')
         note = note or f'Restore: {suite_keep.label_of(entry)}'
         if _name(entries[-1]) == name:                      # exact, and leaves nothing behind
+            made_from = suite_gen4b.toc_digests(root)
             held = known_index(root) if follow and known_index else None
             held = held if held and held[1] == suite_gen4b.index_key(root) else None
             _undo_newest(root, entry, build_roots=build_roots, cancelled=cancelled)
-            return {'left': 0, **(_follow(root, entry, held) or {})}
+            return {'left': 0, **(_follow(root, entry, held, made_from) or {})}
     elif not entries:
         raise SuiteError(MSG_HALF if mods_own.interrupted(root) else MSG_SLOT, 'gone')
     recipe = {'kind': KIND, 'off': {}}

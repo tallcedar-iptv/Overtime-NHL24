@@ -53,6 +53,8 @@ MSG_UNDER_PACKAGE = ('A mod package was installed after that change, so putting 
 MSG_NOTHING_UNDO = 'There is nothing to undo for this game folder.'
 MSG_UNDO_CONFLICT = ('The game files changed after that change was applied, so Overtime will not undo it. Undo only '
                      'the newest change.')
+MSG_HALF_UNDONE = ('Putting the files back stopped half way ({why}). Press "Undo last change" to finish it.')
+MSG_HALF_STOCK = 'Putting the stock files back stopped half way{why}. Press "Restore stock game" to finish it.'
 MSG_ORPHAN_NOTHING = 'The unfinished change had not written anything. Nothing was changed.'
 MSG_ORPHAN_RESTORED = 'Put the game back to how it was before the unfinished change.'
 MSG_PUTBACK_FAILED = ('Overtime could not put the stock files back. The backup is kept at backups\\suite\\{folder}; '
@@ -1221,6 +1223,77 @@ def _restore_toc_copy(root, snap, toc_entry):
         raise _damaged(f'the TOC {toc_entry["rel"]} did not restore as expected')
 
 
+def _put_back(root, snap, rels, lengths, half_text=MSG_HALF_UNDONE):
+    """These .toc files as the snapshot has them, then the .cas files cut to `lengths` {rel: bytes}. Returns how many .toc files
+    were written. When a file cannot be written, the ones before it are put back as they were and nothing was changed; when
+    even that fails, SuiteError 'half_undone': half_undone() knows that state and undo_last goes on from it."""
+    held, was = [], {rel: _current_cas_len(root, rel) for rel in lengths}
+    try:
+        for toc_entry in snap.get('tocs', []):
+            if toc_entry['rel'] in rels:
+                target = safe_rel(root, toc_entry['rel'])
+                now = _read_bytes(target) if os.path.exists(target) else None
+                if now is None or _sha256_bytes(now) != toc_entry['sha256']:
+                    held.append((target, now))
+                    _restore_toc_copy(root, snap, toc_entry)
+        for rel, length in lengths.items():
+            if was[rel] > length:
+                _truncate_cas(root, rel, length)
+        for toc_entry in snap.get('tocs', []):
+            if toc_entry['rel'] in rels and _sha256_file(safe_rel(root, toc_entry['rel'])) != toc_entry['sha256']:
+                raise _damaged('the restored TOC did not match the backup')
+    except (OSError, SuiteError) as err:
+        why = str(getattr(err, 'strerror', None) or err).strip().rstrip('.')
+        half = SuiteError(half_text.format(why=why), 'half_undone')
+        if any(_current_cas_len(root, rel) != length for rel, length in was.items()):
+            raise half from err                 # the .toc files as they were would point past the end of a .cas file
+        try:
+            for target, data in reversed(held):
+                if data is None:
+                    if os.path.exists(target):
+                        os.remove(target)
+                elif _read_bytes(target) != data:
+                    suite_common.write_atomic(target, data)
+        except OSError:
+            raise half from err
+        name = os.path.basename(str(getattr(err, 'filename2', None) or getattr(err, 'filename', None) or ''))
+        raise SuiteError(f"The game files could not be put back{f' ({name})' if name else ''}: {why}. Nothing was changed.",
+                         getattr(err, 'code', '') or 'write') from err
+    return len(held)
+
+
+def half_undone(root, backups_dir, entry):
+    """True when an undo of `entry` stopped on its way: every .toc file and every .cas length is as it was either before or
+    after that edit, and there are some of each. It is seen in the files alone, so it holds after a restart too."""
+    try:
+        snap = _load_snapshot(backups_dir, entry['dir'])
+        now = current_state(root, {'tocs': snap.get('tocs'), 'cas': snap.get('cas'),
+                                   'toc_after': entry.get('toc_after'), 'cas_after': entry.get('cas_after')})
+        for have, key, before, after in (('toc_sha256', 'sha256', 'tocs', 'toc_after'), ('cas_len', 'length', 'cas', 'cas_after')):
+            ends = [{i['rel']: i[key] for i in items or []} for items in (snap.get(before), entry.get(after))]
+            if any(value is None or value not in (ends[0].get(rel), ends[1].get(rel)) for rel, value in now[have].items()):
+                return False
+        return not matches_after(root, entry)[0] and not matches_before(root, snap)
+    except (SuiteError, OSError, KeyError, TypeError, ValueError):
+        return False
+
+
+def half_stock(root, backups_dir, entries):
+    """The same for Restore stock over several edits: each file is as it was before the oldest one or after the newest."""
+    return len(entries) > 1 and half_undone(root, backups_dir, {**entries[-1], 'dir': entries[0]['dir']})
+
+
+def _finish_undo(root, backups_dir, snap, entries, reason):
+    """The files are back: the backup is marked and the undo list written."""
+    try:
+        _write_json_atomic(os.path.join(snap['dir'], RESTORED_MARK), {'when': time.time(), 'reason': reason})
+        _remove_quiet(os.path.join(snap['dir'], PENDING_MARK))
+        if entries is not None:
+            _save_undo_entries(root, backups_dir, entries)
+    except OSError as err:
+        raise SuiteError(MSG_HALF_UNDONE.format(why=err.strerror or err), 'half_undone') from err
+
+
 def _snapshot_from_entry(backups_dir, entry):
     if not isinstance(entry, dict) or not isinstance(entry.get('dir'), str):
         raise _damaged('the undo entry is not valid')
@@ -1318,22 +1391,13 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
             _remove_quiet(os.path.join(folder, PENDING_MARK))
             return {'ok': True, 'outcome': 'nothing-written', 'dir': folder, 'message': MSG_ORPHAN_NOTHING}
         toc_by_rel = {t['rel']: t for t in snap.get('tocs', [])}
-        for rel in journal.get('toc_written') or []:
-            if rel not in toc_by_rel:
-                raise _damaged('the snapshot is missing a TOC copy')
-            _restore_toc_copy(root, snap, toc_by_rel[rel])
-        for rel, rec in (journal.get('appends') or {}).items():
-            cur = _current_cas_len(root, rel)
-            if int(rec.get('before')) < cur <= int(rec.get('after')):       # it may have stopped half way
-                _truncate_cas(root, rel, int(rec.get('before')))
-        for rel in journal.get('toc_written') or []:
-            toc_entry = toc_by_rel[rel]
-            path = os.path.join(os.path.abspath(str(root)), *suite_common.norm_rel(rel).split('\\'))
-            if _sha256_file(path) != toc_entry['sha256']:
-                raise _damaged('the restored TOC did not match the backup')
-        _write_json_atomic(os.path.join(folder, RESTORED_MARK), {'when': time.time(), 'reason': 'undo'})
-        _remove_quiet(os.path.join(folder, PENDING_MARK))
-        return {'ok': True, 'outcome': 'restored', 'dir': folder, 'message': MSG_ORPHAN_RESTORED}
+        written = set(journal.get('toc_written') or [])
+        if written - set(toc_by_rel):
+            raise _damaged('the snapshot is missing a TOC copy')
+        _put_back(root, snap, written, {rel: int(rec.get('before')) for rel, rec in (journal.get('appends') or {}).items()
+                                        if _current_cas_len(root, rel) <= int(rec.get('after'))})      # it may have stopped half way
+        _finish_undo(root, backups_dir, snap, None, 'undo')
+        return {'ok': True, 'outcome': 'restored', 'dir': folder, 'kind': snap.get('kind', ''), 'message': MSG_ORPHAN_RESTORED}
     if entries:
         entry = entries[-1]
         snap = _snapshot_from_entry(backups_dir, entry)
@@ -1348,35 +1412,17 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
             # Files exactly as the edit left them need no look at the dates: the PC clock can have been set back.
             if not before_ok and float(entry.get('when') or 0.0) < _package_since(root, backups_dir):
                 raise SuiteError(MSG_UNDER_PACKAGE, 'undo_conflict')
-            if not before_ok:
+            if not before_ok and not half_undone(root, backups_dir, entry):
+                if half_stock(root, backups_dir, entries):
+                    raise SuiteError(MSG_HALF_STOCK.format(why=''), 'undo_conflict')
                 raise SuiteError(MSG_UNDO_CONFLICT, 'undo_conflict')
-        toc_by_rel = {t['rel']: t for t in snap.get('tocs', [])}
-        written = entry.get('toc_written') or []
-        for rel in written:
-            if rel not in toc_by_rel:
-                raise _damaged('the snapshot is missing a TOC copy')
-            _restore_toc_copy(root, snap, toc_by_rel[rel])
-        # Copy any other snapshot TOC that differs (idempotent finish after an interrupted undo).
-        for toc_entry in snap.get('tocs', []):
-            rel = toc_entry['rel']
-            path = os.path.join(os.path.abspath(str(root)), *suite_common.norm_rel(rel).split('\\'))
-            if _sha256_file(path) != toc_entry['sha256']:
-                _restore_toc_copy(root, snap, toc_entry)
-        for cas in snap.get('cas', []):
-            cur = _current_cas_len(root, cas['rel'])
-            if cur > int(cas['length']):
-                _truncate_cas(root, cas['rel'], int(cas['length']))
-            elif cur < int(cas['length']):
-                raise SuiteError(MSG_SHORTER_CAS, 'cas_shorter')
-        for toc_entry in snap.get('tocs', []):
-            path = os.path.join(os.path.abspath(str(root)), *suite_common.norm_rel(toc_entry['rel']).split('\\'))
-            if _sha256_file(path) != toc_entry['sha256']:
-                raise _damaged('the restored TOC did not match the backup')
-        _write_json_atomic(os.path.join(snap['dir'], RESTORED_MARK), {'when': time.time(), 'reason': 'undo'})
-        _remove_quiet(os.path.join(snap['dir'], PENDING_MARK))
+        rels = {t['rel'] for t in snap.get('tocs', [])}
+        if set(entry.get('toc_written') or []) - rels:
+            raise _damaged('the snapshot is missing a TOC copy')
+        _put_back(root, snap, rels, {cas['rel']: int(cas['length']) for cas in snap.get('cas', [])})
         entries.pop()
-        _save_undo_entries(root, backups_dir, entries)
-        return {'ok': True, 'outcome': 'undone', 'dir': snap['dir'],
+        _finish_undo(root, backups_dir, snap, entries, 'undo')
+        return {'ok': True, 'outcome': 'undone', 'dir': snap['dir'], 'kind': entry['kind'],
                 'message': f'Put the game back to how it was before: {entry.get("note", "")}.'}
     raise SuiteError(MSG_NOTHING_UNDO, 'nothing_to_undo')
 
@@ -1451,7 +1497,7 @@ def restore_stock(root, backups_dir, *, override=False, facts_fn=None, build_roo
         ok, changed = matches_after(root, newest_entry)
         if not ok:
             changed_list = changed
-            if not override:
+            if not override and not (half_undone(root, backups_dir, newest_entry) or half_stock(root, backups_dir, entries)):
                 raise _restore_conflict(changed_list)
     else:
         # Orphan-only C-M1 exact length guard.
@@ -1481,32 +1527,13 @@ def restore_stock(root, backups_dir, *, override=False, facts_fn=None, build_roo
             raise _restore_conflict(changed_list)
 
     # Restore the oldest snapshot.
-    written_count = 0
-    for toc_entry in oldest.get('tocs', []):
-        rel = toc_entry['rel']
-        path = os.path.join(os.path.abspath(str(root)), *suite_common.norm_rel(rel).split('\\'))
-        cur_hash = _sha256_file(path)
-        if cur_hash != toc_entry['sha256']:
-            _restore_toc_copy(root, oldest, toc_entry)
-            written_count += 1
-    journal = oldest_journal or {}
-    appends = journal.get('appends') or {}
+    appends, lengths = (oldest_journal or {}).get('appends') or {}, {}
     for cas in oldest.get('cas', []):
-        rel = cas['rel']
-        cur = _current_cas_len(root, rel)
-        snap_len = int(cas['length'])
-        if cur < snap_len:
-            raise SuiteError(MSG_SHORTER_CAS, 'cas_shorter')
-        target = snap_len
+        rel, snap_len = cas['rel'], int(cas['length'])
         rec = appends.get(rel) if isinstance(appends, dict) else None
-        if isinstance(rec, dict) and cur == int(rec.get('after', -1)):
-            target = int(rec.get('before', snap_len))
-        if cur != target:
-            _truncate_cas(root, rel, target)
-    for toc_entry in oldest.get('tocs', []):
-        path = os.path.join(os.path.abspath(str(root)), *suite_common.norm_rel(toc_entry['rel']).split('\\'))
-        if _sha256_file(path) != toc_entry['sha256']:
-            raise _damaged('the restored TOC did not match the backup')
+        made = isinstance(rec, dict) and _current_cas_len(root, rel) == int(rec.get('after', -1))
+        lengths[rel] = int(rec.get('before', snap_len)) if made else snap_len
+    written_count = _put_back(root, oldest, {t['rel'] for t in oldest.get('tocs', [])}, lengths, MSG_HALF_STOCK.replace('{why}', ' ({why})'))
 
     # Retire the restored folder and every other folder of cleared entries/orphans.
     retired_dirs = set()
@@ -1602,6 +1629,7 @@ def write_transaction(root, backups_dir, kind, note, planner, *, mod=None, build
     if cancelled is not None and cancelled():
         raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
     _check()
+    made_from = suite_gen4b.toc_digests(root_abs) if follow else None       # first: the index is of these files or of newer ones
     idx = None
     if known_index is not None:
         try:
@@ -1730,7 +1758,7 @@ def write_transaction(root, backups_dir, kind, note, planner, *, mod=None, build
            'after_state': plan['after_state']}
     if follow:
         try:
-            out['index_key'], out['index'] = suite_gen4b.follow(idx, root_abs, plan['toc_writes']), idx
-        except (OSError, KeyError, struct.error):
+            out['index_key'], out['index'] = suite_gen4b.follow(idx, root_abs, plan['toc_writes'], made_from), idx
+        except (SuiteError, OSError, KeyError, struct.error):
             out['index'] = None                 # the change is written; the index is read again when it is needed
     return out

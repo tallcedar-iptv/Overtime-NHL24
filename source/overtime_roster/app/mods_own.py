@@ -8,7 +8,7 @@ import collections
 import hashlib
 import os
 
-from . import mods_engine, paths, suite_engine
+from . import mods_engine, paths, suite_engine, suite_keep
 from .mods_pkg import ModsError
 from .suite_common import SuiteError, norm_rel
 
@@ -27,8 +27,10 @@ def _norm(rel):
 
 def names(entries):
     """Plain words for some edits, for example ['Utah team colours', '3 centre ice logos']."""
-    # one edit taken out by itself is an entry too, beside the edit it took out: that one is named
-    count = collections.Counter(e.get('kind') if e.get('kind') in NAMES else '' for e in entries if e.get('kind') != 'restored')
+    # one edit taken out by itself is an entry too, beside the edit it took out: neither is in the game
+    count = collections.Counter(e.get('kind') if e.get('kind') in NAMES else '' for e, _recipe in suite_keep.in_place(entries))
+    if entries and not count:
+        return ['what is left of changes you took out already']         # their bytes are still in the files
     out = []
     for kind, n in count.items():
         one, many = NAMES.get(kind, ('another Suite change', '{n} other Suite changes'))
@@ -98,9 +100,28 @@ def see_through(root, entries, result, own, cancelled=None):
     return result
 
 
-def interrupted(root, since=0.0):
-    """True when one of Overtime's own changes to this game folder was stopped half way and not repaired yet."""
+def _half_undone(root, since=0.0):
+    """The newest edit when its undo stopped on its way, or None. "Undo last change" finishes it."""
     try:
+        undo = suite_engine.read_undo(root, _folder())
+        if undo['problem'] or not undo['entries'] or float(undo['entries'][-1]['when']) < since:
+            return None
+        *under, newest = undo['entries']
+        # every file as before the newest edit and as the one under it left them: only the undo list was not written. Without
+        # one under it they can as well be a fresh copy of the original files.
+        listed = under and suite_engine.matches_after(root, under[-1])[0] \
+            and suite_engine.matches_before(root, suite_engine._snapshot_from_entry(_folder(), newest))
+        return newest if listed or suite_engine.half_undone(root, _folder(), newest) else None
+    except (SuiteError, OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def interrupted(root, since=0.0):
+    """True when one of Overtime's own changes to this game folder, or the undo of one, was stopped half way and not repaired
+    yet."""
+    try:
+        if root and _half_undone(root, since):
+            return True
         return any(b.get('orphan') and not b.get('damaged') and float(b.get('when') or 0.0) >= since
                    for b in suite_engine.find_backups(root, _folder())['entries']) if root else False
     except (SuiteError, OSError, TypeError, ValueError):
@@ -109,8 +130,10 @@ def interrupted(root, since=0.0):
 
 def half_done(root):
     """True when the newest unfinished change is in the files now, on top of everything else, so Undo last repairs it. A
-    leftover record that no longer describes the files does not count."""
+    leftover record that no longer describes the files does not count. An undo that stopped on its way is one too."""
     try:
+        if root and _half_undone(root):
+            return True
         found = [b for b in suite_engine.find_backups(root, _folder())['entries'] if b.get('orphan')] if root else []
         for snap in sorted(found, key=lambda b: float(b.get('when') or 0.0), reverse=True):
             if snap.get('damaged') or snap.get('journal_problem'):
@@ -144,8 +167,10 @@ def take_off(root, build_roots, say=None, since=0.0):
                 # A change stopped half way hides the edits under it, and can itself lie under the ones just taken off.
                 if not interrupted(root, since):
                     break
+                stopped = _half_undone(root, since)
                 try:
-                    undo()
+                    if undo()['outcome'] == 'undone' and stopped:
+                        off.append(stopped)
                 except SuiteError as err:
                     if getattr(err, 'code', '') == 'process':
                         raise                   # the game is running

@@ -1349,10 +1349,19 @@ def index_key(root):
     return hashlib.sha1('|'.join(parts).encode('utf-8')).hexdigest()[:20]
 
 
-def follow(index, root, rels):
+def toc_digests(root):
+    """{.toc: SHA-1 of what is in it}, for follow()."""
+    return {rel: _toc_digest(path)[2] for rel, path in list_tocs(os.path.abspath(root))}
+
+
+def follow(index, root, rels, made_from):
     """Bring an index up to date, in place, after Overtime's own write (or its undo) of these .toc files, and return its new key.
-    Such a write only moves chunks and bundle parts: the same entries stand in the same places with another offset and size."""
+    Such a write only moves chunks and bundle parts: the same entries stand in the same places with another offset and size.
+    `made_from`: toc_digests() of the files the index was made from. SuiteError when any other .toc file is not that one now."""
     rels, tocs = set(rels), {}
+    now = toc_digests(root)
+    if now.keys() != made_from.keys() or any(sha != made_from[rel] for rel, sha in now.items() if rel not in rels):
+        raise SuiteError(TOC_CHANGED_MESSAGE, 'toc_changed')
     for rel, path in list_tocs(root):
         if rel in rels:
             with open(path, 'rb') as f:
@@ -1698,6 +1707,16 @@ def _encode_replacement(old_stored, new_raw, oodle):
     return new_stored
 
 
+def part_of(whole, start, size, now):
+    """What a write of the whole chunk puts into a bundle's copy, which holds the part `start`, `size` of it and is `now` bytes
+    long: the part alone, all of it, or all from somewhere before the part to the end."""
+    if now == size:
+        return whole[start:start + size]
+    if start and size < now <= len(whole):
+        return whole[-now:]
+    return whole if not start and size == len(whole) and now < size else whole[start:start + size]
+
+
 def plan_chunks(root, index, replacements, *, oodle=None, progress=None, cancelled=None):
     """Pure planner: encodes replacements in memory and returns the Plan dict (no writes, no snapshot)."""
     root_abs = os.path.abspath(str(root))
@@ -1850,16 +1869,7 @@ def plan_chunks(root, index, replacements, *, oodle=None, progress=None, cancell
             cas_r = cas_rel(root_abs, fe['patch'], fe['catalog'], fe['cas'])
             stored_cur = _read_cas_strict(root_abs, cas_r, fe['offset'], fe['size'])
             cur_raw = ChunkBlocks.decode_or_raw(stored_cur, oodle)
-            if len(cur_raw) == ls:
-                new_raw = full_raw[lo:lo + ls]
-            elif lo != 0 and len(cur_raw) == len(full_raw):
-                new_raw = full_raw
-            elif lo != 0 and ls < len(cur_raw) < len(full_raw):
-                new_raw = full_raw[-len(cur_raw):]
-            elif lo == 0 and ls == len(full_raw) and len(cur_raw) < ls:
-                new_raw = full_raw
-            else:
-                new_raw = full_raw[lo:lo + ls]
+            new_raw = part_of(full_raw, lo, ls, len(cur_raw))
             expect_bundle[(canon, bid, ref.get('pair_pos'))] = new_raw
             if cur_raw == new_raw:
                 items.append({'guid': canon, 'kind': 'bundle', 'bundle_id': bid,

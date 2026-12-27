@@ -10,6 +10,9 @@ The cost is waiting for the disk once per file, at the end of writing it: small 
 large archives most of their data is already on the disk by then.
 """
 import os
+import time
+
+RETRIES, RETRY_PAUSE = 8, 0.1       # a file another program reads for a moment cannot be replaced on Windows
 
 
 def flush(path):
@@ -38,7 +41,14 @@ def flush_dir(folder):
 def replace(src, dst):
     """os.replace(src, dst) once src's data is on the disk."""
     flush(src)
-    os.replace(src, dst)
+    for attempt in range(RETRIES):
+        try:
+            os.replace(src, dst)
+            break
+        except PermissionError:
+            if attempt == RETRIES - 1:
+                raise
+            time.sleep(RETRY_PAUSE)
     flush_dir(os.path.dirname(os.path.abspath(dst)))
 
 

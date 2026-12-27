@@ -24,8 +24,8 @@ def _name(entry):
 
 def _things(entry, recipe):
     """What an edit is about, as far as the undo list tells: {picture name or kind}; empty when it does not."""
-    if entry['kind'] == suite_keep.TEXTURES:
-        return set((recipe or {}).get('pictures') or ())
+    if entry['kind'] == suite_keep.TEXTURES:            # not the ones that were in the game already
+        return set((recipe or {}).get('pictures') or ()) - set((recipe or {}).get('same') or ())
     if entry['kind'] == 'centerice':
         slot = suite_keep._slot_name({'key': suite_keep.key_of(entry)})
         return {slot} if slot else set()
@@ -72,15 +72,19 @@ class ChangesCtl(Part):
         self._looking = state
 
         def look():
-            found = None
-            try:
-                fits = {_name(e) for e in suite_restore.history(root)}
-                found = {_name(e): '' if _name(e) in fits else suite_restore.why_not(root, e) for e in entries}
-            except (SuiteError, OSError, KeyError, TypeError, ValueError) as err:
-                found = {_name(e): str(err) or suite_restore.MSG_OTHER for e in entries}
-            finally:
-                self._seen, self._looking = (state, found), None
-                self.ctl.changed('suite_mods')
+            # A .toc file that is open for reading cannot be replaced: no job starts its work while this lock is held.
+            with self.ctl.reading:
+                if self.ctl.busy:
+                    self._looking = None
+                    return                      # the page asks again when the job is over
+                try:
+                    fits = {_name(e) for e in suite_restore.history(root)}
+                    why = '' if fits else suite_restore.unfit(root)
+                    found = {_name(e): '' if _name(e) in fits else suite_restore.why_not(root, e, why) for e in entries}
+                except (SuiteError, OSError, KeyError, TypeError, ValueError) as err:
+                    found = {_name(e): str(err) or suite_restore.MSG_OTHER for e in entries}
+            self._seen, self._looking = (state, found), None
+            self.ctl.changed('suite_mods')
         threading.Thread(target=look, daemon=True, name='suite-changes').start()
         return None
 
@@ -180,7 +184,8 @@ class ChangesCtl(Part):
             shown, follow = teams._now() is not None, suite._known_index(root) is not None
             done = suite_restore.restore(root, progress=progress, cancelled=suite._stop.is_set, known_index=suite._known_index,
                                          build_roots=[b.root for b in c.builds.all()], name=name, follow=follow, **what)
-            if any(_name(e) == name and e['kind'] == suite_keep.UTAH for e in live):
+            kinds = {e['kind'] for e in live if _name(e) == name}
+            if suite_keep.UTAH in kinds:
                 c.parts['setup'].colours_restored(root)
             return done, teams._reload(root, done) if shown else None
 
