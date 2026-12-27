@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.35
+
+### Suite
+- **A scorebug style stays hidden until the game has sent the teams.** It showed AWAY and HOME in plain blue and red until the
+  opening faceoff. The style that is already in the game keeps the old behaviour until it is applied again. Not checked in the
+  game yet.
+- **The jerseys button moved from Patch to Suite, Jerseys,** and only shows when the open roster's jersey list does not match
+  the installed game's.
+
+### Mods
+- **The note that offers to put your edits back shows on the Mods tab only,** not on every tab.
+
+### Tallcedar-native emulator 1.1.4
+- **The chosen light colour comes back after a controller is switched off and on.** It is sent again every 6 seconds.
+- **A texture the game is still writing while it is copied is read again.** The write was forgotten, which is the likely cause of
+  jerseys that look blocky for a moment in the jersey menus. Neither fix is checked in the game yet.
+- The update button in the app does not replace the emulator. Copy `emulator\dist\nhl24.exe` from the ZIP, or use the whole ZIP.
+
+### Confirmed in the game since 0.1.34
+- Jerseys from a mod package in Play Now and in a new Franchise (with a roster saved after the install), Tuner changes and Reset
+  all, Florida's center ice logo, Put back, and the controller light.
+
 ## 0.1.34
 
 ### Jerseys from a mod package

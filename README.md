@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.34**. Every version is on the
+Current version: **0.1.35**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -235,12 +235,21 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
 
+## What's new in 0.1.35
+
+- **The scorebug stays hidden until the game has sent the teams,** so AWAY and HOME no longer show before the opening faceoff.
+  Apply your scorebug again in the Suite to get this.
+- **Less in the way:** the note about putting your edits back shows on Mods only, and the jerseys button is on the Suite's
+  Jerseys page, not on Patch.
+- **Emulator 1.1.4:** the controller's light keeps its colour after the controller is switched off and on, and a likely cause of
+  jerseys that look blocky for a moment is fixed. The update button in the app does not replace the emulator: see Updating.
+
 ## What's new in 0.1.34
 
 - **Jerseys from a mod package in your roster.** Every roster keeps its own jersey list. On the new **Jerseys** page in the
   Suite you see each team's jerseys and tick which to add. **Add all teams' new jerseys** adds every one at once.
 - **Tuner page in the Suite:** change the game's own gameplay settings, within the game's own ranges, without changing a
-  game file. New, and not checked in play yet.
+  game file.
 - **Center ice logos show for every team.** For eleven teams the game uses the 1.60 update's copy, which Overtime did not write.
 - **Put my edits back:** after a mod install or Revert took your logos, scorebug or Utah colours off, one button puts them back.
 - **Rights on the Roster tab:** a drafted player on a junior club shows which NHL club holds him.
