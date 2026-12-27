@@ -112,7 +112,7 @@ export default function TeamPage({ go, active }) {
   const p = all.find((x) => x.key === pick) || all.find((x) => x.title === pick) || all[0];
   const choose = (id) => { if (p) setPick(p.title); call('suite_team_pick', id); };
   const ready = state === 'ready' && team;
-  return html`<div class="columns cm cm-jerseys cm-teampage">
+  return html`<div class="columns cm cm-teampage">
     <div class="col">
       <${Card} n="1" title=${ready ? `Pictures of ${team.name}` : 'Teams'} grow=${true}
           aside=${ready && html`<${Button} small disabled=${!u.can.read} title="Reads the teams from the game again."

@@ -332,6 +332,10 @@
 .tab-suite .cm-teamsview { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .tab-suite .cm-teamsview > .cm-inline { flex: none; }
 .tab-suite .cm-teamsview > .columns { flex: 1; min-height: 0; }
+.tab-suite .columns.cm.cm-teampage { grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); }
+.tab-suite .cm-teampage > .col > .card.grow { flex: 1; min-height: 0; }
+.tab-suite .cm-teampage .cm-texsplit { grid-template-columns: minmax(140px, 190px) minmax(0, 1fr); }
+.tab-suite .cm-teampage .cm-jerseyteams { min-height: 0; }
 .tab-suite .cm-teampage .cm-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
 .tab-suite .cm-picsize { font-style: normal; font-size: 11.5px; color: var(--text-3); min-height: 15px; }
 .tab-suite .cm-picsize em { font-style: normal; color: var(--accent-hi); }
@@ -352,6 +356,7 @@
 .tab-suite .cm-changemain { min-width: 0; overflow-wrap: anywhere; }
 .tab-suite .cm-changemain > b { margin-right: 8px; font-size: 13.5px; }
 .tab-suite .cm-why { color: var(--caution); }
+.compact .tab-suite .columns.cm.cm-teampage { grid-template-columns: minmax(0, 1.9fr) minmax(260px, 1fr); }
 .compact .tab-suite .cm-teampage .cm-grid { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); }
 .compact .tab-suite .cm-pickedpic > .cm-picbox { width: 96px; }
 .tab-suite .field.path, .tab-suite .cm-body > .field, .tab-suite .cm-body > .labelled > .field { min-height: 28px; }
