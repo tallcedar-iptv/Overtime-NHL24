@@ -9,8 +9,8 @@
   the game's code. The search also reads the game's own categories.
 
 ### Performance overlay
-- **1% lows in the compact F9 view,** and in the summary of a session, together with every freeze of 0.4 seconds or more and
-  when it happened.
+- **1% lows in the compact F9 view,** and in the summary of a session, together with the longest freezes and when they
+  happened.
 
 ### Suite
 - **Prime scorebug: the power play is drawn again once the circle has turned.** The label and time could sit too high until the
@@ -21,8 +21,8 @@
   The button now also checks for another running copy before it downloads.
 
 ### Tallcedar-native emulator 1.1.5
-- **Less work for each frame, and no stale pictures in new textures:** HajDEO's changes (PR #57 of their repository), joined
-  with this build's own texture code. Not measured in the game yet.
+- **Less work for each frame, and a fix for vertical stripes after cutscenes:** two of HajDEO's changes (from PR #57 of their
+  repository). Not measured in the game yet.
 - **Slow memory steps are written to the diagnostic log,** to find the cause of the freeze at some faceoffs. That freeze is
   not fixed.
 - The update button in the app does not replace the emulator. Copy `emulator\dist\nhl24.exe` from the ZIP, or use the whole ZIP.
