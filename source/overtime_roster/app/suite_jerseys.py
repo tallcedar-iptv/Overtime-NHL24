@@ -21,7 +21,8 @@ import nhl24_core as core
 from nhl24_core import jerseys
 from nhl24_core.world import CODES
 
-from . import paths, suite_engine, suite_gen4b, suite_keep, suite_t3db, suite_texcat, suite_texthumb, suite_texture, utah_colours
+from . import (paths, suite_engine, suite_gen4b, suite_jersey3d, suite_keep, suite_t3db, suite_texcat, suite_texthumb, suite_texture,
+               utah_colours)
 from .suite_common import OODLE_NOT_FOUND_MESSAGE, SuiteError
 
 ROOT = 'content/character/skater/league/'
@@ -176,6 +177,7 @@ class JerseysPage:
         if self.jersey_writing:
             return
         self.jersey_game = None
+        suite_jersey3d.clear()
         if self.jersey_scan['state'] != 'reading':
             self.jersey_scan = {'state': 'idle', 'error': ''}
 
@@ -219,6 +221,7 @@ class JerseysPage:
                 if self.jersey_team != UNUSED and self.jersey_team not in game['teams']:
                     self.jersey_team = c.team if c.team in game['teams'] else min(game['teams'], default=None)
                 suite_texthumb.set_source(self.texture_thumb_source)
+                suite_jersey3d.set_source(self.jersey_model_source)
             self._pick_first()
             c.say(f"{len(game['entries']):,} jerseys are in the game's list.", 'good')
 
@@ -242,6 +245,14 @@ class JerseysPage:
         if key not in game['rows']:
             game['rows'][key] = suite_texture.slot_row(game['root'], game['index'], slot, game['key'])
         return game['root'], game['index'], game['rows'][key]
+
+    def jersey_model_source(self, key):
+        """(root, index, colour sheet, index key) of a listed jersey, or None: what suite_jersey3d looks a key up with."""
+        with self.ctl.lock:
+            game = self.jersey_game
+            if game is None or game['root'] != (self.facts or {}).get('root', '') or key not in game['keys']:
+                return None
+        return game['root'], game['index'], game['keys'][key], game['key']
 
     # --- the choice ----------------------------------------------------------------------------------------------------
     def _jersey_diff(self, game):

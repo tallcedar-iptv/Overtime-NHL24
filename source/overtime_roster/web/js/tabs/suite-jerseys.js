@@ -7,6 +7,7 @@ import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Checkbox, Empty, Modal, ProgressBar, Select, Tag, TextField } from '../ui.js';
 import { Thumb, browseFor, step } from './suite-texbrowse.js';
+import { JerseyView } from './jersey-view.js';
 
 const UNUSED = 0;                    // the id of "Unused" in the list of teams
 const num = (n) => Number(n || 0).toLocaleString('en-US');
@@ -147,6 +148,7 @@ export default function SuiteJerseys({ go }) {
   const [league, setLeague] = useState('nhl');
   const [text, setText] = useState('');
   const [adding, setAdding] = useState(false);
+  const [letters, setLetters] = useState(true);
   const root = useRef(null), cards = useRef(null);
   const team = u && u.team, picked = u && u.picked;
   useEffect(() => { if (cards.current) cards.current.scrollTop = 0; }, [team, league, text]);
@@ -216,8 +218,7 @@ export default function SuiteJerseys({ go }) {
 
   const canGive = u.roster && !u.problem && picked && picked.give;
   return html`<div class="cm-jerseys" ref=${root} onKeyDown=${onKey}>
-    <${Card} title="Teams" className="cm-jt" aside=${html`<${Button} small disabled=${!u.can.read} title="Reads the list of jerseys from the game again."
-        onClick=${() => call('suite_jerseys_read')}>Read again<//>`}>
+    <${Card} title="Teams" className="cm-jt">
       <div class="card-body cm-jerseyteams">
         <${TextField} value=${text} placeholder="Search teams" ariaLabel="Search teams" delay=${120} onChange=${setText}/>
         <${Select} value=${league} options=${options} title="League" onChange=${setLeague}/>
@@ -229,6 +230,7 @@ export default function SuiteJerseys({ go }) {
             <span>${t.name}</span>${t.new > 0 && html`<i>${num(t.new)} new</i>`}</button>`)}
           ${list.length === 0 && html`<div class="cm-note">No team has that name.</div>`}
         </div>
+        <${Button} small disabled=${!u.can.read} title="Reads the list of jerseys from the game again." onClick=${() => call('suite_jerseys_read')}>Read again<//>
       </div>
     <//>
     <${Card} title=${team === UNUSED ? 'Unused jerseys' : shown ? shown.name : 'Jerseys'} className="cm-jc">
@@ -247,8 +249,9 @@ export default function SuiteJerseys({ go }) {
     <//>
     <${Card} title=${picked ? [picked.team_name, picked.title].filter(Boolean).join(': ') : 'Jersey'} className="cm-jl">
       <div class="card-body cm-jerseylarge">
-        ${/* The one place for the picked jersey. JerseyView (jersey-view.js) goes around this flat picture, which stays its fallback. */''}
-        <div class="cm-jerseystage">${picked ? html`<${Flat} key=${picked.pic} pic=${picked.pic} src=${src(`${picked.pic}-l`)}/>` : html`<span class="cm-note">Pick a jersey.</span>`}</div>
+        <div class="cm-jerseystage">${picked ? html`<${JerseyView} jersey=${picked} base=${previewBase} version=${u.key || ''}
+            lettersOn=${letters} onLetters=${setLetters}><${Flat} key=${picked.pic} pic=${picked.pic} src=${src(`${picked.pic}-l`)}/><//>`
+          : html`<span class="cm-note">Pick a jersey.</span>`}</div>
         ${picked && html`<div class="cm-jerseyacts">
           ${picked.sub && html`<span class="cm-note">${picked.sub}</span>`}
           <div class="cm-buttons">

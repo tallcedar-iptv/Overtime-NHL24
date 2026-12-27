@@ -69,7 +69,7 @@ def test_tab_order_labels_and_shortcuts():
 def test_needed_lists_all_suite_files_and_they_exist():
     needed = {pathlib.Path(p).name for p in app_main.NEEDED}
     assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-texbrowse.js', 'suite-centerice.js', 'suite-scorebug.js',
-            'suite-teams.js', 'suite-tuner.js', 'echo.js', 'suite-mods.js', 'suite-package.js', 'suite-jerseys.js', 'score_clock_espn.gfx',
+            'suite-teams.js', 'suite-tuner.js', 'echo.js', 'suite-mods.js', 'suite-package.js', 'suite-jerseys.js', 'jersey-view.js', 'score_clock_espn.gfx',
             'score_clock_prime.gfx', 'preview.html', 'espn.swf', 'prime.swf', 'ruffle.js'} <= needed
     assert app_main.missing_files() == []
     assert len(SUITE_JS) == 10

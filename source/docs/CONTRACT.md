@@ -16,7 +16,7 @@ with the same class names looks the same at once.
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
 | **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_engine.py`, `mods_scan.py`, `mods_part.py`, `mods_own.py`, `putback_ctl.py` | `js/tabs/mods.js`, `js/putback.js`, `css/tabs/mods.css` (prefix `md-`; `pb-` in `app.css`) |
-| **Suite** (`docs/CONTRACT.md` "Suite", "Tuner") | `suite_ctl.py`, `suite_*.py`, `mods_pkg.py`; the Tuner page: `tuner_ctl.py`, `tuner.py`, `tuner_scan.py` | `js/tabs/suite.js`, `js/tabs/suite-*.js`, `css/tabs/suite.css` (prefix `cm-`) |
+| **Suite** (`docs/CONTRACT.md` "Suite", "Tuner") | `suite_ctl.py`, `suite_*.py`, `mods_pkg.py`; the Tuner page: `tuner_ctl.py`, `tuner.py`, `tuner_scan.py` | `js/tabs/suite.js`, `js/tabs/suite-*.js`, `js/tabs/jersey-view.js`, `css/tabs/suite.css` (prefix `cm-`) |
 | **Performance overlay (F9)** | reserved: the new package `overtime_roster/perf/`, and `overtime_roster/hud/` | its switch goes on Setup, through Setup's builder |
 | **About: app updates** | `update_ctl.py` | `js/shell.js` (AboutWindow), `css/app.css` |
 
@@ -390,6 +390,24 @@ from `suite_texcat.nhl_folders`; other teams have pictures only when their name 
 the page says "no picture". The pictures are `tex-thumb/` ones, made without a texture scan (`suite_texture.slot_row`). "Edit
 its pictures" opens Textures with the jersey's folder as the search text (`browseFor` in `suite-texbrowse.js`) and starts the
 texture scan when there was none. It has not been seen in the game yet where the added jerseys show; the page must not claim it.
+
+The 3D view of one jersey (`suite_mesh.py` reads a model, `suite_jersey3d.py` puts one jersey together, `js/tabs/jersey-view.js`
+draws it; read only everywhere). There is no `call()` for it: the page fetches `<preview_base>jersey-3d/<jersey.pic>.bin`, where
+`pic` is the tile's picture key, once `suite_jerseys_read` is done (`JerseysPage.jersey_model_source(key)` answers any jersey sheet
+of the read game, also one no list uses). 200: `OTJ1`, u32 length, a JSON head (`parts`, `missing`, `letters`, `blobs`) and the
+blobs, about 3.9 MB; 404: a sentence for the player; 503: ask again. Only the app's own pages on this PC may read the answer
+(`Access-Control-Allow-Origin` for a loopback origin: in the window the page is on another port). The colour sheets go out block
+compressed at 1024 at most and the page's WebGL 2 unpacks them, so nothing is decoded in Python. One jersey is read at a time, a
+closed request stops it, and the last ones stay in memory up to 24 MB until the game files change.
+`<JerseyView jersey base version name number lettersOn onLetters className>flat picture</JerseyView>`: `jersey` is `{pic, title}`
+(a tile of the slice as it is), `base` is `meta.preview_base`, `version` the slice's `key`, `name` and `number` the lettering to
+show (a made-up one when left out), `lettersOn` whether it starts on, `onLetters(on)` tells when the player switches it, the
+children are shown with the message when there is no model or no WebGL. It fills its parent, which must have a height, needs
+`.tab-suite` above it for its CSS (`.cm-view3d`), takes another `jersey` without being made anew and gives the drawing back when it
+goes away. It draws only on a change, because the window draws without the graphics card (`--disable-gpu`; WebGL then runs on the
+processor). The lettering's places are the kit's `stamp_jersey_*` file, else its older `hotspots_*` file, which names no angles: the
+sleeves then get the 90 and 270 degrees of nearly every stamp. A kit with neither has no lettering and no switch. Arched names
+(`fcurve`) are drawn straight, and which of the two files the game itself uses when a kit has both is not known.
 
 A style movie is written with `suite_scorehold.hold`: its outer layer stays hidden until the game sends the first team colours,
 team name or practice text (before that the movie would show AWAY and HOME); an unknown movie is written as it is.
