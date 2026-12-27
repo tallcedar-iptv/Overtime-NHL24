@@ -2,13 +2,18 @@
 // Python's text is taken over only when nothing was typed, sent or awaited for `quiet` ms.
 export const tidy = (t) => String(t || '').split(/\s+/).filter(Boolean).join(' ').slice(0, 60);   // as Python keeps it
 
-export function echo({ text, show, send, delay = 70, quiet = 400 }) {
+export function echo({ text, show, send, delay = 70, quiet = 400, late = 2500 }) {
   let shown = text, theirs = text, unsent = false, waiting = 0, sendTimer = null, quietTimer = null, answered = true;
   const held = () => unsent || waiting > 0 || quietTimer !== null;
   const follow = () => { if (tidy(shown) !== tidy(theirs)) { shown = theirs; show(theirs); } };
   const settle = () => {
     clearTimeout(quietTimer);
-    quietTimer = setTimeout(() => { quietTimer = null; if (!held() && answered) follow(); }, quiet);   // not back to the text from before a slow answer
+    quietTimer = setTimeout(() => {
+      quietTimer = null;
+      if (held()) return;
+      if (answered) follow();         // not back to the text from before a slow answer, unless none comes
+      else { answered = true; quietTimer = setTimeout(() => { quietTimer = null; if (!held()) follow(); }, late); }
+    }, quiet);
   };
   const flush = () => {
     clearTimeout(sendTimer);

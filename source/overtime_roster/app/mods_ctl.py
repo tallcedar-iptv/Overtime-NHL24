@@ -201,7 +201,10 @@ class ModsCtl(Part):
 
     def _apply_fast(self, data, log=False):
         self.facts = data['facts']
+        fresh = (self.state or {}).get('status') != (data['state'] or {}).get('status')
         self.state = data['state']
+        if fresh:
+            self.ctl.changed('putback')         # its note says whether a package is installed
         self._current_root = data['root']
         if not log:
             return

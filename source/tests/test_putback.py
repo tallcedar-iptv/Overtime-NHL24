@@ -221,6 +221,21 @@ def test_a_scorebug_without_a_recipe_is_read_back_from_the_game(app, monkeypatch
     assert bug_of(app) == before
 
 
+def test_a_suite_job_cancelled_earlier_costs_no_edit(app, monkeypatch):
+    """Its flag is still set when the edits come off. One edit has no recipe, so the files must be read."""
+    monkeypatch.setattr(suite_keep, 'recipe_of', lambda entry, real=suite_keep.recipe_of: None if entry['kind'] == 'scorebug' else real(entry))
+    logo(app, 1, RED)
+    scorebug(app)
+    suite = app['ctl'].parts['suite']
+    suite._index = None
+    suite._stop.set()
+    install(app)
+    assert {i['id'] for i in shown(app)['items']} == {'ice:1', 'scorebug'}
+    suite._stop.set()
+    put_back(app)
+    assert shown(app)['items'] == [], app['ctl'].status
+
+
 def test_what_cannot_be_made_again_is_named(app, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(suite_keep, 'for_textures', lambda *a: None)

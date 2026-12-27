@@ -37,6 +37,7 @@ class PutBackCtl(Part):
         self._taking = True
         try:
             suite = self.ctl.parts['suite']
+            suite._stop.clear()                 # a Suite job cancelled earlier must not stop the look at the files
 
             def index():
                 suite._ensure_oodle_job()
@@ -96,6 +97,8 @@ class PutBackCtl(Part):
 
     def cancel(self):
         self._stop.set()
+        if self._running:
+            self.ctl.parts['suite']._stop.set()     # its index build looks at this one
         return None
 
     def _refuse(self, why):
@@ -116,6 +119,7 @@ class PutBackCtl(Part):
             return self._refuse(MSG_TICK)
         suite, setup = c.parts['suite'], c.parts['setup']
         self._stop.clear()
+        suite._stop.clear()
 
         def one(n, item):
             def progress(text, done=None, total=None):

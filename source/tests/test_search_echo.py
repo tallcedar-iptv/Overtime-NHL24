@@ -30,7 +30,12 @@ const slow = [];
 const late = echo({ text: '', show: (t) => slow.push(t), delay: 5, quiet: 40, send: (t) => { setTimeout(() => late.python(t), 150); return wait(1); } });
 late.type('con'); await wait(300);
 if (slow.join('|') !== 'con') throw new Error('went back before the slow answer: ' + slow.join('|'));
-late.stop(); console.log('OK');
+late.stop();
+const none = [];
+box = echo({ text: '', show: (t) => none.push(t), delay: 5, quiet: 40, late: 100, send: () => wait(1) });
+box.type('mc'); await wait(300);
+if (none.join('|') !== 'mc|') throw new Error('a search Python never took stays: ' + none.join('|'));
+box.stop(); console.log('OK');
 '''
 
 

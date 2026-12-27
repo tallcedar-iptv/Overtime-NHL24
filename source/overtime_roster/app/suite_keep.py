@@ -13,7 +13,7 @@ import re
 import time
 
 from . import paths, suite_bc, suite_centerice, suite_common, suite_engine, suite_gen4b, suite_legacy, suite_scorebug, suite_texture
-from .suite_common import Cancelled, SuiteError
+from .suite_common import SuiteError
 
 UTAH = 'utah-colours'
 TEXTURES = 'textures'
@@ -35,7 +35,14 @@ def _folder():
     return paths.app_path('suite', 'edits')
 
 
+_tidied = False
+
+
 def _keep(data, ext=''):
+    global _tidied
+    if not _tidied:                     # once per run: not everyone installs a package and answers its note
+        _tidied = True
+        tidy()
     data, ext = bytes(data), ext.lower()
     name = hashlib.sha256(data).hexdigest() + (ext if re.fullmatch(r'\.[a-z0-9]{1,5}', ext) else '')
     path = os.path.join(_folder(), name)
@@ -191,9 +198,7 @@ def read_items(root, entries, get_index):
             try:
                 read = _old_logo if entry['kind'] == 'centerice' else _old_scorebug
                 recipe = read(root, entry, get_index())
-            except Cancelled:
-                raise
-            except Exception:  # noqa: BLE001 (an edit that cannot be read back never stops an install)
+            except Exception:  # noqa: BLE001 (an edit that cannot be read back never costs the others their place)
                 recipe = None
         out.append(_item(entry, recipe))
     return out[::-1]
