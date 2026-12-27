@@ -31,6 +31,8 @@ TITLE_ID = 'CUSA37933'
 UPDATE_VERSION = '01.60'
 UPDATE_FOLDER = 'game-UPDATE'
 UPDATE_BACKUP_PREFIX = 'game-UPDATE.ot24-backup-'
+MSG_MODS_PACKAGE = ('A mod package is installed in this game, and its files in game-UPDATE would be deleted with that '
+                    'folder. Revert it on the Mods tab first. Nothing was changed.')
 UPDATE_NEW_PREFIX = 'game-UPDATE.ot24-new-'
 UPDATE_OLD_PREFIX = 'game-UPDATE.ot24-old-'
 EMULATOR_REL = ('emulator', 'dist', 'nhl24.exe')
@@ -982,6 +984,8 @@ def rollback_update(root, backup='', *, processes=None, program_path=None):
     """Put the previous game-UPDATE back (or remove it when there was none). Never touches game/."""
     root_abs = _require_root(root)
     _require_update_gate(root_abs)
+    if suite_engine.mods_installed_state(root_abs):
+        raise SuiteError(MSG_MODS_PACKAGE, 'mods_installed')     # its files in game-UPDATE would be deleted
     _check_processes(root_abs, processes, program_path)
     target = os.path.join(root_abs, UPDATE_FOLDER)
     if backup:
