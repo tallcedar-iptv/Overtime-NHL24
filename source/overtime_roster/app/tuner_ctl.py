@@ -9,7 +9,7 @@ class TunerCtl(Part):
     SLICES = {'suite_tuner': 'view'}
     CALLS = {'suite_tuner_open': 'open', 'suite_tuner_list': 'rows', 'suite_tuner_set': 'set', 'suite_tuner_reset': 'reset',
              'suite_tuner_reset_all': 'reset_all', 'suite_tuner_apply': 'apply', 'suite_tuner_save': 'save',
-             'suite_tuner_load': 'load'}
+             'suite_tuner_load': 'load', 'suite_tuner_preset': 'preset'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -41,6 +41,9 @@ class TunerCtl(Part):
 
     def reset(self, key):
         return self.page().reset(key)
+
+    def preset(self, ident, on=True):
+        return self.page().preset(ident, on)
 
     def reset_all(self):
         return self.page().reset_all()

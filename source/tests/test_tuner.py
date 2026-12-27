@@ -452,3 +452,29 @@ def test_the_part_is_registered_with_its_page_file():
     text = (WEB / 'suite-tuner.js').read_text(encoding='utf-8')
     used = set(re.findall(r"call\('(\w+)'", text)) | {'suite_tuner_save', 'suite_tuner_load'}
     assert used == calls and 'call(`suite_tuner_${what}`' in text
+
+
+def test_a_preset_goes_into_the_changes_and_out_again(page, build, monkeypatch):
+    ctl, api = page
+    monkeypatch.setattr(tuner.tuner_presets, 'PRESETS', (('a', 'A', 'Me', 'x', {'gSkateSpeedNarrow': 4, 'gCF_Switch': 0, 'gNotHere': 1}),
+                                                         ('b', 'B', 'Me', 'x', {'gNotHere': 1})))
+    api.suite_tuner_set('gPuckFrames', 9)
+    first, none = view(ctl)['presets']
+    assert (first['count'], first['left'], first['on']) == (2, 1, False) and (none['count'], none['on']) == (0, False)
+    gen = view(ctl)['gen']
+    api.suite_tuner_preset('a', True)
+    assert view(ctl)['presets'][0]['on'] and view(ctl)['changed'] == 3 and view(ctl)['gen'] > gen and view(ctl)['pending']
+    assert not (build / 'user' / 'patches' / tuner.FILE).exists()       # nothing before Apply
+    api.suite_tuner_set('gSkateSpeedNarrow', 6)
+    assert not view(ctl)['presets'][0]['on']
+    api.suite_tuner_preset('a', False)
+    assert view(ctl)['changed'] == 1 and api.suite_tuner_list({'changed': True})['rows'][0]['name'] == 'gPuckFrames'
+    for bad in ('b', 'nothing', None, []):
+        api.suite_tuner_preset(bad, True)
+        assert view(ctl)['changed'] == 1
+
+
+def test_the_presets_name_each_setting_once_and_who_played_with_it():
+    codes = [c for p in tuner.tuner_presets.PRESETS for c in p[4]]
+    assert len(codes) == len(set(codes)) and len({p[0] for p in tuner.tuner_presets.PRESETS}) == len(tuner.tuner_presets.PRESETS)
+    assert all(p[1] and p[2] and p[3] and p[4] for p in tuner.tuner_presets.PRESETS)

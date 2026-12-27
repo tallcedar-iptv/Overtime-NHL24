@@ -468,6 +468,9 @@ The Suite's Tuner page changes gameplay settings of the player's own game. It ne
   are found from words in the names (`tuner.GROUPS`). `tuner_words.NAMES` gives a plain name, other words and what is known to the settings
   somebody tried or the game itself describes (group `known`, always first); the page must not claim more of the others. The
   search also reads the game's code name and category, and `tuner_words.ALSO` adds words of the same meaning.
+- **Presets** (`tuner_presets.PRESETS`, call `suite_tuner_preset(id, on)`) put a group's values into the page's changes, or take its settings
+  back to the game's own; other changes stay, and nothing is written before Apply. `presets` in the slice says which are on. Only
+  values that somebody played with belong there, with their name.
 - **Changes** are kept in `tuner\<build id>.json` in the app's folder, in the format players share: `{format, game, values: {name: number}}`.
   A number is moved into the setting's range; anything else is refused.
 - **Writing**: `tuner.write_file` -> `tuner_scan.xml` -> `configfile.write` (never while the game runs, a copy of the old file first, never

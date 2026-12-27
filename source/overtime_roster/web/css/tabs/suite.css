@@ -233,6 +233,14 @@
 .tab-suite .cm-tuner > .card { flex: 1; min-height: 0; }
 .tab-suite .cm-tunebody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .tab-suite .cm-tunebody > .cm-texsplit { grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); }
+.tab-suite .cm-presets { flex: none; background: var(--tile); padding: 6px 10px; }
+.tab-suite .cm-presethead { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 0; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.tab-suite .cm-presethead i, .tab-suite .cm-preset i { font-style: normal; font-size: 12px; color: var(--text-3); }
+.tab-suite .cm-presetlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 4px 16px; margin-top: 6px; max-height: 26vh; overflow-y: auto; }
+.tab-suite .cm-preset { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 8px; }
+.tab-suite .cm-preset.on { box-shadow: inset 3px 0 0 var(--accent); }
+.tab-suite .cm-preset b { display: block; font-size: 13.5px; font-weight: 600; }
+.tab-suite .cm-preset i { display: block; line-height: 1.3; }
 .tab-suite .cm-tunelist { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 4px; }
 .tab-suite .cm-tunerow { flex: none; display: grid; align-items: center; gap: 4px 12px; padding: 5px 10px; background: var(--tile);
   grid-template-columns: minmax(0, 1fr) minmax(90px, 190px) 92px 62px; }

@@ -9,7 +9,7 @@ import { Card, Button, Empty, TextField, Toggle, Why } from '../ui.js';
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 const many = (n) => `${num(n)} ${n === 1 ? 'change' : 'changes'}`;
 const SEND = 200;       // ms a slider rests before its value is sent
-let memory = { text: '', group: '', changed: false };     // the choice stays while the app is open
+let memory = { presets: true, text: '', group: '', changed: false };     // the choice stays while the app is open
 
 // The slider's step: a hundredth of the range, rounded to 1, 0.1, 0.01...
 export function stepOf(row) {
@@ -89,6 +89,21 @@ function Search({ text, onText }) {
     }}/>`;
 }
 
+// Small groups of settings that others played with. One click puts a group into the changes, another takes it out.
+function Presets({ list, busy, onPick }) {
+  const [open, setOpen] = useState(memory.presets);
+  const on = list.filter((p) => p.on).length;
+  memory.presets = open;
+  return html`<div class="cm-presets">
+    <button type="button" class="cm-presethead" aria-expanded=${open} onClick=${() => setOpen(!open)}><b>${open ? '▾' : '▸'} Presets</b>
+      <i>${on ? `${on} of ${list.length} on` : 'groups of settings that others have played with'}</i></button>
+    ${open && html`<div class="cm-presetlist">${list.map((p) => html`<div key=${p.id} class=${cls('cm-preset', p.on && 'on')}>
+      <div><b>${p.name}</b><i>${p.about}</i><i class="by">From ${p.by} · ${p.count} ${p.count === 1 ? 'setting' : 'settings'}${p.left ? `, ${p.left} not in this game` : ''}</i></div>
+      <${Toggle} on=${p.on} label=${p.name} disabled=${busy || !p.count} onChange=${(v) => onPick(p.id, v)}/>
+    </div>`)}</div>`}
+  </div>`;
+}
+
 function Settings({ u, busy }) {
   const [filt, setFilt] = useState({ ...memory, offset: 0 });
   const [res, setRes] = useState(null);
@@ -97,7 +112,7 @@ function Settings({ u, busy }) {
   const path = useRef('');
   const seq = useRef(0);
   const list = useRef(null);
-  memory = { text: filt.text, group: filt.group, changed: filt.changed };
+  memory = { presets: memory.presets, text: filt.text, group: filt.group, changed: filt.changed };
   const sig = JSON.stringify(filt);
 
   const ask = () => {
@@ -138,6 +153,7 @@ function Settings({ u, busy }) {
         <b> Best known</b> has the settings with a plain name; the others have the game's own names. Some of these settings are the game makers' own test switches: if the game
         acts up, press Reset all.</div>
       ${u.stale && html`<div class="cm-problem" role="status">${u.stale}</div>`}
+      ${u.presets && html`<${Presets} list=${u.presets} busy=${busy} onPick=${(id, on) => settled().then(() => call('suite_tuner_preset', id, on))}/>`}
       <div class="cm-findrow">
         <${Search} text=${filt.text} onText=${(text) => change({ text })}/>
         <${Toggle} on=${filt.changed} onChange=${(changed) => change({ changed })} label="Changed only">Changed only<//>

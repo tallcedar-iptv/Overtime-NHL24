@@ -15,7 +15,7 @@ import re
 import struct
 import threading
 
-from . import builds, configfile, paths, settings, tuner_scan, tuner_words
+from . import builds, configfile, paths, settings, tuner_scan, tuner_presets, tuner_words
 from .controller import Busy
 from .tuner_scan import TunerError
 
@@ -243,6 +243,7 @@ class Tuner:
         self.state, self.text = 'unread', ''        # unread | reading | ready | refused
         self.place = self.catalog = None
         self.entries, self.at = (), {}
+        self.codes = None, {}       # (the entries it is of, {name in the game's code: setting}), for the presets
         self.draft = {}             # {key: value}: what the page shows
         self.applied = {}           # what the file in the build holds
         self.rev, self.stale = '', False
@@ -344,7 +345,23 @@ class Tuner:
                            pending=self.draft != self.applied, stale=MSG_STALE if self.stale else '',
                            can_apply=self.draft != self.applied or self.stale,
                            can_reset=bool(self.draft or self.applied or self.stale))
+                out['presets'] = [self._preset(*p) for p in tuner_presets.PRESETS]
             return out
+
+    def _values(self, wanted):
+        """({key: value} of a preset in this game, how many of its settings this game does not have). A name used twice is left out."""
+        if self.codes[0] is not self.entries:
+            at = {}
+            for e in self.entries:
+                at.setdefault(e.setting.code or e.setting.name, []).append(e.setting)
+            self.codes = self.entries, {c: s[0] for c, s in at.items() if len(s) == 1}
+        at = self.codes[1]
+        return {at[c].key: number(at[c], v) for c, v in wanted.items() if c in at}, sum(c not in at for c in wanted)
+
+    def _preset(self, ident, name, by, about, wanted):
+        values, left = self._values(wanted)
+        on = sum(self.draft.get(k, self.at[k].setting.value) == v for k, v in values.items())
+        return {'id': ident, 'name': name, 'by': by, 'about': about, 'count': len(values), 'left': left, 'on': bool(values) and on == len(values)}
 
     def _row(self, entry):
         s = entry.setting
@@ -402,6 +419,28 @@ class Tuner:
     def reset(self, key):
         entry = self.at.get(key) if isinstance(key, str) else None
         return self.set(key, entry.setting.value if entry else None)
+
+    def preset(self, ident, on=True):
+        """Put a preset's values into the page's changes, or take its settings back to the game's own. Other changes stay."""
+        found = next((p for p in tuner_presets.PRESETS if p[0] == ident), None)
+        with self.lock:
+            if found is None or self.state != 'ready' or self.moved:
+                return self._no(MSG_CLOSED)
+            values, left = self._values(found[4])
+            if not values:
+                return self._no('This game has none of the settings of that preset.')
+            for key, value in values.items():
+                if on and value != self.at[key].setting.value:
+                    self.draft[key] = value
+                else:
+                    self.draft.pop(key, None)
+            self.gen += 1
+            self._keep()
+        self._show()
+        more = f' {left} of its settings are not in this game.' if left else ''
+        self.ctl.say(f'"{found[1]}" is on this page now.{more} Press Apply to play with it.' if on
+                     else f"The settings of \"{found[1]}\" are the game's own again on this page. Press Apply to play without it.", 'good')
+        return None
 
     def reset_all(self):
         with self.lock:
