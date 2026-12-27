@@ -1226,7 +1226,7 @@ class SetupCtl(Part):
         root = self._utah_game_root() if root is None else root
         if not root:
             return {'state': 'skipped', 'root': '', 'problem': ''}
-        from . import mods_engine, suite_engine, suite_gen4b, suite_oodle, utah_colours
+        from . import mods_engine, suite_engine, suite_gen4b, suite_keep, suite_oodle, utah_colours
         try:
             facts = suite_engine.game_facts(root)
         except SuiteError as err:
@@ -1258,7 +1258,7 @@ class SetupCtl(Part):
             backups_dir = paths.app_path(paths.BACKUPS, 'suite')
             idx = suite_gen4b.load_or_build_index(root, cache_dir=cache_dir)
             build_roots = [b.root for b in c.builds.all()]
-            res = utah_colours.apply_to_game(root, idx, oodle=None, backups_dir=backups_dir,
+            res = utah_colours.apply_to_game(root, idx, oodle=None, backups_dir=backups_dir, own=suite_keep.own_cells(root),
                                              cache_dir=cache_dir, build_roots=build_roots)
         except SuiteError as err:
             return {'state': 'problem', 'root': root, 'problem': str(err)}
@@ -1269,7 +1269,19 @@ class SetupCtl(Part):
         # Roster saves are never written here (only the player's Save writes one).
         if res.get('noop') or res.get('already'):
             return {'state': 'already', 'root': root, 'result': res}
+        self._suite_look_again()
         return {'state': 'applied', 'root': root, 'result': res}
+
+    def _suite_look_again(self):
+        """This page's jobs changed the game files: the Suite pages show them as they are now."""
+        suite = self.ctl.parts.get('suite')
+        if suite is None:
+            return
+        try:
+            suite._refresh_after_write()
+        except Exception as err:  # noqa: BLE001 (the files are written; the Suite's own check finds the change later)
+            self.ctl.host.log(f'Suite: the game files were not looked at again: {err}')
+        self.ctl.changed('suite', 'suite_mods', 'suite_teams', 'suite_team')
 
     def check_utah(self):
         """Read the games' files and say whether the Utah team colours are really in them. Changes no game file."""
@@ -1303,7 +1315,7 @@ class SetupCtl(Part):
 
     def _check_utah_game(self, root, step=None):
         """(True when everything is in place, one plain sentence) for one game folder."""
-        from . import suite_engine, suite_gen4b, suite_oodle, utah_colours
+        from . import suite_engine, suite_gen4b, suite_keep, suite_oodle, utah_colours
         try:
             facts = suite_engine.game_facts(root)
             if not facts.get('shape_ok'):
@@ -1319,7 +1331,7 @@ class SetupCtl(Part):
                     step(done / 2, of)
             index = suite_gen4b.load_or_build_index(root, cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'),
                                                     progress=listing)
-            got = utah_colours.check_game(root, index, step=step)
+            got = utah_colours.check_game(root, index, step=step, own=suite_keep.own_cells(root))
         except SuiteError as err:
             return False, f'the Utah colours could not be checked: {err}'
         except Exception as err:  # noqa: BLE001 (one game never hides the others' lines)
@@ -1328,10 +1340,11 @@ class SetupCtl(Part):
         light = {'applied': '', 'missing': ' The arena lights are still Arizona red.',
                  'other': ' The arena lighting file is not one Overtime knows, so it was not checked.'}[got['lighting']]
         press = ' Press Apply Utah update to all builds.'
+        mine = f" You set {got['own']} of them yourself on Suite, Teams." if got.get('own') else ''
         if got['state'] == 'applied':
             return got['lighting'] == 'applied', ('the Utah team colours are in the game databases'
                                                   + (' and the arena lighting.' if not light else '.' + light)
-                                                  + (press if got['lighting'] == 'missing' else ''))
+                                                  + mine + (press if got['lighting'] == 'missing' else ''))
         if got['state'] == 'other':
             return False, 'some team colours are neither the stock ones nor the Utah ones; another mod may have changed them.' + light
         if got['state'] == 'missing':
@@ -1449,7 +1462,7 @@ class SetupCtl(Part):
             if state.get('applied') and not recorded:
                 problems.append('Overtime did not record which game folder the colours were applied to, so they were not '
                                 'touched. Undo them in Suite -> Mods & restore.')
-            from . import suite_engine
+            from . import suite_engine, suite_keep
             backups_dir = paths.app_path(paths.BACKUPS, 'suite')
             cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
             build_roots = [b.root for b in c.builds.all()]
@@ -1465,13 +1478,15 @@ class SetupCtl(Part):
                         suite_engine.undo_last(root, backups_dir, cache_dir=cache_dir, build_roots=build_roots)
                         done_here += 1
                     colour_done += done_here
-                    if any(e.get('kind') == 'utah-colours' for e in entries_u):
+                    if any(e.get('kind') == 'utah-colours' for e, _recipe in suite_keep.in_place(entries_u)):
                         held.append(root)
                         problems.append(lead + 'A newer Suite change is in the way; undo or restore it in '
                                         'Suite -> Mods & restore first.')
                 except SuiteError as err:
                     held.append(root)
                     problems.append(lead + str(err))
+            if colour_done:
+                self._suite_look_again()
             return {'textures': {k: sorted(set(v)) for k, v in tex.items()},
                     'colours': {'done': colour_done, 'problem': ' '.join(problems), 'held': held,
                                 'unrecorded': bool(state.get('applied') and not recorded)}}

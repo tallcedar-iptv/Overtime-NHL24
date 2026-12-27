@@ -26,6 +26,7 @@ MSG_STADIUM = ('Utah arena lighting: the stadium lighting file is not the stock 
                '(it should hold the Arizona red exactly 3 times). Nothing was changed.')
 MSG_MISSING = ("Overtime's bundled Utah colour data is missing or damaged. Reinstall Overtime. "
                'Nothing was changed.')
+MSG_OWN = '{n} of this team that you set yourself on Suite, Teams {stay} as you set them.'
 
 
 def load_patch(path=None):
@@ -144,6 +145,19 @@ def plan_db(raw, edits, *, reverse=False, count_only=False):
     return bytes(saved) + trailer, changed, list(touched)
 
 
+def leave_own(raw, edits, own):
+    """(the edits to make, how many are left out): a cell that still has the colour the player set on the Teams page (`own`:
+    suite_keep.own_cells) stays as it is. Any other unexpected value still stops the whole update, in plan_db."""
+    if not own:
+        return edits, 0
+    read, todo = _cell_reader(_split_db(raw)[0]), []
+    for item in edits:
+        cell = item.get('tag'), item.get('row'), item.get('field')
+        if cell not in own or int(read(*cell)) != own[cell]:
+            todo.append(item)
+    return todo, len(edits) - len(todo)
+
+
 def jersey_lists(db):
     """(the jersey lists of the nhl_game database's bytes, the same lists with the Utah colours on). The second is None when
     they are on already, or when a mod package has set the teams its own way."""
@@ -182,21 +196,23 @@ def plan_stadium(raw, *, reverse=False):
     raise SuiteError(MSG_STADIUM, 'utah_stadium')
 
 
-def check_game(root, index, *, oodle=None, step=None):
+def check_game(root, index, *, oodle=None, step=None, own=None):
     """Read-only: are the Utah colours really in this game? Reads both databases and the arena lighting and asks the same
     planner Apply uses what is left to change -> {'state': 'applied' | 'partly' | 'missing' | 'other', 'left', 'total',
-    'lighting': 'applied' | 'missing' | 'other', 'problem'}. 'other': a cell holds neither the stock nor the Utah value.
+    'lighting': 'applied' | 'missing' | 'other', 'problem', 'own'}. 'other': a cell holds neither the stock nor the Utah value.
+    `own`: as in apply_to_game; the answer's 'own' counts the cells left out for it.
     `step(done, of)` is called before each of the three files is read."""
     from . import suite_legacy, suite_t3db
     patch = load_patch()
-    left = total = 0
+    left = total = kept = 0
     problem = ''
     for number, db_name in enumerate(GAME_DBS):
         if step:
             step(number, len(GAME_DBS) + 1)
-        edits = patch[db_name]['edits']
-        total += sum(e['was'] != e['value'] for e in edits)      # one bundled cell is the same in both
         raw = suite_t3db.read_game_db(root, index, db_name, oodle=oodle)
+        edits, n = leave_own(raw, patch[db_name]['edits'], own if db_name == 'nhl_game' else None)
+        kept += n
+        total += sum(e['was'] != e['value'] for e in edits)      # one bundled cell is the same in both
         try:
             left += plan_db(raw, edits, count_only=True)[1]
         except SuiteError as exc:
@@ -210,11 +226,12 @@ def check_game(root, index, *, oodle=None, step=None):
     except SuiteError:
         lighting = 'other'
     state = 'other' if problem else 'applied' if not left else 'missing' if left == total else 'partly'
-    return {'state': state, 'left': left, 'total': total, 'lighting': lighting, 'problem': problem}
+    return {'state': state, 'left': left, 'total': total, 'lighting': lighting, 'problem': problem, 'own': kept}
 
 
-def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, cancelled=None, **tx):
-    """Read both DBs, apply the bundled colour edits, and write them in one Suite transaction."""
+def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, cancelled=None, own=None, **tx):
+    """Read both DBs, apply the bundled colour edits, and write them in one Suite transaction. `own` (suite_keep.own_cells): the
+    colours the player set on the Teams page; they stay, and 'notes' says so."""
     from . import suite_legacy, suite_t3db
     root = os.path.abspath(str(root))
     if suite_common.is_s_path(root):
@@ -224,16 +241,19 @@ def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, c
     patched = {}
     counts = {}
     touched = []
+    kept = 0
     for db_name in GAME_DBS:
         raw = suite_t3db.read_game_db(root, index, db_name, oodle=oodle,
                                       progress=progress, cancelled=cancelled)
         originals[db_name] = raw
-        saved, changed, tags = plan_db(raw, patch[db_name]['edits'])
+        edits, n = leave_own(raw, patch[db_name]['edits'], own if db_name == 'nhl_game' else None)
+        kept += n
+        saved, changed, tags = plan_db(raw, edits)
         patched[db_name] = saved
         counts[db_name] = changed
         touched.extend(tags)
     changed_total = sum(counts.values())
-    notes = []
+    notes = [MSG_OWN.format(n='1 colour' if kept == 1 else f'{kept} colours', stay='stays' if kept == 1 else 'stay')] if kept else []
     stadium_new, stadium_changed = None, 0
     try:
         stadium_raw = suite_legacy.read_legacy(root, index, STADIUM_LEGACY, oodle=oodle)

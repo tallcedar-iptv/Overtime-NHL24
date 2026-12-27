@@ -90,7 +90,8 @@ One job at a time: `job` raises `Busy` when another runs, and every tab's slice 
 can grey out (`busy: bool(ctl.busy)`). `expected` lists exceptions whose text is already plain words; anything else is
 written to `logs/error.log` and told as "Something went wrong". Without `failed` the text goes to the Help bar in red.
 `done` runs after the busy flag is free, so it may start the next job. `with ctl.working(text):` holds the same flag around
-work in your own thread.
+work in your own thread. A thread that reads game files beside the jobs (the look behind Suite's list of changes) holds `ctl.reading`
+and gives up when `busy` is set; `job` waits for that lock before its work starts, because Windows does not replace a file that is open.
 
 ### Questions
 
@@ -357,6 +358,13 @@ slice `pages` list (only built pages; no dead buttons): `game`/`settings` (slice
 network, and writes go through `suite_engine.write_transaction` (gate, process check, fresh index, disk plan, snapshot
 journal, readback, undo entry) with backups under `backups/suite`. A write uses the controller's in-memory index when its key still equals the current `index_key` (`known_index`), else it loads or builds one. A write changes the TOC or CAS files, so the key changes and the next Suite job rebuilds the index (known cost), unless the writer asked for `follow` (below).
 
+Undo last change, Restore stock and a Restore of the newest edit put the .toc files back first and cut the .cas files last
+(`suite_engine._put_back`). When a file cannot be written (`durable.replace` tries for under a second), the ones before it go back as they
+were: "Nothing was changed". When that fails too, or after a .cas file was cut, or when the undo list cannot be written, the error's code is
+`half_undone`. Then every file is as it was either before or after that edit; `suite_engine.half_undone` sees it from the files and the undo
+list alone, so also after a restart, and Undo last change, Restore stock and a package's take-off go on from there. `mods_own.interrupted` counts it.
+Restore stock over several edits is finished by pressing it again (`half_stock`).
+
 Large games are supported: the bundle index caps are 4,000,000 entries / 1.6 GB decompressed JSON / 192 MB gzip and
 500,000 texture rows; non-bundle TOCs such as `layout.toc` are skipped by bounds checking, index building is linear and
 scoped CAS handles make a real 1.41M-entry index build about 20-35 s and a ~213k-RES texture scan about 8-12 s with the
@@ -462,21 +470,25 @@ newer edit of the same thing, bytes that are not what the history says, another 
 the details refuse with the reason, and nothing is written. The recipe `{'kind': 'restored', 'off': {backup folder: None | [pictures]}}`
 says what is out. The Jerseys page's Restore stays a write of its own (`restore_textures`, recipe `restored`: the pictures it put back to before
 the first replacement): it needs only the newest entry to fit the files and one backup, not the whole history. `suite_keep._walk` is the
-one place that reads both, so the list, the "Replaced" tags on Jerseys (`replaced`), Teams, "Put my edits back" and a package install agree;
+one place that reads both, so whoever asks whether an edit is in the game asks `in_place`, not the undo list's kinds. The list, the "Replaced" tags on Jerseys (`replaced`), Teams, "Put my edits back", Setup's Utah restore and a package install agree;
 what was put back and not changed again also leaves an older notice. After a Restore from the list or Teams the index in memory follows. A
-`restored` write can itself be undone with "Undo last change". The tuner row's Restore removes the tuner's file; the numbers stay on the Tuner page.
+`restored` write can itself be undone with "Undo last change". A mod list applied again names pictures the game had already: the recipe keeps
+those in `same` (`suite_keep.note_same`). They belong to the older edit, so they neither cover it nor keep the newer row in the list. The tuner row's Restore removes the tuner's file; the numbers stay on the Tuner page.
 A database opened on Teams & DB is refused at Save when the game's own has changed since (`MSG_DB_MOVED`).
 
 Teams (`teams_ctl.py`, slice `suite_team`, page `suite-team.js`; the database editor stays under "Database" on the same page, slice
 `suite_teams`): `suite_team_read` is a job the player starts (the index, then `nhl_game`). `state`: idle, reading, ready, stale (the game files
-changed: the page reads again by itself), error. `teams` (`id` = the core's team number, `league`), `team`, `groups` of `pictures` (`key` for `tex-thumb/`, `title`, `file`, `w`,
+changed: the page reads again by itself, once, then it shows a button until the player presses or comes back), error. Replace, Restore and
+the colours refuse when the folder or its files are not the ones that were read (`MSG_CHANGED`), also after a file dialog. `teams` (`id` = the core's team number, `league`), `team`, `groups` of `pictures` (`key` for `tex-thumb/`, `title`, `file`, `w`,
 `h`, `mine`, `ice` = the Center Ice page's number), `colours` (`field`, `value` RRGGBB), `shared` (teams with the same logo files or center line). A team's
 logo files carry its `artid` (`lOnr`), its center line `bEYE`, and its center ice logo `KFqt` when `qhxt` says it has one of its own, else
 `artid`; jersey crests are found by the name `suite_texcat` gives the team. Online-mode teams and the Spengler Cup's own files are left out.
 Calls: `suite_team_pick(id)`, `suite_team_replace(key, path='')`, `suite_team_export(key, folder='')` (`{type: true}`: no dialog, send a path),
 `suite_team_restore(key)` (every Overtime change of that picture, `suite_restore` with `slot=`), `suite_team_colours({field: RRGGBB})` (one change of
-`nhl_game`). Center ice numbers 0-33 go through `suite_centerice`, everything else through `suite_texture`.
-`write_transaction(follow=True)` returns the index brought up to date in place (`suite_gen4b.follow`), so this page and its Restore need no
+`nhl_game`; its recipe keeps the `cells`). The Utah update leaves a cell alone while it still has the colour set here
+(`suite_keep.own_cells`, `utah_colours.leave_own`) and says so; any other unexpected value still stops it. Center ice numbers 0-33 go through `suite_centerice`, everything else through `suite_texture`.
+`write_transaction(follow=True)` returns the index brought up to date in place (`suite_gen4b.follow`; None when any other .toc
+file is not the one the index was made from), so this page and its Restore need no
 45 s rebuild after a write.
 
 Settings key `suite` keeps paths and short strings only (see "Settings" above). Folders: `backups/suite` (snapshots and

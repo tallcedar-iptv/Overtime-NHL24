@@ -1,13 +1,14 @@
 """The Suite's Teams page (teams_ctl.py): which pictures a team has, and Replace, Export, Restore and colours on a made-up game."""
 import copy
 import pathlib
+import sys
 
 import pytest
 
 import fake_mods
 import test_putback as tp
 from overtime_roster.app import (paths, suite_engine, suite_gen4b as g4, suite_image, suite_keep, suite_restore, suite_t3db, suite_texcat,
-                                 suite_texthumb, suite_texture, teams_ctl)
+                                 suite_legacy, suite_oodle, suite_texthumb, suite_texture, teams_ctl, utah_colours)
 from test_mods_tab import ask_answer, do_revert, run, settle, setup_env, view
 from test_putback import BLUE, GREEN, RED, STOCK, install, logo, picture, undo_all
 from test_suite_changes import DB, changes
@@ -241,9 +242,150 @@ def test_the_index_that_follows_a_write_is_the_one_a_full_read_makes(app):
     done = suite_t3db.save_game_db(root, index, teams_db(0x998877), db, known_index=lambda r: (index, g4.index_key(r)), follow=True)
     assert done['index'] is index and index == g4.build_index(root)
     entry = suite_keep.live(root)['entries'][-1]
+    was = g4.toc_digests(root)
     suite_engine.undo_last(root, backups)
-    g4.follow(index, root, entry['toc_written'])
+    g4.follow(index, root, entry['toc_written'], was)
     assert index == g4.build_index(root)
     undo_all(app)
-    g4.follow(index, root, index['tocs'])
+    g4.follow(index, root, index['tocs'], was)
     assert index == first
+
+
+def outside(a):
+    """Another program adds to a .cas file."""
+    path = next(p for p in pathlib.Path(a['root'], *tp.BASE.strip('\\').split('\\')).iterdir() if p.suffix == '.cas')
+    with open(path, 'ab') as f:
+        f.write(b'other')
+
+
+def test_one_read_is_enough_after_an_outside_change(app):
+    read(app)
+    outside(app)
+    run(app['ctl'], app['api'].suite_team_read)                             # nothing told the Suite yet
+    assert page(app)['state'] == 'ready' and page(app)['groups']
+
+
+def test_files_that_change_while_they_are_read(app, monkeypatch):
+    read(app)
+    part, suite = app['ctl'].parts['teams'], app['ctl'].parts['suite']
+    monkeypatch.setattr(part, '_load', lambda *x, real=part._load: (outside(app), real(*x))[1])
+    run(app['ctl'], app['api'].suite_team_read)
+    suite.shown()
+    assert page(app)['state'] == 'stale'                                    # never shown as what is in the game now
+    js = (pathlib.Path(teams_ctl.__file__).parents[1] / 'web/js/tabs/suite-team.js').read_text(encoding='utf-8')
+    assert "state === 'stale' && free && !again) { setAgain(true); call('suite_team_read'); }" in js      # by itself once, then a button
+
+
+def utah_patch(monkeypatch):
+    """Overtime's own colour data, cut to the colours the made-up database has."""
+    edits = [e for e in utah_colours.load_patch()['nhl_game']['edits'] if e['tag'] == 'kOtt' and e['field'] in ('XooE', 'FRXv', 'tBBf')]
+    monkeypatch.setattr(utah_colours, 'load_patch', lambda: {'nhl_game': {'legacy_path': DB, 'edits': edits}})
+    monkeypatch.setattr(utah_colours, 'GAME_DBS', ('nhl_game',))
+    monkeypatch.setattr(suite_oodle, 'available', lambda: sys._getframe(1).f_code.co_name == '_apply_utah_colours')     # packing goes without it
+    return {e['field']: (e['was'], e['value']) for e in edits}
+
+
+def with_arizona(a, colours):
+    was = [colours[f][0] for f in ('XooE', 'FRXv', 'tBBf')]
+    rows = [(f'Team {n}', n, 0, 4, 1, 0, *was) for n in range(23)]
+    suite_legacy.replace_legacy(a['root'], g4.build_index(a['root']), {DB: teams_db(rows=rows)}, kind='legacy', note='x')
+    a['ctl'].parts['suite']._refresh_after_write()
+    read(a, teams_ctl.UTAH)
+
+
+def utah_now(a):
+    return teams_ctl.read_teams(suite_t3db.read_game_db(a['root'], g4.build_index(a['root'])))[teams_ctl.UTAH]['colours']
+
+
+def apply_utah(a):
+    got = []
+    a['ctl'].job('Utah', lambda: a['ctl'].parts['setup']._apply_utah_colours(a['root']), got.append)
+    settle(a['ctl'])
+    return got[0]
+
+
+def test_setups_utah_colours_show_at_once(app, monkeypatch):
+    colours = utah_patch(monkeypatch)
+    with_arizona(app, colours)
+    assert apply_utah(app)['state'] == 'applied' and utah_now(app) == {f: v[1] for f, v in colours.items()}
+    assert page(app)['state'] == 'stale' and changes(app)[0]['label'] == 'Utah team colours'
+    read(app, teams_ctl.UTAH)
+    assert page(app)['colours'][0]['colours'][0]['value'] == f"{colours['XooE'][1]:06X}"
+
+
+def test_the_utah_update_leaves_the_players_own_colour(app, monkeypatch):
+    colours = utah_patch(monkeypatch)
+    with_arizona(app, colours)
+    run(app['ctl'], app['api'].suite_team_colours, {'XooE': '123456'})
+    done = apply_utah(app)
+    assert done['state'] == 'applied', done
+    want = {f: v[1] for f, v in colours.items()}
+    assert utah_now(app) == {**want, 'XooE': 0x123456} and '1 colour ' in done['result']['notes'][0]
+    index = g4.build_index(app['root'])
+    got = utah_colours.check_game(app['root'], index, own=suite_keep.own_cells(app['root']))
+    assert (got['state'], got['own']) == ('applied', 1)
+    ident = changes(app)[1]['id']                                           # the two are still told apart
+    ask_answer(app['ctl'], app['api'], app['api'].suite_change_restore(ident)['asked'], 'go')
+    assert utah_now(app) == {**want, 'XooE': colours['XooE'][0]}
+    assert apply_utah(app)['state'] == 'applied' and utah_now(app) == want
+
+
+def test_a_colour_somebody_else_set_still_stops_the_utah_update(app, monkeypatch):
+    colours = utah_patch(monkeypatch)
+    with_arizona(app, colours)
+    run(app['ctl'], app['api'].suite_team_colours, {'XooE': '123456'})
+    index = g4.build_index(app['root'])
+    db = suite_t3db.read_game_db(app['root'], index)
+    buf = bytearray(db)
+    suite_t3db.set_cell(buf, 'kOtt', 22, 'XooE', 0x654321)                  # the same colour, but not from the Teams page
+    suite_t3db.save_game_db(app['root'], index, buf, db)
+    before = fake_mods.tree_hashes(app['root'])
+    assert apply_utah(app)['state'] == 'problem' and fake_mods.tree_hashes(app['root']) == before
+
+
+def test_the_pages_hear_that_a_job_is_over(app, monkeypatch):
+    read(app)
+    ctl, heard = app['ctl'], []
+    monkeypatch.setattr(ctl.host, 'changed', lambda *names, real=ctl.host.changed: (heard.append((ctl.busy, set(names))), real(*names))[1])
+    with ctl.working('Something else'):
+        assert page(app)['busy']
+    assert any(busy is None and {'suite_mods', 'suite_team'} <= names for busy, names in heard)
+    heard.clear()
+    ctl.parts['suite']._push_job_slices()
+    assert any('suite_team' in names for _busy, names in heard)
+
+
+@pytest.mark.parametrize('what', ['files', 'folder'])
+def test_the_game_changed_while_a_window_was_open(app, monkeypatch, what):
+    read(app)
+    replace(app, LARGE, RED)
+    suite, key = app['ctl'].parts['suite'], tile(app, LARGE)['key']
+
+    def change():
+        if what == 'files':
+            outside(app)
+        else:
+            monkeypatch.setattr(suite, '_current_root', lambda: str(app['tmp'] / 'other'))
+    asked = app['api'].suite_team_restore(key)
+    before = colour(app, LARGE)
+    picked = own(app, GREEN)
+
+    def pick(*_a, **_k):
+        change()
+        return picked
+    monkeypatch.setattr(app['ctl'].host, 'pick', pick)
+    run(app['ctl'], app['api'].suite_team_replace, key)
+    assert app['ctl'].status['text'] == teams_ctl.MSG_CHANGED
+    app['ctl'].say('')
+    read_again = app['ctl'].parts['teams'].game
+    assert read_again is not None
+    ask_answer(app['ctl'], app['api'], asked['asked'], 'go')
+    assert app['ctl'].status['text'] == teams_ctl.MSG_CHANGED and colour(app, LARGE) == before == RED
+
+
+def test_the_toc_files_of_a_long_history_are_not_kept(app):
+    for shade in (RED, GREEN, BLUE):
+        logo(app, 1, shade)
+    root = app['root']
+    past = suite_restore._Past(root, g4.build_index(root), suite_keep.live(root)['entries'])
+    assert all(past.touched(n) for n in range(3)) and past._bytes == {}

@@ -94,8 +94,12 @@ export default function TeamPage({ go, active }) {
   const [pick, setPick] = useState('');
   const state = u ? u.state : '';
   const free = !!u && u.can.read;
-  // the player asked for this page once; after the files changed it is read again without another press
-  useEffect(() => { if (active !== false && state === 'stale' && free) call('suite_team_read'); }, [state, free, active]);
+  // After the files changed the page is read again without another press, but once: while another program is still copying files
+  // they change all the time. The next press, or coming back to the page, allows it again.
+  const [again, setAgain] = useState(false);
+  const read = () => { setAgain(false); call('suite_team_read'); };
+  useEffect(() => { if (active === false) setAgain(false); }, [active]);
+  useEffect(() => { if (active !== false && state === 'stale' && free && !again) { setAgain(true); call('suite_team_read'); } }, [state, free, active]);
   if (!u) return null;
   const base = String((meta && meta.preview_base) || '/scorebug-preview/');
   const src = (key) => `${base}tex-thumb/${key}.png?v=${encodeURIComponent(u.key || '')}`;
@@ -110,29 +114,33 @@ export default function TeamPage({ go, active }) {
   const all = u.groups.flatMap((g) => g.pictures);
   // the same kind of picture stays picked from team to team
   const p = all.find((x) => x.key === pick) || all.find((x) => x.title === pick) || all[0];
-  const choose = (id) => { if (p) setPick(p.title); call('suite_team_pick', id); };
+  const choose = (id) => { setAgain(false); if (p) setPick(p.title); call('suite_team_pick', id); };
   const ready = state === 'ready' && team;
   return html`<div class="columns cm cm-teampage">
     <div class="col">
       <${Card} n="1" title=${ready ? `Pictures of ${team.name}` : 'Teams'} grow=${true}
           aside=${ready && html`<${Button} small disabled=${!u.can.read} title="Reads the teams from the game again."
-            onClick=${() => call('suite_team_read')}>Read again<//>`}>
+            onClick=${read}>Read again<//>`}>
         <div class="card-body cm-body cm-texbody">
           ${state === 'idle' && html`<div class="cm-texstart">
             <p>${u.game ? "Overtime reads the teams in your game. Then you can see each team's logos, center ice and colours, and change them."
               : 'No game folder was found. Set the game on Setup first.'}</p>
-            ${u.game ? html`<${Button} kind="primary" disabled=${!u.can.read} onClick=${() => call('suite_team_read')}>Read the game's teams<//>
+            ${u.game ? html`<${Button} kind="primary" disabled=${!u.can.read} onClick=${read}>Read the game's teams<//>
               <div class="cm-note">The first time can take about a minute. Nothing in the game is changed.</div>`
               : html`<${Button} onClick=${() => go('setup')}>Go to Setup<//>`}
           </div>`}
-          ${(state === 'reading' || state === 'stale') && html`<div class="cm-texstart" role="status">
+          ${state === 'stale' && again && free && html`<div class="cm-texstart" role="status">
+            <p>The game files changed again since they were read. If another program is copying files, wait until it is done.</p>
+            <${Button} kind="primary" onClick=${read}>Read again<//>
+          </div>`}
+          ${(state === 'reading' || state === 'stale' && !(again && free)) && html`<div class="cm-texstart" role="status">
             <p>${state === 'stale' ? 'The game files changed. Reading them again…' : "Reading the game's teams…"}</p>
             <${ProgressBar} active=${true} indeterminate=${true} label="Reading the game's teams"/>
             <div class="cm-note">This can take about a minute.</div>
           </div>`}
           ${state === 'error' && html`<div class="cm-texstart">
             <div class="cm-problem" role="status">${u.error || 'The teams could not be read.'}</div>
-            <div class="cm-buttons"><${Button} disabled=${!u.can.read} onClick=${() => call('suite_team_read')}>Try again<//>
+            <div class="cm-buttons"><${Button} disabled=${!u.can.read} onClick=${read}>Try again<//>
               <${Button} onClick=${() => call('suite_page', 'settings')}>Open Suite settings<//></div>
           </div>`}
           ${ready && html`<div class="cm-texsplit">

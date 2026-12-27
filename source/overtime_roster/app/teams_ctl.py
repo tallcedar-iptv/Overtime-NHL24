@@ -41,6 +41,7 @@ NUMBERED = re.compile(r'^(?:ui/textures/common/(?:teamlogos/.+/t(?:_bronze_|_sil
 PICTURES = ('Pictures (*.png;*.dds;*.bmp;*.tga)', 'All files (*.*)')
 
 MSG_READ_FIRST = "Read the game's teams first."
+MSG_CHANGED = "The game's files changed since its teams were read. Read them again. Nothing was changed."
 MSG_NO_PICTURE = 'That picture is not one of this team.'
 MSG_COLOUR = 'Type a colour as six letters and numbers, for example 1D428A.'
 MSG_SAME = 'These are the colours the game has already.'
@@ -161,13 +162,15 @@ class TeamsCtl(Part):
     def _say(self, text, done_n=None, total=None):
         self.ctl.say(f'{text}...', 'info', done_n / total if total and done_n is not None else -1)
 
-    def _load(self, root, index):
+    def _load(self, root, index, identity=None):
+        """`identity`: the state of the files the index was made from; without it, the state now."""
+        identity = identity or self.suite._root_identity(root)
         db = suite_t3db.read_game_db(root, index, cancelled=self.suite._stop.is_set)
         found = pictures(index.get('res') or {})
         teams = read_teams(db)
         slots = {slot for ones in found['art'].values() for _group, slot in ones} | set(found['ice'].values()) \
             | set(found['line'].values()) | {s for ones in found['crest'].values() for s in ones}
-        return {'root': root, 'index': index, 'key': suite_gen4b.index_key(root), 'identity': self.suite._root_identity(root),
+        return {'root': root, 'index': index, 'key': suite_gen4b.index_key(root), 'identity': identity,
                 'teams': teams, 'pictures': found, 'keys': {suite_texcat.key(s): s for s in slots}, 'rows': {}}
 
     def _take(self, game):
@@ -193,9 +196,11 @@ class TeamsCtl(Part):
             status = suite._ensure_oodle_job()
             if not status.get('ok'):
                 raise SuiteError(status.get('problem') or OODLE_NOT_FOUND_MESSAGE, 'oodle')
+            suite._sync_if_game_changed()               # what is read is held against the files the Suite knows
+            identity = suite._root_identity(root)
             index = suite._index_for_job(root, progress=self._say)
             c.say("Reading the game's teams...")
-            game = self._load(root, index)
+            game = self._load(root, index, identity)
             self._sizes(game, self.team if self.team in game['teams'] else c.team)
             return game
 
@@ -270,12 +275,22 @@ class TeamsCtl(Part):
         return game, slot
 
     # --- the changes -----------------------------------------------------------------------------------------------------
-    def _write(self, title, write, said, name):
+    def _same(self, game):
+        """True while the game folder and its files are the ones `game` was read from. A file dialog or a question can stay open
+        for long."""
+        try:
+            return self.suite._current_root() == game['root'] and self.suite._root_identity(game['root']) == game['identity']
+        except SuiteError:
+            return False
+
+    def _write(self, game, title, write, said, name):
         """One Suite write from this page. The index is brought up to date in place, so the page shows the result at once."""
         c, suite = self.ctl, self.suite
 
         def work():
             root = suite._current_root()
+            if not self._same(game):
+                raise SuiteError(MSG_CHANGED, 'changed')
             suite._ensure_oodle_job()
             res = write(root, {'progress': self._say, 'cancelled': suite._stop.is_set, 'known_index': suite._known_index, 'follow': True,
                                'build_roots': [b.root for b in c.builds.all()],
@@ -295,6 +310,7 @@ class TeamsCtl(Part):
             self._changed()
 
         def failed(message):
+            suite._sync_if_game_changed()
             suite._refresh_backups()
             c.host.log(f'{title} failed: {message}')
             c.say(message, 'bad')
@@ -322,6 +338,7 @@ class TeamsCtl(Part):
         if game is None:
             return slot
         ice = self._ice_slot(slot)
+        name = f"{game['teams'][self.team]['name']}: {_title(slot, suite_texcat.classify(slot))}"
         path = str(path or '').strip().strip('"')
         if not path:
             chosen = c.host.pick(False, '', suite_centerice.FILE_FILTER if ice is not None else PICTURES)
@@ -335,7 +352,6 @@ class TeamsCtl(Part):
         if not os.path.isfile(path):
             return suite._refuse(f'The picture is not there: {path}.')
         path = os.path.abspath(path)
-        name = f"{game['teams'][self.team]['name']}: {_title(slot, suite_texcat.classify(slot))}"
 
         def write(root, tx):
             backups = paths.app_path(paths.BACKUPS, 'suite')
@@ -347,7 +363,7 @@ class TeamsCtl(Part):
             image = suite_centerice.convert_file(suite_centerice.load_image_file(path), stock['image'], progress=tx['progress'],
                                                  cancelled=tx['cancelled'])['image']
             return suite_centerice.apply_centerice(root, backups, ice, image, mod=suite_keep.for_centerice(ice, image), **tx)
-        return self._write(f'Replacing {name}…', write, f'Replaced {name}.', name)
+        return self._write(game, f'Replacing {name}…', write, f'Replaced {name}.', name)
 
     @staticmethod
     def _ice_slot(slot):
@@ -390,10 +406,17 @@ class TeamsCtl(Part):
         if game is None:
             return slot
         name = f"{game['teams'][self.team]['name']}: {_title(slot, suite_texcat.classify(slot))}"
+
+        def go():
+            if not self._same(game):
+                self.suite._sync_if_game_changed()
+                self._changed()
+                return self.suite._refuse(MSG_CHANGED)
+            return c.parts['changes'].run_restore(name, slot=slot)
         return {'asked': c.shell.ask('Restore this picture?', [
             f'{name}.', 'The picture from before your changes comes back. Everything else you changed stays.', 'The game must be closed.'],
             [('Restore', 'go', 'primary'), ('Cancel', 'cancel', 'plain')],
-            {'go': lambda: c.parts['changes'].run_restore(name, slot=slot)}, tone='caution')}
+            {'go': go}, tone='caution')}
 
     def colours(self, wanted):
         """The shown team's colours, {field: 'RRGGBB'}, as one change of the game's database."""
@@ -422,8 +445,9 @@ class TeamsCtl(Part):
             buf = bytearray(db)
             for field, value in new.items():
                 suite_t3db.set_cell(buf, TABLE, team['row'], field, value)
-            return suite_t3db.save_game_db(root, game['index'], buf, db, note=what, mod=suite_keep.for_db('nhl_game', what), **tx)
-        return self._write(f'Writing the colours of {team["name"]}…', write, f"The colours of {team['name']} are in the game.", team['name'])
+            recipe = suite_keep.for_db('nhl_game', what, [(TABLE, team['row'], field, value) for field, value in new.items()])
+            return suite_t3db.save_game_db(root, game['index'], buf, db, note=what, mod=recipe, **tx)
+        return self._write(game, f'Writing the colours of {team["name"]}…', write, f"The colours of {team['name']} are in the game.", team['name'])
 
     # --- the slice -------------------------------------------------------------------------------------------------------
     def _mine(self):

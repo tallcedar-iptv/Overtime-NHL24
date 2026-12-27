@@ -173,7 +173,7 @@ def _fake_suite(monkeypatch, stacks):
 
     def read_undo(root, backups):
         seen.append(('read', root))
-        return {'entries': [{'kind': k} for k in stacks.get(root, [])]}
+        return {'entries': [{'kind': k, 'dir': f'{n}'} for n, k in enumerate(stacks.get(root, []))]}
 
     def undo_last(root, backups, **k):
         seen.append(('undo', root))
