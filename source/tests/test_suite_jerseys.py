@@ -302,12 +302,12 @@ def test_an_unused_jersey_goes_to_a_team_and_comes_off_again(page):
     assert call(page, 'suite_jerseys_give', ident, BOSTON, 6, True) == {'ok': True} and page['edits'] == [(BOSTON, 'suite')]
     s = view(page, 'suite_jerseys')
     assert s['team'] == BOSTON and s['unused'] == 0 and list(tiles(s, 'own')) == [7]      # 5 and 6 are the game's new ones
-    assert s['picked']['id'] == f'j:{BOSTON}:7' and s['picked']['slot'] == ROOT + SHEETS[6] and s['picked']['light']
+    assert s['picked']['id'] == f'o:{BOSTON}:7' and s['picked']['slot'] == ROOT + SHEETS[6] and s['picked']['light']
     added = next(e for e in jerseys.entries(page['ctl'].session.roster.jersey_lists()) if e['style'] == 7)
     assert added == {'team': BOSTON, 'style': 7, 'kind': 6, 'era': 1, 'folder': 5, 'order': 1, 'art': UTAH - 1, 'light': 1}
     assert listed(page) == sorted(listed(page)) and s['total']['gone'] == 1                    # still only Utah's old one
     assert 'Utah' not in page['ctl'].status['text'] and 'Boston Bruins: a jersey added.' in page['ctl'].status['text']
-    assert 'already has this jersey' in call(page, 'suite_jerseys_give', f'j:{BOSTON}:7', BOSTON)['error']
+    assert 'already has this jersey' in call(page, 'suite_jerseys_give', f'o:{BOSTON}:7', BOSTON)['error']
     assert 'Only a jersey that was added' in call(page, 'suite_jerseys_remove', BOSTON, 1)['error']
     assert call(page, 'suite_jerseys_remove', BOSTON, 7) == {'ok': True}
     assert page['ctl'].session.roster.jersey_lists() == before and view(page, 'suite_jerseys')['unused'] == 1
@@ -348,6 +348,43 @@ def test_a_new_jersey_of_the_game_added_by_hand_is_one_of_the_players(page):
     assert list(tiles(s, 'own')) == [7] and not tiles(s, 'gone')
     call(page, 'suite_jerseys_add', True)                                         # the game's own entry takes its place
     assert (BOSTON, 7) not in listed(page) and (BOSTON, 5) in listed(page)
+
+
+def test_an_added_jersey_without_a_picture_stays_the_players(page):
+    read(page)
+    assert not tiles(view(page, 'suite_jerseys'), 'new')[6]['pic']
+    assert call(page, 'suite_jerseys_give', f'j:{BOSTON}:6', HERSHEY) == {'ok': True}
+    s = view(page, 'suite_jerseys')
+    (number, tile), = tiles(s, 'own').items()
+    assert not tile['pic'] and not tiles(s, 'gone')
+    call(page, 'suite_jerseys_add', True)
+    assert (HERSHEY, number) in listed(page)
+    assert call(page, 'suite_jerseys_remove', HERSHEY, number) == {'ok': True} and (HERSHEY, number) not in listed(page)
+
+
+def test_a_new_jersey_with_the_number_of_an_added_one(page):
+    read(page)
+    call(page, 'suite_jerseys_give', f'j:{HERSHEY}:0', BOSTON)
+    game = page['part'].jersey_game
+    fields, size, rows = game['lists']['xjgw']
+    rows = sorted([*rows, row(BOSTON, 7, 6, folder=3)], key=lambda r: (int.from_bytes(r, 'little') & 0x3ff, int.from_bytes(r, 'little') >> 10 & 0xff))
+    game['lists'] = {**game['lists'], 'xjgw': (fields, size, rows)}
+    game['entries'], page['part']._jersey_kept = jerseys.entries(game['lists']), (None, None)
+    s = view(page, 'suite_jerseys')
+    assert 7 in tiles(s, 'new') and 7 in tiles(s, 'own') and s['other']['changed'] == 0
+    ids = [j['id'] for g in s['groups'] for j in g['jerseys']]
+    assert len(ids) == len(set(ids)) and s['picked']['id'] == f'o:{BOSTON}:7'
+    call(page, 'suite_jerseys_add', True)
+    s = view(page, 'suite_jerseys')
+    assert 7 in tiles(s, 'in') and list(tiles(s, 'own')) == [8] and s['picked'] and s['total'] == {'new': 0, 'ticked': 0, 'gone': 0}
+
+
+def test_no_second_home_or_away_jersey(page):
+    s = read(page)
+    assert [n['value'] for n in s['names']] == [2, 6]
+    for kind in (0, 1):
+        assert 'error' in call(page, 'suite_jerseys_give', f'j:{HERSHEY}:0', BOSTON, kind)
+    assert page['edits'] == []
 
 
 def test_a_full_list_refuses(page):

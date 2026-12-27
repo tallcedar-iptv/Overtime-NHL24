@@ -385,11 +385,13 @@ game index and reads `nhl_game` once (`game_facts`), and the lists stay in memor
 - The slice: `teams`, `team` (the core's team number; 0 is "Unused"), `groups` (`{id, name, league, jerseys}`; ids `new`, `own`,
   `in`, `game`, `gone`, `unused`, and in "Unused" one group per team and `other`), `picked` (the jersey shown large: its tile,
   `team_name`, `folder`, `light`, `give`, `why`, `files`), `unused` (how many whose team is known), `names` (what a jersey can be
-  added as), `total`, `other`, `can`, `write_problem`. A tile's `id` is `j:<team>:<style>` or `u:<picture key>`.
+  added as), `total`, `other`, `can`, `write_problem`. A tile's `id` is `j:<team>:<style>`, `o:<team>:<style>` (one the player added:
+  its number can be one of the game's too) or `u:<picture key>`.
 - `suite_jerseys_team(team)`, `suite_jerseys_pick(id)` choose what is shown. `suite_jerseys_tick(team, style, on)` keeps the ticks
   (every new jersey starts ticked; another roster resets them) and `suite_jerseys_add(everything=False)` makes one edit of the open
   roster through `Roster.match_jerseys(game, leave_out, keep)`: the shown team's ticked jerseys, or every team's.
-- `suite_jerseys_give(id, team, kind=2, light=None)` puts any jersey on any team's list (`Roster.add_jersey`), one edit; it refuses a
+- `suite_jerseys_give(id, team, kind=2, light=None)` puts any jersey on any team's list (`Roster.add_jersey`), one edit. `kind` is
+  2 or 6 only: a second home or away row is unlike the game's own lists, and which one the game takes is not known. It refuses a
   full table, a team without room and a jersey the team has. `suite_jerseys_remove(team, style)` takes off one the player added.
   Settings key `jerseys_added` (a list of `team:art:era:folder:kind`, at most 400) says which those are: a jersey of a package that
   was taken out again looks the same in the roster, and that one has to leave. `match_jerseys` keeps the added ones (`keep`, from
