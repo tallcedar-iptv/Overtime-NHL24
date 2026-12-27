@@ -108,7 +108,7 @@ function RosterBar({ u, match, shown, go }) {
     other.fixed > 0 && `${many(other.fixed, 'new home or away jersey of another team comes', 'new home or away jerseys of other teams come')} in too.`,
     total.gone > 0 && `${many(total.gone, 'jersey that the game no longer lists leaves', 'jerseys that the game no longer lists leave')} this roster's list too.`,
     other.changed > 0 && `${many(other.changed, 'jersey the roster has already takes', 'jerseys the roster has already take')} over what the game changed.`,
-    'The colours of the game\'s jerseys come from the game. Jerseys you added stay.',
+    'Gear colours come from the game. Jerseys you added stay, unless the game lists the same one.',
   ].filter(Boolean);
   if (!u.roster) {
     return html`<div class="cm-jerseybar"><span class="cm-note">No roster is open, so there is nothing to add jerseys to. Pick one in Setup.</span>
@@ -125,17 +125,17 @@ function RosterBar({ u, match, shown, go }) {
             : `The game changed ${many(other.changed, 'jersey', 'jerseys')} of this roster.`} <b>Match the game's jerseys</b> puts that right.</span>`
           : html`<span class="cm-note">New ones come with a mod package that has jerseys: install it on the Mods tab, then press Read again.</span>`}
       ${match && match.problem && total.new === 0 && html`<span class="cm-note cm-bad" role="alert">${match.problem}</span>`}
-      <span class="cm-note">Only the open roster changes. Press <b>Save</b> on the Roster tab to keep it, or Undo there. A Franchise you already started keeps its old list, so start a new one after saving.</span>
+      <span class="cm-note">Only the open roster changes: <b>Save</b> on the Roster tab keeps it, Undo there takes it back. A Franchise you already started keeps its old list, so start a new one after saving.</span>
     </div>
     <div class="cm-buttons">
-      ${total.new > 0 && html`<${Button} kind="primary" disabled=${!u.can.add} onClick=${() => call('suite_jerseys_add')}
+      ${total.new > 0 && html`<${Button} small kind="primary" disabled=${!u.can.add} onClick=${() => call('suite_jerseys_add')}
           title=${shown ? `Only the new jerseys of ${shown.name}` : ''}>Add ticked jerseys (${num(u.ticked)})<//>
-        <${Button} disabled=${!u.can.all} onClick=${() => call('suite_jerseys_add', true)}
+        <${Button} small disabled=${!u.can.all} onClick=${() => call('suite_jerseys_add', true)}
           title="The new jerseys of every team, without the ones you unticked">Add all teams' new jerseys (${num(total.ticked)})<//>`}
-      ${total.new === 0 && old && html`<${Button} kind="primary" disabled=${!match || match.busy} onClick=${() => call('suite_jerseys_match')}
+      ${total.new === 0 && old && html`<${Button} small kind="primary" disabled=${!match || match.busy} onClick=${() => call('suite_jerseys_match')}
         title="Copies the installed game's whole jersey list into the open roster">Match the game's jerseys<//>`}
-      ${total.new === 0 && !old && html`<${Button} onClick=${() => go('mods')}>Go to Mods<//>`}
-      <${Button} onClick=${() => go('roster')}>Go to Roster<//>
+      ${total.new === 0 && !old && html`<${Button} small onClick=${() => go('mods')}>Go to Mods<//>`}
+      <${Button} small onClick=${() => go('roster')}>Go to Roster<//>
     </div>
   </div>`;
 }
@@ -253,10 +253,10 @@ export default function SuiteJerseys({ go }) {
             lettersOn=${letters} onLetters=${setLetters}><${Flat} key=${picked.pic} pic=${picked.pic} src=${src(`${picked.pic}-l`)}/><//>`
           : html`<span class="cm-note">Pick a jersey.</span>`}</div>
         ${picked && html`<div class="cm-jerseyacts">
-          ${picked.sub && html`<span class="cm-note">${picked.sub}</span>`}
           <div class="cm-buttons">
             <${Button} kind="primary" disabled=${!canGive || u.busy} title=${picked.why || (!u.roster ? 'Open a roster on Setup first.' : '')} onClick=${() => setAdding(true)}>Add to a team…<//>
             ${picked.status === 'own' && html`<${Button} disabled=${u.busy} onClick=${() => call('suite_jerseys_remove', team, picked.style)}>Remove from this team<//>`}
+            ${picked.sub && html`<span class="cm-note">${picked.sub}</span>`}
           </div>
           ${picked.why && html`<div class="cm-note">${picked.why}</div>`}
         </div>`}

@@ -16,6 +16,7 @@ class Ctl:
 
     def __init__(self, root):
         self.lock, self.busy, self.said, self.games = contextlib.nullcontext(), None, [], []
+        self.kept, self.prefs = [], {}
         self.builds = SimpleNamespace(current=SimpleNamespace(name='Build'))
         self.parts = {'setup': SimpleNamespace(_utah_game_root=lambda build: root)}
         self.session = SimpleNamespace(name='My roster')
@@ -29,7 +30,7 @@ class Ctl:
 
     def edit(self, work, tab=None, in_job=False):
         assert tab == 'suite' and in_job
-        work(SimpleNamespace(match_jerseys=lambda game, keep=(): self.games.append(game), jersey_lists=lambda: None))
+        work(SimpleNamespace(match_jerseys=lambda game, keep=(): (self.games.append(game), self.kept.append(keep)), jersey_lists=lambda: None))
         return self.made
 
     def job(self, text, work, done, failed, expected=()):
@@ -50,7 +51,7 @@ def ctl(tmp_path):
 def part(ctl, monkeypatch):
     part = jerseys_ctl.JerseysCtl(ctl)
     monkeypatch.setattr(part, '_read', lambda root: GAME)
-    monkeypatch.setattr(suite_jerseys, 'added_here', lambda game, mine: set())
+    monkeypatch.setattr(suite_jerseys, 'added_here', lambda game, mine, marks: set())
     return part
 
 
@@ -114,3 +115,9 @@ def test_utah_is_not_turned_back_to_arizona():
     assert pick_lists(lists(b'a', b'n', b'red', b'c'), stock, utah) is utah         # a package's longer list
     assert pick_lists(stock, stock, utah) is stock                                  # the player's roster is Arizona's
     assert pick_lists(utah, stock, None) is stock                                   # nothing to add: the game has its own
+
+
+def test_jerseys_the_player_added_stay(ctl, part, monkeypatch):
+    monkeypatch.setattr(suite_jerseys, 'added_here', lambda game, mine, marks: {(3, 9)})
+    part.match()
+    assert ctl.games == [GAME['lists']] and ctl.kept == [{(3, 9)}]

@@ -65,7 +65,7 @@ class JerseysCtl(Part):
             def change(roster):
                 mine = roster.jersey_lists()
                 return roster.match_jerseys(utah_colours.pick_lists(mine, game['lists'], game['utah']),
-                                            keep=suite_jerseys.added_here(game, mine))
+                                            keep=suite_jerseys.added_here(game, mine, c.prefs.get('jerseys_added') or ()))
             with c.lock:
                 if c.session is not session:
                     raise core.EditError('Another roster was opened meanwhile, so nothing was changed.')

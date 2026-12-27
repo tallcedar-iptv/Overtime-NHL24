@@ -34,6 +34,7 @@ LOOKS = ('home away two three four five six seven eight nine ten eleven twelve t
 KINDS = {0: 'Home', 1: 'Away', 2: 'Alternate', 3: 'Older or extra', 4: 'Older or extra', 5: 'Older or extra',
          6: 'Older or extra'}
 NAMES = {jerseys.HOME: 'Home', jerseys.AWAY: 'Away', jerseys.THIRD: 'Third', jerseys.EXTRA: 'Other'}   # what one can be added as
+MAX_ADDED = 400                                                      # marks kept of jerseys the player added
 UNUSED = 0                                                           # the page's "Unused" entry in the list of teams
 UTAH = 23                                                            # Arizona in the game
 # The core's league -> the folders its teams are in. The European clubs keep some looks in the second one.
@@ -119,11 +120,17 @@ def picture_of(game, entry):
     return next((game['slots'][place + sheet] for place in places if place + sheet in game['slots']), '')
 
 
-def added_here(game, mine):
-    """{(team, style)} of the roster's jerseys that the game does not list but whose pictures it has: the player put them there."""
-    listed = {jerseys.key(e) for e in game['entries']} | {(e['team'], *jerseys.look(e)) for e in game['entries']}
-    return {jerseys.key(e) for e in jerseys.entries(mine) if jerseys.key(e) not in listed
-            and (e['team'], *jerseys.look(e)) not in listed and picture_of(game, e)}
+def mark(entry):
+    """How settings.json names a jersey the player added (key `jerseys_added`), whatever number it has on the list now."""
+    return ':'.join(str(entry.get(k)) for k in ('team', 'art', 'era', 'folder', 'kind'))
+
+
+def added_here(game, mine, marks):
+    """{(team, style)} of the roster's jerseys that the player added here: noted in `marks`, not the game's own entry, and their
+    pictures are in the game. The note is needed: a jersey of a package that was taken out again looks the same otherwise."""
+    listed = {(jerseys.key(e), mark(e)) for e in game['entries']}
+    return {jerseys.key(e) for e in jerseys.entries(mine) if mark(e) in marks and (jerseys.key(e), mark(e)) not in listed
+            and picture_of(game, e)} if marks else set()
 
 
 def unused(game, mine=()):
@@ -266,7 +273,7 @@ class JerseysPage:
                 answer = None, None, unused(game)
             else:
                 diff = jerseys.compare(mine, utah_colours.pick_lists(mine, game['lists'], game['utah']))
-                diff['own'] = added_here(game, mine)
+                diff['own'] = added_here(game, mine, self.ctl.prefs.get('jerseys_added') or ())
                 diff['gone'] = [k for k in diff['gone'] if k not in diff['own']]
                 entries = jerseys.entries(mine)
                 answer = entries, diff, unused(game, entries)
@@ -321,7 +328,7 @@ class JerseysPage:
         if game is None:
             return None
         try:
-            mine, _diff, (free, other) = self._jersey_diff(game)
+            mine, diff, (free, other) = self._jersey_diff(game)
         except core.CoreError:
             return None
         if kind == 'u':
@@ -330,7 +337,9 @@ class JerseysPage:
             if slot is None or (art[0] is None and slot not in other):
                 return None
             return {'team': game['owner'].get(art[0]), 'entry': None, 'art': art[0], 'make': art[1], 'look': art[2], 'slot': slot}
-        entry = next((e for e in (*game['entries'], *(mine or ())) if ident == f"j:{e['team']}:{e['style']}"), None)
+        own = diff['own'] if diff else ()
+        every = (*(e for e in mine or () if jerseys.key(e) in own), *game['entries'], *(mine or ()))
+        entry = next((e for e in every if ident == f"j:{e['team']}:{e['style']}"), None)
         if entry is None:
             return None
         return {'team': entry['team'], 'entry': entry, 'art': entry.get('art'), 'make': entry['era'], 'look': entry['folder'],
@@ -437,8 +446,13 @@ class JerseysPage:
             if 'error' in made:
                 return made
             new = {jerseys.key(e) for e in jerseys.entries(c.session.roster.jersey_lists())} - before
-            if new:                                         # show it where it is now
-                self.jersey_team, self.jersey_picked = team, 'j:{}:{}'.format(*next(iter(new)))
+            marks = [*(c.prefs.get('jerseys_added') or ())][-MAX_ADDED:]
+            for entry in jerseys.entries(c.session.roster.jersey_lists()):
+                if jerseys.key(entry) in new:
+                    marks = [m for m in marks if m != mark(entry)] + [mark(entry)]
+                    self.jersey_team, self.jersey_picked = team, 'j:{}:{}'.format(*jerseys.key(entry))     # shown where it is now
+            c.prefs['jerseys_added'], self._jersey_kept = marks, (None, None)
+        c.remember(jerseys_added=marks)
         self._load_files(found['slot'])
         c.say(made['message'] + MSG_NEXT, 'good')
         c.changed('suite_jerseys')
@@ -650,7 +664,7 @@ class JerseysPage:
         diff = diff or {'new': [], 'gone': [], 'own': ()}
         fixed, new, gone = self._fixed_jerseys(game), set(diff['new']), set(diff['gone'])
         tiles = [(e, 'new' if jerseys.key(e) in new else 'in' if mine is not None else 'game')
-                 for e in game['entries'] if e['team'] == team]
+                 for e in game['entries'] if e['team'] == team and jerseys.key(e) not in diff['own']]
         tiles += [(e, 'gone' if jerseys.key(e) in gone else 'own') for e in mine or ()
                   if e['team'] == team and (jerseys.key(e) in gone or jerseys.key(e) in diff['own'])]
         tiles.sort(key=lambda t: (min(t[0]['kind'], 3), -t[0]['era'], t[0]['order'], t[0]['style']))

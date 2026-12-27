@@ -263,7 +263,7 @@
 .tab-suite .cm-jerseys .cm-team i { flex: none; color: var(--accent-hi); }
 .tab-suite .cm-team.cm-unused { font-weight: 700; background: var(--tile); }
 .tab-suite .cm-jerseygroup { display: flex; flex-direction: column; gap: 6px; }
-.tab-suite .cm-jerseys .cm-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.tab-suite .cm-jerseys .cm-grid { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); }
 .tab-suite .cm-jersey { display: flex; flex-direction: column; min-width: 0; background: var(--tile); color: var(--text-soft); }
 .tab-suite .cm-jersey.on { background: var(--tile-hi); box-shadow: inset 0 calc(-1 * var(--focus-bar)) 0 var(--accent); }
 .tab-suite .cm-jerseypick { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 5px 5px 7px; border: 0; background: transparent;
@@ -291,7 +291,7 @@
 .tab-suite .cm-jerseybar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; background: var(--tile); }
 .tab-suite .cm-jerseysay { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; color: var(--text); }
 .tab-suite.cm-jerseyadd { display: flex; flex-direction: column; gap: 10px; }
-.tab-suite.cm-jerseyadd .cm-pickfield { display: flex; flex-direction: column; gap: 4px; }
+.tab-suite.cm-jerseyadd .cm-pickfield { flex: none; }
 .compact .tab-suite .cm-jerseys { gap: 8px; grid-template-columns: 136px minmax(0, 1.1fr) minmax(0, 1fr) minmax(224px, .95fr); }
 .compact .tab-suite .cm-jerseys .cm-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 .compact .tab-suite .cm-jerseybar { padding: 5px 10px; }

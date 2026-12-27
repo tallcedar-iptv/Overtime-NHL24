@@ -331,6 +331,25 @@ def test_added_jerseys_stay_when_the_games_new_ones_come_in(page):
     assert s['total'] == {'new': 0, 'ticked': 0, 'gone': 0} and list(tiles(s, 'own')) == [7]
 
 
+def test_a_removed_packages_jersey_is_not_taken_for_an_added_one(page):
+    left = row(BOSTON, 9, 2, folder=5, era=1, art=UTAH - 1)                       # its picture is still in the game
+    page['ctl'].session.roster = Roster(sorted([*MINE, left], key=lambda r: int.from_bytes(r, 'little') & 0x3ffff and (
+        int.from_bytes(r, 'little') & 0x3ff, int.from_bytes(r, 'little') >> 10 & 0xff)))
+    s = read(page)
+    assert list(tiles(s, 'gone')) == [9] and not tiles(s, 'own')
+    call(page, 'suite_jerseys_add', True)
+    assert (BOSTON, 9) not in listed(page)
+
+
+def test_a_new_jersey_of_the_game_added_by_hand_is_one_of_the_players(page):
+    read(page)
+    assert call(page, 'suite_jerseys_give', f'j:{BOSTON}:5', BOSTON) == {'ok': True}
+    s = view(page, 'suite_jerseys')
+    assert list(tiles(s, 'own')) == [7] and not tiles(s, 'gone')
+    call(page, 'suite_jerseys_add', True)                                         # the game's own entry takes its place
+    assert (BOSTON, 7) not in listed(page) and (BOSTON, 5) in listed(page)
+
+
 def test_a_full_list_refuses(page):
     page['ctl'].session.roster = Roster(MINE, cap=len(MINE))
     read(page)
@@ -366,6 +385,7 @@ def in_game(app, slot):
 def test_a_picture_is_replaced_and_put_back_from_here(page, monkeypatch):
     s = read(page)
     call(page, 'suite_jerseys_pick', f'j:{BOSTON}:0')
+    model = page['part'].jersey_model_source(view(page, 'suite_jerseys')['picked']['pic'])
     files = view(page, 'suite_jerseys')['picked']['files']
     assert [(f['label'], f['main'], f['size'], f['changed']) for f in files] == [
         ('Jersey', True, '16 x 16', False), ('Pants', True, '16 x 16', False), ('Jersey (bumps)', False, '16 x 16', False)]
@@ -382,6 +402,8 @@ def test_a_picture_is_replaced_and_put_back_from_here(page, monkeypatch):
     assert now[2] > 200 > now[0] and in_game(page, pants)[0] == old
     game, after = page['part'].jersey_game, view(page, 'suite_jerseys')
     assert game['index'] == built and game['key'] == after['key'] == suite_gen4b.index_key(page['root']) != s['key']
+    again = page['part'].jersey_model_source(after['picked']['pic'])
+    assert again[2] == model[2] == slot and again[3] == after['key'] != model[3]                # the 3D view reads it anew
     assert after['state'] == 'ready' and after['picked']['id'] == f'j:{BOSTON}:0'
     assert [f['changed'] for f in after['picked']['files']] == [True, False, False]
     replace(pants, (0, 255, 0))
