@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.37
+
+### Jerseys (Suite)
+- **A new Jerseys page.** Pick a team, see its jerseys, and work with one of them on the same page: no more trip to Textures.
+- **3D view.** The jersey, pants and socks on the game's own models, with a name and number. Drag to turn it, use the wheel to
+  zoom. Gloves, helmet and captain's letters are not in it, and arched names are drawn straight.
+- **Unused jerseys.** Jerseys that are in the game's files but on no team's list have their own page.
+- **Add to a team.** Any jersey of a known team can go on any team in the open roster, as a third or extra jersey, as one
+  step that Undo takes back. Only the roster
+  changes. Not checked in the game yet.
+- **Replace, Export and Restore for each picture** of a jersey, with the same backups as the Textures page.
+
+### Tuner
+- **Presets.** Five small groups of settings, each with its own switch: hits without the lunge, freer skating on defense, fairer
+  penalties, glass and interceptions, and looser puck with fresher goalies. They can be combined, and nothing reaches the game
+  before Apply. The values are Sonku's (Hockey Modding Suite) and The Ice House's.
+
 ## 0.1.36
 
 ### Tuner
