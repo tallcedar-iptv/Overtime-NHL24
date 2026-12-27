@@ -7,6 +7,7 @@
 | `configfile.py` | the only way a build's own settings files are written |
 | `emusettings.py` | `user\config.json`: the Boost performance card and the Game settings window |
 | `emuinput.py` | `user\input_config\default.ini`, `global.ini`: Controllers and Keyboard |
+| `padbattery.py` | connected controllers: charge left, and charging or on battery (DualShock 4, DualSense, Xbox) |
 | `launch.py` | the checks before the start, the start, the game's end |
 | `pcinfo.py` | free memory, what uses the most, the screen |
 | `rostercopy.py` | a roster to another build |

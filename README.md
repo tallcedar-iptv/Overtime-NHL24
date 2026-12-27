@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.32**. Every version is on the
+Current version: **0.1.33**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -234,6 +234,16 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.1.33
+
+- **Emulator 1.1.2, with a fix for the crash with mod packages.** The game could close while loading or while you looked
+  through jerseys, once a package had put new textures in. The update button in the app does not replace the emulator:
+  see Updating.
+- **Center Ice sizes every team's logo right.** Vegas, Boston, Los Angeles and Florida came out far too big or too small.
+- **Controller battery on Setup:** how full it is, and whether it is charging or on battery. You pick the colours.
+- **The app starts again** when it reopens a roster while the Utah colours are not on yet.
+- **Safer mod installs and Reverts,** for example when another program has a game file open for a moment.
 
 ## What's new in 0.1.32
 

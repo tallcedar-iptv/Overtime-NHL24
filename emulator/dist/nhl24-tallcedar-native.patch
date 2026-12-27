@@ -284,12 +284,12 @@ index 1c8516a7..00000000
 -} // namespace Example
 -```
 diff --git a/README.md b/README.md
-index 5541a0a8..aa31f76a 100644
+index 5541a0a8..56da1a8a 100644
 --- a/README.md
 +++ b/README.md
-@@ -1,411 +1,78 @@
+@@ -1,411 +1,80 @@
 -# NHL24 PC
-+# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.1)
++# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.2)
  
 -**NHL 24 (PS4, CUSA37933 / CUSA37934) running natively on Windows and Linux x86-64** – a single-game fork of the
 -[shadPS4](https://github.com/shadps4-emu/shadPS4) emulator, tuned and fixed for one title, with a launcher
@@ -367,7 +367,7 @@ index 5541a0a8..aa31f76a 100644
 +| **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
  
 -## What's new in v0.9.5
-+**Current build:** `NHL24 PC v1.1.1`, included with Overtime NHL 24 from `v0.1.28`. The emulator has its own version series, separate from the Overtime app versions.
++**Current build:** `NHL24 PC v1.1.2`, included with Overtime NHL 24 from `v0.1.33`. The emulator has its own version series, separate from the Overtime app versions.
  
 -- **NHL24 PC now runs natively on Linux.** The release has a Linux build next to the Windows one: a
 -  one-file **AppImage** that carries the emulator, the launcher and everything they need, and a
@@ -385,14 +385,14 @@ index 5541a0a8..aa31f76a 100644
 -  current shadPS4); the game no longer assumes UTC+2 with summer time.
 -- **The Windows package is unchanged for players**: same launcher, same settings; replacing
 -  `nhl24.exe` and `launcher.exe` is enough.
-+**New in v1.1.1:** faster start, controller sticks and triggers without smoothing, steadier frame pacing, fewer waits when textures load, less CPU use while polling the controller, a shader cache that survives a crash, video memory clean-up during long games, and Linux builds. Each change that affects timing or memory has an `NHLPORT_` switch that restores the old behaviour.
++**New in v1.1.2:** the game no longer closes when a texture is only partly loaded. With large texture mods installed this happened while a game loaded or while looking through jerseys. Data written back to memory that lies in several pieces goes to the right place, and with the memory fix off a buffer is given back only once the graphics card is done with it.
  
 -## What's new in v0.9.4
-+## Ready-to-run release
++**New in v1.1.1:** faster start, controller sticks and triggers without smoothing, steadier frame pacing, fewer waits when textures load, less CPU use while polling the controller, a shader cache that survives a crash, video memory clean-up during long games, and Linux builds. Each change that affects timing or memory has an `NHLPORT_` switch that restores the old behaviour.
  
 -Contributed by [hooman-zamboni](https://github.com/hooman-zamboni) in pull request #33, tested on an
 -Intel Arc B390 handheld (OneXPlayer 3).
-+The `release\` folder contains the Windows build for download:
++## Ready-to-run release
  
 -- **Intel Arc: menus and the HUD no longer show vertical stripes.** Every second 64-pixel column of the
 -  UI was missing, so the 3D scene showed through like through blinds. The game builds its UI mask in a
@@ -413,13 +413,13 @@ index 5541a0a8..aa31f76a 100644
 -  all shaders again until `user\cache` was deleted by hand. The old cache is now deleted and a new one
 -  started. This happens once after updating to v0.9.4, so the first minutes stutter again while the
 -  shaders compile.
-+- `nhl24.exe` — **NHL24 PC v1.1.1**, 61,075,456 bytes, SHA-256 `675297c69e1793633c7ae34ac568cec77b6b513f53acceaf6345aa0d934495f6` (FileVersion 1.1.1.0)
++The `release\` folder contains the Windows build for download:
+ 
+-## What's new in v0.9.3c
++- `nhl24.exe` — **NHL24 PC v1.1.2**, 61,074,432 bytes, SHA-256 `d537a9c838a1e7f1a9abe3cbcf96e005e9a9b33c5d73d754b0e2eb52cb03f5b6` (FileVersion 1.1.2.0)
 +- `launcher.exe`, `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
 +- `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
 +- `LICENSE`, `LICENSES\`, `README.md`, `README.txt`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`
- 
--## What's new in v0.9.3c
-+No game files, saves, or modified Utah `.dds` textures are bundled here. Overtime NHL 24 installs the Utah textures from its own app data when setting up the build.
  
 -- **The launcher follows the display scale of Windows** (issue #40). On a display scaled above 100 %
 -  (for example a 4K screen at 200 %) the text grew while the window and its controls kept their size,
@@ -427,15 +427,10 @@ index 5541a0a8..aa31f76a 100644
 -  On a screen too small for the window (for example 1366x768, or 1920x1080 at 150 %) the launcher
 -  shrinks to fit instead of running off the screen. `nhl24.exe` is unchanged apart from the version
 -  number.
-+## Features
++No game files, saves, or modified Utah `.dds` textures are bundled here. Overtime NHL 24 installs the Utah textures from its own app data when setting up the build.
  
 -## What's new in v0.9.3b
-+- **DLSS Super Resolution + DLAA** (with ultrawide support).
-+- **Frame-rate cap up to 144 FPS** and **experimental PS4 Pro ("neo") mode**.
-+- **Utah Mammoth presentation**: names/arena/crests rewritten in-game, and the leftover Coyotes crest hidden on Utah jerseys.
-+- **Texture override**: drop `.dds` files in `user\texture_override\` (filename = 16-hex hash or anything ending `_<16 hex>`) to replace textures in-game.
-+- **Cutscene black-bar fix** and the **replay-compression fix** (black-ice / frozen gameplay), applied as XML game patches for both APP_VER 01.00 and 01.60.
-+- **VRAM reclaim** (see below) — the memory fix that keeps long sessions stable.
++## Features
  
 -- **Fewer random crashes and flashing black or white squares** (related to issue #19; fix by
 -  [hooman-zamboni](https://github.com/hooman-zamboni), pull request #38). When the game freed memory,
@@ -444,10 +439,15 @@ index 5541a0a8..aa31f76a 100644
 -  which could crash the game ("Trying to unregister an already unregistered image") or briefly show
 -  missing textures as black or white squares. Those textures are now deleted on the GPU thread, the
 -  same way buffer readbacks already work. A full match showed no slowdown.
-+## The memory fix
++- **DLSS Super Resolution + DLAA** (with ultrawide support).
++- **Frame-rate cap up to 144 FPS** and **experimental PS4 Pro ("neo") mode**.
++- **Utah Mammoth presentation**: names/arena/crests rewritten in-game, and the leftover Coyotes crest hidden on Utah jerseys.
++- **Texture override**: drop `.dds` files in `user\texture_override\` (filename = 16-hex hash or anything ending `_<16 hex>`) to replace textures in-game.
++- **Cutscene black-bar fix** and the **replay-compression fix** (black-ice / frozen gameplay), applied as XML game patches for both APP_VER 01.00 and 01.60.
++- **VRAM reclaim** (see below) — the memory fix that keeps long sessions stable.
  
 -## What's new in v0.9.3a
-+`NHLPORT_VRAM_GC` (default `1`; `0` turns the memory fix off; Overtime passes `1` when the Setup card's **Memory fix** switch is on and `0` when it is off):
++## The memory fix
  
 -- **Menus and cutscenes run at up to 60 fps** (issue #22). The game asks for a 30 fps output in menus
 -  and cutscenes, like on the console, and 60 fps only during play. The emulator now ignores that
@@ -455,11 +455,11 @@ index 5541a0a8..aa31f76a 100644
 -  animations are just smoother. Menus and team selection hold 60 fps; the heaviest cutscenes are
 -  limited by the emulator's GPU thread and stay at 20–30 fps for now. The old behaviour can be
 -  restored with `"ignore_flip_rate": false` in the `GPU` section of `user\config.json`.
-+- **bit 0 (1)** — free *superseded* GPU-written images (newer images together overwrote at least 90% of the same guest range and the old one sat idle ≥ 60 GC ticks) and run the backport of shadPS4 mainline's **tiled-image download-back GC** (#3396), **edge-hash free** (#5450) and the **GC-download race fix** (#5820): idle GPU-written *tiled* images are detiled and written back to guest memory before being freed. The download path is gated to never touch layered arrays (jersey crests) or texture-override targets.
-+- **bit 2 (4)** — experimental and opt-in: reclaim idle buffer-arena blocks (idle ≥ 1800 frames, only when device memory is above 60% of budget). It stops by itself once a bound shader reads the arena by raw address (DMA), and its bind-batch timeline wait chain only starts once it has actually queued an unbind, so the default mask never runs it.
++`NHLPORT_VRAM_GC` (default `1`; `0` turns the memory fix off; Overtime passes `1` when the Setup card's **Memory fix** switch is on and `0` when it is off):
  
 -## What's new in v0.9.3
-+With bit 0 clear (`NHLPORT_VRAM_GC=0`) the texture cache takes the v0.9.5 code paths: `GarbageCollectImages` runs the upstream body (no `Collected` flag, no download queue, no edge hashes, 160/80/16 ticks) and `DownloadImageMemory` runs the upstream mip-0 download (no detiling).
++- **bit 0 (1)** — free *superseded* GPU-written images (newer images together overwrote at least 90% of the same guest range and the old one sat idle ≥ 60 GC ticks) and run the backport of shadPS4 mainline's **tiled-image download-back GC** (#3396), **edge-hash free** (#5450) and the **GC-download race fix** (#5820): idle GPU-written *tiled* images are detiled and written back to guest memory before being freed. The download path is gated to never touch layered arrays (jersey crests) or texture-override targets.
++- **bit 2 (4)** — experimental and opt-in: reclaim idle buffer-arena blocks (idle ≥ 1800 frames, only when device memory is above 60% of budget). It stops by itself once a bound shader reads the arena by raw address (DMA), and its bind-batch timeline wait chain only starts once it has actually queued an unbind, so the default mask never runs it.
  
 -- **Random crashes to the desktop during play fixed** (error 0xc0000005, issue #32; the same cause as
 -  the crash while a match loads, issues #1/#3). Some game functions keep local values in the "red
@@ -476,16 +476,16 @@ index 5541a0a8..aa31f76a 100644
 -  player 2 with a new profile ("shadPS4-2"). The launcher has a new option **All controllers control
 -  player 1** (off by default, so local multiplayer works as before): the game follows the controller
 -  you last pressed a button on.
-+`NHLPORT_GC_FRAMES` (default `30`; `0` off): NHL 24 reports a finished frame to the collector only about every 240 frames. While video memory is nearly full (about 80% of the budget), the collector also runs every this many frames, without the write-backs that wait for the GPU.
++With bit 0 clear (`NHLPORT_VRAM_GC=0`) the texture cache takes the v0.9.5 code paths: `GarbageCollectImages` runs the upstream body (no `Collected` flag, no download queue, no edge hashes, 160/80/16 ticks) and `DownloadImageMemory` runs the upstream mip-0 download (no detiling).
  
 -Older changes are listed in the [release notes](https://github.com/HajDEO/nhl24pc/releases).
-+Diagnostics: run with `NHLPORT_DIAG=1` for the memory-detail line in the overlay (F1).
++`NHLPORT_GC_FRAMES` (default `30`; `0` off): NHL 24 reports a finished frame to the collector only about every 240 frames. While video memory is nearly full (about 80% of the budget), the collector also runs every this many frames, without the write-backs that wait for the GPU.
  
 -## Playing
-+## Running
++Diagnostics: run with `NHLPORT_DIAG=1` for the memory-detail line in the overlay (F1).
  
 -### Windows
-+The emulator looks for `user\` next to `nhl24.exe` (on Windows it ignores `NHLPORT_USER_DIR`). Do not start a bare copy of `nhl24.exe` without its `user\` folder.
++## Running
  
 -1. Download `NHL24-PC-v0.9.5.zip` from the [latest release](https://github.com/HajDEO/nhl24pc/releases/latest)
 -   (or the repository via **Code → Download ZIP** and open its `release` folder) and unpack it –
@@ -499,21 +499,22 @@ index 5541a0a8..aa31f76a 100644
 -   next to the launcher, with progress.
 -3. Press **PLAY**. Simple view = the settings most people touch; Advanced = everything, including the
 -   keyboard mapping and the game folder.
-+The CPU needs AVX2 (x86-64-v3: Intel Haswell or AMD Excavator and newer), because the build uses `-march=x86-64-v3`.
++The emulator looks for `user\` next to `nhl24.exe` (on Windows it ignores `NHLPORT_USER_DIR`). Do not start a bare copy of `nhl24.exe` without its `user\` folder.
  
 -First run: saves, the profile and the shader cache are created under `user\`. The first minutes stutter
 -while the shaders compile; afterwards the game runs at 50–60 fps on a mid-range GPU (Ryzen 5 4500 +
 -RTX 5060: 51 fps in play, 60 fps in menus; the heaviest cutscenes run at 20–30 fps).
++The CPU needs AVX2 (x86-64-v3: Intel Haswell or AMD Excavator and newer), because the build uses `-march=x86-64-v3`.
+ 
+-### Linux
 +1. Point `user\game_path.txt` at your game's `eboot.bin`. The path must **not contain spaces** (e.g. `S:\NHL24\game\eboot.bin` — copy the game to a plain-letter path if needed).
 +2. Keep `user\patches\nhl24.xml` in place (ships under `release\user\patches\`).
 +3. Run `nhl24.exe`, or use `launcher.exe` (built from `launcher\Launcher.cs`) to pick the PKG and settings.
  
--### Linux
-+Runtime DLLs that must sit next to `nhl24.exe`: `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, and for DLSS `nvngx_dlss.dll` + `bbport_dlss.dll`.
- 
 -Download `NHL24-PC-v0.9.5-x86_64.AppImage` from the [latest release](https://github.com/HajDEO/nhl24pc/releases/latest),
 -make it executable and run it:
--
++Runtime DLLs that must sit next to `nhl24.exe`: `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, and for DLSS `nvngx_dlss.dll` + `bbport_dlss.dll`.
+ 
 -```bash
 -chmod +x NHL24-PC-v0.9.5-x86_64.AppImage
 -./NHL24-PC-v0.9.5-x86_64.AppImage
@@ -8415,7 +8416,7 @@ index 7cac76f1..ca0e8d27 100644
 +
  </Patch>
 diff --git a/launcher/Launcher.cs b/launcher/Launcher.cs
-index 4f1f77ae..d6a5adbb 100644
+index 4f1f77ae..b63a02fb 100644
 --- a/launcher/Launcher.cs
 +++ b/launcher/Launcher.cs
 @@ -63,12 +63,41 @@ namespace NhlPort
@@ -8491,7 +8492,7 @@ index 4f1f77ae..d6a5adbb 100644
      public class LauncherForm : Form
      {
 -        const string FallbackVersion = "0.9.5";
-+        const string FallbackVersion = "1.1.1";
++        const string FallbackVersion = "1.1.2";
          string PortVersion = FallbackVersion; // taken from the version resource of nhl24.exe when present
          const string DefaultTitleId = "CUSA37933";
          static readonly string[] SupportedTitleIds = { "CUSA37933", "CUSA37934" };
@@ -9700,7 +9701,7 @@ index ec0b346d..0bf82678 100644
  
  void AddPatchToQueue(const patchInfo& patchToAdd) {
 diff --git a/src/common/port_version.h b/src/common/port_version.h
-index 2980f003..bbbcfa48 100644
+index 2980f003..2beaaabb 100644
 --- a/src/common/port_version.h
 +++ b/src/common/port_version.h
 @@ -4,8 +4,10 @@
@@ -9715,8 +9716,8 @@ index 2980f003..bbbcfa48 100644
 +// Must stay numeric X.Y.Z[a-z]* (CMakeLists.txt regex parses this line for the version resource).
 +#define NHLPORT_VERSION_MAJOR 1
 +#define NHLPORT_VERSION_MINOR 1
-+#define NHLPORT_VERSION_PATCH 1
-+#define NHLPORT_VERSION "1.1.1"
++#define NHLPORT_VERSION_PATCH 2
++#define NHLPORT_VERSION "1.1.2"
  #define NHLPORT_TITLE "NHL24 PC v" NHLPORT_VERSION
 diff --git a/src/common/thread.cpp b/src/common/thread.cpp
 index b6d0942b..433f02c9 100644
@@ -11040,7 +11041,7 @@ index ca2b6456..76a6a4c8 100644
      std::jthread present_thread;
      std::queue<Request> requests;
 diff --git a/src/core/memory.cpp b/src/core/memory.cpp
-index fb9602d4..b91d8087 100644
+index fb9602d4..3c96e66f 100644
 --- a/src/core/memory.cpp
 +++ b/src/core/memory.cpp
 @@ -1,6 +1,8 @@
@@ -11052,7 +11053,27 @@ index fb9602d4..b91d8087 100644
  #include "common/diag_log.h"
  #include "common/alignment.h"
  #include "common/assert.h"
-@@ -339,7 +341,18 @@ s32 MemoryManager::Free(PAddr phys_addr, u64 size, bool is_checked) {
+@@ -182,6 +184,9 @@ bool MemoryManager::TryWriteBacking(void* address, const void* data, u64 size) {
+         return false;
+     }
+ 
++    // The write can span several physical areas (pooled and flexible mappings are built from
++    // separate chunks) and several VMAs; each piece takes the next bytes of the source.
++    const auto* src = static_cast<const u8*>(data);
+     for (auto& vma : vmas_to_write) {
+         auto start_in_vma = std::max<VAddr>(virtual_addr, vma.base) - vma.base;
+         auto phys_handle = std::prev(vma.phys_areas.upper_bound(start_in_vma));
+@@ -193,7 +198,8 @@ bool MemoryManager::TryWriteBacking(void* address, const void* data, u64 size) {
+                 std::max<u64>(start_in_vma, phys_handle->first) - phys_handle->first;
+             u8* backing = impl.BackingBase() + phys_handle->second.base + start_in_dma;
+             u64 copy_size = std::min<u64>(size, phys_handle->second.size - start_in_dma);
+-            memcpy(backing, data, copy_size);
++            memcpy(backing, src, copy_size);
++            src += copy_size;
+             size -= copy_size;
+         }
+     }
+@@ -339,7 +345,18 @@ s32 MemoryManager::Free(PAddr phys_addr, u64 size, bool is_checked) {
                  const u64 phys_offset =
                      std::max<u64>(phys_mapping.base, phys_addr) - phys_mapping.base;
                  const VAddr addr_in_vma = mapping.base + offset_in_vma + phys_offset;
@@ -11072,7 +11093,7 @@ index fb9602d4..b91d8087 100644
  
                  // Unmapping might erase from vma_map. We can't do it here.
                  remove_list.emplace_back(addr_in_vma, unmap_size);
-@@ -1664,4 +1677,14 @@ MemoryManager::PhysHandle MemoryManager::Split(PhysMap& map, PhysHandle phys_han
+@@ -1664,4 +1681,14 @@ MemoryManager::PhysHandle MemoryManager::Split(PhysMap& map, PhysHandle phys_han
      return map.emplace_hint(std::next(phys_handle), new_area.base, new_area);
  }
  
@@ -11219,7 +11240,7 @@ index b9cb30ef..42a9f018 100644
      ControllerOutput(const u32 b, u32 a = SDL_GAMEPAD_AXIS_INVALID, bool p = true) {
          button = b;
 diff --git a/src/main.cpp b/src/main.cpp
-index 781469e4..ec238e4c 100644
+index 781469e4..69ea9f21 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -35,6 +35,16 @@
@@ -11280,7 +11301,7 @@ index 781469e4..ec238e4c 100644
              }
          }
          candidates.push_back(exe_dir / "game" / "eboot.bin");
-@@ -153,10 +182,15 @@ int main(int argc, char* argv[]) {
+@@ -153,17 +182,24 @@ int main(int argc, char* argv[]) {
              }
          }
          if (default_game_path.empty()) {
@@ -11300,6 +11321,16 @@ index 781469e4..ec238e4c 100644
                                       nullptr);
              return -1;
          }
+         const auto bundled_patch =
+             Common::FS::GetUserPath(Common::FS::PathType::PatchesDir) / "nhl24.xml";
+         if (std::filesystem::is_regular_file(bundled_patch, ec)) {
+-            default_patch_file = Common::FS::PathToUTF8String(bundled_patch);
++            // By name, as "-p nhl24.xml" does: the patcher makes a path from this string in the
++            // ANSI code page on Windows, which garbles any non-ASCII character of a full path.
++            default_patch_file = Common::FS::PathToUTF8String(bundled_patch.filename());
+         }
+     }
+ 
 diff --git a/src/sdl_window.cpp b/src/sdl_window.cpp
 index de13061a..d710280f 100644
 --- a/src/sdl_window.cpp
@@ -14385,7 +14416,7 @@ index 442fe29c..de91a040 100644
          .maxAnisotropy = max_anisotropy,
          // GCN compares per instruction; a plain read of a compare sampler is undefined in Vulkan.
 diff --git a/src/video_core/texture_cache/texture_cache.cpp b/src/video_core/texture_cache/texture_cache.cpp
-index c080b714..4f739da0 100644
+index c080b714..f140aa2e 100644
 --- a/src/video_core/texture_cache/texture_cache.cpp
 +++ b/src/video_core/texture_cache/texture_cache.cpp
 @@ -1,17 +1,19 @@
@@ -14466,23 +14497,28 @@ index c080b714..4f739da0 100644
  TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& scheduler_,
                             Vulkan::Runtime& runtime_, AmdGpu::Liverpool* liverpool_,
                             BufferCache& buffer_cache_, PageManager& tracker_)
-@@ -53,82 +93,1656 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
-     pressure_gc_samplers = max_samplers * 7 / 8;
-     critical_gc_samplers = max_samplers * 15 / 16;
+@@ -61,82 +101,1657 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
+         return;
+     }
  
--    // Set up garbage collection parameters.
--    if (!instance.CanReportMemoryUsage()) {
--        trigger_gc_memory = 0;
--        pressure_gc_memory = DEFAULT_PRESSURE_GC_MEMORY;
--        critical_gc_memory = DEFAULT_CRITICAL_GC_MEMORY;
-+    // Set up garbage collection parameters.
-+    if (!instance.CanReportMemoryUsage()) {
-+        trigger_gc_memory = 0;
-+        pressure_gc_memory = DEFAULT_PRESSURE_GC_MEMORY;
-+        critical_gc_memory = DEFAULT_CRITICAL_GC_MEMORY;
-+        return;
-+    }
-+
+-    const s64 device_local_memory = static_cast<s64>(instance.GetTotalMemoryBudget());
+-    const s64 min_spacing_expected = device_local_memory - 1_GB;
+-    const s64 min_spacing_critical = device_local_memory - 512_MB;
+-    const s64 mem_threshold = std::min<s64>(device_local_memory, TARGET_GC_THRESHOLD);
+-    const s64 min_vacancy_expected = (6 * mem_threshold) / 10;
+-    const s64 min_vacancy_critical = (2 * mem_threshold) / 10;
+-    const s64 min_pressure_floor =
+-        std::clamp<s64>(device_local_memory / 4, 256_MB, DEFAULT_PRESSURE_GC_MEMORY);
+-    const s64 min_critical_floor =
+-        std::clamp<s64>(device_local_memory / 2, 512_MB, DEFAULT_CRITICAL_GC_MEMORY);
+-    pressure_gc_memory = static_cast<u64>(
+-        std::max<s64>(std::min(device_local_memory - min_vacancy_expected, min_spacing_expected),
+-                      min_pressure_floor));
+-    critical_gc_memory = static_cast<u64>(
+-        std::max<s64>(std::min(device_local_memory - min_vacancy_critical, min_spacing_critical),
+-                      min_critical_floor));
+-    trigger_gc_memory = static_cast<u64>((device_local_memory - mem_threshold) / 2);
+-}
 +    const s64 device_local_memory = static_cast<s64>(instance.GetTotalMemoryBudget());
 +    const s64 min_spacing_expected = device_local_memory - 1_GB;
 +    const s64 min_spacing_critical = device_local_memory - 512_MB;
@@ -14630,7 +14666,9 @@ index c080b714..4f739da0 100644
 +                download.Invalidate();
 +                Core::Memory::Instance()->TryWriteBacking(std::bit_cast<u8*>(device_addr),
 +                                                          download.mapped, download_size);
-+                runtime.GetStagingPool().FreeDeferred(download);
++                // This runs on the priority thread; the staging pool belongs to the GPU thread.
++                scheduler.DeferOperation(
++                    [this, download] { runtime.GetStagingPool().FreeDeferred(download); });
 +            });
 +    }
 +}
@@ -15692,15 +15730,15 @@ index c080b714..4f739da0 100644
 +u64 TextureCache::GuestContentKey(const Image& image) {
 +    const auto& info = image.info;
 +    if (info.guest_size == 0 ||
-+        buffer_cache.IsRegionGpuModified(info.guest_address, info.guest_size) ||
-+        !Core::Memory::Instance()->IsValidMapping(info.guest_address, info.guest_size)) {
++        buffer_cache.IsRegionGpuModified(info.guest_address, info.guest_size)) {
 +        return 0;
 +    }
 +    const u64 seed = HashCombine(
 +        HashCombine(u64(info.size.width) << 32 | info.size.height, u64(info.pixel_format)),
 +        u64(info.resources.layers) << 32 | info.resources.levels);
-+    const u64 key =
-+        XXH3_64bits_withSeed(std::bit_cast<const u8*>(info.guest_address), info.guest_size, seed);
++    // Streamed textures can have mips whose memory is not mapped. Hash the same sparse view that
++    // ObtainBufferForImage uploads instead of reading guest addresses directly.
++    const u64 key = HashCombine(seed, HashBackingMemory(info.guest_address, info.guest_size));
 +    return key ? key : 1;
 +}
 +
@@ -15888,7 +15926,8 @@ index c080b714..4f739da0 100644
 +    const u32 blocks_h = Common::DivCeil(h, u32(by));
 +    const u32 bsize = vk::blockSize(info.pixel_format);
 +    const u32 mip0_size = blocks_w * blocks_h * bsize;
-+
+ 
+-TextureCache::~TextureCache() = default;
 +    u64 hash = 0;
 +    ProbeResult known;
 +    if (FindProbe(key, known)) {
@@ -15928,37 +15967,17 @@ index c080b714..4f739da0 100644
 +            LOG_INFO(Render, "Gear/Jersey tex {}x{} format {} hash {:016x} (override: {})", w, h, vk::to_string(info.pixel_format), hash, cfg.overrides.count(hash) != 0);
 +        }
 +    }
-+
-+    auto it = cfg.overrides.find(hash);
-+    if (it == cfg.overrides.end()) {
-         return;
-     }
  
--    const s64 device_local_memory = static_cast<s64>(instance.GetTotalMemoryBudget());
--    const s64 min_spacing_expected = device_local_memory - 1_GB;
--    const s64 min_spacing_critical = device_local_memory - 512_MB;
--    const s64 mem_threshold = std::min<s64>(device_local_memory, TARGET_GC_THRESHOLD);
--    const s64 min_vacancy_expected = (6 * mem_threshold) / 10;
--    const s64 min_vacancy_critical = (2 * mem_threshold) / 10;
--    const s64 min_pressure_floor =
--        std::clamp<s64>(device_local_memory / 4, 256_MB, DEFAULT_PRESSURE_GC_MEMORY);
--    const s64 min_critical_floor =
--        std::clamp<s64>(device_local_memory / 2, 512_MB, DEFAULT_CRITICAL_GC_MEMORY);
--    pressure_gc_memory = static_cast<u64>(
--        std::max<s64>(std::min(device_local_memory - min_vacancy_expected, min_spacing_expected),
--                      min_pressure_floor));
--    critical_gc_memory = static_cast<u64>(
--        std::max<s64>(std::min(device_local_memory - min_vacancy_critical, min_spacing_critical),
--                      min_critical_floor));
--    trigger_gc_memory = static_cast<u64>((device_local_memory - mem_threshold) / 2);
--}
--
--TextureCache::~TextureCache() = default;
--
 -void TextureCache::ProcessDownloadImages() {
 -    std::unique_lock lk{download_images_mutex};
 -    for (const ImageId image_id : download_images) {
 -        DownloadImageMemory(image_id, true);
++    auto it = cfg.overrides.find(hash);
++    if (it == cfg.overrides.end()) {
++        return;
+     }
+-    download_images.clear();
++
 +    const auto& oe = it->second;
 +    LOG_INFO(Render, "Applying texture override for hash {:016x} ({}x{})", hash, w, h);
 +
@@ -15986,8 +16005,7 @@ index c080b714..4f739da0 100644
 +            .imageExtent = {mw, mh, 1},
 +        });
 +        total += msize;
-     }
--    download_images.clear();
++    }
 +    if (copies.empty()) {
 +        return;
 +    }
@@ -16186,7 +16204,16 @@ index c080b714..4f739da0 100644
      }
  }
  
-@@ -268,6 +1882,19 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size) {
+ void TextureCache::MarkAsMaybeDirty(ImageId image_id, Image& image) {
+     if (image.hash == 0) {
+         // Initialize hash
+-        const u8* addr = std::bit_cast<u8*>(image.info.guest_address);
+-        image.hash = XXH3_64bits(addr, image.info.guest_size);
++        image.hash = HashBackingMemory(image.info.guest_address, image.info.guest_size);
+     }
+     image.flags |= ImageFlagBits::MaybeCpuDirty;
+     UntrackImage(image_id);
+@@ -268,6 +1883,19 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size) {
      });
  }
  
@@ -16206,7 +16233,7 @@ index c080b714..4f739da0 100644
  void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
      SmallVector<ImageId, 16> deleted_images;
      ForEachImageInRegion(cpu_addr, size, [&](ImageId id, Image&) { deleted_images.push_back(id); });
-@@ -278,6 +1905,35 @@ void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
+@@ -278,6 +1906,35 @@ void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
      }
  }
  
@@ -16242,7 +16269,7 @@ index c080b714..4f739da0 100644
  ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, BindingType binding,
                                            ImageId cache_image_id) {
      auto& cache_image = slot_images[cache_image_id];
-@@ -298,6 +1954,21 @@ ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, Bindi
+@@ -298,6 +1955,21 @@ ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, Bindi
          // The guest requires a depth sampled texture, but cache can offer only Rxf. Need to
          // recreate the image.
          recreate |= requested_info.props.is_depth && !cache_image.info.props.is_depth;
@@ -16264,7 +16291,7 @@ index c080b714..4f739da0 100644
          break;
      case BindingType::Storage:
          // If the guest is going to use previously created depth as storage, the image needs to be
-@@ -444,6 +2115,7 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
+@@ -444,6 +2116,7 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
          const bool pow2_padding_only =
              image_info.props.is_pow2 != cache_image.info.props.is_pow2 &&
              image_info.tile_mode == cache_image.info.tile_mode &&
@@ -16272,7 +16299,7 @@ index c080b714..4f739da0 100644
              image_info.size == cache_image.info.size &&
              image_info.pitch == cache_image.info.pitch && image_info.resources.levels == 1 &&
              cache_image.info.resources.levels == 1 && image_info.resources.layers == 1 &&
-@@ -481,7 +2153,8 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
+@@ -481,7 +2154,8 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
  
          // Size is greater but resources are not, because the tiling mode is different.
          // Likely the address is reused for a image with a different tiling mode.
@@ -16282,7 +16309,7 @@ index c080b714..4f739da0 100644
              if (safe_to_delete) {
                  VideoCore::Perf::NoteFree(VideoCore::Perf::FreeTileMode);
                  FreeImage(cache_image_id);
-@@ -757,6 +2430,7 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
+@@ -757,6 +2431,7 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
  
      auto& src_image = slot_images[image_id];
      auto& new_image = slot_images[new_image_id];
@@ -16290,7 +16317,7 @@ index c080b714..4f739da0 100644
  
      RefreshImage(new_image);
      runtime.CopyImage(&src_image, &new_image);
-@@ -913,6 +2587,7 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
+@@ -913,6 +2588,7 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
      Image& image = slot_images[image_id];
      if (desc.type == BindingType::Storage) {
          image.flags |= ImageFlagBits::GpuModified;
@@ -16298,7 +16325,7 @@ index c080b714..4f739da0 100644
          if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8) &&
              image.info.guest_address != 0) {
              std::unique_lock lk{download_images_mutex};
-@@ -920,12 +2595,14 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
+@@ -920,12 +2596,14 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
          }
      }
      UpdateImage(image_id);
@@ -16313,7 +16340,7 @@ index c080b714..4f739da0 100644
      if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8)) {
          std::unique_lock lk{download_images_mutex};
          download_images.emplace(image_id);
-@@ -948,6 +2625,7 @@ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& des
+@@ -948,6 +2626,7 @@ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& des
  ImageView& TextureCache::FindDepthTarget(ImageId image_id, const ImageDesc& desc) {
      Image& image = slot_images[image_id];
      image.flags |= ImageFlagBits::GpuModified;
@@ -16321,7 +16348,22 @@ index c080b714..4f739da0 100644
      image.usage.depth_target = 1u;
      UpdateImage(image_id);
  
-@@ -1055,6 +2733,7 @@ void TextureCache::RefreshImage(Image& image) {
+@@ -1041,20 +2720,20 @@ void TextureCache::RefreshImage(Image& image) {
+         // The image size should be less than page size to be considered MaybeCpuDirty
+         // So this calculation should be very uncommon and reasonably fast
+         // For now we'll just check up to 64 first pixels
+-        const auto addr = std::bit_cast<u8*>(image.info.guest_address);
+         const u32 w = std::min(image.info.size.width, u32(8));
+         const u32 h = std::min(image.info.size.height, u32(8));
+ 
+         const u32 s_w = image.info.props.is_block ? Common::DivCeil(w, 4u) : w;
+         const u32 s_h = image.info.props.is_block ? Common::DivCeil(h, 4u) : h;
+         const u32 size = s_w * s_h * (image.info.num_bits / 8);
+-        const u64 hash = XXH3_64bits(addr, size);
++        const u64 hash = HashBackingMemory(image.info.guest_address, size);
+         if (image.hash == hash) {
+             image.flags &= ~ImageFlagBits::MaybeCpuDirty;
+             return;
          }
          image.hash = hash;
      }

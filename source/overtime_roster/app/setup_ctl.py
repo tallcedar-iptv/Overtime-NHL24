@@ -10,6 +10,7 @@ to all builds (install_utah), which may also replace hilals' nhl24.exe with the 
 stock file as a backup). Every other build file changes only through the calls that say so, each after a press of the
 player's. No roster save is ever written by the Utah update.
 """
+import re
 import os
 import shutil
 import tempfile
@@ -17,7 +18,7 @@ import time
 
 import nhl24_core as core
 
-from . import builds, configfile, durable, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, patch_ctl, paths, pcinfo, rostercopy, utah_bundle
+from . import builds, configfile, durable, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, padbattery, patch_ctl, paths, pcinfo, rostercopy, utah_bundle
 from .registry import Part
 from .suite_common import SuiteError
 
@@ -58,11 +59,21 @@ def _stat_sig(path):
     return (s.st_mtime_ns, s.st_size)
 
 
+PAD_STATES = ('battery', 'low', 'charging')
+
+
+def pad_colours(prefs):
+    kept = prefs.get('pad_colours')
+    return {k: v for k, v in kept.items() if k in PAD_STATES and isinstance(v, str)
+            and re.fullmatch('#[0-9a-fA-F]{6}', v)} if isinstance(kept, dict) else {}
+
+
 class SetupCtl(Part):
     SLICES = {'setup': 'view'}
     CALLS = {'setup_refresh': 'refresh', 'setup_look': 'look', 'setup_build': 'pick', 'setup_find': 'find',
              'setup_find_set': 'find_set', 'setup_auto': 'auto', 'setup_set': 'set_one', 'setup_settings': 'settings',
              'setup_settings_save': 'settings_save', 'setup_input': 'input', 'setup_input_save': 'input_save',
+             'setup_pads': 'pads', 'setup_pad_colour': 'pad_colour',
              'setup_perf': 'set_perf', 'setup_vram_gc': 'set_vram_gc', 'setup_vram': 'setup_vram',
              'setup_download': 'download', 'setup_utah': 'install_utah', 'setup_utah_restore': 'restore_utah',
              'setup_utah_check': 'check_utah',
@@ -143,6 +154,7 @@ class SetupCtl(Part):
                           for b in c.builds.all()],
                'current': now.id if now else None, 'busy': bool(c.busy), 'running': running, 'ram': ram,
                'ram_low': low and not running, 'gpu': self.gpu()['name'], 'perf': launch.perf_settings(c.prefs),
+               'pad_colours': pad_colours(c.prefs),
                'perf_env': [f'{k}={v}' for k, v in launch.perf.launch_env({'fps': True}).items()],
                'build': None, 'card': None, 'problems': [], 'vram': None,
                'get': [{'id': ident, 'name': builds.LABELS[ident], 'about': builds.ABOUT[ident],
@@ -464,6 +476,20 @@ class SetupCtl(Part):
             return {'error': str(err), 'changed': isinstance(err, configfile.ChangedError)}
         self._saved(build, ', '.join(f'{k} = {v}' for k, v in (changes or {}).items()))
         return self.settings()
+
+    def pads(self, switch=False):
+        """The connected controllers and their batteries. A controller that cannot be read is no reason for a message."""
+        try:
+            return padbattery.look(switch is True)
+        except OSError:
+            return []
+
+    def pad_colour(self, state, colour):
+        """The colour of the battery line in one state ('battery', 'low', 'charging'); '' for the app's own."""
+        if state not in PAD_STATES or not isinstance(colour, str) or not re.fullmatch('(#[0-9a-fA-F]{6})?', colour):
+            return {'error': 'There is no such colour.'}
+        self.ctl.remember_update('pad_colours', lambda now: {**pad_colours({'pad_colours': now}), state: colour})
+        self.ctl.changed('setup')
 
     def input(self, kind):
         try:

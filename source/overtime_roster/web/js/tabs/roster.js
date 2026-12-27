@@ -4,6 +4,7 @@
 import { html, cls, useState, useEffect, useRef, useMemo } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
+import { echo } from '../echo.js';
 import { Card, Button, Segmented, Why } from '../ui.js';
 import { Code } from '../rail.js';
 import { cardDraft } from '../savebar.js';
@@ -37,17 +38,17 @@ const stamp = () => { last = Math.max(last + 1, Date.now()); return last; };
 
 function Search({ s }) {
   const [text, setText] = useState(s.query);
-  const timer = useRef(null);
-  const typing = useRef(false);
-  useEffect(() => { if (!typing.current) setText(s.query); }, [s.query]);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const send = (t) => { clearTimeout(timer.current); typing.current = false; call('roster_search', t, s.scope); };
-  const type = (t) => { typing.current = true; setText(t); clearTimeout(timer.current); timer.current = setTimeout(() => send(t), 70); };
+  const scope = useRef(s.scope);
+  scope.current = s.scope;
+  const box = useRef(null);
+  if (!box.current) box.current = echo({ text: s.query, show: setText, send: (t) => call('roster_search', t, scope.current) });
+  useEffect(() => box.current.python(s.query), [s.query]);
+  useEffect(() => () => box.current.stop(), []);
   return html`<input class="field ro-search" value=${text} placeholder="Find a player" aria-label="Find a player" spellcheck="false"
-    onFocus=${() => call('roster_warm')} onInput=${(e) => type(e.target.value)}
+    onFocus=${() => call('roster_warm')} onInput=${(e) => box.current.type(e.target.value)}
     onKeyDown=${(e) => {
-      if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); if (typing.current) send(text); focusRows(); }
-      if (e.key === 'Escape' && text) { e.stopPropagation(); setText(''); send(''); }
+      if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); box.current.flush(); focusRows(); }
+      if (e.key === 'Escape' && text) { e.stopPropagation(); box.current.type('', true); }
     }}/>`;
 }
 

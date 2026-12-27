@@ -220,3 +220,18 @@ def test_only_dist_of_the_workshop_is_a_build(app, tmp_path, monkeypatch):
         assert B.read(bad) is None and B.read(bad, B.VRAM) is None
         assert 'not safe' in api.setup_find_set(bad)['error']
     assert 'builds' not in ctl.prefs
+
+
+def test_the_battery_colours_are_the_players(app):
+    ctl, api = app
+    look = lambda: ctl.parts['setup'].view()['pad_colours']
+    assert look() == {}
+    api.setup_pad_colour('low', '#ff00aa')
+    api.setup_pad_colour('charging', '#0000ff')
+    assert look() == {'low': '#ff00aa', 'charging': '#0000ff'}
+    for bad in (('low', 'red'), ('low', None), ('gone', '#ffffff'), ('low', '#ffffff;x')):
+        assert 'error' in api.setup_pad_colour(*bad)
+    api.setup_pad_colour('low', '')
+    assert look() == {'charging': '#0000ff'}
+    ctl.prefs['pad_colours'] = ['nonsense']                         # a damaged settings file
+    assert look() == {}

@@ -190,6 +190,52 @@ function OverlayRow({ s }) {
   <//>`;
 }
 
+const PAD_EVERY = 30000;                      // ms between looks at the controllers' batteries
+function padText(p) {
+  const level = p.percent === null ? '' : `About ${p.percent}%`;
+  if (p.state === 'full') return 'Full, plugged in';
+  if (p.state === 'charging') return level ? `${level}, charging` : 'Charging';
+  if (p.state === 'battery') return `${level}, on battery${p.percent <= 15 ? '. Charge it soon' : ''}`;
+  if (p.state === 'plugged') return 'Plugged in';
+  if (p.state === 'asleep') return 'level not sent yet';
+  return 'Battery level not reported';
+}
+
+const PAD_COLOURS = [['battery', 'On battery', '#aebac8'], ['low', 'Low (15% or less)', '#f8bf00'], ['charging', 'Charging or full', '#31c778']];
+const padState = (p) => (p.state === 'charging' || p.state === 'full' ? 'charging' : p.state === 'battery' ? (p.percent <= 15 ? 'low' : 'battery') : '');
+
+function PadRows({ colours }) {
+  const [pick, setPick] = useState(false);
+  const [draft, setDraft] = useState({});     // the colour being dragged: shown at once, saved when it rests
+  const rest = useRef({});
+  const choose = (k, v) => {
+    setDraft((d) => ({ ...d, [k]: v }));
+    clearTimeout(rest.current[k]);
+    rest.current[k] = setTimeout(() => call('setup_pad_colour', k, v), 300);
+  };
+  const reset = () => { Object.values(rest.current).forEach(clearTimeout); setDraft({}); PAD_COLOURS.forEach(([k]) => call('setup_pad_colour', k, '')); };
+  const [pads, setPads] = useState([]);
+  useEffect(() => {
+    let here = true;
+    const look = () => { if (!document.hidden) call('setup_pads').then((d) => here && setPads(Array.isArray(d) ? d : [])); };
+    look();
+    const timer = setInterval(look, PAD_EVERY);
+    window.addEventListener('focus', look);
+    return () => { here = false; clearInterval(timer); window.removeEventListener('focus', look); };
+  }, []);
+  const own = (k) => draft[k] || colours[k] || (PAD_COLOURS.find((x) => x[0] === k) || [])[2];
+  const wake = () => call('setup_pads', true).then((d) => setPads(Array.isArray(d) ? d : []));
+  if (!pads.length) return null;
+  return html`${pads.map((p, i) => html`<div key=${i} class="su-state su-pad"><span class="su-st">${i ? '' : 'Battery'}</span>
+      <span style=${{ color: own(padState(p)) }}>${p.name}${p.wireless ? ' (wireless)' : ''}: ${padText(p)}</span>
+      ${i === 0 && html`<${Button} small kind="ghost" onClick=${() => setPick(!pick)}>${pick ? 'Done' : 'Colours'}<//>`}
+      ${p.state === 'asleep' && html`<${Button} small onClick=${wake} title="Over Bluetooth a PlayStation controller sends its battery level only after a program asks. NHL 24 asks when it runs. Until the controller is turned off, a few older games may not read it right.">Read level<//>`}</div>`)}
+    ${pick && html`<div class="su-state su-pad su-padpick"><span class="su-st"></span>
+      ${PAD_COLOURS.map(([k, label]) => html`<label key=${k}>${label}
+        <input type="color" class="emu-color" value=${own(k)} onChange=${(e) => choose(k, e.target.value)}/></label>`)}
+      <${Button} small kind="ghost" disabled=${!Object.keys({ ...colours, ...draft }).length} onClick=${reset}>Reset<//></div>`}`;
+}
+
 function BoostCard({ s }) {
   const [view, setView] = useState(null);     // 'game' | 'pad' | 'keys': the open settings window
   const c = s.card;
@@ -216,7 +262,8 @@ function BoostCard({ s }) {
         <${Button} small disabled=${none} onClick=${() => setView('game')}>${GEAR_ICON}Game settings<//>
         <${Button} small disabled=${none} onClick=${() => setView('pad')}>${PAD_ICON}Controllers<//>
         <${Button} small disabled=${none} onClick=${() => setView('keys')}>${KEYS_ICON}Keyboard<//>
-      </div>`}
+      </div>
+      <${PadRows} colours=${s.pad_colours || {}}/>`}
     </div>
     ${view === 'game' && html`<${GameSettings} onClose=${shut}/>`}
     ${view === 'pad' && html`<${Controllers} onClose=${shut}/>`}

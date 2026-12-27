@@ -1,4 +1,5 @@
 """Center Ice engine, fetch helper, reversible apply/undo/readback and page tests (synthetic only, no real network)."""
+import math
 import hashlib
 import os
 import pathlib
@@ -702,3 +703,61 @@ def test_centerice_view_does_no_network_or_heavy_work(tmp_path, monkeypatch):
     s = _view(app)
     assert s['busy'] is False and s['stock']['loaded'] is False
     assert s['can']['apply'] is False
+
+
+def _rink_with_spot(w=400, circle=(200, 160, 40), lettering=True, spot=True, blue_ring=0.0):
+    """A rink picture in the site's layout: circle at 36.31% of the width, spot in the middle, blue arena lettering outside."""
+    px, mid = bytearray(bytes((240, 242, 245, 255)) * (w * w)), (w - 1) / 2.0
+    for y in range(w):
+        for x in range(w):
+            r = math.hypot(x - mid, y - mid) / w
+            c = None
+            if r < 0.3631:
+                c = circle
+            elif lettering and 0.39 < r < 0.42 and (math.atan2(y - mid, x - mid) * 6) % 1 < 0.7:
+                c = (20, 60, 220)
+            if blue_ring and abs(r - blue_ring) < 0.0035:
+                c = (20, 60, 220)
+            if spot and r < 0.0108:
+                c = (20, 60, 220)
+            if c:
+                px[(y * w + x) * 4:(y * w + x) * 4 + 3] = bytes(c)
+    return bytes(px)
+
+
+@pytest.mark.parametrize('lettering', [True, False])
+def test_a_circle_that_is_not_blue_is_placed_by_the_spot(lettering):
+    c, measured = suite_centerice.rink_circle(_rink_with_spot(lettering=lettering), 400, 400)
+    assert not measured and abs(c.r - 145.24) < 0.1 and c.x == c.y == 199.5
+
+
+def test_a_blue_circle_is_still_measured():
+    c, measured = suite_centerice.rink_circle(_rink_with_spot(circle=(240, 242, 245), lettering=False, blue_ring=0.3631), 400, 400)
+    assert measured and abs(c.r - 145.2) < 1.5
+
+
+def test_a_blue_ring_inside_the_crest_does_not_win_over_the_spot():
+    c, measured = suite_centerice.rink_circle(_rink_with_spot(lettering=False, blue_ring=0.25), 400, 400, fetched=True)
+    assert not measured and abs(c.r - 145.24) < 0.1
+
+
+def test_without_a_spot_the_layout_is_not_assumed():
+    px = _rink_with_spot(spot=False, circle=(240, 242, 245), lettering=False, blue_ring=0.30)
+    c, measured = suite_centerice.rink_circle(px, 400, 400)
+    assert measured and abs(c.r - 120) < 1.5
+
+
+def test_a_placed_circle_is_not_called_the_wrong_size():
+    stock = {'w': 256, 'h': 256, 'rgba': bytes(256 * 256 * 4)}
+    got = suite_centerice.convert_fetch({'w': 400, 'h': 400, 'rgba': _rink_with_spot()}, stock)
+    assert got['template']['ok'], got['template']['summary']
+    px, mid = got['image']['rgba'], 128
+    want = suite_centerice.reference_circle(256, 256).r
+    gold = [math.hypot(x - mid, y - mid) for y in range(256) for x in range(256)
+            if px[(y * 256 + x) * 4 + 3] > 128 and px[(y * 256 + x) * 4] > px[(y * 256 + x) * 4 + 2] + 60]
+    assert abs(max(gold) - want) < 3
+
+
+def test_a_players_own_picture_with_another_framing_keeps_its_ring():
+    c, measured = suite_centerice.rink_circle(_rink_with_spot(circle=(240, 242, 245), lettering=False, blue_ring=0.30), 400, 400)
+    assert measured and abs(c.r - 120) < 1.5

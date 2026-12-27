@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.1.33
+
+### Tallcedar-native emulator 1.1.2
+- **The game no longer reads past the end of a texture that is only partly loaded.** With a mod package installed it closed
+  while a game loaded, or while you looked through jerseys. The check for replaced textures did it. Not checked in the game yet.
+- Two more fixes: data written back to memory that lies in several pieces now goes to the right place, and with the memory
+  fix off, a buffer is given back only when the graphics card is done with it.
+- The update button in the app does not replace the emulator. Copy `emulator\dist\nhl24.exe` from the ZIP, or use the whole ZIP.
+
+### Center Ice
+- **Every team's logo gets the right size.** The page looked for a blue circle. Vegas, Boston, Los Angeles and Florida have
+  another colour there, so it measured the face-off spot or the arena's lettering. "Wrong size" no longer shows for them.
+
+### Setup
+- **Controller battery.** Setup shows how full each connected controller is, and whether it is charging, full or on battery:
+  DualShock 4, DualSense and Xbox. On Bluetooth a PlayStation controller sends its level only once a program asks, as NHL 24
+  does: press **Read level** to ask before that. Xbox controllers report four steps only. Press **Colours** to pick the line's colours.
+- **The app starts again** when it reopens your last roster while the Utah colours are not on yet, for example after a Revert.
+- **Utah textures never replace a texture of your own for good.** Your file is kept, and Restore leaves a file you put in later.
+
+### Mods and Suite
+- After an install or a Revert that changes jersey lists, a note says that custom rosters saved earlier keep the old lists.
+- A game file that another program has open for a moment no longer stops an install.
+- When an install stops, the files it had not written yet are left alone.
+- An install and a Revert look again for a running game before they write, and wait for the PS4 emulator too.
+- Revert also clears half-written copies that a power cut left behind, and a finished backup is never left half deleted.
+- The US 1.60 update can only be rolled back after the mod package is reverted: its files would be deleted.
+- The Utah colours go on after an install by type that leaves the teams' own art alone.
+
+### Franchise ages
+- Juniors the prospects update made younger for the draft are measured by their real birth date, so taking the ages back no
+  longer moves them to a later draft.
+
 ## 0.1.32
 
 ### Mods

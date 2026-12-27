@@ -1123,14 +1123,20 @@ def _cas_read_best_effort(root, loc, length, handles=None):
         return None
 
 
+def _in_update(rel):
+    return '\\patch\\' in rel.lower()
+
+
 def build_index(root, *, oodle=None, progress=None, cancelled=None):
-    """Build the bundle index in memory (no cache write; see load_or_build_index)."""
+    """Build the bundle index in memory (no cache write; see load_or_build_index). A name that both the update and the
+    base game have is the update's, as in the game: the base copy is never shown."""
     root_abs = os.path.abspath(root)
     index = _new_index(root_abs)
     tocs = list_tocs(root_abs)
     index['tocs'] = [rel for rel, _path in tocs]
     total_tocs = len(tocs)
     entry_count = 0
+    updated = {'ebx': set(), 'res': set()}          # the names the update has
     handles = CasHandles(root_abs)
     try:
         for ti, (rel, toc_path) in enumerate(tocs):
@@ -1231,8 +1237,13 @@ def build_index(root, *, oodle=None, progress=None, cancelled=None):
                 entry_count += 1 + n_ebx + n_res + n_chunks
                 if len(index['bundles']) > MAX_BUNDLES or entry_count > suite_common.INDEX_ENTRY_CAP:
                     raise SuiteError(INDEX_TOO_LARGE_MESSAGE, 'index_cap')
+                newer = _in_update(rel)
                 for i, item in enumerate(manifest.ebx):
                     rec_entry = entries[1 + i]
+                    if newer:
+                        updated['ebx'].add(item['name'])
+                    elif item['name'] in updated['ebx']:
+                        continue
                     index['ebx'][item['name']] = {
                         'name': item['name'],
                         'loc': _loc_of(rec_entry),
@@ -1244,6 +1255,10 @@ def build_index(root, *, oodle=None, progress=None, cancelled=None):
                     }
                 for i, item in enumerate(manifest.res):
                     rec_entry = entries[1 + n_ebx + i]
+                    if newer:
+                        updated['res'].add(item['name'])
+                    elif item['name'] in updated['res']:
+                        continue
                     meta = item['meta']
                     index['res'][item['name']] = {
                         'name': item['name'],
@@ -1318,7 +1333,7 @@ def index_key(root):
     mtime_ns (NTFS has 100 ns steps) inside one session is not caught.
     """
     root_abs = os.path.abspath(root)
-    parts = [os.path.normcase(root_abs)]
+    parts = ['update first', os.path.normcase(root_abs)]      # the first word drops what older versions cached
     for rel, path in sorted(list_tocs(root_abs), key=lambda item: item[0]):
         try:
             size, mtime_ns, digest = _toc_digest(path)
