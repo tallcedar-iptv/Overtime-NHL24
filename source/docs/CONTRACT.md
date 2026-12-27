@@ -463,7 +463,7 @@ The Suite's Tuner page changes gameplay settings of the player's own game. It ne
 - **Where it works.** `tuner.locate`: the build `hajdeo-vram` whose `nhl24.exe` itself says 1.1.3 or newer. The eboot read is the one the
   emulator runs: `<game>-UPDATE\eboot.bin` (or `-patch`), else the game's own; an eboot in `<game>-mods` is refused. An eboot with
   fewer than `FEWEST` readable settings is not known, and the page then offers nothing.
-- **Reading** is a job (half a second), done once for each eboot (path, size, time, version) and kept in memory only.
+- **Reading** is a job (about a second), done once for each eboot (path, size, time, version) and kept in memory only.
 - **Rows** are asked for with `suite_tuner_list({text, group, changed, offset})`: at most `PAGE` at a time. Names are the game's; the groups
   are found from words in the names (`tuner.GROUPS`). `tuner_words.NAMES` gives a plain name, other words and what is known to the settings
   somebody tried or the game itself describes (group `known`, always first); the page must not claim more of the others. The

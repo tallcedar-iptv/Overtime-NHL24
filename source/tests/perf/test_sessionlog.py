@@ -123,7 +123,7 @@ def test_one_percent_lows_and_freezes(tmp_path):
         s['low1'] = 31.0
     got = summarise(record(tmp_path, made))
     assert got['low1'] == 52 and [round(x['ms']) for x in got['freezes']] == [1833]
-    assert '1% lows were usually 52 FPS, and 31 at the lowest' in got['text'] and 'froze 1 time for 0.4 s or more: 1.8 s at' in got['text']
+    assert '1% lows were usually 52 FPS, and 31 at the lowest' in got['text'] and 'froze for 0.4 s or more at 1 moment, loading screens included: 1.8 s at' in got['text']
 
 
 def test_a_log_cut_short(tmp_path):

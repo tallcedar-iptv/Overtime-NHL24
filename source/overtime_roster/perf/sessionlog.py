@@ -223,7 +223,7 @@ def summarise(path):
         out['freezes'] = [{'time': r['time'][11:16], 'ms': r['worst_ms']} for r in play if (r['worst_ms'] or 0) >= FREEZE]
         if out['freezes']:
             count, longest = len(out['freezes']), sorted(out['freezes'], key=lambda x: -x['ms'])[:5]
-            text.append(f'The picture froze {count} time{"s" if count > 1 else ""} for {FREEZE / 1000:.1f} s or more'
+            text.append(f'The picture froze for {FREEZE / 1000:.1f} s or more at {count} moment{"s" if count > 1 else ""}, loading screens included'
                         f'{"; the longest" if count > len(longest) else ""}: '
                         + ', '.join(f'{x["ms"] / 1000:.1f} s at {x["time"]}' for x in longest) + '.')
         if not out['drops']:
