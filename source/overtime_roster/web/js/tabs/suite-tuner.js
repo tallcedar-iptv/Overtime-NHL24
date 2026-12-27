@@ -9,7 +9,7 @@ import { Card, Button, Empty, TextField, Toggle, Why } from '../ui.js';
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 const many = (n) => `${num(n)} ${n === 1 ? 'change' : 'changes'}`;
 const SEND = 200;       // ms a slider rests before its value is sent
-let memory = { presets: true, text: '', group: '', changed: false };     // the choice stays while the app is open
+let memory = { presets: null, text: '', group: '', changed: false };     // the choice stays while the app is open
 
 // The slider's step: a hundredth of the range, rounded to 1, 0.1, 0.01...
 export function stepOf(row) {
@@ -91,7 +91,7 @@ function Search({ text, onText }) {
 
 // Small groups of settings that others played with. One click puts a group into the changes, another takes it out.
 function Presets({ list, busy, onPick }) {
-  const [open, setOpen] = useState(memory.presets);
+  const [open, setOpen] = useState(memory.presets === null ? window.innerHeight >= 850 : memory.presets);     // folded in a low window
   const on = list.filter((p) => p.on).length;
   memory.presets = open;
   return html`<div class="cm-presets">
