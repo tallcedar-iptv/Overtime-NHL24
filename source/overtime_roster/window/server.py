@@ -33,7 +33,7 @@ LOOPBACK_ORIGIN = re.compile(r'http://(127\.0\.0\.1|localhost)(:\d{1,5})?')
 QUEUE = 64      # connections waiting to be taken: the page asks for its files at once (Python's 5 left it blank)
 PREVIEW_PREFIX = '/scorebug-preview/'
 LOGO_NAME = re.compile(r'^t(\d{1,4})\.png$')
-THUMB_NAME = re.compile(r'([0-9a-f]{16})\.png')
+THUMB_NAME = re.compile(r'([0-9a-f]{16}(?:-l)?)\.png')
 MODEL_NAME = re.compile(r'([0-9a-f]{16})\.bin')
 
 

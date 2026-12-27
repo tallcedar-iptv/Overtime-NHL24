@@ -180,7 +180,9 @@ When `readable` is false, `problem` says why and `units` is `[]`; see `repair_pr
 | `check_lines_health(league='nhl')` | `[{number, code, name, problems: [str], repair}]`, only teams with problems; `repair` is true when `repair_lines` can fix it |
 | `repair_preview(team)` | `{can_repair, steps: [str], reason}` |
 | `repair_lines(team)` | Edit |
-| `match_jerseys(game, leave_out=())` | Edit: the jersey lists of the installed game's `nhl_game` database (bytes, or `jerseys.read` of them). `leave_out`: `(team, style)` of new jerseys that stay out. A new home or away jersey always comes in, what the roster already lists follows the game, and `hHbv` is always taken whole. EditError when a team would lose its home or away jersey |
+| `match_jerseys(game, leave_out=(), keep=())` | Edit: the jersey lists of the installed game's `nhl_game` database (bytes, or `jerseys.read` of them). `leave_out`: `(team, style)` of new jerseys that stay out. A new home or away jersey always comes in, what the roster already lists follows the game, and `hHbv` is always taken whole. EditError when a team would lose its home or away jersey. `keep`: `(team, style)` of the roster's own jerseys that stay though the game does not list them, with their gear colours |
+| `add_jersey(team, art, era, folder, kind=2, light=None, source=None, game=None, name='')` | Edit: one more jersey on a team's list, any team's: `art` is `kOtt`'s artid (`jerseys.arts`), `era` and `folder` the make and look. `source`: the team it comes from, whose gear colours in `hHbv` are copied. `xjgw` stays sorted by team and number. EditError when the team has it, or the list or the team is full |
+| `remove_jersey(team, style, art=None, name='')` | Edit: takes a jersey off a team's list, and the gear colours of foreign art (`art`: the team's own) with its last jersey. Never the last home or away one |
 | `jersey_lists()` | The roster's own lists as `jerseys.read` gives them; `jerseys.entries` and `jerseys.compare` read them, `jerseys.teams` the game's team names |
 
 ## CSV

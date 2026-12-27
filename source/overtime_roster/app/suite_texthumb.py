@@ -1,6 +1,6 @@
 """Small pictures of texture slots for the Textures page grid (read only, pure Python).
 
-`thumb_png(root, index, row)` makes one PNG, longest side 160, from the smallest mip that is at least that big. It
+`thumb_png(root, index, row)` makes one PNG, longest side 160 (`LARGE` for a key with `-l` behind it), from the smallest mip that is at least that big. It
 reads only that mip: the block headers before it are walked and nothing else is unpacked. The row (a `scan_slots`
 row) already says the size, format and chunk, and the index already says where the chunk is, so no RES header and no
 TOC is read again.
@@ -24,13 +24,14 @@ from .suite_common import OodleMissing, SuiteError
 from .suite_image import FLAT, is_flat
 
 SIDE = 160
+LARGE = 400                    # the Jerseys page's one big picture
 TALL = 4                       # a picture more than this many times as high as wide is a strip
 DECODE_SLOTS = 2               # decodes at once: Python runs one at a time anyway, and the app must stay quick
 MAX_WAITING = 48               # askers waiting for a slot; more than this are answered "not now"
 CACHE_LIMIT = 200 * 1024 * 1024
 CACHE_FILES = 20_000           # ... and at most this many pictures
 CHECK_EVERY = 1.0              # seconds between "did the game folder change" looks
-KEY_NAME = re.compile(r'[0-9a-f]{16}')
+KEY_NAME = re.compile(r'[0-9a-f]{16}(-l)?')
 INDEX_KEY = re.compile(r'[0-9a-f]{8,64}')
 FORMATS = ('bc1', 'bc3', 'bc4', 'bc5', 'bc7')
 _PNG_END = b'IEND\xaeB`\x82'
@@ -46,7 +47,7 @@ SEE_THROUGH = re.compile(r'^ui/|logo|font|branding|decal|crest|centerice|hotspot
 
 
 # --- reading one mip ---------------------------------------------------------------------------------------------------
-def _range_of(row):
+def _range_of(row, side=SIDE):
     """(start, length, mip, width, height): where the thumbnail's mip of layer 0 sits in the chunk. Of a very tall strip
     (scoreboard animations, the center line) only the top is used: all of it would be a line a few pixels wide."""
     fmt = row['fmt']
@@ -60,7 +61,7 @@ def _range_of(row):
     start, mip = 0, 0
     while mip + 1 < mips:
         nw, nh = w >> (mip + 1), h >> (mip + 1)
-        if max(nw, shown >> (mip + 1)) < SIDE or min(nw, nh) < 4:
+        if max(nw, shown >> (mip + 1)) < side or min(nw, nh) < 4:
             break
         start += suite_bc.mip_bytes(max(1, w >> mip), max(1, h >> mip), block) * slices
         mip += 1
@@ -256,13 +257,13 @@ def _samples(fmt, block, per_side, opaque):
             px[8] + px[9] + px[12] + px[13], px[10] + px[11] + px[14] + px[15])
 
 
-def _sample_rows(fmt, data, w, h, opaque):
-    """(rows of samples, pixels per sample) for a tiled mip: about SIDE to 2 x SIDE samples along the long side."""
+def _sample_rows(fmt, data, w, h, opaque, side=SIDE):
+    """(rows of samples, pixels per sample) for a tiled mip: about `side` to 2 x `side` samples along the long side."""
     block_bytes = suite_bc.BLOCK_BYTES[fmt]
     long_side = max(w, h)
-    per_side = 1 if long_side >= 4 * SIDE else 2 if long_side >= 2 * SIDE else 4
+    per_side = 1 if long_side >= 4 * side else 2 if long_side >= 2 * side else 4
     bw, bh = (w + 3) // 4, (h + 3) // 4
-    step = max(1, long_side // 4 // SIDE) if per_side == 1 else 1
+    step = max(1, long_side // 4 // side) if per_side == 1 else 1
     across = (suite_bc.round_up8(bw) // 8) * 64
     inner_x = [bx // 8 * 64 + suite_bc.morton_inner(bx, 0) for bx in range(0, bw, step)]
     seen = {}
@@ -287,15 +288,15 @@ def _sample_rows(fmt, data, w, h, opaque):
     return rows[:high], (4 // per_side) ** 2
 
 
-def _shrink(rows, weight):
-    """Box-average the sample rows to at most SIDE on the long side; returns (rgba, w, h, biggest alpha)."""
+def _shrink(rows, weight, side=SIDE):
+    """Box-average the sample rows to at most `side` on the long side; returns (rgba, w, h, biggest alpha)."""
     sw, sh = len(rows[0]), len(rows)
-    if max(sw, sh) <= SIDE:
+    if max(sw, sh) <= side:
         dw, dh = sw, sh
     elif sw >= sh:
-        dw, dh = SIDE, max(1, round(sh * SIDE / sw))
+        dw, dh = side, max(1, round(sh * side / sw))
     else:
-        dw, dh = max(1, round(sw * SIDE / sh)), SIDE
+        dw, dh = max(1, round(sw * side / sh)), side
     xs = [(x * sw // dw, max(x * sw // dw + 1, (x + 1) * sw // dw)) for x in range(dw)]
     out = bytearray(dw * dh * 4)
     o = top = 0
@@ -319,14 +320,14 @@ def _shrink(rows, weight):
     return out, dw, dh, top
 
 
-def _picture(fmt, data, w, h, see_through=True):
+def _picture(fmt, data, w, h, see_through=True, side=SIDE):
     """(rgba, w, h) of a tiled mip. Without see_through alpha is ignored, unless the picture is one flat colour then
     (a white icon, a tinted mark on the ice). One whose alpha is empty everywhere is shown without it, so it is never a
     blank tile."""
     has_alpha = fmt in ('bc1', 'bc3', 'bc7')
-    out, dw, dh, top = _shrink(*_sample_rows(fmt, data, w, h, not see_through))
+    out, dw, dh, top = _shrink(*_sample_rows(fmt, data, w, h, not see_through, side), side)
     if has_alpha and ((top < 8) if see_through else is_flat(out)):
-        other, _w, _h, top = _shrink(*_sample_rows(fmt, data, w, h, see_through))
+        other, _w, _h, top = _shrink(*_sample_rows(fmt, data, w, h, see_through, side), side)
         if see_through or (top >= 8 and not is_flat(other)):
             out = other
     return out, dw, dh
@@ -359,14 +360,14 @@ def _painted(size, layers, cut):
     return None if is_flat(out) else out
 
 
-def thumb_png(root, index, row, *, parts=None, oodle=None):
+def thumb_png(root, index, row, *, parts=None, oodle=None, side=SIDE):
     """The PNG bytes of one slot's thumbnail (layer 0 of an array). Raises SuiteError when it cannot be made.
 
     parts(row) -> (paint layer rows, cut-out row or None) is asked only for a picture that is one flat colour: the game
     keeps many crests and custom designs as a plain black file and paints them with the layers beside it."""
     def picture(one, see_through):
-        start, length, _mip, w, h = _range_of(one)
-        return _picture(one['fmt'], _mip_data(root, index, one, start, length, oodle), w, h, see_through)
+        start, length, _mip, w, h = _range_of(one, side)
+        return _picture(one['fmt'], _mip_data(root, index, one, start, length, oodle), w, h, see_through, side)
 
     try:
         out, w, h = picture(row, bool(SEE_THROUGH.search(row['slot'])))
@@ -516,7 +517,7 @@ class Service:
         if source is None or not KEY_NAME.fullmatch(key):
             return None
         try:
-            found = source(key)
+            found = source(key[:16])
             if not found:
                 return None
             root, index, row, parts = found if len(found) == 4 else (*found, None)
@@ -562,7 +563,7 @@ class Service:
         try:
             if self._game_key(root, time.monotonic() - CHECK_EVERY) != index_key:
                 return None                          # the list is from before the game files changed
-            body = thumb_png(root, index, row, parts=parts)
+            body = thumb_png(root, index, row, parts=parts, side=LARGE if key.endswith('-l') else SIDE)
             read_done = time.monotonic()
             if self._game_key(root, read_done) != index_key:
                 return None                          # changed while reading: the picture could be mixed up

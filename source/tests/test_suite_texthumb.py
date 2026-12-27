@@ -299,6 +299,15 @@ def test_service_caches_on_disk_under_the_index_key(tmp_path, monkeypatch):
     assert service.get(KEY) == body and path.read_bytes() == body
 
 
+def test_the_large_picture_is_its_own_file(tmp_path):
+    game = Game(tmp_path)
+    row = game.texture('a', 'bc3', 1024, 512, _solid_bc3(31, 255) * (mip_bytes(1024, 512, 16) // 16))
+    game.seal()
+    service = _service(tmp_path, game)
+    assert _pixels(service.get(KEY))[:2] == (160, 80) and _pixels(service.get(KEY + '-l'))[:2] == (400, 200)
+    assert sorted(p.name for p in (tmp_path / 'cache' / row['index_key']).iterdir()) == [KEY + '-l.png', KEY + '.png']
+
+
 def test_service_does_nothing_before_the_page_gives_a_lookup_and_takes_only_keys(tmp_path):
     service = thumbs.Service(str(tmp_path / 'cache'))
     assert service.get(KEY) is None
@@ -444,6 +453,7 @@ def test_both_servers_answer_the_route(tmp_path, monkeypatch):
         assert head['Content-Type'] == 'image/png' and head['Cache-Control'] == 'no-cache'
         assert head['X-Content-Type-Options'] == 'nosniff'
         assert fetch(f'tex-thumb/{KEY}.png', head['ETag'])[:2] == (304, b'')
+        assert fetch(f'tex-thumb/{KEY}-l.png')[0] == 200 and fetch(f'tex-thumb/{KEY}-x.png')[0] == 404
         for bad in ('tex-thumb/', f'tex-thumb/{KEY}', f'tex-thumb/x/{KEY}.png', f'tex-thumb/..%2f{KEY}.png',
                     'tex-thumb/' + 'f' * 16 + '.png', f'tex-thumb/{KEY}.png.png'):
             assert fetch(bad)[:2] == (404, b''), bad

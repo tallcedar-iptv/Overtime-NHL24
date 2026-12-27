@@ -102,7 +102,7 @@ asks about unsaved edits first, or runs `go` at once when there are none.
 
 Keys in use: `build` (the picked id), `builds` (`{id: {root}}`, folders picked by hand), `rosters` (`{build id: slot}`, the
 roster open last). Use one key per part for yours: `setup`, `patch`, `roster`, `lines`, `strategy`, `rosterupdate`, `mods`,
-`suite`, `perf`, `pad_colours` (the colours of the battery line, and of the light on the controller where it follows the battery: `battery`, `low`, `charging`). The `rosterupdate` key also keeps `mode` (`'roster' | 'ratings'`). The `prospectupdate` key keeps `enabled`, `csv_folder`, `board_order`, `board_certainty` and `board_rights` (`board_rights` is on by default, the other two off; they change only what the next Check plans). The per-slot rating bases (`{start, prior_g, written, league}`) are no longer in settings.json: they are in `rosterupdate/bases.json` in the app's folder, keyed `<build>/<slot>` (a roster copied to another slot starts without anchors), and moved there from an old settings.json at start. settings.json is written compact, and `ctl.remember` writes it outside `ctl.lock` (an older snapshot never replaces a newer one); `ctl.flush_prefs()` makes sure the newest is on disk (tests that restart the controller call it). The `suite` key keeps paths and short strings only:
+`suite`, `perf`, `jerseys_added`, `pad_colours` (the colours of the battery line, and of the light on the controller where it follows the battery: `battery`, `low`, `charging`). The `rosterupdate` key also keeps `mode` (`'roster' | 'ratings'`). The `prospectupdate` key keeps `enabled`, `csv_folder`, `board_order`, `board_certainty` and `board_rights` (`board_rights` is on by default, the other two off; they change only what the next Check plans). The per-slot rating bases (`{start, prior_g, written, league}`) are no longer in settings.json: they are in `rosterupdate/bases.json` in the app's folder, keyed `<build>/<slot>` (a roster copied to another slot starts without anchors), and moved there from an old settings.json at start. settings.json is written compact, and `ctl.remember` writes it outside `ctl.lock` (an older snapshot never replaces a newer one); `ctl.flush_prefs()` makes sure the newest is on disk (tests that restart the controller call it). The `suite` key keeps paths and short strings only:
 `page`, `tex_mod`, `scorebug_style`, `scorebug_away`, `scorebug_home`, `oodle`, `style_dir`, `pkg_modded`,
 `pkg_stock`, `pkg_output`, `pkg_name`, `pkg_version`, `pkg_notes`, `update_source`, `update_kind`,
 `update_backup`, `update_installed` (persisted rollback state; paths/roots only, never file contents).
@@ -290,7 +290,7 @@ date, or takes one, goes through the part: `ctl.parts['ages'].calendar()` (`Cale
 
 `JerseysCtl` (`jerseys_ctl.py`): slice `suite_jersey_match` (`roster`, `busy`, `problem`), call `suite_jerseys_match`. A save carries its own
 jersey lists (`xjgw`, `hHbv`); the call reads the installed game's `nhl_game` database and gives both to the open roster
-(`Roster.match_jerseys`, `nhl24_core/jerseys.py`), one step for Undo. It changes no game file and never saves. Picking single
+(`Roster.match_jerseys`, `nhl24_core/jerseys.py`), one step for Undo. Jerseys the player added stay. It changes no game file and never saves. Picking single
 jerseys is the Suite's Jerseys page.
 
 ## Mods
@@ -379,17 +379,37 @@ rows plus the counts, and loads `<preview_base>tex-thumb/<row key>.png`. `suite_
 a time, 200 MB disk cache under `cache/suite/thumbs`) and only after a scan. `text` is `search_slots`' syntax and means
 file names; a team's nickname gives a `suggest` entry instead.
 
-Jerseys (`suite_jerseys.py`, `JerseysPage`, a piece of `SuiteCtl`): one team's jerseys as pictures, what the open roster has
-and what only the installed game has. `suite_jerseys_read` is a job the player starts: it takes the game index and reads
-`nhl_game` once, and the lists stay in memory until the game files change. `suite_jerseys_team(team)` shows a team (the core's
-team number), `suite_jerseys_tick(team, style, on)` keeps the choice (every new jersey starts ticked; another roster resets
-it) and `suite_jerseys_add(everything=False)` makes one edit of the open roster through `Roster.match_jerseys(game,
-leave_out)`: the shown team's ticked jerseys, or every team's. It writes no game file and never saves. A jersey's picture is
+Jerseys (`suite_jerseys.py`, `JerseysPage`, a piece of `SuiteCtl`; the page is `js/tabs/suite-jerseys.js`): teams, a team's
+jerseys as cards, the picked one large (`JerseyView`), its pictures. `suite_jerseys_read` is a job the player starts: it takes the
+game index and reads `nhl_game` once (`game_facts`), and the lists stay in memory until the game files change.
+- The slice: `teams`, `team` (the core's team number; 0 is "Unused"), `groups` (`{id, name, league, jerseys}`; ids `new`, `own`,
+  `in`, `game`, `gone`, `unused`, and in "Unused" one group per team and `other`), `picked` (the jersey shown large: its tile,
+  `team_name`, `folder`, `light`, `give`, `why`, `files`), `unused` (how many whose team is known), `names` (what a jersey can be
+  added as), `total`, `other`, `can`, `write_problem`. A tile's `id` is `j:<team>:<style>` or `u:<picture key>`.
+- `suite_jerseys_team(team)`, `suite_jerseys_pick(id)` choose what is shown. `suite_jerseys_tick(team, style, on)` keeps the ticks
+  (every new jersey starts ticked; another roster resets them) and `suite_jerseys_add(everything=False)` makes one edit of the open
+  roster through `Roster.match_jerseys(game, leave_out, keep)`: the shown team's ticked jerseys, or every team's.
+- `suite_jerseys_give(id, team, kind=2, light=None)` puts any jersey on any team's list (`Roster.add_jersey`), one edit; it refuses a
+  full table, a team without room and a jersey the team has. `suite_jerseys_remove(team, style)` takes off one the player added.
+  Settings key `jerseys_added` (a list of `team:art:era:folder:kind`, at most 400) says which those are: a jersey of a package that
+  was taken out again looks the same in the roster, and that one has to leave. `match_jerseys` keeps the added ones (`keep`, from
+  `added_here`), also from `suite_jersey_match`; one the game lists itself for that team gives way to the game's.
+- Unused (`unused`) is a colour sheet whose art number, make and look neither the game's list nor the open roster's names. The list
+  names the art, not the team, so a sheet whose folder belongs to no known team cannot be looked up: it is under `other`, can be on
+  a list already, and cannot be added.
+- `suite_jerseys_export(slot, folder='')`, `suite_jerseys_replace(slot, path='')`, `suite_jerseys_restore(slot)`: one picture of the
+  picked jersey, with the Textures engine (`suite_texture.apply_textures`, `restore_textures`) and the Suite's backups. Replace and
+  Restore ask first; `{'type': True}` means there is no file window and the page asks for a path. Restore writes the picture from
+  before the first replacement as a new change of its own (so Undo takes it back), and refuses when something else changed the
+  files since. While our own write runs the page keeps its lists (`jersey_writing`), and the index follows the one moved chunk
+  (`suite_gen4b.follow_chunks`) instead of being read again; the slice's `key` changes, so every picture and the 3D view load anew.
+
+The adds edit only the open roster: no game file, never a save. A jersey's picture is
 `content/character/skater/league/<league>/<team>/<nineties|rbk|adidas>/<look>/jersey_<make>_<team>_<look>_color`. NHL folders come
 from `suite_texcat.nhl_folders`; other teams have pictures only when their name is the folder's inside their own league, else
-the page says "no picture". The pictures are `tex-thumb/` ones, made without a texture scan (`suite_texture.slot_row`). "Edit
-its pictures" opens Textures with the jersey's folder as the search text (`browseFor` in `suite-texbrowse.js`) and starts the
-texture scan when there was none. It has not been seen in the game yet where the added jerseys show; the page must not claim it.
+the page says "no picture". The pictures are `tex-thumb/` ones (`<key>-l.png` is the large one), made without a texture scan
+(`suite_texture.slot_row`). "Open in Textures" opens that page with the jersey's folder as the search text (`browseFor` in
+`suite-texbrowse.js`). It has not been seen in the game yet where added jerseys show; the page must not claim it.
 
 The 3D view of one jersey (`suite_mesh.py` reads a model, `suite_jersey3d.py` puts one jersey together, `js/tabs/jersey-view.js`
 draws it; read only everywhere). There is no `call()` for it: the page fetches `<preview_base>jersey-3d/<jersey.pic>.bin`, where

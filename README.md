@@ -123,6 +123,10 @@ The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center
 
 ![Textures page](docs/screenshots/suite-textures.png)
 
+- **Jerseys** shows every team's jerseys as cards, with the picked one in 3D and its pictures beside it: replace a picture
+  with your own, export it, or restore the old one. **Unused** lists jerseys that are in the game's files but on no team's
+  list, and **Add to a team...** puts any jersey on any team's list in the open roster. New jerseys of a mod package come into
+  the roster here too.
 - **Scorebug** writes the ESPN+ or NHL on Prime Video scorebug to the game, with a live preview. Pick **EA default** as the style and press
   **Restore EA default** to put the original back. Packs import and export as `.nhl24bug` files.
 
