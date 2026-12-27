@@ -355,7 +355,7 @@ slice `pages` list (only built pages; no dead buttons): `game`/`settings` (slice
 `suite_pkg_revert`: `.cimspkg` install/revert is the Mods tab; Suite builds and inspects only). Jobs are one at a time
 (`self.run`, `self._stop`), slice views take `ctl.lock` only to copy state and never hash/scan/create folders/call the
 network, and writes go through `suite_engine.write_transaction` (gate, process check, fresh index, disk plan, snapshot
-journal, readback, undo entry) with backups under `backups/suite`. A write uses the controller's in-memory index when its key still equals the current `index_key` (`known_index`), else it loads or builds one. A write changes the TOC or CAS files, so the key changes and the next Suite job rebuilds the index (known cost).
+journal, readback, undo entry) with backups under `backups/suite`. A write uses the controller's in-memory index when its key still equals the current `index_key` (`known_index`), else it loads or builds one. A write changes the TOC or CAS files, so the key changes and the next Suite job rebuilds the index (known cost), unless the writer asked for `follow` (below).
 
 Large games are supported: the bundle index caps are 4,000,000 entries / 1.6 GB decompressed JSON / 192 MB gzip and
 500,000 texture rows; non-bundle TOCs such as `layout.toc` are skipped by bounds checking, index building is linear and
@@ -428,6 +428,31 @@ Every center ice, scorebug and mod list write keeps its recipe (`suite_keep.py`)
 (0.1.33 and older) is read back from the game before it comes off: a logo from the very bytes that edit added, so also one
 that was written to a copy the game does not show; a scorebug from its movie. Kept files that no edit and no notice names
 are deleted after 30 days.
+
+Your changes (`suite_mods` key `changes`, `changes_ctl.py`, engine `suite_restore.py`): every edit that is in the game, newest first,
+plus one row for the tuner's file. A row: `id` (the backup folder's name, or `tuner`), `kind`, `label`, `when`, `about` (picture names),
+`pic` (path after `preview_base`: `edits/<kept file>`, only pictures a browser shows), `note`, `why` (why it cannot be taken out alone),
+`problem` (why the last try failed), `checking`, `can`. A thread checks whether the history fits the files (`mods_own.look`), once per state
+of the files. `suite_change_restore(id)` asks, then `suite_restore.restore` takes out that one edit: the newest by the normal undo; an older
+one by a new write of kind `restored`, planned from the .toc copies in the backups (edits only append to .cas, so the bytes from
+before are still there). It points only the edit's own chunks back; a database gets the edit's cells back one by one. A
+newer edit of the same thing, bytes that are not what the history says, another program's change or an edit without
+the details refuse with the reason, and nothing is written. The recipe `{'kind': 'restored', 'off': {backup folder: None | [pictures]}}`
+says what is out; `suite_keep.in_place` is the one place that reads it, so the list, "Put my edits back" and a package install agree. A
+`restored` write can itself be undone with "Undo last change". The tuner row's Restore removes the tuner's file; the numbers stay on the Tuner page.
+A database opened on Teams & DB is refused at Save when the game's own has changed since (`MSG_DB_MOVED`).
+
+Teams (`teams_ctl.py`, slice `suite_team`, page `suite-team.js`; the database editor stays under "Database" on the same page, slice
+`suite_teams`): `suite_team_read` is a job the player starts (the index, then `nhl_game`). `state`: idle, reading, ready, stale (the game files
+changed: the page reads again by itself), error. `teams` (`id` = the core's team number, `league`), `team`, `groups` of `pictures` (`key` for `tex-thumb/`, `title`, `file`, `w`,
+`h`, `mine`, `ice` = the Center Ice page's number), `colours` (`field`, `value` RRGGBB), `shared` (teams with the same logo files or center line). A team's
+logo files carry its `artid` (`lOnr`), its center line `bEYE`, and its center ice logo `KFqt` when `qhxt` says it has one of its own, else
+`artid`; jersey crests are found by the name `suite_texcat` gives the team. Online-mode teams and the Spengler Cup's own files are left out.
+Calls: `suite_team_pick(id)`, `suite_team_replace(key, path='')`, `suite_team_export(key, folder='')` (`{type: true}`: no dialog, send a path),
+`suite_team_restore(key)` (every Overtime change of that picture, `suite_restore` with `slot=`), `suite_team_colours({field: RRGGBB})` (one change of
+`nhl_game`). Center ice numbers 0-33 go through `suite_centerice`, everything else through `suite_texture`.
+`write_transaction(follow=True)` returns the index brought up to date in place (`suite_gen4b.follow`), so this page and its Restore need no
+45 s rebuild after a write.
 
 Settings key `suite` keeps paths and short strings only (see "Settings" above). Folders: `backups/suite` (snapshots and
 undo JSON), `mods/suite` (mod JSON + history), `cache/suite` (index/slots/legacy caches), `backups/scorebug-stock/<rootkey>/`
