@@ -12,7 +12,7 @@ of the open roster (another edit, Undo, Redo or another roster measures it again
     Back     puts real birth dates back, after a question.
 """
 import nhl24_core as core
-from nhl24_core import players, prospect_update, timeshift
+from nhl24_core import players, prospect_rights, prospect_update, timeshift
 
 from .registry import Part
 
@@ -170,13 +170,19 @@ class AgesCtl(Part):
 
     @staticmethod
     def _refs(folder):
-        """Whose real birth dates are known: with the player's own prospects CSV folder, its prospects too."""
+        """Whose real birth dates are known: with the player's own prospects CSV folder, its prospects too; and the
+        players on the NHL.com prospect lists the prospects update saved."""
+        refs = None
         if folder:
             try:
-                return timeshift.references(prospect_update.load_dataset_with_csv(csv_folder=folder))
+                refs = timeshift.references(prospect_update.load_dataset_with_csv(csv_folder=folder))
             except (OSError, ValueError, core.CoreError):
                 pass                            # the Prospects card says what is wrong with the folder
-        return None
+        saved = prospect_rights.saved_births()
+        if saved:
+            refs = (timeshift.default_references() if refs is None else refs) + timeshift.references(
+                dataset=False, extra=saved, anchors=False)
+        return refs
 
     def births(self):
         """born(player id) -> his real birth date, for reading many players of the open roster at once."""
