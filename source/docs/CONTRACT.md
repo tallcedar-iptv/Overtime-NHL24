@@ -10,7 +10,7 @@ with the same class names looks the same at once.
 
 | Tab | Python (`overtime_roster/app/`) | Page (`overtime_roster/web/`) |
 |---|---|---|
-| **Setup** (`docs/SETUP.md`) | `setup_ctl.py`, `builds.py`, `configfile.py`, `emusettings.py`, `emuinput.py`, `launch.py`, `pcinfo.py`, `rostercopy.py`, `gpuinfo.py` | `js/tabs/setup.js`, `js/tabs/emusettings.js`, `css/tabs/setup.css` |
+| **Setup** (`docs/SETUP.md`) | `setup_ctl.py`, `builds.py`, `configfile.py`, `emusettings.py`, `emuinput.py`, `padbattery.py`, `launch.py`, `pcinfo.py`, `rostercopy.py`, `gpuinfo.py` | `js/tabs/setup.js`, `js/tabs/emusettings.js`, `css/tabs/setup.css` |
 | **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update + Ratings Model), `prospectupdate_ctl.py`, `ages_ctl.py` (Franchise ages), `ghrelease.py` | `js/tabs/patch.js`, `css/tabs/patch.css` |
 | **Roster** | `roster_ctl.py`, `roster_check.py`, `roster_trial.py`, `trade_ctl.py`, `newplayer_ctl.py`, `sheets_ctl.py`, `sheets_xlsx.py`, `session.py`, `save_ctl.py`, `myedits.py`, `teamlook.py` | `js/tabs/roster.js`, `js/tabs/roster-*.js`, `js/savebar.js`, `css/tabs/roster.css` |
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |

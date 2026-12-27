@@ -190,6 +190,31 @@ function OverlayRow({ s }) {
   <//>`;
 }
 
+const PAD_EVERY = 30000;                      // ms between looks at the controllers' batteries
+function padText(p) {
+  const level = p.percent === null ? '' : `About ${p.percent}%`;
+  if (p.state === 'full') return 'Full, plugged in';
+  if (p.state === 'charging') return level ? `${level}, charging` : 'Charging';
+  if (p.state === 'battery') return `${level}, on battery${p.percent <= 15 ? '. Charge it soon' : ''}`;
+  if (p.state === 'plugged') return 'Plugged in';
+  return 'Battery level not reported';
+}
+
+function PadRows() {
+  const [pads, setPads] = useState([]);
+  useEffect(() => {
+    let here = true;
+    const look = () => { if (!document.hidden) call('setup_pads').then((d) => here && setPads(Array.isArray(d) ? d : [])); };
+    look();
+    const timer = setInterval(look, PAD_EVERY);
+    window.addEventListener('focus', look);
+    return () => { here = false; clearInterval(timer); window.removeEventListener('focus', look); };
+  }, []);
+  return pads.map((p, i) => html`<div key=${i} class=${cls('su-state', 'su-pad', p.state === 'battery' && p.percent <= 15 && 'caution',
+      (p.state === 'charging' || p.state === 'full') && 'good')}>
+    <span class="su-st">${i ? '' : 'Battery'}</span><span>${p.name}${p.wireless ? ' (wireless)' : ''}: ${padText(p)}</span></div>`);
+}
+
 function BoostCard({ s }) {
   const [view, setView] = useState(null);     // 'game' | 'pad' | 'keys': the open settings window
   const c = s.card;
@@ -216,7 +241,8 @@ function BoostCard({ s }) {
         <${Button} small disabled=${none} onClick=${() => setView('game')}>${GEAR_ICON}Game settings<//>
         <${Button} small disabled=${none} onClick=${() => setView('pad')}>${PAD_ICON}Controllers<//>
         <${Button} small disabled=${none} onClick=${() => setView('keys')}>${KEYS_ICON}Keyboard<//>
-      </div>`}
+      </div>
+      <${PadRows}/>`}
     </div>
     ${view === 'game' && html`<${GameSettings} onClose=${shut}/>`}
     ${view === 'pad' && html`<${Controllers} onClose=${shut}/>`}

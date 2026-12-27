@@ -17,7 +17,7 @@ import time
 
 import nhl24_core as core
 
-from . import builds, configfile, durable, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, patch_ctl, paths, pcinfo, rostercopy, utah_bundle
+from . import builds, configfile, durable, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, padbattery, patch_ctl, paths, pcinfo, rostercopy, utah_bundle
 from .registry import Part
 from .suite_common import SuiteError
 
@@ -63,6 +63,7 @@ class SetupCtl(Part):
     CALLS = {'setup_refresh': 'refresh', 'setup_look': 'look', 'setup_build': 'pick', 'setup_find': 'find',
              'setup_find_set': 'find_set', 'setup_auto': 'auto', 'setup_set': 'set_one', 'setup_settings': 'settings',
              'setup_settings_save': 'settings_save', 'setup_input': 'input', 'setup_input_save': 'input_save',
+             'setup_pads': 'pads',
              'setup_perf': 'set_perf', 'setup_vram_gc': 'set_vram_gc', 'setup_vram': 'setup_vram',
              'setup_download': 'download', 'setup_utah': 'install_utah', 'setup_utah_restore': 'restore_utah',
              'setup_utah_check': 'check_utah',
@@ -464,6 +465,13 @@ class SetupCtl(Part):
             return {'error': str(err), 'changed': isinstance(err, configfile.ChangedError)}
         self._saved(build, ', '.join(f'{k} = {v}' for k, v in (changes or {}).items()))
         return self.settings()
+
+    def pads(self):
+        """The connected controllers and their batteries. A controller that cannot be read is no reason for a message."""
+        try:
+            return padbattery.look()
+        except OSError:
+            return []
 
     def input(self, kind):
         try:
