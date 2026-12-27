@@ -73,18 +73,21 @@ class ChangesCtl(Part):
 
         def look():
             # A .toc file that is open for reading cannot be replaced: no job starts its work while this lock is held.
+            found = None
             with self.ctl.reading:
-                if self.ctl.busy:
-                    self._looking = None
-                    return                      # the page asks again when the job is over
                 try:
+                    if self.ctl.busy:
+                        return                  # the page asks again, now or when the job is over
                     fits = {_name(e) for e in suite_restore.history(root)}
                     why = '' if fits else suite_restore.unfit(root)
                     found = {_name(e): '' if _name(e) in fits else suite_restore.why_not(root, e, why) for e in entries}
-                except (SuiteError, OSError, KeyError, TypeError, ValueError) as err:
+                except Exception as err:        # whatever it is, the page must not stay at "Checking..."
                     found = {_name(e): str(err) or suite_restore.MSG_OTHER for e in entries}
-            self._seen, self._looking = (state, found), None
-            self.ctl.changed('suite_mods')
+                finally:
+                    if found is not None:
+                        self._seen = state, found
+                    self._looking = None
+                    self.ctl.changed('suite_mods')
         threading.Thread(target=look, daemon=True, name='suite-changes').start()
         return None
 

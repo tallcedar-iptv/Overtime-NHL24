@@ -206,3 +206,37 @@ def test_a_package_after_a_half_undone_change_asks_for_the_undo(app, monkeypatch
     undo(app)
     install(app)
     assert app['ctl'].parts['mods'].state['status'] == 'installed'
+
+
+def test_an_old_unfinished_record_does_not_stop_the_undo_from_going_on(app, monkeypatch):     # noqa: F811
+    before = set(os.listdir(back())) if os.path.isdir(back()) else set()
+    real = suite_common.write_atomic
+    seen = []
+
+    def full(path, data, **k):                  # the disk is full right after the snapshot: no game file is touched
+        seen.append(str(path))
+        if len([p for p in seen if 'snapshot.json' in p or 'pending' in p]) >= 3:
+            raise OSError(28, 'No space left on device')
+        return real(path, data, **k)
+    with monkeypatch.context() as m:
+        m.setattr(suite_common, 'write_atomic', full)
+        run(app['ctl'], app['ctl'].parts['suite']._run_centerice_apply, 22, tp.picture(GREEN))
+    assert 'No space' in app['ctl'].status['text']
+    assert fake_mods.tree_hashes(app['root']) == app['stock'] and set(os.listdir(back())) != before
+    assert [b for b in suite_engine.find_backups(app['root'], back())['entries'] if b.get('orphan')]
+    between = two_edits(app)
+    half(app, monkeypatch)
+    assert fake_mods.tree_hashes(app['root']) != between
+    said = undo(app)
+    assert said['tone'] == 'good', said
+    assert fake_mods.tree_hashes(app['root']) == between
+
+
+def test_the_list_never_stays_at_checking(app, monkeypatch):     # noqa: F811
+    logo(app, 22, BLUE)
+    with monkeypatch.context() as m:
+        def broken(*_a, **_k):
+            raise MemoryError
+        m.setattr(suite_restore, 'history', broken)
+        rows = changes(app)
+    assert rows and not rows[0]['can'] and rows[0]['why'] and app['ctl'].parts['changes']._looking is None

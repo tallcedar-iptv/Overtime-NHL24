@@ -1352,8 +1352,8 @@ def undo_last(root, backups_dir, *, facts_fn=None, build_roots=None, processes=N
     entries = list(undo['entries'])
     backups = find_backups(root, backups_dir)
     orphans = [b for b in backups['entries'] if b.get('orphan') and float(b.get('when') or 0.0) >= since]
-    if orphans and entries and matches_after(root, entries[-1])[0]:
-        # The files are as the newest finished change left them. An unfinished one from before it is not on top of them
+    if orphans and entries and (matches_after(root, entries[-1])[0] or half_undone(root, backups_dir, entries[-1])):
+        # The files are as the newest finished change left them, or its undo stopped half way. An unfinished one from before it is not on top of them
         # (fresh files were copied in since, or it lies underneath), and a record nobody can read has nothing to repair.
         orphans = [b for b in orphans if not b.get('damaged')
                    and (float(b.get('when') or 0.0) > float(entries[-1].get('when') or 0.0)
