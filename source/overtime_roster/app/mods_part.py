@@ -13,7 +13,7 @@ import struct
 
 from . import durable, mods_scan, suite_common, suite_legacy
 from . import suite_gen4b as g4
-from .mods_engine import BUFF, SAFETY, Cancelled, _free_space, _gb
+from .mods_engine import BUFF, SAFETY, Cancelled, _free_space, _gb, _replace
 from .mods_pkg import ModsError
 from .mods_scan import _loc, _norm
 from .suite_common import SuiteError
@@ -334,7 +334,7 @@ def _commit(plan, save, say, cancelled):
             with open(temp, 'wb') as f:
                 f.write(data)
             durable.flush(temp)
-            os.replace(temp, path)
+            _replace(temp, path)
         finally:
             if os.path.exists(temp):
                 os.remove(temp)

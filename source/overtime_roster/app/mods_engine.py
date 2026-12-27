@@ -25,6 +25,7 @@ BACKUP_SAFETY = 64 * 1024 * 1024
 NEW_SUFFIX = '.ot24-mod-new'
 RESTORE_SUFFIX = '.ot24-mod-restore'
 STATE_SCHEMA = 1
+RETRIES, RETRY_PAUSE = 5, 0.1       # a file another program reads for a moment cannot be replaced on Windows (settings.py)
 
 IDENTITY_MESSAGE = 'The mod package changed or is no longer there. Pick it again in the Mods tab.'
 MSG_BACKUP_UNREADABLE = 'An Overtime mod backup in this game folder could not be read. It was left alone; nothing was changed.'
@@ -187,12 +188,26 @@ def _copy_file(src, dst, cancelled=None):
             d.write(chunk)
 
 
+def _replace(src, dst):
+    """os.replace, tried again for a moment while Windows says another program has `dst` open (an antivirus, the search
+    indexer, or Overtime's own picture previews reading it), so that moment does not undo a long install."""
+    for attempt in range(RETRIES):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if attempt == RETRIES - 1:
+                raise
+            time.sleep(RETRY_PAUSE)
+
+
 def _write_json_atomic(path, data):
     tmp = path + '.tmp'
     try:
         with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=1)
-        durable.replace(tmp, path)
+        durable.flush(tmp)
+        _replace(tmp, path)
+        durable.flush_dir(os.path.dirname(os.path.abspath(path)))
     except BaseException:
         try:
             if os.path.exists(tmp):
@@ -1012,7 +1027,7 @@ def _restore_entry(root, rec, data_path, hashfn, cancelled=None):
                         _copy_stream(dataf, out, length, cancelled)
             out.truncate(stock_size)
         durable.flush(temp)
-        os.replace(temp, target)
+        _replace(temp, target)
         sha = _call_hash(hashfn, target, cancelled)
         if os.path.getsize(target) != stock_size or sha != stock_sha:
             raise ModsError(f'The restored file did not verify: {rec["path"]}.')
@@ -1231,7 +1246,7 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
                     durable.flush(temp)
                     if is_cancelled():
                         raise Cancelled('Cancelled.')
-                    os.replace(temp, target)
+                    _replace(temp, target)
                     sha = _call_hash(hashfn, target, is_cancelled)
                     if os.path.getsize(target) != mod_size_rec or sha != mod_sha_rec:
                         raise ModsError(f'The installed file did not verify: {entry["path"]}.')
