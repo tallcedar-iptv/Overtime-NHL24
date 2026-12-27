@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.39
+
+### Teams (Suite)
+- **A new Teams page** in Teams & DB. Pick a team and see its logos, center ice, crests, cards and menu pictures together, each
+  with Replace, Export and Restore. The page says when other teams use the same logo or center line.
+- **Team colours** for menus, TV graphics, overlays and the rink, saved together as one change.
+- The database editor is still there, behind the **Database** switch at the top of the page.
+
+### Your changes (Suite, Mods & restore)
+- **Every Suite edit in one list,** with its date and its own **Restore**. Taking one out leaves the others in, also with a mod
+  package installed. When a newer edit covers the same thing, the list says which one to restore first.
+- "Undo last apply" is now called **Undo last change**.
+
+### Fixed
+- **Undo is safe when a game file is in use.** An undo that could not write every file left the game half changed, and Undo then
+  refused for good. Now it puts everything back as it was, or says which button finishes it.
+- The Scorebug page no longer shows a scorebug as "in the game" after it was undone.
+- A database opened in Teams & DB before an Undo or another change can no longer be saved over the newer state.
+- Text fields on several Suite pages were squashed in a small window.
+
+Not checked in the game yet: the Teams page, team colours and restoring a single change.
+
 ## 0.1.37
 
 ### Jerseys (Suite)

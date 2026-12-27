@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.37**. Every version is on the
+Current version: **0.1.39**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -137,7 +137,7 @@ The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center
 
 ![Center Ice page](docs/screenshots/suite-centerice.png)
 
-- **Teams & DB** opens the game's roster databases and loose `.db` files. **Mods & restore** applies and undoes your mod
+- **Teams & DB** shows each team's pictures and colours; its **Database** switch opens the game's roster databases and loose `.db` files. **Mods & restore** applies and undoes your mod
   list. **Package** builds and inspects `.cimspkg` files.
 
 ### About
@@ -240,6 +240,13 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.1.39
+
+- **A Teams page in the Suite:** each team's logos, center ice, crests and menu pictures together, with Replace, Export and
+  Restore, and the team's colours.
+- **Your changes:** every Suite edit in one list, each with its own Restore.
+- **Safer Undo** when a game file is in use.
 
 ## What's new in 0.1.37
 
