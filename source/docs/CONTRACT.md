@@ -465,7 +465,9 @@ The Suite's Tuner page changes gameplay settings of the player's own game. It ne
   fewer than `FEWEST` readable settings is not known, and the page then offers nothing.
 - **Reading** is a job (half a second), done once for each eboot (path, size, time, version) and kept in memory only.
 - **Rows** are asked for with `suite_tuner_list({text, group, changed, offset})`: at most `PAGE` at a time. Names are the game's; the groups
-  are found from words in the names (`tuner.GROUPS`). Nothing says what a setting does.
+  are found from words in the names (`tuner.GROUPS`). `tuner_words.NAMES` gives a plain name, other words and what is known to the settings
+  somebody tried or the game itself describes (group `known`, always first); the page must not claim more of the others. The
+  search also reads the game's code name and category, and `tuner_words.ALSO` adds words of the same meaning.
 - **Changes** are kept in `tuner\<build id>.json` in the app's folder, in the format players share: `{format, game, values: {name: number}}`.
   A number is moved into the setting's range; anything else is refused.
 - **Writing**: `tuner.write_file` -> `tuner_scan.xml` -> `configfile.write` (never while the game runs, a copy of the old file first, never

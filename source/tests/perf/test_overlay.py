@@ -106,7 +106,7 @@ def reading(**kw):
 
 def test_what_is_not_known_says_so():
     s = reading()
-    assert [c[1] for c in panel.compact_cells(s)] == ['n/a'] * 4
+    assert [c[1] for c in panel.compact_cells(s)] == ['n/a'] * 5
     assert all(r[1] == 'n/a' for r in panel.rows(s) if r)
 
 
@@ -118,7 +118,7 @@ def test_zero_is_a_figure():
 
 def test_the_strip_shows_spill_only_when_there_is_some():
     full = dict(vram_used=7.9 * GB, vram_total=8 * GB, game_shared=2 * GB)
-    assert len(panel.compact_cells(reading(**full, lately={'shared': 0}))) == 4
+    assert len(panel.compact_cells(reading(**full, lately={'shared': 0}))) == 5
     cells = panel.compact_cells(reading(**full, lately={'shared': 1.5 * GB}))
     assert cells[-1] == ('SPILL', '2.0 GB', 2)
 

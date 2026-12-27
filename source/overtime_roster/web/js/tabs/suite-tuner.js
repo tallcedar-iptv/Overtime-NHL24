@@ -64,6 +64,7 @@ function Row({ row, onSet, onReset }) {
     <div class="cm-tunename">
       <b>${row.words}</b>
       <i>${named && `${row.name} · `}Game: ${own}${row.kind !== 'bool' && ` · range ${row.lo} to ${row.hi}`}${row.waiting && html` · <span class="wait">not applied yet</span>`}</i>
+      ${row.about && html`<i class="cm-tuneabout">${row.about}</i>`}
     </div>
     ${row.kind === 'bool'
       ? html`<${Toggle} on=${!!row.value} label=${row.words} onChange=${(on) => onSet(row.key, on)}/>`
@@ -80,7 +81,7 @@ function Search({ text, onText }) {
   if (!box.current) box.current = echo({ text, show: setShown, send: (t) => tell.current(t), delay: 150 });
   useEffect(() => { box.current.python(text); }, [text]);
   useEffect(() => () => box.current.stop(), []);
-  return html`<input class="field" value=${shown} placeholder="Search the settings: puck pickup, goalie speed..." spellcheck="false"
+  return html`<input class="field" value=${shown} placeholder="Search in your own words: stick reach, tired goalies..." spellcheck="false"
     aria-label="Search the settings" onInput=${(e) => box.current.type(e.target.value)}
     onKeyDown=${(e) => {
       if (e.key === 'Enter') box.current.flush();
@@ -133,8 +134,8 @@ function Settings({ u, busy }) {
 
   return html`<${Card} title="Tuner" aside=${`${num(u.total)} settings · game ${u.version}`}>
     <div class="card-body cm-tunebody">
-      <div class="cm-note">New, and not checked in the game yet. Press Apply, then start the game: that is when your changes take effect. Your
-        game files are never changed. The names are the game's own. Some of these settings are the game makers' own test switches: if the game
+      <div class="cm-note">Press Apply, then start the game: that is when your changes take effect. Your game files are never changed.
+        <b> Best known</b> has the settings with a plain name; the others have the game's own names. Some of these settings are the game makers' own test switches: if the game
         acts up, press Reset all.</div>
       ${u.stale && html`<div class="cm-problem" role="status">${u.stale}</div>`}
       <div class="cm-findrow">

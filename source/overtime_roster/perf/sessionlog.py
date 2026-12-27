@@ -9,6 +9,8 @@ import statistics
 KEEP = 10
 MAX_BYTES = 2 << 20
 EVERY = 5.0                         # seconds a row covers
+SETTLE = 180                        # seconds of loading at the start, left out of the lows and freezes
+FREEZE = 400                        # ms; a single frame this long is seen as a freeze
 MB, GB = 1 << 20, 1 << 30
 
 NAME = re.compile(r'session-\d{8}-\d{6}-[a-z0-9.-]+\.csv')
@@ -171,11 +173,11 @@ def _before(rows, at, seconds):
 
 
 def summarise(path):
-    """What happened in a session: {text, minutes, typical_fps, drops: [{at, time, seconds, fps, ram, vram, shared_mb,
+    """What happened in a session: {text, minutes, typical_fps, low1, freezes: [{time, ms}], drops: [{at, time, seconds, fps, ram, vram, shared_mb,
     shared_grew_mb}], cause}. `text` is for the player. A drop: at least 10 seconds under 80% of the session's usual
     FPS; its figures are the lowest FPS and the highest memory of that time. `cause` is the state that held in most of the slow time and much less in the rest, or None."""
     rows = read(path)
-    out = {'path': path, 'minutes': 0, 'typical_fps': None, 'drops': [], 'cause': None}
+    out = {'path': path, 'minutes': 0, 'typical_fps': None, 'low1': None, 'freezes': [], 'drops': [], 'cause': None}
     if len(rows) < 2:
         return dict(out, text='This session was too short to say anything.')
     step = max(1.0, _median(b['t_s'] - a['t_s'] for a, b in zip(rows, rows[1:])))
@@ -212,6 +214,18 @@ def summarise(path):
         text.append('FPS was not recorded in this session.')
     else:
         text.append(f'FPS was usually {typical:.0f}.')
+        play = [r for r in rows if r['t_s'] >= rows[0]['t_s'] + SETTLE]
+        lows = [r for r in play if r['low1_fps'] is not None]
+        if lows:
+            least = min(lows, key=lambda r: r['low1_fps'])
+            out['low1'] = _median(r['low1_fps'] for r in lows)
+            text.append(f'1% lows were usually {out["low1"]:.0f} FPS, and {least["low1_fps"]:.0f} at the lowest ({least["time"][11:16]}).')
+        out['freezes'] = [{'time': r['time'][11:16], 'ms': r['worst_ms']} for r in play if (r['worst_ms'] or 0) >= FREEZE]
+        if out['freezes']:
+            count, longest = len(out['freezes']), sorted(out['freezes'], key=lambda x: -x['ms'])[:5]
+            text.append(f'The picture froze {count} time{"s" if count > 1 else ""} for {FREEZE / 1000:.1f} s or more'
+                        f'{"; the longest" if count > len(longest) else ""}: '
+                        + ', '.join(f'{x["ms"] / 1000:.1f} s at {x["time"]}' for x in longest) + '.')
         if not out['drops']:
             text.append('It never stayed low for 10 seconds or more.')
         else:

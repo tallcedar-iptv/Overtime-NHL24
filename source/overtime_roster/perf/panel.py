@@ -48,6 +48,7 @@ def compact_cells(s):
     """[(label, value, level)] of the strip."""
     levels = s['levels']
     cells = [('FPS', num(s['fps']), levels.get('fps', 0)),
+             ('1% LOW', num(s['low1']), levels.get('low1', 0)),
              ('GPU', num(s['gpu'], '{:.0f}%'), levels.get('gpu', 0)),
              ('VRAM', num(share(s['vram_used'], s['vram_total']), '{:.0f}%'), levels.get('vram', 0)),
              ('RAM', num(share(s['ram_used'], s['ram_total']), '{:.0f}%'), levels.get('ram', 0))]

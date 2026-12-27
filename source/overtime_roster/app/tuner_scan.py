@@ -1,7 +1,8 @@
 """Read the game's own tuning settings out of the player's eboot.bin. Reads only; no game data is kept in this repository.
 
 Every setting is a record that start-up code fills in. For each one that code stores, relative to the record:
-  +0x10, +0x18  its name          +0x20  its kind (1 yes/no, 2 whole number, 4 number, 12 number kept elsewhere)
+  +0x08  its category, +0x10  its name in the code, +0x18  its description (or the name again)
+  +0x20  its kind (1 yes/no, 2 whole number, 4 number, 12 number kept elsewhere)
   +0x38  value, then smallest     +0x40  largest          (kind 12: +0x40 where the value is, +0x48 smallest and largest)
 The values are read from the instructions that fill the record, so they are the ones the game starts with.
 """
@@ -20,6 +21,7 @@ KINDS = {BOOL: 'bool', INT: 'int', FLOAT: 'float', REF: 'ref'}
 BASE = 0x400000        # a patch line counts addresses from here
 PAGE = 0x4000
 WINDOW = 330           # the code of one record is shorter than this
+AROUND = (-40, 120)    # the other two texts are stored this close: up to 40 bytes after, 120 before
 F32_MAX = 3.4028234663852886e38
 
 
@@ -37,6 +39,8 @@ class Setting:
     hi: float
     at: int            # where a change is written: the load instruction (float) or the value itself
     old: bytes         # the bytes there now
+    code: str = ''     # its name in the game's code, when `name` is a description
+    path: str = ''     # the game's own category: 'AI/Pickups/AcquireTuning'
 
 
 @dataclasses.dataclass(frozen=True)
@@ -115,13 +119,10 @@ _STORE = re.compile(rb'\xc5[\xf8\xfb\x78\x7b][\x13\x11][\x05\x0d\x15\x1d\x25\x2d
 _LOAD = re.compile(rb'\xc5[\xfa\xfb\x7a\x7b]\x10[\x05\x0d\x15\x1d\x25\x2d\x35\x3d]', re.S)
 
 
-def _name(image, code, at, record):
-    for back in range(7, 60):
-        j = at - back
-        if j < 0:
-            return None
-        if code[j] in (0x48, 0x4c) and code[j + 1] == 0x89 and code[j + 2] & 0xc7 == 5 \
-                and _target(code, j, 7) == record + 0x18:
+def _pointer(image, code, at, where, near):
+    """The text whose address the code around `at` stores at `where`. near: how far from `at` the store may be, before and after."""
+    for j in range(at - near[0], max(at - near[1], -1), -1):
+        if code[j] in (0x48, 0x4c) and code[j + 1] == 0x89 and code[j + 2] & 0xc7 == 5 and _target(code, j, 7) == where:
             reg = (code[j + 2] >> 3 & 7) | (code[j] >> 2 & 1) << 3
             for k in range(j - 1, max(j - 400, -1), -1):
                 if code[k] in (0x48, 0x4c) and code[k + 1] == 0x8d and code[k + 2] & 0xc7 == 5 \
@@ -129,6 +130,10 @@ def _name(image, code, at, record):
                     return image.text(_target(code, k, 7))
             return None
     return None
+
+
+def _name(image, code, at, record):
+    return _pointer(image, code, at, record + 0x18, (7, 60))
 
 
 def _register(code, at):
@@ -225,7 +230,9 @@ def scan(data, progress=None):
             continue
         used[name] = used.get(name, 0) + 1
         key = name if used[name] == 1 else f'{name} #{used[name]}'
-        found.append(Setting(key, name, KINDS[kind], value, lo, hi, place, bytes(old)))
+        inner = _pointer(image, code, at, record + 0x10, AROUND)
+        path = _pointer(image, code, at, record + 0x08, AROUND)
+        found.append(Setting(key, name, KINDS[kind], value, lo, hi, place, bytes(old), '' if inner in (None, name) else inner, path or ''))
         if progress and not len(found) % 2000:
             progress(at / size)
     places = {}

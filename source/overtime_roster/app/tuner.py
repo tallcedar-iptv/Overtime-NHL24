@@ -15,7 +15,7 @@ import re
 import struct
 import threading
 
-from . import builds, configfile, paths, settings, tuner_scan
+from . import builds, configfile, paths, settings, tuner_scan, tuner_words
 from .controller import Busy
 from .tuner_scan import TunerError
 
@@ -64,6 +64,7 @@ ORDER = ('skating', 'shooting', 'passing', 'deking', 'puck', 'checking', 'boards
          'fights', 'physics', 'show', 'feedback', 'other')
 _NAMES = {**{g[0]: g[1] for g in GROUPS}, 'other': 'Other'}
 LABELS = {ident: _NAMES[ident] for ident in ORDER}
+KNOWN = 'known'             # the group of the settings with a plain name (tuner_words.py); they are in their own group too
 _WORDS = {ident: {w for w in words.split() if ':' not in w} for ident, _label, words in GROUPS}
 _PAIRS = {ident: [set(w.split(':')) for w in words.split() if ':' in w] for ident, _label, words in GROUPS}
 
@@ -84,9 +85,11 @@ class Place:
 @dataclasses.dataclass(frozen=True)
 class Entry:
     setting: object
-    words: str          # the game's name with its words apart
+    words: str          # a plain name, or the game's name with its words apart
     find: str
     group: str
+    about: str = ''     # what is known of it
+    known: bool = False
 
 
 def words_of(name):
@@ -163,8 +166,11 @@ def read(place, progress=None):
         raise TunerError(MSG_UNKNOWN)
     entries = []
     for s in catalog.settings:
+        code = s.code or s.name
+        plain, other, about = tuner_words.NAMES.get(code, ('', '', ''))
         words = words_of(s.name)
-        entries.append(Entry(s, words, f'{s.key} {words}'.lower(), group_of(s.name)))
+        find = ' '.join((s.key, words, code, words_of(code), s.path.replace('/', ' '), plain, other)).lower()
+        entries.append(Entry(s, plain or words, find, group_of(s.name), about, bool(plain)))
     return catalog, tuple(entries)
 
 
@@ -343,22 +349,24 @@ class Tuner:
     def _row(self, entry):
         s = entry.setting
         value = self.draft.get(s.key, s.value)
-        return {'key': s.key, 'name': s.key, 'words': entry.words, 'kind': {'ref': 'float'}.get(s.kind, s.kind),
+        return {'key': s.key, 'name': s.code or s.key, 'words': entry.words, 'about': entry.about, 'kind': {'ref': 'float'}.get(s.kind, s.kind),
                 'value': short(value), 'game': short(s.value), 'lo': short(s.lo), 'hi': short(s.hi), 'changed': s.key in self.draft, 'waiting': value != self.applied.get(s.key, s.value)}
 
     def rows(self, filters=None):
         """One page of the settings that fit {text, group, changed, offset}, and how many fit in each group."""
         f = filters if isinstance(filters, dict) else {}
-        words = str(f.get('text') or '')[:200].lower().split()
+        words = [tuner_words.spelled(w) for w in str(f.get('text') or '')[:200].lower().split()]
         group = str(f.get('group') or '')
         with self.lock:
             if self.state != 'ready':
                 return {'error': MSG_CLOSED}
-            fit = [e for e in self.entries if (not f.get('changed') or e.setting.key in self.draft) and all(w in e.find for w in words)]
+            fit = [e for e in self.entries if (not f.get('changed') or e.setting.key in self.draft) and all(any(t in e.find for t in w) for w in words)]
             counts = {}
             for e in fit:
                 counts[e.group] = counts.get(e.group, 0) + 1
-            shown = [e for e in fit if e.group == group] if group else fit
+            fit.sort(key=lambda e: not e.known)         # the ones with a plain name first, each part in the game's order
+            counts[KNOWN] = sum(e.known for e in fit)
+            shown = [e for e in fit if e.known] if group == KNOWN else [e for e in fit if e.group == group] if group else fit
             try:
                 offset = max(0, int(f.get('offset') or 0))
             except (TypeError, ValueError, OverflowError):
@@ -366,7 +374,7 @@ class Tuner:
             offset = min(offset, max(0, len(shown) - 1)) // PAGE * PAGE
             return {'gen': self.gen, 'total': len(shown), 'offset': offset, 'limit': PAGE,
                     'rows': [self._row(e) for e in shown[offset:offset + PAGE]],
-                    'groups': [{'id': i, 'label': label, 'count': counts.get(i, 0)} for i, label in LABELS.items()], 'all': len(fit)}
+                    'groups': [{'id': i, 'label': label, 'count': counts.get(i, 0)} for i, label in ((KNOWN, 'Best known'), *LABELS.items())], 'all': len(fit)}
 
     # --- changing ------------------------------------------------------------------------------------------------------------
     def _no(self, text, tone='bad'):
