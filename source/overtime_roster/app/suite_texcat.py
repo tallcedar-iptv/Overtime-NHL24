@@ -256,6 +256,11 @@ _NOT_TEAMS = frozenset(('common', 'template', 'template_animated', 'shared', 'te
                         'mascots_east', 'mascots_west', 'spengler'))
 
 
+def nhl_folders(team):
+    """The names the game's files use for an NHL team's folder, the usual one first."""
+    return _NHL[team][2] if team in _NHL else ()
+
+
 def team_label(team):
     """The team list's name for an id, or ''."""
     if team in _NHL:
