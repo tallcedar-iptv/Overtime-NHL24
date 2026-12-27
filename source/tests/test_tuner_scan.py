@@ -22,10 +22,15 @@ class Program:
     def rip(self, op, target, tail=b''):
         self.code += op + struct.pack('<i', target - (len(self.code) + len(op) + 4 + len(tail))) + tail
 
-    def add(self, name, kind, value, lo=0.0, hi=1.0, wide=False):
+    def add(self, name, kind, value, lo=0.0, hi=1.0, wide=False, about='', path=''):
         r, self.record = self.record, self.record + 0x58
         self.rip(b'\x48\x8d\x0d', self.const(name.encode() + b'\0'))
         self.rip(b'\x48\x89\x0d', r + 0x10)
+        if path:
+            self.rip(b'\x48\x8d\x15', self.const(path.encode() + b'\0'))
+            self.rip(b'\x48\x89\x15', r + 0x08)
+        if about:
+            self.rip(b'\x48\x8d\x0d', self.const(about.encode() + b'\0'))
         self.rip(b'\x48\x89\x0d', r + 0x18)
         self.rip(b'\xc7\x05', r + 0x20, struct.pack('<I', kind))
         place = None
@@ -142,3 +147,12 @@ def test_the_same_name_twice_stays_apart(game):
 def test_another_file_is_refused(data):
     with pytest.raises(T.TunerError):
         T.scan(data)
+
+
+def test_a_description_does_not_hide_the_code_name():
+    p = Program()
+    p.add('gPickupStickRadius', T.FLOAT, 0.75, 0.0, 5.0, about='Normal stick pickup radius (FEET)', path='AI/Pickups/AcquireTuning')
+    p.add('gPuckFrames', T.INT, 2, 0, 50)
+    a, b = T.scan(p.build()).settings
+    assert (a.key, a.code, a.path) == ('Normal stick pickup radius (FEET)', 'gPickupStickRadius', 'AI/Pickups/AcquireTuning')
+    assert (b.key, b.code, b.path) == ('gPuckFrames', '', '')

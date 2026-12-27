@@ -181,7 +181,7 @@ def test_the_list_shows_names_values_ranges_and_groups(page):
     _ctl, api = page
     r = api.suite_tuner_list({})
     assert [x['key'] for x in r['rows']] == ['gSkateSpeedNarrow', 'gGoalieSaveWide', 'gPuckFrames', 'gCF_Switch', 'Shot Power - Slap']
-    assert r['rows'][1] == {'key': 'gGoalieSaveWide', 'name': 'gGoalieSaveWide', 'words': 'Goalie Save Wide', 'kind': 'float', 'value': 0.8,
+    assert r['rows'][1] == {'key': 'gGoalieSaveWide', 'name': 'gGoalieSaveWide', 'words': 'Goalie Save Wide', 'about': '', 'kind': 'float', 'value': 0.8,
                             'game': 0.8, 'lo': -1.0, 'hi': 90.0, 'changed': False, 'waiting': False}
     assert {g['id'] for g in r['groups'] if g['count']} == {'skating', 'goalies', 'puck', 'feedback', 'shooting'}
     assert [x['key'] for x in api.suite_tuner_list({'group': 'goalies'})['rows']] == ['gGoalieSaveWide']
@@ -195,6 +195,32 @@ def test_a_page_of_rows_never_holds_more_than_its_size(page, monkeypatch):
     monkeypatch.setattr(tuner, 'PAGE', 2)
     _ctl, api = page
     assert [len(api.suite_tuner_list({'offset': n, 'limit': 9999})['rows']) for n in (0, 2, 4)] == [2, 2, 1]
+
+
+def test_settings_have_plain_names_and_are_found_by_other_words(build):
+    p = Program()
+    p.add('gPuckFrames', T.INT, 2, 0, 50)
+    p.add('gPickupStickRadius', T.FLOAT, 0.75, 0.0, 5.0)
+    p.add('gGoalieMaxChallengeFeetAggressiveGoalie', T.FLOAT, 8.25, 0.0, 100.0)
+    (build / 'game-UPDATE' / 'eboot.bin').write_bytes(p.build())
+    ctl, api = app()
+    api.suite_tuner_open()
+    jobwait.settle(ctl)
+
+    def keys(**ask):
+        return [x['key'] for x in api.suite_tuner_list(ask)['rows']]
+    first = api.suite_tuner_list({})['rows'][0]
+    assert first['words'] == 'Stick reach for a loose puck' and first['name'] == 'gPickupStickRadius' and 'feet' in first['about']
+    assert keys()[-1] == 'gPuckFrames'                    # no plain name: after the others
+    assert keys(text='stick reach') == keys(text='gPickupStickRadius') == ['gPickupStickRadius']
+    assert keys(text='goaltenders depth') == ['gGoalieMaxChallengeFeetAggressiveGoalie']
+    assert len(keys(group='known')) == 2
+
+
+def test_every_plain_name_is_its_own():
+    from overtime_roster.app.tuner_words import ALSO, NAMES, spelled
+    assert len({n for n, _other, _about in NAMES.values()}) == len(NAMES)
+    assert all(k == k.lower() and ' ' not in k for k in ALSO) and 'goalie' in spelled('goalies') and spelled('puck') == ('puck',)
 
 
 def test_words_and_groups():

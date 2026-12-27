@@ -48,6 +48,29 @@ def test_the_scorebug_starts_hidden_and_the_teams_show_it(style):
     assert all(new[name] == old[name] for name in old if name not in changed) and set(new) == set(old)
 
 
+def test_the_prime_circle_draws_its_power_play_again_after_the_turn():
+    old, new = _class(_movie('prime')), _class(hold.redraw(_movie('prime')))
+    assert {name for name in old if new[name] != old[name]} == {'flipMid', 'runAction'} and set(new) == set(old)
+    at = next(i for i, (a, b) in enumerate(zip(old['flipMid'], new['flipMid'])) if a != b)
+    assert old['flipMid'][at] == (hold.PUSHNULL, None) and new['flipMid'][at][0] == hold.PUSHSTRING
+    assert old['flipMid'][at + 1:] == new['flipMid'][at + 1:]
+    action = new['flipMid'][at]
+    more = new['runAction'][len(old['runAction']) - 1:-1]
+    assert new['runAction'][:len(old['runAction']) - 1] == old['runAction'][:-1]
+    assert more[:3] == [(hold.GETLOCAL_1, None), action, (hold.IFNE, None)]
+    calls = [op for op, _n in more]
+    assert calls[-2:] == [hold.FINDPROPSTRICT, hold.CALLPROPVOID] and calls.count(hold.IFFALSE) == 1
+    label = [x for x in more if x == (hold.GETLEX, '_ppLabel')]
+    assert len(label) == 3                              # the old one hidden, the new one placed and shown
+
+
+def test_every_version_of_a_movie_is_known_and_the_other_style_has_no_circle():
+    first, held, both = hold.versions(_movie('prime'))
+    assert len({sb.fingerprint(m) for m in (first, held, both)}) == 3
+    assert hold.versions(both) == (both, both, both) and hold.redraw(first) != first
+    assert hold.redraw(_movie('espn')) == _movie('espn')
+
+
 @pytest.mark.parametrize('style', STYLES)
 def test_a_movie_is_changed_once_and_keeps_its_settings(style):
     movie = sb.write_settings(_movie(style), 'x=200;cClock=0x112233')

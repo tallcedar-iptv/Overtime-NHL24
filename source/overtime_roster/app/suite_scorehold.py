@@ -1,9 +1,14 @@
-"""Keeps a scorebug style movie out of sight until the game has sent the teams.
+"""Two small repairs of a scorebug style movie: it stays out of sight until the game has sent the teams, and the power play
+in the Prime circle is drawn again once the circle has turned.
 
 The style movies start with the names AWAY and HOME and two default colours, and the game shows the scorebug before it sends
 the real ones, so the player saw a wrong scorebug until the first draw. `hold` adds a few instructions to the movie's own
 ScoreClock class: its outer layer starts hidden and is shown by the first team colours, team name or practice text. A movie
-that does not look as expected is given back unchanged, and one that has the change already is left alone."""
+that does not look as expected is given back unchanged, and one that has the change already is left alone.
+
+The Prime circle turns to show a power play. Its label and time are placed while that side is still out of sight, and the game
+then draws both about a line too high, until the penalty clock moves. `redraw` makes a new label and draws the time again when
+the turn ends, with the movie's own instructions for both."""
 import struct
 import zlib
 
@@ -19,6 +24,7 @@ _OPERANDS = {**{op: 'u' for op in _U}, **{op: 'uu' for op in (0x32, 0x43, 0x44, 
              **{op: 'j' for op in range(0x0c, 0x1b)}, 0x24: 'b', 0xef: 'bubu'}
 LOOKUPSWITCH, PUSHNULL, PUSHTRUE, PUSHFALSE, RETURNVOID, GETLEX, SETPROPERTY, GETPROPERTY, IFEQ, IFNE, GETLOCAL_1 = (
     0x1b, 0x20, 0x26, 0x27, 0x47, 0x60, 0x61, 0x66, 0x13, 0x14, 0xd1)
+PUSHSTRING, IFFALSE, FINDPROPSTRICT, FINDPROPERTY, CALLPROPERTY, CALLPROPVOID = 0x2c, 0x12, 0x5d, 0x5e, 0x46, 0x4f
 
 
 class _Unexpected(Exception):
@@ -235,7 +241,69 @@ def _change(abc):
     return bytes(out)
 
 
-def _hold_body(body):
+def _pool(abc):
+    r = _Reader(abc, 4)
+    for _ in range(2):
+        r.many(max(0, r.u30() - 1))
+    doubles = r.u30()
+    r.at += 8 * max(0, doubles - 1)
+    return _strings(r)
+
+
+def _redraw(abc):
+    """flipMid's last tween ends with the action "drawPP"; runAction then runs the instructions buildPuck makes the label with and
+    those updatePowerplayTime draws the time with."""
+    names, methods, bodies = _parse(abc)
+    if not all(name in methods for name in ('flipMid', 'runAction', 'buildPuck', 'updatePowerplayTime')):
+        raise _Unexpected('methods')
+    action = _pool(abc).index('drawPP')
+
+    def part(name):
+        body = bodies[methods[name]]
+        return body, [(at, op, names[n] if op in (GETLEX, SETPROPERTY, FINDPROPSTRICT, FINDPROPERTY, CALLPROPERTY, CALLPROPVOID) else n)
+                      for at, op, n in _code(abc, body)]
+    flip, code = part('flipMid')
+    if (PUSHSTRING, action) in [(op, n) for _at, op, n in code]:
+        return None                                      # it has the change
+    at = [a[0] for a, b in zip(code, code[1:]) if a[1] == PUSHNULL and b[1:] == (GETLEX, 'EASE_OUT')]
+    if len(at) != 1:
+        raise _Unexpected('flipMid')
+
+    time, code = part('updatePowerplayTime')
+    want = [(FINDPROPSTRICT, 'isPowerPlay'), (CALLPROPERTY, 'isPowerPlay'), (IFFALSE, None), (FINDPROPSTRICT, 'drawPP'),
+            (CALLPROPVOID, 'drawPP'), (RETURNVOID, None)]
+    if [x[1:] for x in code[-6:]] != want:
+        raise _Unexpected('updatePowerplayTime')
+    ask, draw = abc[time[1] + code[-6][0]:time[1] + code[-4][0]], abc[time[1] + code[-3][0]:time[2] - 1]
+
+    puck, code = part('buildPuck')
+    first = [i for i, x in enumerate(code) if x[1:] == (FINDPROPERTY, '_ppLabel')]
+    last = [i for i, x in enumerate(code) if x[1:] == (GETLEX, '_ppLabel')]
+    if len(first) != 1 or len(last) != 2 or code[last[1] - 1][1:] != (GETLEX, '_facePP') or code[last[1] + 1][1:] != (CALLPROPVOID, 'addChild'):
+        raise _Unexpected('buildPuck')
+    label = abc[puck[1] + code[first[0]][0]:puck[1] + code[last[1] + 2][0]]
+    get = abc[puck[1] + code[last[1]][0]:puck[1] + code[last[1] + 1][0]]
+    show = next(abc[puck[1] + b[0]:puck[1] + c[0]] for a, b, c in zip(code, code[1:], code[2:])
+                if a[1] == PUSHFALSE and b[1:] == (SETPROPERTY, 'visible'))
+
+    def jump(op, over):
+        return bytes([op]) + len(over).to_bytes(3, 'little') + over
+    todo = ask + jump(IFFALSE, get + bytes([PUSHFALSE]) + show + label + draw)       # the old label goes out of sight
+    run, code = part('runAction')
+    deep = run[0] - 4                                    # its stack size; the three sizes after it take a byte each here
+    if code[-1][1] != RETURNVOID or run[4] or flip[4] or puck[3] > 127 or max(abc[deep:run[0]]) > 127 or abc[deep] != run[3]:
+        raise _Unexpected('runAction')
+    key = bytes([PUSHSTRING]) + _u30(action)
+    out = bytearray(abc)
+    out[deep] = max(run[3], puck[3])
+    for (length_at, code_at, code_end, _stack, _caught), at, gone, new in sorted((
+            (flip, flip[1] + at[0], 1, key), (run, run[2] - 1, 0, bytes([GETLOCAL_1]) + key + jump(IFNE, todo))), key=lambda x: -x[1]):
+        out[at:at + gone] = new
+        out[length_at:code_at] = _u30(code_end - code_at + len(new) - gone)
+    return bytes(out)
+
+
+def _hold_body(body, change=None):
     r = _Reader(body)
     at = (5 + (body[0] >> 3) * 4 + 7) // 8 + 4
     while at + 2 <= len(body):
@@ -246,7 +314,7 @@ def _hold_body(body):
             data += 4
         if head >> 6 == DO_ABC:
             r.at = body.index(0, data + 4) + 1
-            changed = _change(body[r.at:data + size])
+            changed = (change or _change)(body[r.at:data + size])
             if changed is None:
                 return None
             new = body[data:r.at] + changed
@@ -257,13 +325,23 @@ def _hold_body(body):
     raise _Unexpected('no code')
 
 
-def hold(movie):
+def redraw(movie):
+    return hold(movie, _redraw)
+
+
+def versions(movie):
+    """The movie as each Overtime wrote it: as it is, held (0.1.35), and with both repairs, which is how it is written now."""
+    held = hold(movie)
+    return movie, held, redraw(held)
+
+
+def hold(movie, change=None):
     """The movie with the change, or the same bytes when it has it already or is not one of the known kind."""
     from .suite_scorebug import unpack_movie
     from .suite_common import SuiteError
     try:
         header, body = unpack_movie(movie)
-        new = _hold_body(body)
+        new = _hold_body(body, change)
     except (SuiteError, _Unexpected, IndexError, KeyError, ValueError, struct.error):
         return movie
     if new is None:

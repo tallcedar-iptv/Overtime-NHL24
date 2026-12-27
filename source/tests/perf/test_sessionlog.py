@@ -113,6 +113,19 @@ def test_without_fps(tmp_path):
     assert got['typical_fps'] is None and 'FPS was not recorded' in got['text']
 
 
+def test_one_percent_lows_and_freezes(tmp_path):
+    made = [reading(t) for t in range(0, 900)]
+    made[20]['new'] = [900.0]                           # while loading: left out
+    made[600]['new'] = [1833.0]
+    for s in made:
+        s['low1'] = 31.0 if s is made[700] or s is made[704] else 52.0
+    for s in made[700:705]:
+        s['low1'] = 31.0
+    got = summarise(record(tmp_path, made))
+    assert got['low1'] == 52 and [round(x['ms']) for x in got['freezes']] == [1833]
+    assert '1% lows were usually 52 FPS, and 31 at the lowest' in got['text'] and 'froze 1 time for 0.4 s or more: 1.8 s at' in got['text']
+
+
 def test_a_log_cut_short(tmp_path):
     path = record(tmp_path, [reading(t) for t in range(0, 100)])
     with open(path, 'rb+') as f:
