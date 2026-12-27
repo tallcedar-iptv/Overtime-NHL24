@@ -8417,7 +8417,7 @@ index 7cac76f1..ca0e8d27 100644
 +
  </Patch>
 diff --git a/launcher/Launcher.cs b/launcher/Launcher.cs
-index 4f1f77ae..dd78d439 100644
+index 4f1f77ae..ac385f9f 100644
 --- a/launcher/Launcher.cs
 +++ b/launcher/Launcher.cs
 @@ -63,12 +63,41 @@ namespace NhlPort
@@ -8493,7 +8493,7 @@ index 4f1f77ae..dd78d439 100644
      public class LauncherForm : Form
      {
 -        const string FallbackVersion = "0.9.5";
-+        const string FallbackVersion = "1.1.3";
++        const string FallbackVersion = "1.1.4";
          string PortVersion = FallbackVersion; // taken from the version resource of nhl24.exe when present
          const string DefaultTitleId = "CUSA37933";
          static readonly string[] SupportedTitleIds = { "CUSA37933", "CUSA37934" };
@@ -9846,7 +9846,7 @@ index ec0b346d..d67b8c5a 100644
  
  void AddPatchToQueue(const patchInfo& patchToAdd) {
 diff --git a/src/common/port_version.h b/src/common/port_version.h
-index 2980f003..8f32233b 100644
+index 2980f003..6a5bb7d8 100644
 --- a/src/common/port_version.h
 +++ b/src/common/port_version.h
 @@ -4,8 +4,10 @@
@@ -9861,8 +9861,8 @@ index 2980f003..8f32233b 100644
 +// Must stay numeric X.Y.Z[a-z]* (CMakeLists.txt regex parses this line for the version resource).
 +#define NHLPORT_VERSION_MAJOR 1
 +#define NHLPORT_VERSION_MINOR 1
-+#define NHLPORT_VERSION_PATCH 3
-+#define NHLPORT_VERSION "1.1.3"
++#define NHLPORT_VERSION_PATCH 4
++#define NHLPORT_VERSION "1.1.4"
  #define NHLPORT_TITLE "NHL24 PC v" NHLPORT_VERSION
 diff --git a/src/common/thread.cpp b/src/common/thread.cpp
 index b6d0942b..433f02c9 100644
@@ -11305,7 +11305,7 @@ index f824b277..df448cff 100644
      auto guest_eboot_path = "/app0/" + eboot_name.generic_string();
  
 diff --git a/src/input/controller.cpp b/src/input/controller.cpp
-index f68b7250..beaa9672 100644
+index f68b7250..712d7fc9 100644
 --- a/src/input/controller.cpp
 +++ b/src/input/controller.cpp
 @@ -155,7 +155,9 @@ void GameController::SetTouchpadState(int touch_index, bool touch_down, float x,
@@ -11339,7 +11339,7 @@ index f68b7250..beaa9672 100644
      if (override_colour.has_value()) {
          if (m_sdl_gamepad) {
              SDL_SetGamepadLED(m_sdl_gamepad, override_colour->r, override_colour->g,
-@@ -238,13 +253,72 @@ Colour GameController::GetLightBarRGB() {
+@@ -238,13 +253,81 @@ Colour GameController::GetLightBarRGB() {
  }
  
  void GameController::PollLightColour() {
@@ -11371,10 +11371,8 @@ index f68b7250..beaa9672 100644
 +}
 +
 +void GameController::PollBattery() {
-+    static constexpr u64 IntervalMs = 10'000;
-+    if (!m_follows_battery) {
-+        return;
-+    }
++    // Longer than the 5 s in which SDL drops a colour it has just sent.
++    static constexpr u64 IntervalMs = 6'000;
 +    const u64 now = SDL_GetTicks();
 +    if (now < m_battery_read_ms + IntervalMs) {
 +        return;
@@ -11382,8 +11380,19 @@ index f68b7250..beaa9672 100644
 +    m_battery_read_ms = now;
 +    // Gamepads are opened and closed on the main thread, so the handle is only safe to use there.
 +    SDL_RunOnMainThread(
-+        [](void* userdata) { static_cast<GameController*>(userdata)->UpdateBatteryLight(false); },
++        [](void* userdata) { static_cast<GameController*>(userdata)->RefreshLight(); },
 +        this, false);
++}
++
++void GameController::RefreshLight() {
++    // A controller that was switched off and on again falls back to its own colour a moment after it
++    // connects, so the chosen colour is sent again and not only when it changes.
++    if (m_follows_battery) {
++        UpdateBatteryLight(true);
++    } else if (override_colour && m_sdl_gamepad != nullptr) {
++        SDL_SetGamepadLED(m_sdl_gamepad, override_colour->r, override_colour->g,
++                          override_colour->b);
++    }
 +}
 +
 +void GameController::UpdateBatteryLight(bool force) {
@@ -11413,7 +11422,7 @@ index f68b7250..beaa9672 100644
          if (!u || !c->m_sdl_gamepad) {
              continue;
 diff --git a/src/input/controller.h b/src/input/controller.h
-index 0ea5e09b..3e278e2b 100644
+index 0ea5e09b..7150711f 100644
 --- a/src/input/controller.h
 +++ b/src/input/controller.h
 @@ -4,6 +4,7 @@
@@ -11452,12 +11461,13 @@ index 0ea5e09b..3e278e2b 100644
      bool SetVibration(u8 smallMotor, u8 largeMotor);
      void SetTouchpadState(int touchIndex, bool touchDown, float x, float y);
  
-@@ -116,13 +131,23 @@ private:
+@@ -116,13 +131,24 @@ private:
      // m_state_mutex must be held by the caller.
      void PushStateLocked(u64 timestamp = 0);
      void UpdateOrientationLocked(u64 timestamp);
 +    // Reads the battery and sets the light if its colour changed, or in any case with `force`.
 +    void UpdateBatteryLight(bool force);
++    void RefreshLight();
  
      u8 m_next_touch_id{1};
      u64 m_touch_down_timestamp{};
@@ -13999,10 +14009,19 @@ index 9de01976..46b837e8 100644
      Common::SharedFirstMutex mapped_ranges_mutex;
      PipelineCache pipeline_cache;
 diff --git a/src/video_core/renderer_vulkan/vk_runtime.cpp b/src/video_core/renderer_vulkan/vk_runtime.cpp
-index e73af110..0be6e0c5 100644
+index e73af110..7e1aa164 100644
 --- a/src/video_core/renderer_vulkan/vk_runtime.cpp
 +++ b/src/video_core/renderer_vulkan/vk_runtime.cpp
-@@ -784,6 +784,28 @@ void Runtime::FlushBarriers() {
+@@ -208,8 +208,6 @@ void Runtime::UploadImage(VideoCore::Image* dst, const VideoCore::Buffer* src,
+         AccessBuffer(src, copy.bufferOffset, copy_size, vk::PipelineStageFlagBits2::eCopy,
+                      vk::AccessFlagBits2::eTransferRead);
+     }
+-
+-    dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
+ }
+ 
+ void Runtime::DownloadImage(VideoCore::Image* src, const VideoCore::Buffer* dst,
+@@ -784,6 +782,28 @@ void Runtime::FlushBarriers() {
          }
      }
      const auto cmdbuf = scheduler.CommandBuffer();
@@ -14798,7 +14817,7 @@ index 442fe29c..de91a040 100644
          .maxAnisotropy = max_anisotropy,
          // GCN compares per instruction; a plain read of a compare sampler is undefined in Vulkan.
 diff --git a/src/video_core/texture_cache/texture_cache.cpp b/src/video_core/texture_cache/texture_cache.cpp
-index c080b714..f140aa2e 100644
+index c080b714..b0453c0f 100644
 --- a/src/video_core/texture_cache/texture_cache.cpp
 +++ b/src/video_core/texture_cache/texture_cache.cpp
 @@ -1,17 +1,19 @@
@@ -14901,6 +14920,8 @@ index c080b714..f140aa2e 100644
 -                      min_critical_floor));
 -    trigger_gc_memory = static_cast<u64>((device_local_memory - mem_threshold) / 2);
 -}
+-
+-TextureCache::~TextureCache() = default;
 +    const s64 device_local_memory = static_cast<s64>(instance.GetTotalMemoryBudget());
 +    const s64 min_spacing_expected = device_local_memory - 1_GB;
 +    const s64 min_spacing_critical = device_local_memory - 512_MB;
@@ -16308,8 +16329,7 @@ index c080b714..f140aa2e 100644
 +    const u32 blocks_h = Common::DivCeil(h, u32(by));
 +    const u32 bsize = vk::blockSize(info.pixel_format);
 +    const u32 mip0_size = blocks_w * blocks_h * bsize;
- 
--TextureCache::~TextureCache() = default;
++
 +    u64 hash = 0;
 +    ProbeResult known;
 +    if (FindProbe(key, known)) {
@@ -16349,17 +16369,16 @@ index c080b714..f140aa2e 100644
 +            LOG_INFO(Render, "Gear/Jersey tex {}x{} format {} hash {:016x} (override: {})", w, h, vk::to_string(info.pixel_format), hash, cfg.overrides.count(hash) != 0);
 +        }
 +    }
++
++    auto it = cfg.overrides.find(hash);
++    if (it == cfg.overrides.end()) {
++        return;
++    }
  
 -void TextureCache::ProcessDownloadImages() {
 -    std::unique_lock lk{download_images_mutex};
 -    for (const ImageId image_id : download_images) {
 -        DownloadImageMemory(image_id, true);
-+    auto it = cfg.overrides.find(hash);
-+    if (it == cfg.overrides.end()) {
-+        return;
-     }
--    download_images.clear();
-+
 +    const auto& oe = it->second;
 +    LOG_INFO(Render, "Applying texture override for hash {:016x} ({}x{})", hash, w, h);
 +
@@ -16387,7 +16406,8 @@ index c080b714..f140aa2e 100644
 +            .imageExtent = {mw, mh, 1},
 +        });
 +        total += msize;
-+    }
+     }
+-    download_images.clear();
 +    if (copies.empty()) {
 +        return;
 +    }
@@ -16753,7 +16773,21 @@ index c080b714..f140aa2e 100644
  
      const u32 num_layers = image.info.resources.layers;
      const u32 num_mips = image.info.resources.levels;
-@@ -1105,6 +2784,7 @@ void TextureCache::RefreshImage(Image& image) {
+@@ -1098,13 +2777,20 @@ void TextureCache::RefreshImage(Image& image) {
+         });
+     }
+ 
+-    if (image_copies.empty()) {
++    {
++        // Before the guest memory is read, not after: the game can write to a tracked texture while it
++        // is copied. That marks it dirty again, and clearing the mark afterwards would lose the write
++        // and leave a half loaded texture on screen.
++        std::scoped_lock lk{image.mutex};
+         image.flags &= ~ImageFlagBits::Dirty;
++    }
++    if (image_copies.empty()) {
+         return;
+     }
  
      scheduler.EndRendering();
  
@@ -16761,7 +16795,7 @@ index c080b714..f140aa2e 100644
      const auto [in_buffer, in_offset] =
          buffer_cache.ObtainBufferForImage(image.info.guest_address, image.info.guest_size);
      const auto [buffer, offset] = tile_manager.DetileImage(in_buffer, in_offset, image.info);
-@@ -1115,6 +2795,9 @@ void TextureCache::RefreshImage(Image& image) {
+@@ -1115,6 +2801,9 @@ void TextureCache::RefreshImage(Image& image) {
      Diag::C::tc_refresh.fetch_add(1, std::memory_order_relaxed);
      Diag::C::tc_refresh_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
      runtime.UploadImage(&image, buffer, image_copies);
@@ -16771,7 +16805,7 @@ index c080b714..f140aa2e 100644
  }
  
  vk::Sampler TextureCache::GetSampler(const AmdGpu::Sampler& sharp,
-@@ -1229,6 +2912,11 @@ void TextureCache::TrackImage(ImageId image_id) {
+@@ -1229,6 +2918,11 @@ void TextureCache::TrackImage(ImageId image_id) {
      }
      image.track_addr = image_begin;
      image.track_addr_end = image_end;
@@ -16783,7 +16817,7 @@ index c080b714..f140aa2e 100644
  }
  
  void TextureCache::UntrackImage(ImageId image_id) {
-@@ -1253,13 +2941,16 @@ void TextureCache::UntrackImageHead(ImageId image_id) {
+@@ -1253,13 +2947,16 @@ void TextureCache::UntrackImageHead(ImageId image_id) {
      }
      const auto addr = tracker.GetNextPageAddr(image_begin);
      const auto size = addr - image_begin;
@@ -16801,7 +16835,7 @@ index c080b714..f140aa2e 100644
          MarkAsMaybeDirty(image_id, image);
      }
  }
-@@ -1273,17 +2964,188 @@ void TextureCache::UntrackImageTail(ImageId image_id) {
+@@ -1273,17 +2970,188 @@ void TextureCache::UntrackImageTail(ImageId image_id) {
      ASSERT(image.track_addr_end != 0);
      const auto addr = tracker.GetPageAddr(image_end);
      const auto size = image_end - addr;
@@ -16992,7 +17026,7 @@ index c080b714..f140aa2e 100644
      if (instance.CanReportMemoryUsage()) {
          total_used_memory = instance.GetDeviceMemoryUsage();
      }
-@@ -1318,7 +3180,7 @@ void TextureCache::GarbageCollectImages() {
+@@ -1318,7 +3186,7 @@ void TextureCache::GarbageCollectImages() {
          --num_deletions;
          const auto image_id = slot_images.GetSlotId(image);
          if (download) {
@@ -17001,7 +17035,7 @@ index c080b714..f140aa2e 100644
          }
          VideoCore::Perf::NoteFree(VideoCore::Perf::FreeGc);
          FreeImage(image_id);
-@@ -1385,16 +3247,16 @@ void TextureCache::GarbageCollectSamplers() {
+@@ -1385,16 +3253,16 @@ void TextureCache::GarbageCollectSamplers() {
          return;
      }
      bool pressured = false;
@@ -17022,7 +17056,7 @@ index c080b714..f140aa2e 100644
      };
      const auto clean_up = [&](Sampler& sampler) {
          if (num_deletions == 0) {
-@@ -1419,13 +3281,126 @@ void TextureCache::GarbageCollectSamplers() {
+@@ -1419,13 +3287,126 @@ void TextureCache::GarbageCollectSamplers() {
      }
  }
  
