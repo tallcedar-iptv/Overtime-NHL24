@@ -174,6 +174,10 @@ def preview_response(rel, gone=None):
     rel = str(rel or '')
     if rel.startswith('tex-thumb/'):
         return thumb_response(rel[len('tex-thumb/'):], gone)
+    if rel.startswith('edits/'):
+        from ..app import suite_keep
+        found = suite_keep.picture(rel[len('edits/'):])
+        return (200, *found, 'private, max-age=86400') if found else (404, b'', 'text/plain', 'no-store')
     if rel.startswith('jersey-3d/'):
         return model_response(rel[len('jersey-3d/'):], gone)
     if rel.startswith('logos/'):

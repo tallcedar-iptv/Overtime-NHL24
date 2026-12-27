@@ -1,10 +1,11 @@
-// Suite - Teams & DB page. Generic T3DB roster database editor: loose .db files always; any of the five game databases
+// Suite - Teams & DB page. One team's pictures and colours (suite-team.js), or the database editor below: the generic T3DB roster database editor: loose .db files always; any of the five game databases
 // read from the game (saves gated to US 01.00 + US 1.60, game closed). CSV export/import and copy from nhl_game into
 // the other four. Slice `suite_teams`.
 import { html, cls, useState, useEffect, useRef } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
-import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select } from '../ui.js';
+import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select, Segmented } from '../ui.js';
+import TeamPage from './suite-team.js';
 
 const GAME_DBS = [
   { value: 'nhl_game', label: 'nhl_game' },
@@ -14,7 +15,22 @@ const GAME_DBS = [
   { value: 'threes_campaign', label: 'threes_campaign' },
 ];
 
+const VIEWS = [{ value: 'team', label: 'Teams' }, { value: 'db', label: 'Database' }];
+let shown = 'team';             // remembered while the app is open
+
 export default function SuiteTeams({ go, active }) {
+  const u = useSlice('suite_teams');
+  const [view, setView] = useState(shown);
+  if (!u) return null;
+  const pick = (v) => { shown = v; setView(v); };
+  return html`<div class="cm-teamsview">
+    <div class="cm-inline"><${Segmented} options=${VIEWS} value=${view} onChange=${pick}/>
+      ${view !== 'db' && u.dirty && html`<${Tag} tone="caution">The database has edits that are not saved yet<//>`}</div>
+    ${view === 'db' ? html`<${Database} go=${go} active=${active}/>` : html`<${TeamPage} go=${go} active=${active}/>`}
+  </div>`;
+}
+
+function Database({ go, active }) {
   const u = useSlice('suite_teams');
   const [gameDb, setGameDb] = useState('nhl_game');
   const [rowSel, setRowSel] = useState(null);

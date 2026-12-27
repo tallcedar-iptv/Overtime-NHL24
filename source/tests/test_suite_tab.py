@@ -417,7 +417,7 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
     assert set(teams['can']) == {'pick', 'open_game', 'close', 'save', 'export', 'import',
                                  'copy_five', 'revert', 'meta'}
     mods = view(app, 'suite_mods')
-    assert set(mods) == {'mods', 'undo', 'backups', 'state', 'problem', 'can', 'busy', 'mods_tab',
+    assert set(mods) == {'mods', 'undo', 'backups', 'state', 'problem', 'can', 'busy', 'mods_tab', 'changes',
                          'mods_installed', 'mods_note'}
     assert mods['state'] == 'stock' and mods['busy'] is False
     package = view(app, 'suite_package')

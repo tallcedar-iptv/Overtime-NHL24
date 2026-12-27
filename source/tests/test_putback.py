@@ -29,8 +29,8 @@ def picture(colour):
     return {'w': SIZE, 'h': SIZE, 'rgba': bytes((*colour, 255)) * (SIZE * SIZE)}
 
 
-def tables(colours, movie=None):
-    """The four files of the game with these logo colours: {path: bytes}."""
+def tables(colours, movie=None, files=()):
+    """The four files of the game with these logo colours: {path: bytes}. `files`: more of the game's own files, (name, bytes)."""
     movie = movie or _stock_movie()
     out = {}
     for where, folder, patch in (('base', BASE, 0), ('update', UPDATE, 1)):
@@ -43,13 +43,15 @@ def tables(colours, movie=None):
             if at == where:
                 raw = _mips_bc7(picture(colours[at, slot])['rgba'], SIZE, SIZE, 2)
                 res = fg.stored_blocks(fg.texture_res(SIZE, SIZE, mips=2, fmt_byte=67, chunk_guid=guid))
-                name = PIC if slot == 'pic' else suite_centerice.slot_name(slot)
+                name = PIC if slot == 'pic' else slot if isinstance(slot, str) else suite_centerice.slot_name(slot)
                 man = fg.manifest_bytes(res=[{'name': name, 'original_size': len(res), 'type': 5}],
                                         chunks=[{'guid': guid, 'logical_offset': 0, 'logical_size': len(raw)}])
                 bundles.append({'entries': [put(man), put(res), put(fg.stored_blocks(raw))]})
         if where == 'base':
-            index = _index_raw([{'name': n, 'guid': g, 'raw': movie} for n, g in MOVIES.items()])
-            for guid, raw in [(INDEX, index)] + [(g, movie) for g in MOVIES.values()]:
+            more = [(n, f'000001{i:02x}-1111-2222-3333-444444444444', raw) for i, (n, raw) in enumerate(files)]
+            own = [(n, g, movie) for n, g in MOVIES.items()] + more
+            index = _index_raw([{'name': n, 'guid': g, 'raw': raw} for n, g, raw in own])
+            for guid, raw in [(INDEX, index)] + [(g, raw) for _n, g, raw in own]:
                 chunks.append({'guid': guid, 'loc': put(fg.stored_blocks(raw))})
         out[folder + 'layout.toc'], out[folder + 'cas_00.cas'] = fg.toc_bytes(bundles, chunks), bytes(cas)
     return out

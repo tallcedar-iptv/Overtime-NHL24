@@ -32,6 +32,8 @@ PARTS = (
     ('mods', 'mods_ctl', 'ModsCtl'),
     ('putback', 'putback_ctl', 'PutBackCtl'),
     ('suite', 'suite_ctl', 'SuiteCtl'),
+    ('changes', 'changes_ctl', 'ChangesCtl'),
+    ('teams', 'teams_ctl', 'TeamsCtl'),
     ('tuner', 'tuner_ctl', 'TunerCtl'),
     ('logs', 'logs_ctl', 'LogsCtl'),
     ('appupdate', 'update_ctl', 'UpdateCtl'),
@@ -90,13 +92,13 @@ class Part:
 def part_classes():
     """[(key, class)] of every part. The modules are imported here, not at the top (each imports Part from this
     module), and by name (not importlib): the exe's builder must see them."""
-    from . import (ages_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, newplayer_ctl, patch_ctl, prospectupdate_ctl, putback_ctl,
-                   rail, roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell, strategy_ctl, suite_ctl,
-                   trade_ctl, tuner_ctl, update_ctl)
+    from . import (ages_ctl, changes_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, newplayer_ctl, patch_ctl, prospectupdate_ctl,
+                   putback_ctl, rail, roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell, strategy_ctl, suite_ctl,
+                   teams_ctl, trade_ctl, tuner_ctl, update_ctl)
     modules = {m.__name__.rsplit('.', 1)[-1]: m for m in (
         ages_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, newplayer_ctl, patch_ctl, prospectupdate_ctl, putback_ctl, rail,
         roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell, strategy_ctl, suite_ctl, trade_ctl, tuner_ctl,
-        update_ctl)}
+        update_ctl, changes_ctl, teams_ctl)}
     return [(key, getattr(modules[module], name)) for key, module, name in PARTS]
 
 

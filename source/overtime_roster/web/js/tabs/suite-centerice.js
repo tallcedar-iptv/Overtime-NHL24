@@ -111,7 +111,7 @@ export default function SuiteCenterIce({ go, active }) {
               title="Reads every center ice slot in the game and checks it against the template guides. Nothing is written.">Verify all vs template<//>
             <${Button} disabled=${!u.can.export || busy} onClick=${() => call('suite_centerice_export')}>Export PNG…<//>
             <${Button} disabled=${!u.can.undo || busy} onClick=${() => call('suite_centerice_undo')}
-              title="Puts the game files back from Overtime's backup">Undo last apply<//>
+              title="Puts the game files back from Overtime's backup">Undo last change<//>
           </div>
           ${u.exported && html`<div class="cm-note" role="status">Saved ${u.exported}</div>`}
           ${verify.state !== 'idle' && html`<div class="cm-detail">

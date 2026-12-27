@@ -1384,6 +1384,12 @@ class SetupCtl(Part):
         self._set_setup(utah_off=None if back and self._same_path(back, root) else root)
         self.forget_colour_look()
 
+    def colours_restored(self, root):
+        """The player took the colours out of this game folder alone (Suite, Mods & restore): as after Restore stock Utah files,
+        nothing puts them on again by itself."""
+        self.colours_taken_off(root)
+        self._set_setup(utah_restored=True, utah_off=None)
+
     def put_colours_back(self, root):
         """The player put the colours back after the Mods tab took them off: apply them and record the folder again."""
         done = self._apply_utah_colours(root)

@@ -68,10 +68,10 @@ def test_tab_order_labels_and_shortcuts():
 def test_needed_lists_all_suite_files_and_they_exist():
     needed = {pathlib.Path(p).name for p in app_main.NEEDED}
     assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-texbrowse.js', 'suite-centerice.js', 'suite-scorebug.js',
-            'suite-teams.js', 'suite-tuner.js', 'echo.js', 'suite-mods.js', 'suite-package.js', 'suite-jerseys.js', 'jersey-view.js', 'score_clock_espn.gfx',
+            'suite-teams.js', 'suite-team.js', 'suite-tuner.js', 'echo.js', 'suite-mods.js', 'suite-package.js', 'suite-jerseys.js', 'jersey-view.js', 'score_clock_espn.gfx',
             'score_clock_prime.gfx', 'preview.html', 'espn.swf', 'prime.swf', 'ruffle.js'} <= needed
     assert app_main.missing_files() == []
-    assert len(SUITE_JS) == 10
+    assert len(SUITE_JS) == 11
 
 
 def test_registry_part_slices_and_calls():
@@ -327,7 +327,7 @@ def test_node_syntax_check_if_available():
 
 def test_stage04_typed_path_enter_uses_refs_and_ui_fixes_are_present():
     for name in ('mods.js', 'suite.js', 'suite-textures.js', 'suite-centerice.js', 'suite-scorebug.js',
-                 'suite-teams.js', 'suite-package.js'):
+                 'suite-teams.js', 'suite-team.js', 'suite-package.js'):
         path = JS / name if name != 'mods.js' else WEB / 'js' / 'tabs' / 'mods.js'
         text = path.read_text(encoding='utf-8')
         assert 'useRef' in text, name

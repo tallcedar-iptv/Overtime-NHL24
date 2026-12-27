@@ -1574,7 +1574,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             root = (self.facts or {}).get('root', '')
         row = catalog.by_key(str(key or '')) if catalog is not None else None
         if row is None or index is None or not root:
-            return self._jersey_thumb(str(key or ''))
+            return self._jersey_thumb(str(key or '')) or self.ctl.parts['teams'].thumb(str(key or ''))
         return root, index, row, catalog.paint_parts
 
     def _find_row(self, slots, slot):
@@ -3988,7 +3988,8 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         mods_note = facts.get('mods_note') or (suite_engine.MSG_MODS_LAYERED if mods_installed else '')
         return {'mods': items_mods, 'undo': undo_list, 'backups': backups_dir, 'state': state,
                 'problem': problem, 'can': can, 'busy': busy, 'mods_tab': bool(mods_tab),
-                'mods_installed': mods_installed, 'mods_note': mods_note}
+                'mods_installed': mods_installed, 'mods_note': mods_note,
+                'changes': c.parts['changes'].rows(root, undo_entries) if 'changes' in getattr(c, 'parts', {}) else []}
 
     def mods_apply(self):
         c = self.ctl
