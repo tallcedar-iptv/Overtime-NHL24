@@ -33,7 +33,7 @@ LOOKS = ('home away two three four five six seven eight nine ten eleven twelve t
          'eighteen nineteen').split() + [ten + one for ten in ('twenty', 'thirty') for one in ('', *_ONES)]
 KINDS = {0: 'Home', 1: 'Away', 2: 'Alternate', 3: 'Older or extra', 4: 'Older or extra', 5: 'Older or extra',
          6: 'Older or extra'}
-NAMES = {jerseys.HOME: 'Home', jerseys.AWAY: 'Away', jerseys.THIRD: 'Third', jerseys.EXTRA: 'Other'}   # what one can be added as
+NAMES = {kind: KINDS[kind] for kind in (jerseys.HOME, jerseys.AWAY, jerseys.THIRD, jerseys.EXTRA)}      # what one can be added as
 MAX_ADDED = 400                                                      # marks kept of jerseys the player added
 UNUSED = 0                                                           # the page's "Unused" entry in the list of teams
 UTAH = 23                                                            # Arizona in the game

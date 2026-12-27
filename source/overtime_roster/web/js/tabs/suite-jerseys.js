@@ -254,8 +254,8 @@ export default function SuiteJerseys({ go }) {
           : html`<span class="cm-note">Pick a jersey.</span>`}</div>
         ${picked && html`<div class="cm-jerseyacts">
           <div class="cm-buttons">
-            <${Button} kind="primary" disabled=${!canGive || u.busy} title=${picked.why || (!u.roster ? 'Open a roster on Setup first.' : '')} onClick=${() => setAdding(true)}>Add to a team…<//>
-            ${picked.status === 'own' && html`<${Button} disabled=${u.busy} onClick=${() => call('suite_jerseys_remove', team, picked.style)}>Remove from this team<//>`}
+            <${Button} small kind="primary" disabled=${!canGive || u.busy} title=${picked.why || (!u.roster ? 'Open a roster on Setup first.' : '')} onClick=${() => setAdding(true)}>Add to a team…<//>
+            ${picked.status === 'own' && html`<${Button} small disabled=${u.busy} onClick=${() => call('suite_jerseys_remove', team, picked.style)}>Remove from this team<//>`}
             ${picked.sub && html`<span class="cm-note">${picked.sub}</span>`}
           </div>
           ${picked.why && html`<div class="cm-note">${picked.why}</div>`}
@@ -264,6 +264,6 @@ export default function SuiteJerseys({ go }) {
     <//>
     <${Card} title="Its pictures" className="cm-jp"><div class="card-body cm-jerseyfiles"><${Pictures} u=${u} src=${src} onTextures=${toTextures}/></div><//>
     <${RosterBar} u=${u} match=${match} shown=${shown} go=${go}/>
-    ${adding && picked && html`<${AddDialog} key=${picked.id} u=${u} jersey=${picked} leagues=${options.slice(1)} onClose=${() => setAdding(false)}/>`}
+    ${adding && picked && html`<${AddDialog} key=${picked.id} u=${u} jersey=${picked} leagues=${leagues.map((l) => ({ value: l.value, label: l.name }))} onClose=${() => setAdding(false)}/>`}
   </div>`;
 }
