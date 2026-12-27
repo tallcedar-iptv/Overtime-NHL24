@@ -1631,7 +1631,8 @@ def apply(root, index, style, settings, style_movie_bytes, *, backups_dir=None, 
     if not isinstance(settings, Settings):
         raise SuiteError('That scorebug setting is not valid.', 'setting')
     text = settings_string(settings)
-    built = write_settings(bytes(style_movie_bytes or b''), text)
+    from .suite_scorehold import hold
+    built = write_settings(hold(bytes(style_movie_bytes or b'')), text)
     if read_settings(built) != text:
         raise SuiteError('The scorebug settings did not read back from the movie.', 'scorebug_write')
     capture_default(root, index, backups_dir=backups_dir, stock_dir=stock_dir, oodle=oodle,
@@ -1685,6 +1686,7 @@ def read_game(root, index, styles=None, style_dir=None, oodle=None, progress=Non
     if _cancel:
         from .suite_common import Cancelled
         raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
+    from .suite_scorehold import hold
     matched = ''
     for sid in ids:
         if sid not in STYLE_IDS:
@@ -1704,7 +1706,7 @@ def read_game(root, index, styles=None, style_dir=None, oodle=None, progress=Non
             if data is None:
                 continue
             try:
-                if fingerprint(data) == got_fp:
+                if got_fp in (fingerprint(data), fingerprint(hold(data))):       # written by an older Overtime, or by this one
                     matched = sid
                     break
             except SuiteError:

@@ -1,0 +1,72 @@
+"""A scorebug style movie stays hidden until the game has sent the teams (suite_scorehold.py)."""
+import pathlib
+
+import pytest
+
+from overtime_roster.app import suite_scorebug as sb
+from overtime_roster.app import suite_scorehold as hold
+
+STYLES = ('espn', 'prime')
+
+
+def _movie(style):
+    return pathlib.Path(sb._bundled_movie_path(style)).read_bytes()
+
+
+def _class(movie):
+    """{method name: its instructions} of the movie's ScoreClock."""
+    _header, body = sb.unpack_movie(movie)
+    seen = {}
+
+    def look(abc):
+        names, methods, bodies = hold._parse(abc)
+        for name, number in methods.items():
+            seen[name] = [(op, names[n] if op in (hold.GETLEX, hold.SETPROPERTY, hold.GETPROPERTY) else n)
+                          for _at, op, n in hold._code(abc, bodies[number])]
+    real, hold._change = hold._change, look
+    try:
+        hold._hold_body(body)
+    finally:
+        hold._change = real
+    return seen
+
+
+def _layer(on):
+    return [(hold.GETLEX, '_anchor'), (hold.PUSHTRUE if on else hold.PUSHFALSE, None), (hold.SETPROPERTY, 'visible')]
+
+
+@pytest.mark.parametrize('style', STYLES)
+def test_the_scorebug_starts_hidden_and_the_teams_show_it(style):
+    old, new = _class(_movie(style)), _class(hold.hold(_movie(style)))
+    assert new[''] == old[''][:-1] + _layer(False) + old[''][-1:]
+    for name in hold.SHOW_AT_END:
+        assert new[name] == old[name][:-1] + _layer(True) + old[name][-1:]
+    at = next(i for i, (op, _n) in enumerate(old['init']) if op == hold.RETURNVOID) + 1
+    asks = [(hold.GETLOCAL_1, None), (hold.GETPROPERTY, hold.COLOUR), (hold.PUSHNULL, None), (hold.IFEQ, None)]
+    assert new['init'] == old['init'][:at] + asks + _layer(True) + old['init'][at:]
+    changed = {'', 'init', *hold.SHOW_AT_END}
+    assert all(new[name] == old[name] for name in old if name not in changed) and set(new) == set(old)
+
+
+@pytest.mark.parametrize('style', STYLES)
+def test_a_movie_is_changed_once_and_keeps_its_settings(style):
+    movie = sb.write_settings(_movie(style), 'x=200;cClock=0x112233')
+    new = hold.hold(movie)
+    assert new != movie and hold.hold(new) == new
+    assert sb.read_settings(new) == 'x=200;cClock=0x112233'
+    header, body = sb.unpack_movie(new)
+    assert int.from_bytes(header[4:8], 'little') == 8 + len(body)
+    assert sb.fingerprint(hold.hold(_movie(style))) == sb.fingerprint(new)
+
+
+@pytest.mark.parametrize('movie', [b'', b'not a movie', b'GFX\x11' + bytes(40)])
+def test_anything_else_is_given_back_unchanged(movie):
+    assert hold.hold(movie) == movie
+
+
+@pytest.mark.parametrize('style', STYLES)
+def test_a_damaged_movie_is_given_back_unchanged(style):
+    header, body = sb.unpack_movie(_movie(style))
+    for cut in (len(body) // 2, len(body) - 900):
+        movie = b'GFX' + header[3:] + body[:cut]
+        assert hold.hold(movie) == movie

@@ -391,6 +391,8 @@ the page says "no picture". The pictures are `tex-thumb/` ones, made without a t
 its pictures" opens Textures with the jersey's folder as the search text (`browseFor` in `suite-texbrowse.js`) and starts the
 texture scan when there was none. It has not been seen in the game yet where the added jerseys show; the page must not claim it.
 
+A style movie is written with `suite_scorehold.hold`: its outer layer stays hidden until the game sends the first team colours,
+team name or practice text (before that the movie would show AWAY and HOME); an unknown movie is written as it is.
 The Scorebug preview iframe loads once; the page sends each new `previewer.query` with `postMessage` (`ot24-preview`,
 `ot24-preview-idle`; the frame answers `ot24-preview-ready`, `ot24-preview-shown` and `ot24-preview-failed`) and the
 frame swaps in a second Ruffle player when it has drawn, so there is no reload and no flash. A load has 20 s; a first
