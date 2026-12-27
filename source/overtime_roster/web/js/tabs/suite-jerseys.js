@@ -32,6 +32,7 @@ function Jersey({ j, team, src, busy, onEdit }) {
 export default function SuiteJerseys({ go }) {
   const u = useSlice('suite_jerseys');
   const textures = useSlice('suite_textures');
+  const match = useSlice('suite_jersey_match');
   const meta = useMeta();
   const [picked, setLeague] = useState('');
   if (!u) return null;
@@ -138,9 +139,11 @@ export default function SuiteJerseys({ go }) {
             ${old && html`<div class="cm-note">${total.gone > 0
               ? `${many(total.gone, 'jersey', 'jerseys')} in this roster ${total.gone === 1 ? 'is' : 'are'} not in the game's list any more.`
               : `The game changed ${many(other.changed, 'jersey', 'jerseys')} of this roster.`}${' '}
-              On Patch, <b>Use the game's jerseys</b> puts that right.</div>`}
+              <b>Match the game's jerseys</b> puts that right.</div>`}
+            ${match && match.problem && html`<div class="cm-problem" role="alert">${match.problem}</div>`}
             <div class="cm-buttons"><${Button} onClick=${() => go('mods')}>Go to Mods<//>
-              ${old && html`<${Button} onClick=${() => go('patch')}>Go to Patch<//>`}</div>`}
+              ${old && html`<${Button} kind="primary" disabled=${!match || match.busy} onClick=${() => call('suite_jerseys_match')}
+                title="Copies the installed game's whole jersey list into the open roster">Match the game's jerseys<//>`}</div>`}
         </div>
       <//>
       <${Card} n="3" title="Then">

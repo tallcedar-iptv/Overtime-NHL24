@@ -286,9 +286,9 @@ A moved roster stores earlier birth dates, and the app shows and takes real ones
 date, or takes one, goes through the part: `ctl.parts['ages'].calendar()` (`Calendar.real`, `.stored`, `.span`),
 `.births()`, `.player(Player)`. The calendar is measured once for each state of the open roster.
 
-## Jerseys in the roster (Patch)
+## Jerseys in the roster (Suite, Jerseys)
 
-`JerseysCtl` (`jerseys_ctl.py`): slice `jerseys` (`roster`, `busy`, `problem`), call `jerseys_match`. A save carries its own
+`JerseysCtl` (`jerseys_ctl.py`): slice `suite_jersey_match` (`roster`, `busy`, `problem`), call `suite_jerseys_match`. A save carries its own
 jersey lists (`xjgw`, `hHbv`); the call reads the installed game's `nhl_game` database and gives both to the open roster
 (`Roster.match_jerseys`, `nhl24_core/jerseys.py`), one step for Undo. It changes no game file and never saves. Picking single
 jerseys is the Suite's Jerseys page.
@@ -333,7 +333,7 @@ first) before the engine runs. Revert takes off only edits newer than the packag
 **Your edits came off** (`putback_ctl.py`, slice `putback`, `suite_keep.py`): just before a take-off, `_take_off` hands the
 edits to `before`, which writes what is needed to make them again to `suite/edits/off-<game folder key>.json`; `after`
 keeps only what really came off (an app that stopped half way does the same at its next start, from the undo list). The
-notice (a card on Mods, one line on the other tabs) stays until Put back or Leave them off, and never acts by itself. Put
+notice (a card on Mods only) stays until Put back or Leave them off, and never acts by itself. Put
 back makes each ticked edit again through its normal Suite write, so each has its own Undo and the next Revert takes it
 off first. What cannot be made again for certain (database edits, pictures of an older Overtime's mod list, team colours
 under a package with its own) is named with what to do. An item whose place was edited again since is not shown.

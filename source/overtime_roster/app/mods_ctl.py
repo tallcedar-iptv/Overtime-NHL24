@@ -25,10 +25,10 @@ HINT_FRESH = ('Something other than this Overtime changed these files, or the fo
 HINT_UNFINISHED = ("One of Overtime's own changes to this game was stopped half way. Open Suite, Mods & restore, and press Undo "
                    'last. Then check again.')
 MSG_COLOURS_OFF = ' The Utah team colours are off now. To put them back, press Apply Utah update to all builds on Setup.'
-MSG_ROSTERS_IN = (' Custom rosters saved before this do not list the new jerseys yet: open the roster, press Use the game\'s '
-                  'jerseys on Patch, then Save.')
-MSG_ROSTERS_OUT = (' Custom rosters that got the package\'s jerseys still list them: open the roster, press Use the game\'s '
-                   'jerseys on Patch, then Save.')
+MSG_ROSTERS_IN = (' Custom rosters saved before this do not list the new jerseys yet: open the roster, then on Suite, Jerseys '
+                  'press the button that adds or matches them, then Save.')
+MSG_ROSTERS_OUT = (' Custom rosters that got the package\'s jerseys still list them: open the roster, then on Suite, Jerseys '
+                   'press the button that adds or matches them, then Save.')
 TEAM_ART = {'jerseys', 'arena', 'rosters'}      # what puts jersey and team lists in the databases; by type only jerseys and arena (mods_engine.sets_teams)
 MAX_SCANS = 8                       # remembered scans
 MAX_SNAPSHOTS = 64

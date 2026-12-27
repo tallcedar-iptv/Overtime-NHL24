@@ -1,5 +1,5 @@
 // The notice after an install or a Revert on the Mods tab that took Overtime's own edits off (app/putback_ctl.py): a card
-// on the Mods tab, and one line on the other tabs until it is answered. Slice: `putback`.
+// on the Mods tab only, until it is answered. Slice: `putback`.
 import { html, useState } from './lib.js';
 import { useSlice } from './store.js';
 import { call } from './bridge.js';
@@ -31,14 +31,4 @@ export function PutBack() {
           title="Closes this note. Overtime will not ask again.">${able.length ? 'Leave them off' : 'OK'}<//>`}
     </div>
   <//>`;
-}
-
-export function PutBackBar({ go }) {
-  const u = useSlice('putback');
-  if (!u || !u.items.length) return null;
-  const names = u.items.map((i) => i.label).join(', ');
-  return html`<div class="pb-bar" role="status">
-    <span class="pb-names" title=${names}><b>Your edits came off the game files:</b> ${names}</span>
-    <${Button} small kind="primary" onClick=${() => go('mods')}>${u.items.some((i) => !i.cannot) ? 'Put back…' : 'Show'}<//>
-  </div>`;
 }

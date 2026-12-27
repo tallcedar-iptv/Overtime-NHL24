@@ -7,7 +7,6 @@ import { Backdrop, Header, TabBar, HelpBar, Details, Question, Toasts, AboutWind
 import { Rail } from './rail.js';
 import { SaveBar, EditsWindow, saveRoster, cardDraft } from './savebar.js';
 import { LogsWindow } from './logs.js';
-import { PutBackBar } from './putback.js';
 
 // Python moves to a tab itself (ctl.goto): the event 'goto' (tab id)
 const goto = { pick: null };
@@ -145,7 +144,6 @@ function App() {
     <${Backdrop} running=${!!(app && app.play && app.play.running)}/>
     <${Header} meta=${meta} play=${app && app.play} onAbout=${() => setAbout(true)}/>
     <${TabBar} tabs=${TABS} tab=${tab} onTab=${pickTab}/>
-    ${tab && tab !== 'mods' && html`<${PutBackBar} go=${pickTab}/>`}
     <main class="stage">
       ${TABS.filter((t) => !t.team && seen.has(t.id)).map((t) => html`<section key=${t.id}
           class=${cls('pane', `tab-${t.id}`, 'enter')} hidden=${tab !== t.id}>

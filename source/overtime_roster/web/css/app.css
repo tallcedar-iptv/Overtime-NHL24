@@ -551,7 +551,7 @@ select.field option { background: var(--panel); color: var(--text-soft); }
   .logs-win .m-buttons .btn { flex: 1 1 auto; }
 }
 
-/* --- Overtime's own edits came off (putback.js): a card on Mods, a line on the other tabs --- */
+/* --- Overtime's own edits came off (putback.js): a card on Mods --- */
 .pb-card { flex: none; }
 .col > .pb-card ~ .card.grow { flex: 1 0 auto; }         /* the card under the notice keeps its height: the column scrolls */
 .pb-body { display: flex; flex-direction: column; gap: 8px; }
@@ -561,6 +561,3 @@ select.field option { background: var(--panel); color: var(--text-soft); }
 .pb-note { font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
 .pb-problem { font-size: 12.5px; line-height: 1.4; color: var(--bad); overflow-wrap: anywhere; }
 .pb-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.pb-bar { position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 12px; margin: 0 16px 8px;
-  padding: 5px 8px 5px 12px; background: var(--tile); box-shadow: inset 3px 0 0 var(--caution); font-size: 13.5px; }
-.pb-names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

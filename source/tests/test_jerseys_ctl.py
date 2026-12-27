@@ -1,4 +1,4 @@
-"""Patch, Jerseys in this roster: the button reads the game's own database and changes only the open roster."""
+"""Suite, Jerseys, Match the game's jerseys: the button reads the game's own database and changes only the open roster."""
 import contextlib
 from types import SimpleNamespace
 
@@ -26,7 +26,7 @@ class Ctl:
         pass
 
     def edit(self, work, tab=None, in_job=False):
-        assert tab == 'patch' and in_job
+        assert tab == 'suite' and in_job
         work(SimpleNamespace(match_jerseys=self.games.append, jersey_lists=lambda: None))
         return self.made
 

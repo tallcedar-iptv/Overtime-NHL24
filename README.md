@@ -238,7 +238,7 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 ## What's new in 0.1.34
 
 - **Jerseys from a mod package in your roster.** Every roster keeps its own jersey list. On the new **Jerseys** page in the
-  Suite you see each team's jerseys and tick which to add. **Use the game's jerseys** on Patch adds them all.
+  Suite you see each team's jerseys and tick which to add. **Add all teams' new jerseys** adds every one at once.
 - **Tuner page in the Suite:** change the game's own gameplay settings, within the game's own ranges, without changing a
   game file. New, and not checked in play yet.
 - **Center ice logos show for every team.** For eleven teams the game uses the 1.60 update's copy, which Overtime did not write.

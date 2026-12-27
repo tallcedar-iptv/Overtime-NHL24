@@ -1,4 +1,4 @@
-"""Patch, Jerseys: the open roster gets the jersey list of the installed game (nhl24_core/jerseys.py), so that a mod package's
+"""Suite, Jerseys, Match the game's jerseys: the open roster gets the jersey list of the installed game (nhl24_core/jerseys.py), so that a mod package's
 jerseys show in a roster saved before it. Reads the game's files, changes only the open roster; Save writes it."""
 import os
 
@@ -14,8 +14,8 @@ MSG_NEXT = ' Press Save to keep it, or Undo to take it back. A Franchise you alr
 
 
 class JerseysCtl(Part):
-    CALLS = {'jerseys_match': 'match'}
-    SLICES = {'jerseys': 'view'}
+    CALLS = {'suite_jerseys_match': 'match'}
+    SLICES = {'suite_jersey_match': 'view'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -67,19 +67,20 @@ class JerseysCtl(Part):
             with c.lock:
                 if c.session is not session:
                     raise core.EditError('Another roster was opened meanwhile, so nothing was changed.')
-                made = c.edit(change, tab='patch', in_job=True)
+                made = c.edit(change, tab='suite', in_job=True)
             if 'error' in made:
                 raise core.EditError(made['error'])
             return made
 
         def done(made):
+            c.changed('suite_jerseys')
             c.say(f"{session.name}: {made['message']}" + (MSG_NEXT if made['changed'] else ''), 'good' if made['changed'] else 'info')
-            c.changed('jerseys')
+            c.changed('suite_jersey_match')
 
         def failed(message):
             self.problem = str(message)
             c.say(self.problem, 'bad')
-            c.changed('jerseys')
+            c.changed('suite_jersey_match')
         c.job("Reading the game's jerseys...", work, done, failed, expected=(core.CoreError, SuiteError))
         return None
 
