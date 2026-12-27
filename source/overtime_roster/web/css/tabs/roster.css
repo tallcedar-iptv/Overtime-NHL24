@@ -15,6 +15,9 @@
 .tab-roster .ro-letter { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-left: 7px; padding: 0 3px;
   vertical-align: 1px; font-family: var(--font-head); font-stretch: var(--head-stretch); font-style: var(--head-style);
   font-size: 11.5px; font-weight: 700; color: #0B0D10; background: var(--text-soft); }
+.tab-roster .ro-rights { margin-left: 8px; font-size: 11.5px; font-weight: 400; color: var(--text-2); white-space: nowrap; }
+.tab-roster .ro-rightsline { margin-top: 2px; }
+.tab-roster .ro-rightsline b { font-weight: 600; color: var(--text); }
 .tab-roster .ro-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-left: 7px; vertical-align: 1px;
   background: var(--blue-soft); transform: skewX(var(--slant)); }
 .tab-roster .ro-card .card-head .aside { font-size: 12px; }

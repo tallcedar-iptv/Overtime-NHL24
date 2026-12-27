@@ -140,7 +140,7 @@ class RosterCtl(Part):
 
     def rows(self):
         """The list: {key, teams: {number: chip, or its name alone when its chip is not read yet (chips())}, rows: [[id, position, number, name, letter, age, type, type name, overall,
-        team number]]}."""
+        team number, '' or [code, name] of the NHL club that holds his rights while he plays outside the NHL and the AHL]]}."""
         with self.ctl.lock:
             if self.ctl.rail.why():
                 return {'key': '', 'teams': {}, 'rows': []}
@@ -151,7 +151,7 @@ class RosterCtl(Part):
             teams, look = {p['team']: p['team_name'] for p in found}, teamlook.read(self.ctl.session.roster)
             return {'key': self.rows_key(), 'teams': {n: self.chip(n, name) if n == 0 or look.knows(n) else name for n, name in teams.items()},
                     'rows': [[p['id'], p['position'], p['number'], p['name'], p['letter'], p['age'], p['type'],
-                              p['type_name'], p['overall'], p['team']] for p in found]}
+                              p['type_name'], p['overall'], p['team'], [p['parent'], p['rights']] if p.get('rights') else ''] for p in found]}
 
     def chips(self, teams):
         """{teams: {number: chip}} of the teams in view."""
@@ -244,7 +244,7 @@ class RosterCtl(Part):
                 'goalie': p['group'] == 'G',
                 'note': ' \u00b7 '.join(x for x in (p['position'], f"#{p['number']}", LETTERS.get(p['letter'], '')) if x),
                 'sub': ' \u00b7 '.join(x for x in (f"{p['age']} years", p['role_name']) if x),
-                'team': self.chip(p['team'], p['team_name']), 'free': p['team'] == 0,
+                'team': self.chip(p['team'], p['team_name']), 'free': p['team'] == 0, 'rights': p.get('rights', ''),
                 'status': '' if p['team'] == 0 else 'Dressed' if p['dressed'] else 'Scratch',
                 'values': values, 'fields': [f for f in p['fields'] if f['section'] != 'attributes'],
                 'groups': [{'title': title, 'fields': fs} for title, fs in groups.items()], 'bars': bars,

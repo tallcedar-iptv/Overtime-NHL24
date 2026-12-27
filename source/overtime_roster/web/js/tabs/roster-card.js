@@ -90,6 +90,7 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
           <div class="ro-sub ro-strong">${c.note}</div>
           <div class="ro-sub" title=${c.sub}>${c.sub}</div>
           <div class="ro-sub ro-teamline"><${Code} team=${c.team} small/><span title=${c.team.name}>${c.team.name}</span></div>
+          ${c.rights && html`<div class="ro-sub ro-rightsline" title=${`${c.rights} holds the NHL rights. The game keeps an unsigned player on the club he plays for.`}>Rights: <b>${c.rights}</b></div>`}
         </div>
         <${NoPhoto}/>
       </div>

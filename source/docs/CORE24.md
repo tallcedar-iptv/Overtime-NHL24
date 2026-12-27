@@ -99,9 +99,10 @@ on the team's roster rows), `rostered` those with a roster row. `problems` is a 
 number 0, name `'Free agents'`.
 
 **PlayerRow**: `{id, first, last, name, number, position, group, age, birth_year, type, type_name, role, role_name,
-potential, overall, letter, hand, team, team_code, team_name, parent, dressed, rostered, gold, silver}`.
+potential, overall, letter, hand, team, team_code, team_name, parent, rights, dressed, rostered, gold, silver}`.
 `type` is `'SNP'`, `type_name` `'Sniper'`; `role` is the number behind `role_name` (`'Top 6 F'`); `potential` is
-`HIGH`, `MED` or `LOW`; `letter` is `'C'`, `'A'` or `''`; `parent` the owning NHL club's code or `''`; `gold` an
+`HIGH`, `MED` or `LOW`; `letter` is `'C'`, `'A'` or `''`; `parent` the owning NHL club's code or `''`; `rights` the short name of the NHL
+club that holds the rights of a player outside the NHL and the AHL (`'Detroit'`), else `''`; `gold` an
 ability code or `0`, `silver` a list of codes. `age` is the real age today. Players with no rating row have
 `overall: None`.
 

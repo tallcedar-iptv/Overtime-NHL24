@@ -245,6 +245,19 @@ def test_the_list_and_the_search(app):
     assert app.view()['team']['code'] == 'FA' and app.view()['card']['locked']['letter']
 
 
+@real
+def test_who_holds_a_players_rights_is_on_the_card_and_in_the_list(app):
+    app.api.roster_search('', 'all')
+    rows, everybody = app.api.roster_rows()['rows'], {p['id']: p for p in app.roster.search('', limit=99999)['players']}
+    held = [r for r in rows if r[10]]
+    assert held and all(r[9] > 68 and r[10] == [everybody[r[0]]['parent'], everybody[r[0]]['rights']] for r in held)
+    was = app.bytes()
+    app.api.roster_pick(held[0][0])
+    assert app.view()['card']['rights'] == held[0][10][1]
+    app.api.roster_pick(next(r[0] for r in rows if r[9] == 11))
+    assert app.view()['card']['rights'] == '' and app.bytes() == was and app.edits == 0
+
+
 # --- spreadsheets ------------------------------------------------------------------------------------------------------------
 @real
 def test_export_change_and_import(app, tmp_path, two_builds):
