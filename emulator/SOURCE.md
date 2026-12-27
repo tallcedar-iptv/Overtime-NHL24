@@ -1,6 +1,6 @@
 # Where the emulator source is
 
-The emulator bundled with Overtime (`emulator\dist\nhl24.exe`) is **NHL24 PC v1.1.1**, the Tallcedar-native build. It is
+The emulator bundled with Overtime (`emulator\dist\nhl24.exe`) is **NHL24 PC v1.1.2**, the Tallcedar-native build. It is
 based on shadPS4 and is free software under the **GPL-2.0-or-later**. This repository holds the finished build, not a
 copy of its source code. You can get the source here:
 
