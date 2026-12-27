@@ -31,6 +31,7 @@ PAGES = (
     {'id': 'centerice', 'label': 'Center Ice', 'slice': 'suite_centerice'},
     {'id': 'scorebug', 'label': 'Scorebug', 'slice': 'suite_scorebug'},
     {'id': 'teams', 'label': 'Teams & DB', 'slice': 'suite_teams'},
+    {'id': 'tuner', 'label': 'Tuner', 'slice': 'suite_tuner'},      # tuner_ctl.py's
     {'id': 'mods', 'label': 'Mods & restore', 'slice': 'suite_mods'},
     {'id': 'package', 'label': 'Package', 'slice': 'suite_package'},
 )

@@ -16,7 +16,7 @@ with the same class names looks the same at once.
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
 | **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_engine.py`, `mods_scan.py`, `mods_part.py` | `js/tabs/mods.js`, `css/tabs/mods.css` (prefix `md-`) |
-| **Suite** (`docs/CONTRACT.md` "Suite") | `suite_ctl.py`, `suite_*.py`, `mods_pkg.py` | `js/tabs/suite.js`, `js/tabs/suite-*.js`, `css/tabs/suite.css` (prefix `cm-`) |
+| **Suite** (`docs/CONTRACT.md` "Suite", "Tuner") | `suite_ctl.py`, `suite_*.py`, `mods_pkg.py`; the Tuner page: `tuner_ctl.py`, `tuner.py`, `tuner_scan.py` | `js/tabs/suite.js`, `js/tabs/suite-*.js`, `css/tabs/suite.css` (prefix `cm-`) |
 | **Performance overlay (F9)** | reserved: the new package `overtime_roster/perf/`, and `overtime_roster/hud/` | its switch goes on Setup, through Setup's builder |
 | **About: app updates** | `update_ctl.py` | `js/shell.js` (AboutWindow), `css/app.css` |
 
@@ -334,8 +334,8 @@ The Mods tab is the `.cimspkg` package installer only; Scorebug and the Suite to
 The Suite tab (`SuiteCtl`, `suite_ctl.py`) is a non-team tab appended after Mods (after Strategy when Mods is absent),
 with no rail and no Save bar; Ctrl+1..9 follows `TABS`, so Suite is Ctrl+7 after Mods. Its pages come from the `suite`
 slice `pages` list (only built pages; no dead buttons): `game`/`settings` (slice `suite`), `textures`
-(`suite_textures`), `scorebug` (`suite_scorebug`), `teams` (`suite_teams`), `mods` (`suite_mods`), `package`
-(`suite_package`). There are no `suite_game`/`suite_settings` slices. Every `suite_*` call and slice name starts with
+(`suite_textures`), `scorebug` (`suite_scorebug`), `teams` (`suite_teams`), `tuner` (`suite_tuner`, another part's: see "Tuner"), `mods`
+(`suite_mods`), `package` (`suite_package`). There are no `suite_game`/`suite_settings` slices. Every `suite_*` call and slice name starts with
 `suite`; the base calls are the 46 in the stage 02 design plus the US 1.60 update helper calls
 `suite_update_pick`, `suite_update_check`, `suite_update_apply`, `suite_update_rollback` (no `suite_pkg_install` or
 `suite_pkg_revert`: `.cimspkg` install/revert is the Mods tab; Suite builds and inspects only). Jobs are one at a time
@@ -417,6 +417,27 @@ Slices/calls and error messages follow `02_integration-design/output/formats-and
 network, no copyrighted assets). Credit: "Centre Ice Mods" (independent reimplementation of the Centre Ice Modding
 Suite formats: textures, scorebugs, roster databases and mod packaging; no Centre Ice code, binaries, game files or
 `.cimspkg` payloads are shipped; the bundled scorebug style movies are credited in `NOTICE.md`).
+
+## Tuner
+
+The Suite's Tuner page changes gameplay settings of the player's own game. It never changes a game file: it writes one file,
+`user\patches\nhl24.overtime.xml` in the Tallcedar-native build, only on Apply. Reset all, or Apply with nothing changed, removes it.
+
+- **It is not there until it is opened.** The part `tuner` (`tuner_ctl.py`: slice `suite_tuner`, calls `suite_tuner_*`) holds names
+  only and imports `tuner.py` with the page's first call; the page's file is loaded with `import()` inside its own error
+  boundary (`suite.js`). `tests/test_tuner.py` starts the app and checks that neither module is loaded.
+- **Where it works.** `tuner.locate`: the build `hajdeo-vram` whose `nhl24.exe` itself says 1.1.3 or newer. The eboot read is the one the
+  emulator runs: `<game>-UPDATE\eboot.bin` (or `-patch`), else the game's own; an eboot in `<game>-mods` is refused. An eboot with
+  fewer than `FEWEST` readable settings is not known, and the page then offers nothing.
+- **Reading** is a job (half a second), done once for each eboot (path, size, time, version) and kept in memory only.
+- **Rows** are asked for with `suite_tuner_list({text, group, changed, offset})`: at most `PAGE` at a time. Names are the game's; the groups
+  are found from words in the names (`tuner.GROUPS`). Nothing says what a setting does.
+- **Changes** are kept in `tuner\<build id>.json` in the app's folder, in the format players share: `{format, game, values: {name: number}}`.
+  A number is moved into the setting's range; anything else is refused.
+- **Writing**: `tuner.write_file` -> `tuner_scan.xml` -> `configfile.write` (never while the game runs, a copy of the old file first, never
+  over a file that changed since it was read). Every line is `Type="bytes"` with `Address`, `Value` and `Expect`, the bytes that must be
+  there first; the emulator applies all lines of the file or none. `tuner_scan.applied` reads a file back, and is how the page
+  knows what is in the build.
 
 ## Running and testing
 

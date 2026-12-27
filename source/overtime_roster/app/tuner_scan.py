@@ -13,6 +13,7 @@ import hashlib
 import math
 import re
 import struct
+import xml.etree.ElementTree as ET
 
 BOOL, INT, FLOAT, REF = 1, 2, 4, 12
 KINDS = {BOOL: 'bool', INT: 'int', FLOAT: 'float', REF: 'ref'}
@@ -289,3 +290,21 @@ def xml(catalog, values, app_ver):
     return (f'<?xml version="1.0" encoding="utf-8"?>\n<!-- Overtime NHL 24 Tuner. Made for eboot {catalog.sha256}. '
             f'Overtime rewrites this file. -->\n<Patch>\n  <Metadata Name="Overtime Tuner" isEnabled="true" '
             f'AppVer="{app_ver}" AppElf="eboot.bin">\n    <PatchList>\n{body}\n    </PatchList>\n  </Metadata>\n</Patch>\n')
+
+
+def applied(catalog, text):
+    """{key: value} of a patch file that `xml` made for this very eboot. None: it is for another one, or not ours."""
+    try:
+        meta = ET.fromstring(text).find('Metadata')
+        rows = {int(x.get('Address'), 16) - BASE: bytes.fromhex(x.get('Value')) for x in meta.iter('Line')}
+        values = {}
+        for s in catalog.settings:
+            new = rows.get(s.at)
+            if new is None:
+                continue
+            if s.kind == 'float':
+                new = rows[s.at + 8 + struct.unpack('<i', new[4:])[0]][:4]
+            values[s.key] = new[0] if s.kind == 'bool' else struct.unpack('<i' if s.kind == 'int' else '<f', new)[0]
+        return values if values and xml(catalog, values, meta.get('AppVer')) == text else None
+    except (ET.ParseError, AttributeError, TypeError, ValueError, KeyError, IndexError, struct.error):
+        return None

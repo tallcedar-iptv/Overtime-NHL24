@@ -67,10 +67,10 @@ def test_tab_order_labels_and_shortcuts():
 def test_needed_lists_all_suite_files_and_they_exist():
     needed = {pathlib.Path(p).name for p in app_main.NEEDED}
     assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-texbrowse.js', 'suite-centerice.js', 'suite-scorebug.js',
-            'suite-teams.js', 'suite-mods.js', 'suite-package.js', 'score_clock_espn.gfx',
+            'suite-teams.js', 'suite-tuner.js', 'echo.js', 'suite-mods.js', 'suite-package.js', 'score_clock_espn.gfx',
             'score_clock_prime.gfx', 'preview.html', 'espn.swf', 'prime.swf', 'ruffle.js'} <= needed
     assert app_main.missing_files() == []
-    assert len(SUITE_JS) == 8
+    assert len(SUITE_JS) == 9
 
 
 def test_registry_part_slices_and_calls():
@@ -91,8 +91,9 @@ def test_registry_part_slices_and_calls():
     pages = {p['id']: p['slice'] for p in suite_ctl.PAGES}
     assert pages == {'game': 'suite', 'settings': 'suite', 'textures': 'suite_textures',
                      'centerice': 'suite_centerice', 'scorebug': 'suite_scorebug',
-                     'teams': 'suite_teams', 'mods': 'suite_mods', 'package': 'suite_package'}
-    assert set(pages.values()) <= set(cls.SLICES)
+                     'teams': 'suite_teams', 'tuner': 'suite_tuner', 'mods': 'suite_mods',
+                     'package': 'suite_package'}
+    assert set(pages.values()) - {'suite_tuner'} <= set(cls.SLICES) and slices['suite_tuner'] == 'tuner'
 
 
 def test_app_css_slash_rules_normal_and_narrow():
@@ -141,7 +142,7 @@ def test_suite_js_uses_only_declared_slices_and_calls():
 
 def test_suite_pages_match_the_slice_mapping():
     suite_js = (JS / 'suite.js').read_text(encoding='utf-8')
-    for pid in ('game', 'settings', 'textures', 'centerice', 'scorebug', 'teams', 'mods', 'package'):
+    for pid in ('game', 'settings', 'textures', 'centerice', 'scorebug', 'teams', 'tuner', 'mods', 'package'):
         assert f"page === '{pid}'" in suite_js
     assert "call('suite_page'" in suite_js
     assert 'pages' in suite_js and 'u.pages' in suite_js

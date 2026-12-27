@@ -18,10 +18,10 @@ ICON = os.path.join(ASSETS, 'app.ico')
 TABS = ('setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite')   # web/js/main.js
 NEEDED = [os.path.join(WEB, *p) for p in (
     ('index.html',), ('css', 'app.css'), ('css', 'tokens.css'), ('css', 'look.css'),
-    *(('js', f'{name}.js') for name in ('boot', 'main', 'bridge', 'store', 'lib', 'ui', 'shell', 'rail', 'savebar', 'logs')),
+    *(('js', f'{name}.js') for name in ('boot', 'main', 'bridge', 'store', 'lib', 'ui', 'shell', 'rail', 'savebar', 'logs', 'echo')),
     *(('js', 'tabs', f'{name}.js') for name in TABS + ('emusettings', 'roster-dialogs', 'roster-card', 'roster-table',
                                                         'roster-sheets', 'suite-textures', 'suite-texbrowse', 'suite-centerice',
-                                                        'suite-scorebug', 'suite-teams', 'suite-mods',
+                                                        'suite-scorebug', 'suite-teams', 'suite-tuner', 'suite-mods',
                                                         'suite-package')),
     *(('css', 'tabs', f'{name}.css') for name in TABS),
     ('vendor', 'react.production.min.js'), ('vendor', 'react-dom.production.min.js'), ('vendor', 'htm.module.js'))]
@@ -386,7 +386,8 @@ def selftest():
     import importlib
     lines, bad = [f'{APP_NAME} {VERSION} selftest  frozen={bool(getattr(sys, "frozen", False))}'], 0
     modules = ['overtime_roster.app.controller', 'overtime_roster.window.api', 'overtime_roster.window.host',
-               'overtime_roster.window.server', 'nhl24_core', 'nhl24_core.overall']
+               'overtime_roster.window.server', 'nhl24_core', 'nhl24_core.overall',
+               'overtime_roster.app.tuner']      # imported only when its page is opened
     if getattr(sys, 'frozen', False) or have_pywebview():
         modules.append('webview')
     for name in modules:
