@@ -187,6 +187,8 @@ class ChangesCtl(Part):
             kinds = {e['kind'] for e in live if _name(e) == name}
             if suite_keep.UTAH in kinds:
                 c.parts['setup'].colours_restored(root)
+            if 'scorebug' in kinds:
+                suite.forget_in_game()
             return done, teams._reload(root, done) if shown else None
 
         def end(game=None):

@@ -150,9 +150,23 @@ def for_textures(replacements):
     return _recipe(make)
 
 
-def for_db(name, what=''):
-    """`what`: the change in plain words, for the list on Mods & restore."""
-    return {'kind': 'db', 'db': name, 'what': what}
+def note_same(recipe, plan):
+    """Once suite_texture.plan_textures has planned a write: its recipe also names the pictures the game had already. Those are
+    in the game because of an older edit."""
+    if recipe and recipe.get('kind') == TEXTURES and recipe.get('pictures'):
+        moved = {item['guid'] for item in plan.get('items') or () if item.get('changed')}
+        recipe['same'] = sorted(s for s, guid in plan['slots'].items() if s in recipe['pictures'] and suite_gen4b._canon_guid(guid) not in moved)
+
+
+def for_db(name, what='', cells=()):
+    """`what`: the change in plain words, for the list on Mods & restore. `cells`: [[table, row, field, value]] it wrote."""
+    return {'kind': 'db', 'db': name, 'what': what, 'cells': [list(c) for c in cells]}
+
+
+def own_cells(root):
+    """{(table, row, field): value} the player set on the Teams page in nhl_game and that is in the game, by the undo list."""
+    return {tuple(c[:3]): c[3] for entry, recipe in in_place(live(root)['entries'])
+            if entry['kind'] == 'db' and (recipe or {}).get('db') == 'nhl_game' for c in recipe.get('cells') or ()}
 
 
 def for_restored(slots):
@@ -213,8 +227,8 @@ def _walk(entries):
             continue
         if off and recipe:
             recipe = {**recipe, 'pictures': {k: v for k, v in recipe['pictures'].items() if k not in off}}
-            if not recipe['pictures']:
-                continue
+            if not set(recipe['pictures']) - set(recipe.get('same') or ()):
+                continue                    # only pictures it never changed are left of it
         out.append((entry, recipe))
     return out, back
 

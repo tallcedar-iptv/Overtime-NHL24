@@ -608,6 +608,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             with c.lock:
                 self._clear_texture_caches_locked()
                 self._commit_fast_locked(data, undo, scan, backups_dir, root_id, allow_drop=True)
+                self.in_game = dict(_EMPTY_IN_GAME)
                 self.checked_identity = ''
                 self.checked_root = ''
                 self.message = note
@@ -617,7 +618,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                 c.host.log(_sanitize_log_text(f'Suite sync after mods failed: {err}'))
             except Exception:  # noqa: BLE001
                 pass
-        c.changed('suite', 'suite_textures', 'suite_mods')
+        c.changed('suite', 'suite_textures', 'suite_mods', 'suite_scorebug')
 
     def _compute_fast(self, full=False):
         c = self.ctl
@@ -930,6 +931,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         slice_name = self._page_slice()
         if slice_name != 'suite':
             c.changed(slice_name)
+        c.changed('suite_team')                 # a page of its own beside the ones _page_slice knows
 
     def _job(self, name, title, work, done=None, failed=None):
         c = self.ctl
@@ -3017,6 +3019,11 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                             'settings': settings or '', 'text': text or '', 'problem': '',
                             'checked': time.time()}
 
+    def forget_in_game(self):
+        """A scorebug came out of the game files: which one is there now is not known until the page reads it."""
+        with self.ctl.lock:
+            self.in_game = dict(_EMPTY_IN_GAME)
+
     @staticmethod
     def _scorebug_matches_game(style, settings, in_game):
         if suite_scorebug.is_default_style(style):
@@ -4049,18 +4056,21 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             backups_dir = paths.app_path(paths.BACKUPS, 'suite')
             cache_dir = paths.app_path(paths.CACHE, 'suite', 'index')
             build_roots = [b.root for b in c.builds.all()]
+            recipe = suite_keep.for_textures(pre.get('replacements') or [])
 
             def planner(ctx):
                 plan = suite_modlib.plan_apply(mods, root, ctx.get('index'), oodle=None)
-                return suite_texture.plan_textures(root, ctx.get('index'), plan['replacements'],
-                                                   oodle=None, progress=progress,
-                                                   cancelled=self._stop.is_set)
+                out = suite_texture.plan_textures(root, ctx.get('index'), plan['replacements'],
+                                                  oodle=None, progress=progress,
+                                                  cancelled=self._stop.is_set)
+                suite_keep.note_same(recipe, out)
+                return out
 
             result = suite_engine.write_transaction(
                 root, backups_dir, 'textures', f'Apply {n} replacement(s)', planner, oodle=None,
                 build_roots=build_roots, cache_dir=cache_dir, progress=progress,
                 cancelled=self._stop.is_set, known_index=self._known_index,
-                mod=suite_keep.for_textures(pre.get('replacements') or []))
+                mod=recipe)
             return {'result': result, 'n': n, 'm': len(mods)}
 
         def progress(text, done_n, total):
@@ -4153,12 +4163,14 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             c.say(f'{text}...', 'info', ratio, amount)
 
         def done(result):
+            if result.get('kind') in ('scorebug', suite_keep.RESTORED):     # taking a Restore back can bring a scorebug back
+                self.forget_in_game()
             self._refresh_after_write()
             msg = result.get('message') or 'Undid the last change.'
             backup = _path_name(result.get('dir', ''))
             c.host.log(f"Undo: {msg} Backup: {backup}")
             c.say(msg, 'good')
-            c.changed('suite', 'suite_mods', 'suite_textures')
+            c.changed('suite', 'suite_mods', 'suite_textures', 'suite_scorebug')
 
         def failed(message):
             self._refresh_backups()
@@ -4231,11 +4243,12 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                 c.changed('suite', 'suite_mods')
                 return
             res = result.get('result') or {}
+            self.forget_in_game()
             self._refresh_after_write()
             msg = res.get('message') or 'Put the stock game files back.'
             c.host.log(f'Restore stock: {msg}')
             c.say(msg, 'good')
-            c.changed('suite', 'suite_mods', 'suite_textures')
+            c.changed('suite', 'suite_mods', 'suite_textures', 'suite_scorebug')
 
         def failed(message):
             self._refresh_backups()

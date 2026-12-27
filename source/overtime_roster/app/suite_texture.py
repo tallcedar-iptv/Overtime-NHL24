@@ -553,6 +553,7 @@ def plan_textures(root, index, replacements, *, oodle=None, progress=None, cance
     _check_cancel(cancelled)
     by_guid = {}
     ordered = []
+    slots = {}
     for slot, spec in replacements or []:
         _check_cancel(cancelled)
         if isinstance(spec, dict):
@@ -568,21 +569,20 @@ def plan_textures(root, index, replacements, *, oodle=None, progress=None, cance
         chunk_bytes = build_texture(root, index, slot, source=source, layers=layers, layer=layer,
                                     oodle=oodle, progress=progress, cancelled=cancelled)
         res = _slot_header(root, index, slot, oodle=oodle)
-        guid = res.chunk_guid
+        guid = slots[slot] = res.chunk_guid
         if guid in by_guid:
             if by_guid[guid] != chunk_bytes:
                 raise SuiteError(CONFLICT_MESSAGE.format(slot=slot), 'conflict')
             continue
         by_guid[guid] = chunk_bytes
         ordered.append((guid, chunk_bytes))
-    return suite_gen4b.plan_chunks(root, index, ordered, oodle=oodle, progress=progress,
-                                   cancelled=cancelled)
+    return {**suite_gen4b.plan_chunks(root, index, ordered, oodle=oodle, progress=progress, cancelled=cancelled), 'slots': slots}
 
 
 def apply_textures(root, backups_dir, index, replacements, *, oodle=None, progress=None,
                    cancelled=None, **tx):
     """Thin wrapper around suite_engine.write_transaction (the only writer; no write code here)."""
-    from . import paths, suite_engine
+    from . import paths, suite_engine, suite_keep
     replacements = list(replacements or [])
     if backups_dir is None:
         backups_dir = paths.app_path(paths.BACKUPS, 'suite')
@@ -590,8 +590,10 @@ def apply_textures(root, backups_dir, index, replacements, *, oodle=None, progre
     note = tx.pop('note', f'Replace {len(replacements)} texture(s)')
 
     def planner(ctx):
-        return plan_textures(root, ctx.get('index', index), replacements, oodle=oodle,
+        plan = plan_textures(root, ctx.get('index', index), replacements, oodle=oodle,
                              progress=progress, cancelled=cancelled)
+        suite_keep.note_same(tx.get('mod'), plan)
+        return plan
 
     return suite_engine.write_transaction(root, backups_dir, kind, note, planner, oodle=oodle,
                                           progress=progress, cancelled=cancelled, **tx)

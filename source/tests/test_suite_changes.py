@@ -400,3 +400,139 @@ def test_the_tuning_is_one_line_with_its_own_restore(app, monkeypatch):
     ask_answer(ctl, app['api'], app['api'].suite_change_restore('tuner')['asked'], 'go')
     assert not file.exists() and other.exists() and changes(app) == []
     assert part.ctl.status['tone'] == 'good'
+
+
+def apply_utah(a):
+    """The Utah colours as Setup writes them, with a made-up change of one number."""
+    setup, old = a['ctl'].parts['setup'], database(a)
+    suite_legacy.replace_legacy(a['root'], g4.build_index(a['root']), {DB: cell(old, 0, '7')}, kind='utah-colours', note='Utah Mammoth team colours')
+    setup._set_setup(utah_colours={'applied': True, 'root': a['root'], 'roots': [{'root': a['root']}]}, utah_restored=None)
+    a['ctl'].parts['suite']._refresh_after_write()
+
+
+@pytest.fixture
+def utah(app, monkeypatch):
+    monkeypatch.setattr(suite_restore, 'files_of', lambda e, real=suite_restore.files_of: (DB,) if e['kind'] == 'utah-colours' else real(e))
+    return app
+
+
+def test_restore_stock_utah_files_after_the_colours_were_taken_out_alone_once(utah):
+    setup = utah['ctl'].parts['setup']
+    apply_utah(utah)
+    logo(utah, 1, RED)
+    restore(utah, 1)
+    apply_utah(utah)
+    run(utah['ctl'], setup._run_utah_restore)
+    assert number(utah, 0) == '1' and 'in the way' not in utah['ctl'].status['text'], utah['ctl'].status
+    assert not utah['ctl'].prefs['setup'].get('utah_colours') and labels(utah) == ['Center ice logo: ' + suite_keep.suite_centerice.slot_label(1)]
+    apply_utah(utah)
+    write_number(utah, 1, '8')                                  # now one is really in the way
+    run(utah['ctl'], setup._run_utah_restore)
+    assert number(utah, 0) == '7' and 'in the way' in utah['ctl'].status['text'] and utah['ctl'].prefs['setup']['utah_colours']
+
+
+def test_a_package_over_colours_that_were_taken_out_already(utah):
+    apply_utah(utah)
+    logo(utah, 1, RED)
+    restore(utah, 1)
+    entries = suite_keep.live(utah['root'])['entries']
+    assert mods_own.names(entries) == ['a centre ice logo']
+    install(utah)
+    kept = utah['ctl'].prefs['setup']
+    assert not kept.get('utah_off') and kept['utah_restored']
+
+
+def test_a_package_when_nothing_of_the_edits_is_in_the_game(utah):
+    """Their bytes are still in the files, so they still come off first."""
+    logo(utah, 1, RED)
+    logo(utah, 1, GREEN)
+    restore(utah, 0)
+    logo(utah, 22, GREEN)
+    restore(utah, 1)
+    restore(utah, 0)
+    entries = suite_keep.live(utah['root'])['entries']
+    assert entries and changes(utah) == [] and mods_own.names(entries)
+    install(utah)
+    assert utah['ctl'].parts['mods'].state['status'] == 'installed'
+    do_revert(utah)
+    assert fake_mods.tree_hashes(utah['root']) == utah['stock'] and shown(utah)['items'] == []
+
+
+@pytest.mark.parametrize('order', [(0, 0), (1, 0)])
+def test_a_mod_list_applied_again_with_one_more_picture(app, order):
+    """The second write finds the first picture in the game already: it is only the first one's."""
+    pictures(app, pic=GREEN)
+    pictures(app, pic=GREEN, ice22=RED)
+    assert suite_keep.recipe_of(suite_keep.live(app['root'])['entries'][1])['same'] == [PIC]
+    assert [(r['can'], r['note']) for r in changes(app)] == [(True, ''), (True, '')]
+    logo(app, 1, BLUE)
+    first, second = ({PIC: GREEN, 22: STOCK}, {PIC: STOCK, 22: RED})[order[0]], {PIC: STOCK, 22: STOCK}
+    for n, want in zip(order, (first, second)):
+        assert restore(app, 1 + n)['tone'] == 'good', app['ctl'].status
+        assert {k: colour_of(app, k) for k in want} == want and colour_of(app, 1) == BLUE
+    assert len(changes(app)) == 1
+
+
+def test_a_picture_restored_out_of_two_lists_leaves_no_row_behind(app):
+    pictures(app, pic=GREEN)
+    pictures(app, pic=GREEN, ice22=RED)
+    app['ctl'].parts['changes'].run_restore('x', slot=ICE(22))
+    settle(app['ctl'])
+    assert labels(app) == ['Picture: Things pic'] and changes(app)[0]['can']
+    restore(app)
+    assert colour_of(app, PIC) == STOCK and changes(app) == []
+
+
+def test_two_lists_written_before_the_recipe_told_them_apart(app, monkeypatch):
+    monkeypatch.setattr(suite_keep, 'note_same', lambda *a: None)
+    pictures(app, pic=GREEN)
+    pictures(app, pic=GREEN, ice22=RED)
+    logo(app, 1, BLUE)
+    assert restore(app, 1)['tone'] == 'good' and colour_of(app, PIC) == GREEN and len(changes(app)) == 2
+    assert restore(app, 1)['tone'] == 'good' and colour_of(app, PIC) == STOCK and len(changes(app)) == 1
+
+
+def test_a_bundle_copy_that_starts_before_its_part():
+    """plan_chunks writes such a copy as everything up to the end of the chunk, so Restore takes it as that."""
+    whole = b''.join(n.to_bytes(2, 'big') for n in range(2048))
+    assert suite_restore._whole([((0, 0, None), whole), ((0, 8, (3000, 1000)), whole[2048:])]) == whole
+    assert suite_restore._whole([((0, 0, None), whole), ((0, 8, (3000, 1000)), whole[3000:4000])]) == whole
+    for wrong in (whole[2000:4048], whole[:2048]):
+        with pytest.raises(suite_restore.SuiteError) as err:
+            suite_restore._whole([((0, 0, None), whole), ((0, 8, (3000, 1000)), wrong)])
+        assert err.value.code == 'copies'
+
+
+def test_the_scorebug_page_after_its_scorebug_is_taken_out(app):
+    def says():
+        return view(app['ctl'], 'suite_scorebug')['in_game']['state']
+    scorebug(app, x='120')
+    assert says() == 'custom'
+    logo(app, 1, RED)
+    restore(app, 0)
+    assert says() == 'custom'
+    logo(app, 1, RED)
+    restore(app, 1)
+    assert says() == 'unknown' and bug_of(app)['state'] == 'stock'
+    scorebug(app, x='130')
+    run(app['ctl'], app['ctl'].parts['suite']._run_mods_undo)
+    assert says() == 'unknown'
+
+
+def test_an_index_is_not_followed_past_another_programs_change(app):
+    """Another program writes a .toc file while the edit is planned: the edit goes on, but the index in memory is not right."""
+    root = app['root']
+    index = g4.build_index(root)
+    other = next(p for r, p in g4.list_tocs(root) if 'game-UPDATE' not in r)
+    src = app['tmp'] / 'x.png'
+    src.write_bytes(suite_image.write_png(tp.SIZE, tp.SIZE, picture(RED)['rgba']))
+
+    def planner(ctx):
+        data = bytearray(pathlib.Path(other).read_bytes())
+        last = g4.TocFile.load(bytes(data)).entries()[-1]
+        data[last['loc_pos'] + 8:last['loc_pos'] + 12] = (last['size'] - 1).to_bytes(4, 'big')
+        pathlib.Path(other).write_bytes(data)
+        return suite_texture.plan_textures(root, ctx['index'], [(ICE(1), {'source': str(src)})])
+    done = suite_engine.write_transaction(root, paths.app_path(paths.BACKUPS, 'suite'), 'textures', 'x', planner,
+                                          known_index=lambda r: (index, g4.index_key(r)), follow=True)
+    assert done['changed'] and done['index'] is None and 'index_key' not in done

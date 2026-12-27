@@ -566,7 +566,7 @@ def test_plan_textures_pure_builds_once_and_detects_chunk_conflict(tmp_path, mon
                 after[p] = f.read()
     assert after == before
     assert calls == ['tex/pure']
-    assert set(plan2.keys()) == {'items', 'appends', 'appended', 'toc_writes', 'toc_before',
+    assert set(plan2.keys()) == {'slots', 'items', 'appends', 'appended', 'toc_writes', 'toc_before',
                                  'toc_bytes', 'after_state', 'readback', 'changed'}
     assert plan2['changed'] is True
     assert list(plan2['toc_writes'].keys()) == [DATA_TOC_REL]
