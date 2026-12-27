@@ -380,9 +380,9 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
     pages = {p['id']: p['slice'] for p in s['pages']}
     assert pages == {'game': 'suite', 'settings': 'suite', 'textures': 'suite_textures',
                      'centerice': 'suite_centerice', 'scorebug': 'suite_scorebug',
-                     'teams': 'suite_teams', 'mods': 'suite_mods', 'package': 'suite_package'}
+                     'teams': 'suite_teams', 'tuner': 'suite_tuner', 'mods': 'suite_mods', 'package': 'suite_package'}
     assert [p['id'] for p in s['pages']] == ['game', 'settings', 'textures', 'centerice', 'scorebug',
-                                             'teams', 'mods', 'package']
+                                             'teams', 'tuner', 'mods', 'package']
     assert s['mods_tab'] is True
     game = s['game']
     assert game['root'] == str(root) and game['title'] == 'CUSA37933'

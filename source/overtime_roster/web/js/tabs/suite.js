@@ -1,8 +1,8 @@
 // Suite: the Centre Ice Modding Suite formats reimplemented for your own NHL 24 game folder.
 // Top: sub-navigation (pages from the `suite` slice) and the shared status strip. Pages: Game + Settings (this file),
-// Textures, Scorebug, Teams & DB, Mods & restore, Package (each its own module and slice). Non-team: no rail or Save bar.
+// Textures, Scorebug, Teams & DB, Tuner, Mods & restore, Package (each its own module and slice). Non-team: no rail or Save bar.
 // Slices: `suite` (suite_ctl.py) plus one slice per page. No network; local files only.
-import { html, cls, useState, useRef } from '../lib.js';
+import { html, cls, useState, useRef, useEffect } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Tag, Why, Empty, PathText, TextField, ProgressBar } from '../ui.js';
@@ -13,9 +13,30 @@ import TeamsPage from './suite-teams.js';
 import ModsPage from './suite-mods.js';
 import PackagePage from './suite-package.js';
 
-export const tip = 'Suite: textures, scorebug, roster databases, mod list, package builder and the US 1.60 update helper for your own NHL 24 game folder.';
+export const tip = 'Suite: textures, scorebug, roster databases, gameplay tuner, mod list, package builder and the US 1.60 update helper for your own NHL 24 game folder.';
 
 const WRITE_PAGES = new Set(['textures', 'centerice', 'scorebug', 'teams', 'mods']);
+
+// The Tuner's page is loaded when it is first opened, and an error in it stays in its own place.
+class Alone extends window.React.Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { console.error('tuner:', error); }
+  render() { return this.state.error ? html`<${Why} text="The Tuner page stopped. The rest of Overtime is not affected."/>` : this.props.children; }
+}
+
+function TunerPage(props) {
+  const [page, setPage] = useState(null);
+  useEffect(() => {
+    let here = true;
+    import('./suite-tuner.js').then((m) => here && setPage({ View: m.default }),
+      (error) => { console.error('tuner:', error); if (here) setPage({ error }); });
+    return () => { here = false; };
+  }, []);
+  if (!page) return null;
+  if (page.error) return html`<${Why} text="The Tuner page could not be loaded. The rest of Overtime is not affected."/>`;
+  return html`<${Alone}><${page.View} ...${props}/><//>`;
+}
 
 function GamePage({ u, go }) {
   const g = u.game;
@@ -237,6 +258,7 @@ export default function Suite({ active, go }) {
     ${page === 'centerice' && html`<${CenterIcePage} go=${go} active=${active}/>`}
     ${page === 'scorebug' && html`<${ScorebugPage} go=${go} active=${active}/>`}
     ${page === 'teams' && html`<${TeamsPage} go=${go} active=${active}/>`}
+    ${page === 'tuner' && html`<${TunerPage} busy=${u.busy} active=${active}/>`}
     ${page === 'mods' && html`<${ModsPage} go=${go} active=${active}/>`}
     ${page === 'package' && html`<${PackagePage} go=${go} active=${active}/>`}
   </div>`;

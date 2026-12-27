@@ -33,8 +33,9 @@ def test_the_page_and_python_have_the_same_tabs():
 def test_nothing_of_the_online_game_is_left():
     """Outside the credits and the parts that are not ours (vendor, fonts, the Roster Tool's own names)."""
     bad = []
-    # The explicit user-triggered Center Ice fetch names its allow-listed site only in these two files.
-    fetch_files = {'overtime_roster/app/centerice_net.py',
+    # The explicit user-triggered Center Ice fetch names its allow-listed site only in these two files. The Tuner sorts the
+    # game's settings by hockey words, the puck drop among them.
+    fetch_files = {'overtime_roster/app/centerice_net.py', 'overtime_roster/app/tuner.py',
                    'overtime_roster/web/js/tabs/suite-centerice.js'}
     for folder in ('overtime_roster', 'packaging'):
         for p in (ROOT / folder).rglob('*'):

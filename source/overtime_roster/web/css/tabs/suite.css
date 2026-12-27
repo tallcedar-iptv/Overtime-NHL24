@@ -227,3 +227,26 @@
 .compact .tab-suite .cm-texsplit { grid-template-columns: 112px minmax(0, 1fr); }
 .compact .tab-suite .cm-tile { min-height: 58px; }
 .compact .tab-suite .cm-groups { max-height: 53px; overflow-y: auto; }      /* two lines, so pictures stay in view */
+
+/* Tuner (suite-tuner.js): the groups on the left, one page of settings on the right */
+.tab-suite .cm-tuner { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tab-suite .cm-tuner > .card { flex: 1; min-height: 0; }
+.tab-suite .cm-tunebody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.tab-suite .cm-tunebody > .cm-texsplit { grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); }
+.tab-suite .cm-tunelist { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 4px; }
+.tab-suite .cm-tunerow { flex: none; display: grid; align-items: center; gap: 4px 12px; padding: 5px 10px; background: var(--tile);
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 190px) 92px 62px; }
+.tab-suite .cm-tunerow.on { box-shadow: inset 3px 0 0 var(--accent); }
+.tab-suite .cm-tunename { min-width: 0; line-height: 1.3; }
+.tab-suite .cm-tunename b { display: block; font-size: 13.5px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.tab-suite .cm-tunename i { display: block; font-style: normal; font-size: 12px; color: var(--text-3); overflow-wrap: anywhere;
+  user-select: text; }
+.tab-suite .cm-tunename .wait { color: var(--caution); }
+.tab-suite .cm-tunerow input[type=range] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
+.tab-suite .cm-tunerow .field { width: 100%; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.tab-suite .cm-tunerow .toggle { grid-column: 2 / 4; justify-self: end; }
+.tab-suite .cm-tunerow .cm-reset { min-width: 0; }
+.tab-suite .cm-tunepages { display: flex; flex: none; align-items: center; justify-content: center; gap: 12px; }
+.tab-suite .cm-tunefoot { flex-wrap: wrap; }
+.tab-suite .cm-tunefoot .cm-note { flex: 1 1 200px; }
+.compact .tab-suite .cm-tunerow { padding: 3px 8px; }
