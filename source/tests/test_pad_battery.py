@@ -15,14 +15,14 @@ def report(first, at, value, size=78):
                                         (0x1f, (None, P.UNKNOWN))])
 @pytest.mark.parametrize('first,at,size', [(0x01, 30, 64), (0x11, 32, 78)])
 def test_dualshock(value, want, first, at, size):
-    assert P.parse(0x09cc, report(first, at, value, size)) == want
+    assert P.parse(0x09cc, report(first, at, value, size), wireless=first != 1) == want
 
 
 @pytest.mark.parametrize('value,want', [(0x03, (35, P.BATTERY)), (0x13, (35, P.CHARGING)), (0x2a, (100, P.FULL)),
                                         (0xa3, (None, P.PLUGGED)), (0xf0, (None, P.UNKNOWN))])
 @pytest.mark.parametrize('first,at,size', [(0x01, 53, 64), (0x31, 54, 78)])
 def test_dualsense(value, want, first, at, size):
-    assert P.parse(0x0ce6, report(first, at, value, size)) == want
+    assert P.parse(0x0ce6, report(first, at, value, size), wireless=first != 1) == want
 
 
 def test_a_report_with_buttons_only_is_not_a_level():
@@ -46,4 +46,22 @@ def test_a_controller_that_does_not_answer_is_still_listed(monkeypatch):
     path = r'\\?\hid#{00001124-0000-1000-8000-00805f9b34fb}_vid&0002054c_pid&09cc#none'
     monkeypatch.setattr(P, '_hid_paths', lambda: [path])
     monkeypatch.setattr(P, '_xinput', lambda: [])
-    assert P.look() == [{'name': 'DualShock 4', 'wireless': True, 'percent': None, 'state': P.UNKNOWN}]
+    assert P.look() == [{'name': 'DualShock 4', 'wireless': True, 'percent': None, 'state': P.ASLEEP}]
+
+
+@pytest.mark.parametrize('pid,size', [(0x09cc, 547), (0x09cc, 78), (0x0ce6, 78), (0x0ce6, 547)])
+def test_the_short_bluetooth_report_padded_with_zeros_is_no_empty_battery(pid, size):
+    assert P.parse(pid, bytes([1]) + bytes(size - 1), wireless=True) is None
+
+
+def test_the_usb_adapter_with_no_controller_on_it():
+    r = bytearray(report(1, 30, 0, 64))
+    r[31] = 4
+    assert P.parse(P.ADAPTER, bytes(r)) == P.NOBODY and P.parse(0x09cc, bytes(r)) == (5, P.BATTERY)
+
+
+def test_a_second_look_meanwhile_gets_the_last_answer(monkeypatch):
+    monkeypatch.setattr(P.sys, 'platform', 'win32')
+    monkeypatch.setattr(P, '_last', ['before'])
+    with P._one:
+        assert P.look() == ['before']

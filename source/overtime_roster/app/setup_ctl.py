@@ -477,10 +477,10 @@ class SetupCtl(Part):
         self._saved(build, ', '.join(f'{k} = {v}' for k, v in (changes or {}).items()))
         return self.settings()
 
-    def pads(self):
+    def pads(self, switch=False):
         """The connected controllers and their batteries. A controller that cannot be read is no reason for a message."""
         try:
-            return padbattery.look()
+            return padbattery.look(switch is True)
         except OSError:
             return []
 

@@ -6,12 +6,15 @@ from __future__ import annotations
 import ctypes
 import re
 import sys
+import threading
 import time
 
 SONY = 0x054c
 DS4 = {0x05c4: 'DualShock 4', 0x09cc: 'DualShock 4', 0x0ba0: 'DualShock 4'}
 DS5 = {0x0ce6: 'DualSense', 0x0df2: 'DualSense Edge'}
+ADAPTER, NOBODY = 0x0ba0, (None, 'nobody')          # Sony's USB adapter is there with no controller on it
 CHARGING, FULL, BATTERY, PLUGGED, UNKNOWN = 'charging', 'full', 'battery', 'plugged', 'unknown'
+ASLEEP, BLUETOOTH = 'asleep', '00001124'
 _ID = re.compile(r'vid(?:_|&\w{4})([0-9a-f]{4})[_&]+pid[_&]([0-9a-f]{4})', re.I)
 
 
@@ -20,14 +23,17 @@ def ids(path):
     return (int(m[1], 16), int(m[2], 16)) if m else None
 
 
-def parse(pid, report):
-    """(percent or None, state) from one input report, or None when this report carries no battery."""
-    if not report:
+def parse(pid, report, wireless=False):
+    """(percent or None, state) from one input report, or None when this report carries no battery.  Over Bluetooth report 1
+    has buttons only, whatever its length: Windows pads it with zeros, which would read as an empty battery."""
+    if not report or (report[0] == 0x01) == wireless:
         return None
     if pid in DS4:
         at = {0x01: 30, 0x11: 32}.get(report[0])
         if at is None or len(report) < 64:               # the short Bluetooth report has buttons only
             return None
+        if pid == ADAPTER and report[at + 1] & 4:
+            return NOBODY
         level, cable = report[at] & 15, report[at] & 16
         if not cable:
             return min(level * 10 + 5, 100), BATTERY
@@ -95,8 +101,9 @@ def _hid_paths():
         setup.SetupDiDestroyDeviceInfoList(found)
 
 
-def _ask(path, pid, wait=0.4):
-    """One controller's answer. Opened shared, so the game keeps using it."""
+def _ask(path, pid, switch=False, wait=0.4):
+    """One controller's answer. Opened shared, so the game keeps using it. `switch`: see look()."""
+    wireless = BLUETOOTH in path
     from ctypes import wintypes as w
 
     class Overlapped(ctypes.Structure):
@@ -129,18 +136,16 @@ def _ask(path, pid, wait=0.4):
                     continue
                 if not k.GetOverlappedResult(h, ctypes.byref(over), ctypes.byref(got), False):
                     return None
-                answer = parse(pid, buf.raw[:got.value])
+                answer = parse(pid, buf.raw[:got.value], wireless)
                 if answer:
                     return answer
             return None
         answer = read(time.monotonic() + wait)
-        if answer is None:
-            # Over Bluetooth a controller no program has set up yet sends buttons only. Asking for its calibration makes it
-            # send full reports, as the game's own controller code does.
-            size = 37 if pid in DS4 else 41
-            ask = ctypes.create_string_buffer(bytes([2 if pid in DS4 else 5]) + bytes(size - 1), size)
-            hid.HidD_GetFeature(h, ask, size)
-            answer = read(time.monotonic() + wait)
+        if answer is None and wireless and switch:
+            for number, size in ((5, 41), (2, 37)) if pid in DS4 else ((5, 41),):     # its calibration; 5 is Bluetooth's
+                ask = ctypes.create_string_buffer(bytes([number]) + bytes(size - 1), size)
+                hid.HidD_GetFeature(h, ask, size)
+            answer = read(time.monotonic() + 2)         # the first full report takes a moment
         return answer
     finally:
         k.CloseHandle(event)
@@ -161,20 +166,37 @@ def _xinput():
             yield xbox(b.kind, b.level)
 
 
-def look():
-    """[{name, wireless, percent, state}] for every controller connected now."""
+_one = threading.Lock()
+_last = []
+
+
+def look(switch=False):
+    """[{name, wireless, percent, state}] for every controller connected now. One look at a time: another gets the last answer.
+
+    A PlayStation controller on Bluetooth sends buttons only until a program asks it for more, which NHL 24 does. It is
+    'asleep' here until then. `switch` asks it (the player pressed the button): it then sends full reports until it is
+    turned off, and a few old games that read it in the basic way may not understand those."""
+    global _last
     if sys.platform != 'win32':
         return []
-    out = []
-    for path in _hid_paths():
-        who = ids(path)
-        if not who or who[0] != SONY or who[1] not in {**DS4, **DS5}:
-            continue
-        if re.search(r'&mi_(?!03)', path, re.I):
-            continue
-        percent, state = _ask(path, who[1]) or (None, UNKNOWN)
-        out.append({'name': {**DS4, **DS5}[who[1]], 'wireless': '00001124' in path, 'percent': percent, 'state': state})
-    for answer in _xinput():
-        if answer:
-            out.append({'name': 'Xbox controller', 'wireless': answer[1] != PLUGGED, 'percent': answer[0], 'state': answer[1]})
-    return out
+    if not _one.acquire(timeout=3 if switch else 0):
+        return _last
+    try:
+        out = []
+        for path in _hid_paths():
+            who = ids(path)
+            if not who or who[0] != SONY or who[1] not in {**DS4, **DS5} or re.search(r'&mi_(?!03)', path, re.I):
+                continue
+            wireless = BLUETOOTH in path
+            answer = _ask(path, who[1], switch)
+            if answer == NOBODY:
+                continue
+            percent, state = answer or (None, ASLEEP if wireless and not switch else UNKNOWN)
+            out.append({'name': {**DS4, **DS5}[who[1]], 'wireless': wireless, 'percent': percent, 'state': state})
+        for answer in _xinput():
+            if answer:
+                out.append({'name': 'Xbox controller', 'wireless': answer[1] == BATTERY, 'percent': answer[0], 'state': answer[1]})
+        _last = out
+        return out
+    finally:
+        _one.release()

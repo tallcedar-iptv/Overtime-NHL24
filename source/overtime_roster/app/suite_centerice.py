@@ -368,14 +368,17 @@ def _has_spot(rgba, w, h):
     return blue_in > 0.8 * inside and blue_around < 0.1 * around
 
 
-def rink_circle(rgba, w, h):
+def rink_circle(rgba, w, h, fetched=False):
     """(circle, True when its blue line was measured) of a full rink picture.  Many teams' circle is not blue.  The rink
-    pictures with a face-off spot in the middle all share one layout (measured on nine teams), so it is taken from there."""
+    pictures with a face-off spot in the middle all share one layout (measured on nine teams), so it is taken from there.
+    In a player's own picture a blue ring that is found counts first: its framing may differ."""
     known = Circle((w - 1) / 2.0, (h - 1) / 2.0, w * RINK_CIRCLE) if _has_spot(rgba, w, h) else None
+    if known is None:
+        return find_circle(rgba, w, h), True
     points = [(i % w, i // w) for i in range(w * h) if _is_blue(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2])]
     ring = _find_ring(points, w, h)
-    if known is None:
-        return (ring, True) if ring is not None else (find_circle(rgba, w, h), True)
+    if ring is not None and not fetched:
+        return ring, True
     if ring is not None and abs(ring.r - known.r) < known.r * 0.03 and math.hypot(ring.x - known.x, ring.y - known.y) < w * 0.012:
         return ring, True
     return known, False
@@ -580,7 +583,7 @@ def convert_fetch(image, stock, *, progress=None, cancelled=None):
     stock = _image_of(stock)
     sw, sh = int(stock['w']), int(stock['h'])
     rgba, w, h = bytes(image['rgba']), int(image['w']), int(image['h'])
-    src, measured = rink_circle(rgba, w, h)
+    src, measured = rink_circle(rgba, w, h, fetched=True)
     result_rgba = to_slot(rgba, w, h, bytes(stock['rgba']), sw, sh, src=src, progress=progress, cancelled=cancelled)
     out = {'w': sw, 'h': sh, 'rgba': result_rgba}
     report = validate_template(result_rgba, sw, sh, placed=not measured)

@@ -197,6 +197,7 @@ function padText(p) {
   if (p.state === 'charging') return level ? `${level}, charging` : 'Charging';
   if (p.state === 'battery') return `${level}, on battery${p.percent <= 15 ? '. Charge it soon' : ''}`;
   if (p.state === 'plugged') return 'Plugged in';
+  if (p.state === 'asleep') return 'level not sent yet';
   return 'Battery level not reported';
 }
 
@@ -223,10 +224,12 @@ function PadRows({ colours }) {
     return () => { here = false; clearInterval(timer); window.removeEventListener('focus', look); };
   }, []);
   const own = (k) => draft[k] || colours[k] || (PAD_COLOURS.find((x) => x[0] === k) || [])[2];
+  const wake = () => call('setup_pads', true).then((d) => setPads(Array.isArray(d) ? d : []));
   if (!pads.length) return null;
   return html`${pads.map((p, i) => html`<div key=${i} class="su-state su-pad"><span class="su-st">${i ? '' : 'Battery'}</span>
       <span style=${{ color: own(padState(p)) }}>${p.name}${p.wireless ? ' (wireless)' : ''}: ${padText(p)}</span>
-      ${i === 0 && html`<${Button} small kind="ghost" onClick=${() => setPick(!pick)}>${pick ? 'Done' : 'Colours'}<//>`}</div>`)}
+      ${i === 0 && html`<${Button} small kind="ghost" onClick=${() => setPick(!pick)}>${pick ? 'Done' : 'Colours'}<//>`}
+      ${p.state === 'asleep' && html`<${Button} small onClick=${wake} title="Over Bluetooth a PlayStation controller sends its battery level only after a program asks. NHL 24 asks when it runs. Until the controller is turned off, a few older games may not read it right.">Read level<//>`}</div>`)}
     ${pick && html`<div class="su-state su-pad su-padpick"><span class="su-st"></span>
       ${PAD_COLOURS.map(([k, label]) => html`<label key=${k}>${label}
         <input type="color" class="emu-color" value=${own(k)} onChange=${(e) => choose(k, e.target.value)}/></label>`)}

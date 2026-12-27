@@ -15,7 +15,8 @@
 
 ### Setup
 - **Controller battery.** Setup shows how full each connected controller is, and whether it is charging, full or on battery:
-  DualShock 4, DualSense and Xbox. Xbox controllers report four steps only. Press **Colours** to pick the line's colours.
+  DualShock 4, DualSense and Xbox. On Bluetooth a PlayStation controller sends its level only once a program asks, as NHL 24
+  does: press **Read level** to ask before that. Xbox controllers report four steps only. Press **Colours** to pick the line's colours.
 - **The app starts again** when it reopens your last roster while the Utah colours are not on yet, for example after a Revert.
 - **Utah textures never replace a texture of your own for good.** Your file is kept, and Restore leaves a file you put in later.
 

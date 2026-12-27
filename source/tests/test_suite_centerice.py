@@ -737,7 +737,7 @@ def test_a_blue_circle_is_still_measured():
 
 
 def test_a_blue_ring_inside_the_crest_does_not_win_over_the_spot():
-    c, measured = suite_centerice.rink_circle(_rink_with_spot(lettering=False, blue_ring=0.25), 400, 400)
+    c, measured = suite_centerice.rink_circle(_rink_with_spot(lettering=False, blue_ring=0.25), 400, 400, fetched=True)
     assert not measured and abs(c.r - 145.24) < 0.1
 
 
@@ -756,3 +756,8 @@ def test_a_placed_circle_is_not_called_the_wrong_size():
     gold = [math.hypot(x - mid, y - mid) for y in range(256) for x in range(256)
             if px[(y * 256 + x) * 4 + 3] > 128 and px[(y * 256 + x) * 4] > px[(y * 256 + x) * 4 + 2] + 60]
     assert abs(max(gold) - want) < 3
+
+
+def test_a_players_own_picture_with_another_framing_keeps_its_ring():
+    c, measured = suite_centerice.rink_circle(_rink_with_spot(circle=(240, 242, 245), lettering=False, blue_ring=0.30), 400, 400)
+    assert measured and abs(c.r - 120) < 1.5
