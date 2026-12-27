@@ -382,7 +382,7 @@ function AgesCard({ u }) {
 function JerseysCard({ u }) {
   return html`<${Card} title="Jerseys in this roster" className="gp-ages">
     <div class="card-body gp-layers">
-      <${Note}>Every roster keeps its own jersey list. After installing or removing a mod package, copy the game's list into this roster. Players, ratings and lines stay as they are.<//>
+      <${Note}>After a mod package goes in or out, copy the game's jersey list into this roster.<//>
       <div class="gp-buttons">
         <${Button} kind="primary" disabled=${!!u.busy} onClick=${() => call('jerseys_match')}>Use the game's jerseys<//>
       </div>
