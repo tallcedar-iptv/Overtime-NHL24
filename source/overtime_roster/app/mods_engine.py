@@ -1054,10 +1054,21 @@ def _restore_entry(root, rec, data_path, hashfn, cancelled=None):
         raise
 
 
+def _still_stock(root, rec, hashfn):
+    """True when the file is still the original: the install stopped before it was written."""
+    if rec['action'] == 'add':
+        return False
+    target = _target_path(root, rec['path'])
+    return os.path.isfile(target) and os.path.getsize(target) == rec['stock_size'] \
+        and _call_hash(hashfn, target) == rec['stock_sha256']
+
+
 def _rollback(root, state_entries, state, backup_dir, data_path, hashfn):
     failures = []
     for rec in reversed(list(state_entries)):
         try:
+            if _still_stock(root, rec, hashfn):
+                continue                    # copying it again needs its size free, and another program may hold it
             _restore_entry(root, rec, data_path, hashfn, cancelled=None)
         except Exception:  # noqa: BLE001 (rollback restores the others)
             failures.append(rec.get('path', ''))
