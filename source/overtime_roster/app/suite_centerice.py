@@ -24,6 +24,7 @@ SLOTS = tuple(range(34))
 DEFAULT_SLOT = 22
 TEAM_SLOTS = tuple(range(0, 30)) + (32, 33)
 REFERENCE_SIZE = 1024.0
+RINK_CIRCLE = 0.3631                    # the circle's radius in a rink picture, as a part of its width
 PREVIEW_MAX_SIDE = 512
 PREVIEW_NOTE = 'Rough Overtime preview (downscaled).'
 
@@ -348,6 +349,38 @@ def find_circle(rgba, w, h, use_alpha=False):
     return Circle(cx, cy, r)
 
 
+def _has_spot(rgba, w, h):
+    """The small blue face-off spot in the exact middle of a square rink picture, with no more blue right around it."""
+    if w != h or w < 200:
+        return False
+    mid, reach = (w - 1) / 2.0, int(w * 0.03) + 1
+    inside = blue_in = around = blue_around = 0
+    for y in range(int(mid) - reach, int(mid) + reach + 1):
+        for x in range(int(mid) - reach, int(mid) + reach + 1):
+            far = math.hypot(x - mid, y - mid) / w
+            o = (y * w + x) * 4
+            if far < 0.008:
+                inside += 1
+                blue_in += _is_blue(rgba[o], rgba[o + 1], rgba[o + 2])
+            elif 0.016 < far < 0.03:
+                around += 1
+                blue_around += _is_blue(rgba[o], rgba[o + 1], rgba[o + 2])
+    return blue_in > 0.8 * inside and blue_around < 0.1 * around
+
+
+def rink_circle(rgba, w, h):
+    """(circle, True when its blue line was measured) of a full rink picture.  Many teams' circle is not blue.  The rink
+    pictures with a face-off spot in the middle all share one layout (measured on nine teams), so it is taken from there."""
+    known = Circle((w - 1) / 2.0, (h - 1) / 2.0, w * RINK_CIRCLE) if _has_spot(rgba, w, h) else None
+    points = [(i % w, i // w) for i in range(w * h) if _is_blue(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2])]
+    ring = _find_ring(points, w, h)
+    if known is None:
+        return (ring, True) if ring is not None else (find_circle(rgba, w, h), True)
+    if ring is not None and abs(ring.r - known.r) < known.r * 0.03 and math.hypot(ring.x - known.x, ring.y - known.y) < w * 0.012:
+        return ring, True
+    return known, False
+
+
 def stock_extent(rgba, w, h, c):
     extent = c.r
     for y in range(0, h, 2):
@@ -460,12 +493,12 @@ def stock_circle(rgba, w, h):
     return Circle(ref.x, ref.y, ref.r * 380.8 / 382.5)
 
 
-def to_slot(rink_rgba, rw, rh, stock_rgba, sw, sh, *, progress=None, cancelled=None):
+def to_slot(rink_rgba, rw, rh, stock_rgba, sw, sh, *, src=None, progress=None, cancelled=None):
     """CenterIceImage.ToSlot: relayout a rink picture into the stock slot decal."""
     _check_cancel(cancelled)
     rink_rgba = bytes(rink_rgba)
     stock_rgba = bytes(stock_rgba)
-    src = find_circle(rink_rgba, rw, rh)
+    src = src or rink_circle(rink_rgba, rw, rh)[0]
     dst = stock_circle(stock_rgba, sw, sh)
     scale = src.r / dst.r if dst.r else 1.0
     ice = sample_ice(rink_rgba, rw, rh, src)
@@ -530,12 +563,14 @@ def convert_file(image, stock, *, progress=None, cancelled=None):
         result_rgba = from_decal(rgba, w, h, sw, sh)
         kind = 'decal'
         mode_text = 'transparent decal, used as it is'
+        measured = True
     else:
-        result_rgba = to_slot(rgba, w, h, stock_rgba, sw, sh, progress=progress, cancelled=cancelled)
+        src, measured = rink_circle(rgba, w, h)
+        result_rgba = to_slot(rgba, w, h, stock_rgba, sw, sh, src=src, progress=progress, cancelled=cancelled)
         kind = 'rink'
         mode_text = 'rink picture, ice keyed out and relaid out'
     out = {'w': sw, 'h': sh, 'rgba': result_rgba}
-    report = validate_template(result_rgba, sw, sh)
+    report = validate_template(result_rgba, sw, sh, placed=not measured)
     return {'image': out, 'kind': kind, 'mode_text': mode_text, 'template': report}
 
 
@@ -544,10 +579,11 @@ def convert_fetch(image, stock, *, progress=None, cancelled=None):
     _check_cancel(cancelled)
     stock = _image_of(stock)
     sw, sh = int(stock['w']), int(stock['h'])
-    result_rgba = to_slot(bytes(image['rgba']), int(image['w']), int(image['h']),
-                          bytes(stock['rgba']), sw, sh, progress=progress, cancelled=cancelled)
+    rgba, w, h = bytes(image['rgba']), int(image['w']), int(image['h'])
+    src, measured = rink_circle(rgba, w, h)
+    result_rgba = to_slot(rgba, w, h, bytes(stock['rgba']), sw, sh, src=src, progress=progress, cancelled=cancelled)
     out = {'w': sw, 'h': sh, 'rgba': result_rgba}
-    report = validate_template(result_rgba, sw, sh)
+    report = validate_template(result_rgba, sw, sh, placed=not measured)
     return {'image': out, 'kind': 'rink', 'mode_text': 'rink picture, ice keyed out and relaid out',
             'template': report}
 
@@ -621,13 +657,14 @@ def _fmt_signed(value, digits=1):
     return f'{value:+.{digits}f}'
 
 
-def validate_template(rgba, w, h, center_tolerance_px=12.0, radius_tolerance_pct=4.0):
+def validate_template(rgba, w, h, center_tolerance_px=12.0, radius_tolerance_pct=4.0, placed=False):
     """CenterIceTemplate.Validate: blue circle fit and red-line gap check."""
     rgba = bytes(rgba)
     w, h = int(w), int(h)
     ref = reference_circle(w, h)
     issues = []
-    circle, blue_pixels = _find_outer_circle(rgba, w, h)
+    # `placed`: the circle is not blue and was put in its place from the picture's layout, so other blue ink is no measure
+    circle, blue_pixels = (None, 0) if placed else _find_outer_circle(rgba, w, h)
     center_error = float('nan')
     radius_pct = float('nan')
     circle_checked = False
@@ -659,6 +696,8 @@ def validate_template(rgba, w, h, center_tolerance_px=12.0, radius_tolerance_pct
     ok = not issues
     if not ok:
         summary = ' '.join(issues)
+    elif placed:
+        summary = "circle placed by the picture's face-off spot (this art has no blue circle), red-line gap clear"
     elif not circle_checked:
         summary = "no blue circle in this team's art; circle check skipped, red-line gap clear"
     else:
