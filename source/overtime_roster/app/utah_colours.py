@@ -159,10 +159,11 @@ def jersey_lists(db):
 def pick_lists(mine, lists, utah):
     """Which of the two a roster with the lists `mine` gets. Overtime puts the Utah colours back into the game a little after a
     Revert, so without them there now a roster must not go back to Arizona. One that has the Arizona colours keeps them."""
-    from nhl24_core.jerseys import COLOURS
+    from nhl24_core.jerseys import COLOURS, own_colours_off
     if utah is None:
         return lists
-    has, stock, new = mine[COLOURS][2], lists[COLOURS][2], utah[COLOURS][2]
+    stock, new = lists[COLOURS][2], utah[COLOURS][2]
+    has = own_colours_off(mine, lists)                  # what a jersey added to a team brought moves the rows after it
     other = [i for i, row in enumerate(stock) if row != new[i]]
     return lists if other and all(i < len(has) and has[i] == stock[i] for i in other) else utah
 
