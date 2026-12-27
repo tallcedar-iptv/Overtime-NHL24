@@ -27,7 +27,8 @@ def _norm(rel):
 
 def names(entries):
     """Plain words for some edits, for example ['Utah team colours', '3 centre ice logos']."""
-    count = collections.Counter(e.get('kind') if e.get('kind') in NAMES else '' for e in entries)
+    # one edit taken out by itself is an entry too, beside the edit it took out: that one is named
+    count = collections.Counter(e.get('kind') if e.get('kind') in NAMES else '' for e in entries if e.get('kind') != 'restored')
     out = []
     for kind, n in count.items():
         one, many = NAMES.get(kind, ('another Suite change', '{n} other Suite changes'))

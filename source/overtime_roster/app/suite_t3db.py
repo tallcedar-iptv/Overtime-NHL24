@@ -66,6 +66,8 @@ MSG_META_MISSING = ('The game database metadata (nhl_game-meta.xml) was not foun
 MSG_DB_NAME = 'That game database name is not one of the five roster databases.'
 MSG_COPY_FIVE = 'Open nhl_game to copy the roster tables.'
 MSG_NO_CHANGE = 'The database contents did not change. Nothing was saved.'
+MSG_DB_MOVED = ("The game's database is not the one that was opened any more: something was changed or undone since. Open it "
+                'again and make your edits there. Nothing was changed.')
 MSG_DB_SIZE = 'The database changed size; in-game databases must keep their size. Nothing was written.'
 MSG_FIVE_LAYOUT = 'The five databases do not share the same layout for {table}; nothing was copied.'
 MSG_CSV_MISMATCH = 'The CSV folder does not match this database: {why}.'
@@ -1194,6 +1196,8 @@ def save_game_db(root, index, new_bytes, original, db_name='nhl_game', *, backup
     note = tx.pop('note', f'Write the {name} database')
 
     def planner(ctx):
+        if suite_legacy.read_legacy(str(root), ctx.get('index', index), DB_LEGACY[name], oodle=oodle) != bytes(original):
+            raise SuiteError(MSG_DB_MOVED, 'db_changed')        # its other cells would go back to what they were then
         return suite_legacy.plan_legacy(str(root), ctx.get('index', index), {DB_LEGACY[name]: saved},
                                        oodle=oodle, progress=progress, cancelled=cancelled)
 

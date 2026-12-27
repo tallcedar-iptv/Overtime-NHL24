@@ -1349,6 +1349,33 @@ def index_key(root):
     return hashlib.sha1('|'.join(parts).encode('utf-8')).hexdigest()[:20]
 
 
+def follow(index, root, rels):
+    """Bring an index up to date, in place, after Overtime's own write (or its undo) of these .toc files, and return its new key.
+    Such a write only moves chunks and bundle parts: the same entries stand in the same places with another offset and size."""
+    rels, tocs = set(rels), {}
+    for rel, path in list_tocs(root):
+        if rel in rels:
+            with open(path, 'rb') as f:
+                tocs[rel] = f.read()
+
+    def move(rel, at, loc):
+        loc['offset'], loc['size'] = struct.unpack_from('>II', tocs[rel], at)
+    home = {}
+    for bundle_id, bundle in index['bundles'].items():
+        if bundle['toc'] in tocs:
+            home[bundle_id] = bundle['toc']
+            move(bundle['toc'], bundle['manifest']['pair_pos'], bundle['manifest'])
+    for item in (*index['ebx'].values(), *index['res'].values(), *(ref for refs in index['chunks'].values() for ref in refs)):
+        rel = home.get(item['bundle_id'])
+        if rel is not None:
+            move(rel, item['pair_pos'], item['loc'])
+    for refs in index['toc_refs'].values():
+        for ref in refs:
+            if ref['toc'] in tocs:
+                move(ref['toc'], ref['loc_pos'] + 4, ref)
+    return index_key(root)
+
+
 def _is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 

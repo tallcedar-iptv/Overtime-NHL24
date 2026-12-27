@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import stat
+import struct
 import time
 
 from . import suite_common, suite_gen4b
@@ -1579,11 +1580,12 @@ def _validate_plan(root, plan):
 
 def write_transaction(root, backups_dir, kind, note, planner, *, mod=None, build_roots=None,
                       facts_fn=None, processes=None, program_path=None, disk_usage=None,
-                      oodle=None, cache_dir=None, progress=None, cancelled=None, known_index=None):
+                      oodle=None, cache_dir=None, progress=None, cancelled=None, known_index=None, follow=False):
     """The single Suite writer: gate, fresh index, pure planner, disk plan, snapshot, writes, readback, undo.
 
     known_index: optional callable(root) -> (index, key) or None, the caller's in-memory index. It is used only when
     its key equals the current index_key of the game files; otherwise the index is loaded or built as before.
+    follow: the result also has the index of the game as it is now ('index', 'index_key'), or None when that failed.
     """
     root_abs = os.path.abspath(str(root))
 
@@ -1723,6 +1725,12 @@ def write_transaction(root, backups_dir, kind, note, planner, *, mod=None, build
         raise
     items = plan.get('items') or []
     changed_count = len(items) if items else (len(plan['appended']) + len(plan['toc_writes']))
-    return {'changed': changed_count, 'noop': False, 'dir': snap['dir'],
-            'backup': os.path.basename(snap['dir']), 'kind': kind, 'note': note,
-            'after_state': plan['after_state']}
+    out = {'changed': changed_count, 'noop': False, 'dir': snap['dir'],
+           'backup': os.path.basename(snap['dir']), 'kind': kind, 'note': note,
+           'after_state': plan['after_state']}
+    if follow:
+        try:
+            out['index_key'], out['index'] = suite_gen4b.follow(idx, root_abs, plan['toc_writes']), idx
+        except (OSError, KeyError, struct.error):
+            out['index'] = None                 # the change is written; the index is read again when it is needed
+    return out

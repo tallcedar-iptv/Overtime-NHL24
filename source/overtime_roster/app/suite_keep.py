@@ -17,6 +17,7 @@ from .suite_common import SuiteError
 
 UTAH = 'utah-colours'
 TEXTURES = 'textures'
+RESTORED = 'restored'               # one edit taken out by itself (suite_restore.py)
 BLOB_DAYS = 30                      # a kept file nothing names any more is deleted after this many days
 BLOB = re.compile(r'[0-9a-f]{64}(\.[a-z0-9]{1,5})?')
 ICE_NOTE = re.compile(r'Center ice slot (\d+)')
@@ -62,6 +63,25 @@ def _kept(name):
     except OSError:
         pass
     raise SuiteError(MSG_GONE, 'kept')
+
+
+def shown_as(name):
+    """The type a browser shows a kept picture as, or '' for one it cannot show."""
+    return {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.bmp': 'image/bmp'}.get(
+        os.path.splitext(name)[1]) if isinstance(name, str) and BLOB.fullmatch(name) else ''
+
+
+def picture(name):
+    """(bytes, type) of a kept picture for the page's list, or None."""
+    try:
+        return (_read(_kept(name)), shown_as(name)) if shown_as(name) else None
+    except (SuiteError, OSError):
+        return None
+
+
+def _read(path):
+    with open(path, 'rb') as f:
+        return f.read()
 
 
 def _names_in(value):
@@ -130,6 +150,11 @@ def for_textures(replacements):
     return _recipe(make)
 
 
+def for_db(name, what=''):
+    """`what`: the change in plain words, for the list on Mods & restore."""
+    return {'kind': 'db', 'db': name, 'what': what}
+
+
 def recipe_of(entry):
     """The recipe kept with an undo entry, or None."""
     try:
@@ -138,6 +163,28 @@ def recipe_of(entry):
         return recipe if isinstance(recipe, dict) and recipe.get('kind') == entry['kind'] else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+def in_place(entries):
+    """[(undo entry, its recipe)] of the edits that are really in the game: not the ones that were taken out by themselves,
+    nor the entries that did it. A recipe of pictures names only the ones still in."""
+    off = {}
+    for entry in entries:
+        if entry.get('kind') == RESTORED:
+            for name, slots in ((recipe_of(entry) or {}).get('off') or {}).items():
+                off[name] = None if slots is None or off.get(name, ()) is None else {*off.get(name, ()), *slots}
+    out = []
+    for entry in entries:
+        gone = off.get(os.path.basename(entry.get('dir') or ''), ())
+        if entry.get('kind') == RESTORED or gone is None:
+            continue
+        recipe = recipe_of(entry)
+        if gone and recipe:
+            recipe = {**recipe, 'pictures': {k: v for k, v in recipe['pictures'].items() if k not in gone}}
+            if not recipe['pictures']:
+                continue
+        out.append((entry, recipe))
+    return out
 
 
 # --- edits as the player knows them -----------------------------------------------------------------------------------
@@ -172,6 +219,14 @@ def _item(entry, recipe):
     return item
 
 
+def label_of(entry, recipe=None):
+    """One edit in plain words."""
+    recipe = recipe or recipe_of(entry)
+    if _took_out(entry, recipe):
+        return "The game's own scorebug"
+    return (recipe or {}).get('what') or _item(entry, recipe)['label']
+
+
 def _pictures(n):
     return f'{n} replaced pictures' if n != 1 else '1 replaced picture'
 
@@ -186,8 +241,8 @@ def read_items(root, entries, get_index):
     """The items for undo entries that are still in the game (oldest first). `get_index()` gives the bundle index; it is
     asked for only when an edit has no recipe."""
     out, seen = [], set()
-    for entry in reversed(entries):
-        key, recipe = key_of(entry), recipe_of(entry)
+    for entry, recipe in reversed(in_place(entries)):
+        key = key_of(entry)
         if key in seen and key != TEXTURES:
             continue                                    # a later edit replaced it
         seen.add(key)
@@ -230,13 +285,13 @@ def _without(item, slot):
 
 def replaced_since(item, live):
     """True when an edit that is in the game now was made after this one and changes the same thing."""
-    for entry in live:
+    for entry, recipe in in_place(live):
         if float(entry.get('when') or 0) <= item['when']:
             continue
         if key_of(entry) == item['key'] != TEXTURES:
             return True
         if item['key'] == TEXTURES and entry.get('kind') == TEXTURES \
-                and set(item['recipe']['pictures']) <= set((recipe_of(entry) or {}).get('pictures') or ()):
+                and set(item['recipe']['pictures']) <= set((recipe or {}).get('pictures') or ()):
             return True
     return False
 
