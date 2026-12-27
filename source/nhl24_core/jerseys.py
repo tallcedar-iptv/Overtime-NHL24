@@ -11,7 +11,7 @@ may point at pictures that are gone. hHbv is always taken whole.
 Hockey Modding Suite's JerseySlots.Write (Sonku and its authors): a copied row, the next free number of the team, the table
 sorted by team and number. A jersey's pictures are named by three columns: the art's number (kOtt's artid), make and look.
 hHbv has the colours of the gear that goes with them, by team, art, make and look, each stored one higher, 0 for "any". The
-game keeps it sorted by team and numbered from 0, so what is added goes to the end of the team's rows. `match` keeps the
+game keeps it sorted by team and piece of gear and numbered from 0, and what is added goes there. `match` keeps the
 jerseys it is told were added here (`keep`), and their gear colours."""
 from . import codec
 from .errors import EditError, SlotError
@@ -21,7 +21,7 @@ LIST, COLOURS = 'xjgw', 'hHbv'
 TABLES = (LIST, COLOURS)
 TEAM, STYLE, KIND, ERA, FOLDER, ORDER = 'mCXg', 'tYnx', 'UuZg', 'cVLR', 'FccT', 'XMjH'
 ART, LIGHT, DEFAULT, ACTIVE, FE_FOLDER, LEADER_FOLDER = 'GDQL', 'Ughr', 'yFSM', 'kKYN', 'ddOX', 'opkv'
-C_TEAM, C_ART, C_ERA, C_FOLDER, C_INDEX = 'dXSB', 'TtEM', 'VhbR', 'FccT', 'vfEq'       # hHbv's columns
+C_TEAM, C_ART, C_ERA, C_FOLDER, C_PIECE, C_INDEX = 'dXSB', 'TtEM', 'VhbR', 'FccT', 'jJpM', 'vfEq'     # hHbv's columns
 HOME, AWAY, THIRD, EXTRA = 0, 1, 2, 6     # KIND: 2 is a current alternate, 3 to 6 older or extra jerseys
 ALWAYS = (HOME, AWAY)
 
@@ -112,9 +112,10 @@ def teams(game):
     return out
 
 
-def compare(mine, game):
-    """What `match` would do, as {'new', 'gone', 'changed': [(team, style)]}. Both are what `read` returned."""
-    a = {key(e): row for e, row in zip(entries(mine), mine[LIST][2])}
+def compare(mine, game, own=()):
+    """What `match` would do, as {'new', 'gone', 'changed': [(team, style)]}. Both are what `read` returned. `own`: the
+    (team, style) the player added, which count for nothing here."""
+    a = {key(e): row for e, row in zip(entries(mine), mine[LIST][2]) if key(e) not in own}
     b = {key(e): row for e, row in zip(entries(game), game[LIST][2])}
     return {'new': [k for k in b if k not in a], 'gone': [k for k in a if k not in b],
             'changed': [k for k in b if k in a and a[k] != b[k]]}
@@ -193,19 +194,24 @@ def own_colours_off(mine, game):
 
 
 def _put_gear(colours, team, rows):
-    """Rows of hHbv to the end of the team's own, without those it has. How many came in."""
+    """Rows of hHbv to the team's own, without those it has: each after the ones for the same piece of gear, as the game sorts
+    them. The rows that are there keep their order, also where a mod package has put them in another one."""
     if not rows:
-        return 0
+        return
     numbered = _numbered(colours)
     rows = [colours.put(row, **{C_TEAM: team, C_INDEX: 0}) for row in rows]
     had = {colours.put(row, **{C_INDEX: 0}) for row in colours.rows if colours.get(row, C_TEAM) == team}
     rows = [row for row in dict.fromkeys(rows) if row not in had]
-    if rows:
-        at = sum(colours.get(row, C_TEAM) <= team for row in colours.rows)
-        colours.rows[at:at] = rows
-        if numbered:
-            colours.rows = [colours.put(row, **{C_INDEX: i}) for i, row in enumerate(colours.rows)]
-    return len(rows)
+    pieces = C_PIECE in colours.at
+    for row in rows:
+        piece = colours.get(row, C_PIECE) if pieces else 0
+        there = [(colours.get(r, C_PIECE) if pieces else 0, i) for i, r in enumerate(colours.rows) if colours.get(r, C_TEAM) == team]
+        before = [one for one in there if one[0] <= piece]
+        at = (max(before)[1] + 1 if before else min(i for _p, i in there) if there
+              else sum(colours.get(r, C_TEAM) < team for r in colours.rows))
+        colours.rows.insert(at, row)
+    if rows and numbered:
+        colours.rows = [colours.put(row, **{C_INDEX: i}) for i, row in enumerate(colours.rows)]
 
 
 def _put_jersey(jerseys, row):
@@ -285,7 +291,7 @@ def remove(world, team, style, art=None, name=''):
         raise EditError(f'{name} does not have that jersey any more.')
     mine.rows = [row for row in mine.rows if row not in gone]
     left = [row for row in mine.rows if mine.get(row, TEAM) == team - 1]
-    if not {HOME, AWAY} <= {mine.get(row, KIND) for row in left}:
+    if {mine.get(row, KIND) for row in gone} & set(ALWAYS) - {mine.get(row, KIND) for row in left}:
         raise EditError(f'{name} would be without a home or away jersey, so nothing was changed.')
     its, colours = mine.get(gone[0], ART), tables[COLOURS]
     if art is not None and its != art and all(mine.get(row, ART) != its for row in left):
@@ -333,11 +339,12 @@ def match(world, game, leave_out=(), keep=()):
             raise EditError("This roster's jersey list is not laid out like the game's, so nothing was changed.")
         if tag == LIST:
             had, before, whole = table.count, _decode(fields, _rows(world.db, table)), len(rows)
-            rows = _selected(fields, rows, before, leave_out)
+            own = {tuple(k) for k in keep}                  # their numbers are not those of the game's jerseys
+            rows = _selected(fields, rows, before and [e for e in before if key(e) not in own], leave_out)
             new[tag] = (fields, size, rows)
             left = whole - len(rows)
     if keep:
-        new = _with_kept(world, new, {tuple(k) for k in keep})
+        new = _with_kept(world, new, own)
     for tag, (_fields, _size, rows) in new.items():
         table = mine[tag]
         if len(rows) > table.capacity:
