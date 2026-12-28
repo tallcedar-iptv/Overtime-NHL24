@@ -175,3 +175,8 @@
 @media (max-width: 1100px) {
   .tab-setup .seg button { padding-left: 9px; padding-right: 9px; }
 }
+
+.tab-setup .su-franchise .su-flist { margin-top: 8px; }
+.tab-setup .su-franchise .su-frow { justify-content: space-between; gap: 10px; }
+.tab-setup .su-franchise .su-fmain { flex: 1; min-width: 0; margin-top: 0; }
+.tab-setup .su-franchise .su-fname { font-size: 14px; font-weight: 600; color: var(--text); }

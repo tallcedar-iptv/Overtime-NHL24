@@ -17,6 +17,7 @@ from .errors import GameRunningError, SaveError, SlotError
 
 SLOTS = 15              # NHL 19 lists RosterCustom0-14; NHL 24 is taken to do the same
 NAME = re.compile(r'RosterCustom(\d+)')
+FRANCHISE = re.compile(r'BeAGM\d+')
 GAME = 'nhl24.exe'
 NEW, OLD = '.overtime-new-', '.overtime-old-'
 INTENT = '.overtime-saving-'        # says which old folder belongs to a slot while it is being swapped
@@ -153,14 +154,19 @@ def _tidy(savedata):
             continue
         note, slot = os.path.join(savedata, n), n[len(INTENT):]
         target = os.path.join(savedata, slot)
-        if NAME.fullmatch(slot) and not os.path.lexists(target):
+        if (NAME.fullmatch(slot) or FRANCHISE.fullmatch(slot)) and not os.path.lexists(target):
             try:
                 with open(note, encoding='utf-8') as f:
                     old = json.load(f)['old']
                 if os.path.basename(old) != old or not old.startswith(OLD):
                     raise ValueError(old)
                 keep.add(old)
-                read(os.path.join(savedata, old))
+                if NAME.fullmatch(slot):
+                    read(os.path.join(savedata, old))
+                elif not (os.path.isdir(os.path.join(savedata, old))
+                          and os.path.isfile(os.path.join(savedata, old, 'DATA'))
+                          and os.path.isfile(os.path.join(savedata, old, 'INDEX'))):
+                    raise ValueError(old)
                 os.rename(os.path.join(savedata, old), target)
             except (OSError, ValueError, KeyError, TypeError):      # SlotError is a ValueError: not whole, so not used
                 continue                                            # the note stays, and so does the folder
@@ -369,6 +375,73 @@ def _remove_own(path):
 
 def same_path(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def swap_folder(source, savedata, name, skip=()):
+    """Put the raw save folder `source` in for `savedata/name`: lock, refuse while playing, copy beside,
+    read back, swap and tidy old folders on failure. `skip`: file names not copied (a backup's own note)."""
+    if not name or os.path.basename(name) != name or name in ('.', '..') or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', name):
+        raise SaveError(f'{name!r} is not a save folder name.', 'slot')
+    if not os.path.isdir(source) or is_link(source):
+        raise SaveError('The folder to put back is not there any more.', 'missing')
+    refuse_while_playing()
+    if not os.path.isdir(savedata):
+        raise SaveError('The save folder is not there any more.')
+    with locked(savedata):
+        _tidy(savedata)
+        target = os.path.join(savedata, name)
+        if os.path.lexists(target) and (is_link(target) or not os.path.isdir(target)):
+            raise SaveError(f'{name} is a link to another folder, so it is not written to.')
+        tag = uuid.uuid4().hex[:8]
+        new, old = (os.path.join(savedata, f'{kind}{name}-{tag}') for kind in (NEW, OLD))
+        note = os.path.join(savedata, INTENT + name)
+        moved = False
+
+        def files(top):
+            out = {}
+            for d, _s, ns in os.walk(top):
+                for n in ns:
+                    p = os.path.join(d, n)
+                    rel = os.path.relpath(p, top)
+                    if rel.replace(os.sep, '/') in skip or rel in skip:
+                        continue
+                    out[rel] = p
+            return out
+        try:
+            shutil.copytree(source, new, ignore=shutil.ignore_patterns(*skip))
+            fa, fb = files(source), files(new)
+            if set(fa) != set(fb):
+                raise SaveError('the new folder does not read back as it was copied')
+            for key in fa:
+                with open(fa[key], 'rb') as x, open(fb[key], 'rb') as y:
+                    if x.read() != y.read():
+                        raise SaveError('the new folder does not read back as it was copied')
+            for top, _dirs, names in os.walk(new):
+                for leaf in names:
+                    _writable(os.path.join(top, leaf))
+                    with open(os.path.join(top, leaf), 'rb+') as f:
+                        os.fsync(f.fileno())
+            refuse_while_playing()
+            if os.path.lexists(target):
+                _write(note, json.dumps({'old': os.path.basename(old)}).encode())
+                os.rename(target, old)
+                moved = True
+            os.rename(new, target)
+            moved = False
+        except SaveError:
+            raise
+        except (OSError, shutil.Error) as e:
+            raise SaveError(f'{name} was not put back. Is the disk full?', detail=f'{type(e).__name__}: {e}') from None
+        finally:
+            if moved and not os.path.lexists(target):
+                with contextlib.suppress(OSError):
+                    os.rename(old, target)
+            if os.path.lexists(target):
+                with contextlib.suppress(OSError):
+                    os.remove(note)
+            _remove_own(new)
+        _remove_own(old)
+        return target
 
 
 def _seal_on_disk(folder):

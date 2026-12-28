@@ -12,7 +12,7 @@ import threading
 import time
 
 from .. import hud, perf
-from . import builds, emusettings, pcinfo, procs
+from . import builds, emusettings, franchise_backup, pcinfo, procs
 
 TEXT = 'Play NHL 24'
 EARLY = 20              # seconds: a game that closes sooner did not get to its first picture
@@ -172,6 +172,16 @@ class Game:
                     env.pop(name, None)
                 else:
                     env[name] = value
+            copied, problem = [], ''
+            try:
+                copied, problem = franchise_backup.before_play(build)
+            except Exception as err:  # noqa: BLE001 (a copy must never stop the game)
+                problem = f'Franchise copies were not made: {err}'
+            if copied:
+                self.ctl.host.log(f"Franchise copied before the game starts: {', '.join(copied)}.")
+            if problem:
+                self.ctl.host.log(problem)
+                self.ctl.toast(problem, 'caution')
             begun = time.time()
             try:
                 proc = subprocess.Popen([build.exe], cwd=build.root, env=env)
