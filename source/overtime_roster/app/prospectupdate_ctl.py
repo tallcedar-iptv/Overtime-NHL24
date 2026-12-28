@@ -13,6 +13,7 @@ import os
 import nhl24_core as core
 from nhl24_core import prospect_board, prospect_data, prospect_rights, prospect_update, timeshift
 
+from . import update_file
 from .registry import Part
 from .shell import friendly_date
 
@@ -50,7 +51,8 @@ class ProspectUpdateCtl(Part):
     CALLS = {'prospectupdate_toggle': 'set_enabled', 'prospectupdate_check': 'check',
              'prospectupdate_apply': 'apply', 'prospectupdate_undo': 'undo',
              'prospectupdate_csv': 'set_csv_folder', 'prospectupdate_templates': 'save_templates',
-             'prospectupdate_board': 'set_board'}
+             'prospectupdate_board': 'set_board',
+             'prospectupdate_save_file': 'save_file', 'prospectupdate_use_file': 'use_file'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -59,6 +61,8 @@ class ProspectUpdateCtl(Part):
         self.problem = ''
         self.running = ''
         self.applied = None
+        self.pages = {}                 # page records its last Check used
+        self.from_file = ''             # date of the update file its last Check read, or ''
         self._stop_never = object()
 
     def _prefs(self):
@@ -78,6 +82,7 @@ class ProspectUpdateCtl(Part):
         self.plan_state = None
         self.problem = ''
         self.applied = None
+        self.from_file = ''
         self._push()
 
     def build_changed(self):
@@ -169,6 +174,16 @@ class ProspectUpdateCtl(Part):
             return None
         return session
 
+    def _active_file(self):
+        ru = self.ctl.parts.get('rosterupdate')
+        return getattr(ru, 'file', None) if ru is not None else None
+
+    def save_file(self, folder=''):
+        return self.ctl.parts['rosterupdate'].save_file(folder)
+
+    def use_file(self, path=''):
+        return self.ctl.parts['rosterupdate'].use_file(path)
+
     def check(self):
         c = self.ctl
         if c.busy:
@@ -184,13 +199,25 @@ class ProspectUpdateCtl(Part):
             return self._refuse(f'Your prospects CSV folder is not there any more: {folder}')
         self.running = 'check'
         self.problem = ''
+        active = self._active_file()
+        has_file = bool(active and 'prospects' in active.get('parts', []))
+        file_gap = bool(active and not has_file)
+        file_date = active['about']['date'] if has_file else ''
+        pages = {}
 
         def work():
             live, lost = None, ''
-            try:
-                live = prospect_rights.gather(prospect_rights.target_year())
-            except core.SyncError as e:         # the bundled list alone still works
-                lost = str(e)
+            if file_gap:
+                lost = "The file has no prospects' rights part, so the bundled prospects list is used."
+            else:
+                try:
+                    if has_file:
+                        live = prospect_rights.gather(prospect_rights.target_year(), refresh=False,
+                                                      cache=active['folder'], used=pages)
+                    else:
+                        live = prospect_rights.gather(prospect_rights.target_year(), used=pages)
+                except core.SyncError as e:         # the bundled list alone still works
+                    lost = str(e)
             with c.lock:
                 # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
                 plan = timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None,
@@ -214,6 +241,8 @@ class ProspectUpdateCtl(Part):
             self.plan = plan
             self.plan_state = self._state()
             self.applied = None
+            self.pages = dict(pages)
+            self.from_file = file_date
             counts = plan.get('counts') or {}
             self._push()
             if counts.get('add') or counts.get('update'):
@@ -362,6 +391,7 @@ class ProspectUpdateCtl(Part):
                     'warnings': [x for x in (plan.get('live_problem'), *(plan.get('live_notes') or ())) if x]}
         return {'enabled': enabled, 'roster': roster_name if roster_open else '', 'roster_open': roster_open,
                 'csv_folder': self.csv_folder(), 'board': self.board(),
+                'file': {'date': self.from_file, 'when': update_file.date_text(self.from_file)} if self.from_file else None,
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,
                 'counts': counts, 'changes': changes, 'skipped': skipped,
                 'classes': (plan or {}).get('classes') or [],

@@ -206,8 +206,10 @@ Apply, Undo or Save). There is no third mode and no ratings-file picker or impor
 so a second Check after Apply plans no rating change (idempotent) and a hand edit or restored backup makes the current
 rating the new base. Write it with `save()` as any other edit (backup, read back, verify).
 
-`preview_update(options=None, refresh=True, teams=None, progress=None, bases=None)` -> `Update`
+`preview_update(options=None, refresh=True, teams=None, progress=None, bases=None, cache=None, today=None, used=None)` -> `Update`
 `apply_update(skip=(), take=(), progress=None)` -> Edit plus `done: {switch: count}` and `failed: [str]`
+
+`cache`: a folder whose `web/` holds the same cache records (`sources.Web(folder=...)`) so a check reads only from an update file; `today`: a `date` used for contracts, young AHL players, fill-ins and the Ratings Model (default today); `used`: a dict filled with the page records the check read (`sources.gather` and `prospect_rights.gather` take the same `cache`/`used`). The date is kept with the preview and `apply_update` re-plans on it.
 
 - `options`: `{switch: bool}`; a switch left out has its default. `core.update_options()` ->
   `[{key, label, note, default, source}]`, in the order to show them.

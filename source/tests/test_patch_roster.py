@@ -63,7 +63,8 @@ class Roster(fake_core.Roster):
         mine = [{**rows[0], 'key': 'letter:1', 'reason': 'You moved him'}] if hand and rows else []
         return rows, mine
 
-    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None):
+    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None, cache=None, today=None,
+                       used=None):
         w = self.web
         w.options = options
         if refresh:

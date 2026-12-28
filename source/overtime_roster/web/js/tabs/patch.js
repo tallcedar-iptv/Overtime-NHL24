@@ -42,6 +42,22 @@ const MODES = [
   { value: 'ratings', label: 'Roster + ratings', title: "Today's NHL rosters and lines plus ratings for every NHL and AHL player from raw stats." },
 ];
 
+async function saveUpdateFile() {
+  const r = await call('rosterupdate_save_file');
+  if (r && r.type) {
+    const path = window.prompt('The full path of a folder to save the update file:', '');
+    if (path && path.trim()) call('rosterupdate_save_file', path.trim());
+  }
+}
+
+async function useUpdateFile() {
+  const r = await call('rosterupdate_use_file');
+  if (r && r.type) {
+    const path = window.prompt('The full path of the update file (.otroster):', '');
+    if (path && path.trim()) call('rosterupdate_use_file', path.trim());
+  }
+}
+
 const n0 = (v) => (Number(v) || 0).toLocaleString('en');
 const scopeText = (c) => `${n0(c.total)} roster players evaluated: ${n0(c.modeled)} NHL/AHL modelled ` +
   `(${n0(c.nhl)} NHL, ${n0(c.ahl)} AHL), ${n0(c.outside)} other leagues unchanged`;
@@ -151,20 +167,25 @@ function RosterCard({ u, save, go }) {
   return html`<${Card} n="1" title="Roster update" grow featured className="gp-main"
       aside=${html`<${Tag} tone=${u.unsaved ? 'caution' : 'good'}>${u.unsaved ? 'Not saved yet' : 'Saved'}<//>
         ${checked && at > 0 && html`<${Button} small className="gp-refresh" disabled=${busy} onClick=${() => call('rosterupdate_check')}
-          title="Gets today's rosters and compares again">Check again<//>`}`}>
+          title="Gets today's rosters and compares again">${u.file ? "Check for today's update" : 'Check again'}<//>`}`}>
     <div class="card-body gp-top">
       <div class=${cls('gp-state', u.state.tone)} role="status"><span class="gp-mark"></span><span>${u.state.text}</span></div>
+      ${u.file && html`<${Note} className="gp-from-file">From your file, <b>${u.file.when}</b>.${u.file.missing && u.file.missing.length ? ` The file has no ${u.file.missing.join(', ')} part; those changes are left out.` : ''}<//>`}
       <${Order} at=${at}/>
       <div class="gp-buttons">
         ${u.run && u.run.can_cancel ? html`<${Button} big className="gp-patch" onClick=${() => call('rosterupdate_cancel')}>Cancel<//>`
           : at === 1 ? html`<${Button} kind="featured" big className="gp-patch" disabled=${busy}
             onClick=${() => call('rosterupdate_apply')}>Apply ${u.chosen.toLocaleString('en')} ${(u.chosen === 1 ? 'change' : 'changes')}<//>`
           : html`<${Button} kind=${checked ? 'ghost' : 'featured'} big className="gp-patch" disabled=${busy}
-            onClick=${() => call('rosterupdate_check')}>${(p ? 'Check again' : 'Check')}<//>`}
+            onClick=${() => call('rosterupdate_check')}>${(p ? (u.file ? "Check for today's update" : 'Check again') : 'Check')}<//>`}
         <${Button} big kind="primary" className="gp-patch-run" disabled=${busy || Boolean(u.done)}
           onClick=${() => call('rosterupdate_run')}
           title="One step: check today's NHL, apply the ticked changes and save the roster (a backup is made). Changes you made by hand stay for review.">
           Update & save<//>
+        ${(checked || u.can_save_file) && html`<${Button} small disabled=${busy} onClick=${saveUpdateFile}
+          title="Save the pages this check used as a file you can open on another roster, folder or PC">Save this update as a file<//>`}
+        <${Button} small disabled=${busy} onClick=${useUpdateFile}
+          title="Open an update file saved by a check, also without internet">Use an update file<//>
         <${Info} title="The roster update" sections=${ABOUT} label="What the roster update does"/>
         ${u.can_undo && html`<${Button} kind="gold-line" disabled=${busy} title="Takes the whole update back"
           onClick=${() => call('rosterupdate_undo')}>Undo the update<//>`}
@@ -305,7 +326,10 @@ function ProspectsCard({ u }) {
           <${Button} kind="primary" disabled=${!u.can.apply} onClick=${() => call('prospectupdate_apply')}>
             Apply ${(counts.add || 0) + (counts.update || 0)} ${((counts.add || 0) + (counts.update || 0)) === 1 ? 'change' : 'changes'}<//>
           <${Button} kind="gold-line" disabled=${!u.can.undo} onClick=${() => call('prospectupdate_undo')}>Undo prospects edit<//>
+          ${u.checked && html`<${Button} kind="gold-line" disabled=${busy} onClick=${saveUpdateFile}>Save this update as a file<//>`}
+          <${Button} kind="gold-line" disabled=${busy} onClick=${useUpdateFile}>Use an update file<//>
         </div>
+        ${u.file && html`<div class="small-note gp-from-file">From your file, <b>${u.file.when}</b>.</div>`}
         <${BoardOptions} u=${u} busy=${busy}/>
         <div class="gp-prospects-csv">
           <span class="small-note">Your own prospects: ${u.csv_folder ? html`<b>${u.csv_folder}</b>` : 'none (bundled prospects only)'}</span>
