@@ -233,8 +233,6 @@ def before_play(build):
             manifest = _manifest(source)
         except OSError:
             return [], f'A Franchise copy of {slot} could not be made: its files could not be read.'
-        if 'DATA' not in manifest or 'INDEX' not in manifest:
-            continue
         old = latest.get(slot)
         if old is not None and old['files'] == manifest:
             continue

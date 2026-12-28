@@ -177,6 +177,15 @@ def test_put_back_refuses_while_the_game_runs(tmp_path, monkeypatch):
     assert tree(pathlib.Path(b.save_dir) / 'BeAGM0') == was and len(fb.list_copies(b)) == copies
 
 
+def test_a_damaged_franchise_is_not_skipped_silently_before_play(tmp_path):
+    b = make_build(tmp_path)
+    folder = pathlib.Path(b.save_dir) / 'BeAGM0'
+    folder.mkdir(parents=True)
+    (folder / 'DATA').write_bytes(b'left from a crash')
+    copied, problem = fb.before_play(b)
+    assert copied == [] and 'BeAGM0' in problem and 'DATA' in problem and 'INDEX' in problem
+
+
 def test_low_disk_skips_and_says_so(tmp_path, monkeypatch):
     b = make_build(tmp_path)
     put_save(b)
