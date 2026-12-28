@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.40
+
+### Setup
+- **Overtime hides while you play.** Press Play and Overtime steps aside once NHL 24's window is there, then comes back when
+the game closes or crashes, with its usual message. A switch in Setup's Boost performance card, on by default, turns it off.
+
 ## 0.1.39
 
 ### Teams (Suite)
