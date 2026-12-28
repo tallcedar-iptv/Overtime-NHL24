@@ -555,8 +555,10 @@ The Suite's Tuner page changes gameplay settings of the player's own game. It ne
   A number is moved into the setting's range; anything else is refused.
 - **Writing**: `tuner.write_file` -> `tuner_scan.xml` -> `configfile.write` (never while the game runs, a copy of the old file first, never
   over a file that changed since it was read). Every line is `Type="bytes"` with `Address`, `Value` and `Expect`, the bytes that must be
-  there first; the emulator applies all lines of the file or none. `tuner_scan.applied` reads a file back, and is how the page
-  knows what is in the build.
+  there first; the emulator applies all lines of the file or none. Each change also has a line that writes back the instruction storing
+  its record's kind (`Setting.mark`): a few equal bytes can stand at the same place in another game file of the same version, the
+  instruction that names the record cannot. `tuner_scan.applied` reads a file back, also one written without those lines (0.1.34 to
+  0.1.39), and is how the page knows what is in the build.
 
 ## Running and testing
 

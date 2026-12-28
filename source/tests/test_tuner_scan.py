@@ -156,3 +156,56 @@ def test_a_description_does_not_hide_the_code_name():
     a, b = T.scan(p.build()).settings
     assert (a.key, a.code, a.path) == ('Normal stick pickup radius (FEET)', 'gPickupStickRadius', 'AI/Pickups/AcquireTuning')
     assert (b.key, b.code, b.path) == ('gPuckFrames', '', '')
+
+
+def emulator(data, text, app_ver='01.60'):
+    """What Tallcedar-native's ApplyOvertimePatches does with the file (memory_patcher.cpp): an entry goes in whole, and only
+    when every line's Expect is what the loaded game holds there; otherwise nothing of it. {address: bytes} or None."""
+    image, out = T.Image(data), None
+    for entry in ET.fromstring(text).iter('Metadata'):
+        if entry.get('isEnabled') != 'true' or entry.get('AppVer') != app_ver:
+            continue
+        writes = {}
+        for line in entry.iter('Line'):
+            at, expect = int(line.get('Address'), 16) - T.BASE, bytes.fromhex(line.get('Expect') or '')
+            there = image.read(at, len(expect))
+            if there is None and at >= image.code[2]:           # past the code's file bytes the loaded game holds zeros
+                there = bytes(len(expect))
+            if there != expect:
+                writes = None
+                break
+            writes[at] = bytes.fromhex(line.get('Value'))
+        if writes:
+            out = {**(out or {}), **writes}
+    return out
+
+
+def _two(first, second, kind, value, lo=0, hi=50):
+    """A game with two settings of one kind and the same value, and one with the same two settings in the other order."""
+    one, two = Program(), Program()
+    one.add(first, kind, value, lo, hi)
+    one.add(second, kind, value, lo, hi)
+    two.record = one.record - 0x58                  # the same two records in memory, filled in the other order
+    two.add(second, kind, value, lo, hi)
+    two.record = one.record - 2 * 0x58
+    two.add(first, kind, value, lo, hi)
+    return one.build(), two.build()
+
+
+@pytest.mark.parametrize('kind,value,new', [(T.BOOL, 1, 0), (T.INT, 2, 9), (T.REF, 0.5, 4.0), (T.FLOAT, 5.0, 7.5)])
+def test_a_tuning_is_not_applied_to_another_game_file_of_the_same_version(kind, value, new):
+    mine, other = _two('gFirstOne', 'gOtherOne', kind, value)
+    text = T.xml(T.scan(mine), {'gFirstOne': new}, '01.60')
+    assert emulator(mine, text) is not None
+    # The other file (another region's, or another dump with the same APP_VER) has gOtherOne where this one has gFirstOne, with
+    # the same bytes: the line must not change gOtherOne there.
+    assert emulator(other, text) is None
+
+
+def test_a_file_written_before_the_marks_still_reads_as_the_same_tuning(game):
+    c = T.scan(game.build())
+    values = {'gSpeedNarrow': 7.5, 'gSwitch': 0, 'gFrames': 3}
+    assert T.applied(c, T.xml(c, values, '01.60', marks=False)) == values
+    assert T.applied(c, T.xml(c, values, '01.60')) == values
+    memory = emulator(game.build(), T.xml(c, values, '01.60'))
+    assert memory[c.by_key()['gSwitch'].at] == b'\0' and memory[c.by_key()['gFrames'].at] == struct.pack('<i', 3)
