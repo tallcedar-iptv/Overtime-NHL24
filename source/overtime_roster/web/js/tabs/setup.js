@@ -257,6 +257,8 @@ function BoostCard({ s }) {
         <${Switch} on=${v.gc} disabled=${off} onChange=${(on) => call('setup_vram_gc', on)}>Give graphics memory back<//><//>`}
       ${!none && html`<${Choices} c=${c} off=${off}/>`}
       <${OverlayRow} s=${s}/>
+      ${s.hide_play && s.hide_play.shown && html`<${Row} label="Overtime window" note="It comes back when the game closes.">
+        <${Switch} on=${s.hide_play.on} onChange=${(on) => call('setup_hide_play', on)}>Hide Overtime while you play<//><//>`}
       <div class="su-state su-emu"><span class="su-st">Settings</span>
         <${Button} small disabled=${none} onClick=${() => setView('game')}>${GEAR_ICON}Game settings<//>
         <${Button} small disabled=${none} onClick=${() => setView('pad')}>${PAD_ICON}Controllers<//>

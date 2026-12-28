@@ -170,6 +170,10 @@ def run_browser(host, api, port=0, open_browser=True, ready=None, quit=None, why
     if quit is not None:
         quit.fn = lambda: os._exit(0)
         quit.before = ctl.shutdown if ctl is not None else None
+    if ctl is not None:
+        ctl.hide_app = lambda: None
+        ctl.show_app = lambda: None
+        ctl.windowed = False
     if ctl is not None and quit is not None:
         ctl.close_app = quit
     if HEADLESS:        # no console to press Ctrl+C in: a box is the way to stop
@@ -319,6 +323,9 @@ def run_window(host, api, quit=None, ctl=None):
     window.events.closing += closing
     if ctl is not None:
         ctl.close_app = closing.go
+        ctl.hide_app = window.hide
+        ctl.show_app = window.show
+        ctl.windowed = True
     if quit is not None:
         quit.fn = window.destroy
     dog.start()

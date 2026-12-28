@@ -8,8 +8,10 @@ import time
 
 import pytest
 
-from overtime_roster import perf
+from fake_core import Fake
+from overtime_roster import hud, perf
 from overtime_roster.app import builds as B, emusettings, launch, pcinfo, procs
+from overtime_roster.app.session import RosterSession
 from overtime_roster.window import main as app_main
 from setup_kit import CSC, compile_standin, image_of, install
 
@@ -79,6 +81,7 @@ def bench(tmp_path, monkeypatch, standin):
     _host, ctl, _api = app_main.build(reopen=False)
     ctl.builds.pick('hilals')           # these tests start from hilals, the memory-fix build being the default
     b = Bench(ctl, roots, out)
+    b.api = _api
     monkeypatch.setattr(perf, 'start', lambda *a: b.overlay.append(a) or True)
     yield b
     if b.game.thread and b.game.thread.is_alive():
@@ -269,6 +272,143 @@ def test_f9_is_remembered_for_the_next_start(bench):
     bench.overlay[0][4]('compact')
     assert bench.ctl.prefs['perf']['view'] == 'compact' and bench.part.view()['perf']['view'] == 'compact'
     bench.stop()
+
+
+def record_window(bench):
+    events = []
+    bench.ctl.hide_app = lambda: events.append('hide')
+    bench.ctl.show_app = lambda: events.append('show')
+    return events
+
+
+def wait_for(check, timeout=10):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(.01)
+    return False
+
+
+def test_the_window_hides_while_the_game_runs_and_comes_back(bench, monkeypatch):
+    events = record_window(bench)
+    monkeypatch.setattr(hud, 'game_rect', lambda: (0, 0, 1280, 720))
+    assert bench.part.play() is None
+    bench.report()
+    assert wait_for(lambda: events == ['hide']), events
+    bench.stop(0)
+    assert events == ['hide', 'show']
+
+
+def test_the_window_comes_back_before_a_crash_is_asked_about(bench, monkeypatch):
+    events, asked_when_shown = [], []
+    bench.ctl.hide_app = lambda: events.append('hide')
+
+    def show():
+        events.append('show')
+        asked_when_shown.append(bench.asked())
+    bench.ctl.show_app = show
+    monkeypatch.setattr(hud, 'game_rect', lambda: (0, 0, 1280, 720))
+    bench.part.play()
+    bench.report()
+    assert wait_for(lambda: events == ['hide']), events
+    bench.stop(1)
+    assert events == ['hide', 'show'] and asked_when_shown == [None]
+    assert bench.asked() == 'NHL 24 closed by itself'
+
+
+def test_hiding_stays_hidden_across_an_emulator_restart(bench, monkeypatch):
+    events = record_window(bench)
+    monkeypatch.setattr(hud, 'game_rect', lambda: (0, 0, 1280, 720))
+    bench.part.play()
+    bench.report()
+    assert wait_for(lambda: events == ['hide']), events
+    import subprocess
+    bench.out.unlink()
+    second = subprocess.Popen([str(bench.roots['hilals'] / 'nhl24.exe')])
+    bench.report()
+    bench.game.proc.terminate()
+    assert wait_for(lambda: len(bench.overlay) >= 2, 10)
+    assert events == ['hide']
+    bench.stop(0)
+    second.wait(10)
+    assert events == ['hide', 'show']
+
+
+def test_a_start_that_fails_at_once_never_hides(bench, monkeypatch):
+    events = record_window(bench)
+    monkeypatch.setattr(hud, 'game_rect', lambda: None)
+    pathlib.Path(f'{bench.out}.stop').write_text('1')
+    assert bench.part.play() is None
+    bench.report()
+    bench.game.thread.join(30)
+    assert not bench.game.thread.is_alive()
+    assert events == [] and bench.asked() == 'NHL 24 closed by itself'
+
+
+def test_a_process_that_lives_without_a_window_hides_after_the_wait(bench, monkeypatch):
+    events = record_window(bench)
+    monkeypatch.setattr(hud, 'game_rect', lambda: None)
+    monkeypatch.setattr(launch, 'HIDE_AFTER', .15)
+    monkeypatch.setattr(launch, 'POLL', .02)
+    bench.part.play()
+    bench.report()
+    assert wait_for(lambda: events == ['hide'], 5), events
+    bench.stop(0)
+    assert events == ['hide', 'show']
+
+
+def test_a_wait_that_breaks_still_shows_the_window(bench, monkeypatch):
+    events = record_window(bench)
+    monkeypatch.setattr(hud, 'game_rect', lambda: (0, 0, 1280, 720))
+
+    def boom(old):
+        raise RuntimeError('wait broke')
+    bench.game._again = boom
+    bench.part.play()
+    bench.report()
+    assert wait_for(lambda: events == ['hide']), events
+    bench.stop(0)
+    assert events == ['hide', 'show']
+    assert bench.game.proc is None and bench.game.build is None
+    assert any('The wait for the game stopped: wait broke' in line for line in bench.ctl.host.lines)
+
+
+def test_the_switch_is_on_and_only_shown_in_a_window(bench):
+    assert bench.part.view()['hide_play'] == {'on': True, 'shown': False}
+    assert bench.ctl.windowed is False
+    bench.ctl.windowed = True
+    assert bench.part.view()['hide_play'] == {'on': True, 'shown': True}
+    bench.api.setup_hide_play(False)
+    assert bench.part.view()['hide_play']['on'] is False and bench.ctl.prefs['setup']['hide_play'] is False
+    assert bench.ctl.hide_app() is None and bench.ctl.show_app() is None
+
+
+def test_with_the_switch_off_nothing_is_hidden(bench, monkeypatch):
+    events = record_window(bench)
+    bench.api.setup_hide_play(False)
+    monkeypatch.setattr(hud, 'game_rect', lambda: (0, 0, 1280, 720))
+    bench.part.play()
+    bench.report()
+    bench.stop(0)
+    assert events == []
+
+
+def test_an_unsaved_edit_is_still_there_after_hiding(bench, monkeypatch):
+    events = record_window(bench)
+    monkeypatch.setattr(hud, 'game_rect', lambda: (0, 0, 1280, 720))
+    fake = Fake().install(monkeypatch)
+    session = RosterSession(fake.open_slot('', 'RosterCustom0'), 'hilals')
+    session.edit(lambda r: r.add(1))
+    bench.ctl.session = session
+    bench.part.play()
+    assert bench.asked() == 'Your edits are not saved'
+    bench.answer('play')
+    bench.report()
+    assert wait_for(lambda: events == ['hide']), events
+    bench.stop(0)
+    assert events == ['hide', 'show']
+    assert bench.ctl.parts['save'].unsaved() == 1 and bench.ctl.session.roster.value == 2
 
 
 def test_free_memory_and_the_programs_that_use_the_most(monkeypatch):

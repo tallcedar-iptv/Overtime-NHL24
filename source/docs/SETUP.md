@@ -114,6 +114,11 @@ emulator takes at its start (`src/core/address_space.cpp`).
 When the game ends with an error code, or within 20 seconds, the app says so in words and offers the log. The emulator may start itself
 again (`Emulator::Relaunch`): the new process is followed, its exit code is not known.
 
+**Hide Overtime while you play** is in Setup's Boost performance card beside the other start settings (on by default; settings key
+`setup.hide_play`; not shown in browser mode). The app window hides once the game's own window is visible (`hud.game_rect`), or after 20
+seconds of the game's process still living. It comes back before the end message or crash question, also after a crash or an emulator
+restart, and if the wait for the game stops with an error. A start that ends before its window appears never hides the app.
+
 ## Utah Mammoth textures and the rebuilt hilals exe (`setup_utah`)
 
 **Known limitation: the Utah colours/backgrounds are not fixed.** The team-select, favourite-team and menu backgrounds
