@@ -824,6 +824,8 @@ MSG_STOCK = "The game's own scorebug is in the game files."
 MSG_ALREADY = 'The game already has this scorebug movie. Nothing was changed.'
 MSG_IN_GAME_KNOWN = 'In the game now: {name}, {n} changed setting(s).'
 MSG_IN_GAME_UNKNOWN = 'In the game now: a custom scorebug Overtime has no style movie for.'
+MSG_IN_GAME_OLDER = ('An older Overtime wrote this scorebug. Write it to the game again to get the newer repairs: it stays '
+                     'hidden until the teams are sent, and the Prime power play is drawn again after the circle turns.')
 
 
 TEMPLATE_NOTE_SOURCED = ('Your own score_clock_{id}.gfx will be read from your own mod suite files (or the '
@@ -1687,7 +1689,7 @@ def read_game(root, index, styles=None, style_dir=None, oodle=None, progress=Non
         from .suite_common import Cancelled
         raise Cancelled('Cancelled. Nothing was changed.', 'cancelled')
     from .suite_scorehold import versions
-    matched = ''
+    matched, current = '', True
     for sid in ids:
         if sid not in STYLE_IDS:
             continue
@@ -1706,8 +1708,9 @@ def read_game(root, index, styles=None, style_dir=None, oodle=None, progress=Non
             if data is None:
                 continue
             try:
-                if got_fp in map(fingerprint, versions(data)):       # written by an older Overtime, or by this one
-                    matched = sid
+                made = [fingerprint(m) for m in versions(data)]
+                if got_fp in made:                  # written by an older Overtime, or by this one
+                    matched, current = sid, got_fp == made[-1]
                     break
             except SuiteError:
                 continue
@@ -1724,7 +1727,7 @@ def read_game(root, index, styles=None, style_dir=None, oodle=None, progress=Non
     else:
         msg = MSG_IN_GAME_UNKNOWN
     return {'state': 'custom', 'style': matched, 'changed': changed, 'settings': text,
-            'text': msg}
+            'text': msg, 'current': current}     # current: False when an older Overtime wrote it, without the newer repairs
 
 
 # --- Schematic preview (1920x260 RGBA PNG, transparent outside the drawn bug) ------------------------------------------
