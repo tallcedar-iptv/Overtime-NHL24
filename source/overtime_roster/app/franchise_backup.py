@@ -139,8 +139,8 @@ def list_copies(build):
     return rows
 
 
-def _prune(root_dir, slot):
-    """Drop copies of `slot` above KEEP, newest kept; never the copy just made or the last one of that save."""
+def _prune(root_dir, slot, protect=None):
+    """Drop copies of `slot` above KEEP, newest kept; never `protect` (the copy just made) or the last one."""
     # prune by reading notes directly for this slot
     try:
         names = os.listdir(root_dir)
@@ -157,11 +157,13 @@ def _prune(root_dir, slot):
         copies.append((note['created'], name, folder))
     copies.sort(key=lambda x: (-x[0], x[1]))
     keep = max(1, KEEP)
-    for _created, _name, folder in copies[keep:]:
-        if len(copies) <= 1:
+    for _created, name, folder in reversed(list(copies)):
+        if len(copies) <= keep:
             break
+        if name == protect:
+            continue
         slots._remove_own(folder)
-        copies.remove((_created, _name, folder))
+        copies.remove((_created, name, folder))
 
 
 def _make_copy(build, slot, source, reason, manifest, prune=True, require_complete=True):
@@ -204,7 +206,7 @@ def _make_copy(build, slot, source, reason, manifest, prune=True, require_comple
         slots._remove_own(temp)
         raise CopyError(f'A Franchise copy of {slot} could not be made. Is the disk full?') from err
     if prune:
-        _prune(root_dir, slot)
+        _prune(root_dir, slot, protect=name)
     return name
 
 
@@ -292,5 +294,5 @@ def put_back(build, ident):
         raise CopyError(str(err)) from None
     except OSError as err:
         raise CopyError(f'{slot} was not put back. Is the disk full?') from err
-    _prune(root_dir, slot)
+    _prune(root_dir, slot, protect=backup_id or None)
     return {'slot': slot, 'backup': backup_id}

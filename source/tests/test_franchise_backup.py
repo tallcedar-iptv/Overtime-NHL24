@@ -1,4 +1,5 @@
 """Franchise copies (app/franchise_backup.py, nhl24_core.slots.swap_folder): copied before Play, listed in Setup, put back."""
+import json
 import os
 import pathlib
 import time
@@ -118,6 +119,49 @@ def test_put_back_restores_over_a_damaged_franchise(tmp_path, damage):
     assert len(before) == 1
     fb.put_back(b, before[0]['id'])
     assert tree(folder) == was
+
+
+def _future_copies(build, future):
+    for row in fb.list_copies(build):
+        note = pathlib.Path(row['folder']) / 'copy.json'
+        data = json.loads(note.read_text(encoding='utf-8'))
+        data['created'] = future
+        note.write_text(json.dumps(data), encoding='utf-8')
+
+
+def test_a_copy_made_with_the_clock_set_back_is_never_pruned(tmp_path):
+    b = make_build(tmp_path)
+    put_save(b, data=b'data-0')
+    fb.before_play(b)
+    for n in range(1, 10):
+        put_save(b, data=f'data-{n}'.encode())
+        fb.before_play(b)
+    _future_copies(b, time.time() + 400 * 86400)
+    put_save(b, data=b'NEWEST-CURRENT')
+    copied, problem = fb.before_play(b)
+    assert copied == ['BeAGM0'] and not problem
+    rows = fb.list_copies(b)
+    assert len(rows) == 10
+    assert any((pathlib.Path(r['folder']) / 'DATA').read_bytes() == b'NEWEST-CURRENT' for r in rows)
+
+
+def test_put_back_keeps_the_before_put_back_copy_when_the_clock_is_set_back(tmp_path):
+    b = make_build(tmp_path)
+    put_save(b, data=b'data-0')
+    fb.before_play(b)
+    for n in range(1, 10):
+        put_save(b, data=f'data-{n}'.encode())
+        fb.before_play(b)
+    rows = fb.list_copies(b)
+    chosen = rows[-1]['id']
+    _future_copies(b, time.time() + 400 * 86400)
+    put_save(b, data=b'CURRENT-SAVE')
+    fb.put_back(b, chosen)
+    rows = fb.list_copies(b)
+    before = [r for r in rows if r['reason'] == 'before put back']
+    assert len(before) == 1
+    fb.put_back(b, before[0]['id'])
+    assert (pathlib.Path(b.save_dir) / 'BeAGM0' / 'DATA').read_bytes() == b'CURRENT-SAVE'
 
 
 def test_put_back_refuses_while_the_game_runs(tmp_path, monkeypatch):
