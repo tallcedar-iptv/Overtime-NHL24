@@ -72,7 +72,7 @@ def _read_note(folder):
         if (not isinstance(note, dict) or not isinstance(note.get('build'), str) or not isinstance(note.get('savedata'), str)
                 or not NAME.fullmatch(str(note.get('slot') or '')) or not isinstance(note.get('created'), (int, float))
                 or note['created'] <= 0 or not isinstance(note.get('reason'), str)
-                or not isinstance(note.get('files'), dict) or 'DATA' not in note['files'] or 'INDEX' not in note['files']):
+                or not isinstance(note.get('files'), dict)):
             return None
         for rel, meta in note['files'].items():
             if (not isinstance(rel, str) or not isinstance(meta, dict) or not isinstance(meta.get('sha256'), str)
@@ -92,7 +92,7 @@ def _complete(folder, note):
                 return False
         except OSError:
             return False
-    return 'DATA' in note['files'] and 'INDEX' in note['files']
+    return True
 
 
 def _size_text(size):
@@ -164,9 +164,9 @@ def _prune(root_dir, slot):
         copies.remove((_created, _name, folder))
 
 
-def _make_copy(build, slot, source, reason, manifest, prune=True):
-    """Copy `source` into a new complete copy folder; returns its id. Raises CopyError/CopyError."""
-    if 'DATA' not in manifest or 'INDEX' not in manifest:
+def _make_copy(build, slot, source, reason, manifest, prune=True, require_complete=True):
+    """Copy `source` into a new complete copy folder; returns its id. Raises CopyError."""
+    if require_complete and ('DATA' not in manifest or 'INDEX' not in manifest):
         raise CopyError(f'{slot} has no DATA and INDEX to copy.')
     root_dir = paths.app_dir(paths.BACKUPS, 'franchises', build.id, _key(build))
     now = time.time()
@@ -285,7 +285,8 @@ def put_back(build, ident):
     backup_id = ''
     try:
         if os.path.isdir(target):
-            backup_id = _make_copy(build, slot, target, 'before put back', _manifest(target), prune=False)
+            backup_id = _make_copy(build, slot, target, 'before put back', _manifest(target), prune=False,
+                                   require_complete=False)
         slots.swap_folder(folder, build.save_dir, slot, skip=(NOTE,))
     except CoreError as err:
         raise CopyError(str(err)) from None

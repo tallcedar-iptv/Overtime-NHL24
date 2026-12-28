@@ -93,6 +93,33 @@ def test_put_back_returns_exact_bytes_and_can_itself_be_taken_back(tmp_path):
     assert tree(pathlib.Path(b.save_dir) / 'BeAGM0') == was_b
 
 
+@pytest.mark.parametrize('damage', ['missing-index', 'empty'])
+def test_put_back_restores_over_a_damaged_franchise(tmp_path, damage):
+    b = make_build(tmp_path)
+    put_save(b, data=b'GOOD-DATA', index=b'GOOD-INDEX')
+    fb.before_play(b)
+    ident = fb.list_copies(b)[0]['id']
+    folder = pathlib.Path(b.save_dir) / 'BeAGM0'
+    if damage == 'missing-index':
+        (folder / 'INDEX').unlink()
+    else:
+        for child in list(folder.iterdir()):
+            if child.is_dir():
+                import shutil
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+    was = tree(folder)
+    fb.put_back(b, ident)
+    assert (folder / 'DATA').read_bytes() == b'GOOD-DATA'
+    assert (folder / 'INDEX').read_bytes() == b'GOOD-INDEX'
+    rows = fb.list_copies(b)
+    before = [r for r in rows if r['reason'] == 'before put back']
+    assert len(before) == 1
+    fb.put_back(b, before[0]['id'])
+    assert tree(folder) == was
+
+
 def test_put_back_refuses_while_the_game_runs(tmp_path, monkeypatch):
     b = make_build(tmp_path)
     put_save(b, data=b'A', index=b'A')
