@@ -16,6 +16,7 @@ import shutil
 import stat
 import uuid
 import zipfile
+import zlib
 
 from nhl24_core import prospect_rights, sources
 from nhl24_core.world import NUMBERS
@@ -539,11 +540,12 @@ def open_file(path):
             except UpdateFileError:
                 raise
             except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, NotImplementedError, RuntimeError,
-                    ValueError, UnicodeDecodeError, KeyError, TypeError) as err:
+                    ValueError, UnicodeDecodeError, KeyError, TypeError, zlib.error) as err:
                 raise UpdateFileError('The update file is damaged.') from err
     except UpdateFileError:
         raise
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, NotImplementedError, RuntimeError, ValueError, OSError) as err:
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, NotImplementedError, RuntimeError, ValueError, OSError,
+            zlib.error) as err:
         raise UpdateFileError('The update file is damaged.') from err
     parts = sorted({_page_kind(r['url'], r['tag'])[1] for r in records.values()})
     if set(about['parts']) != set(parts):

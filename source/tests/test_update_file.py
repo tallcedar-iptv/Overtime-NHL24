@@ -163,6 +163,26 @@ def test_a_damaged_huge_renamed_or_newer_file_is_refused_and_nothing_changes(tmp
         assert sorted(files_root.iterdir()) if files_root.exists() else [] == before
 
 
+def test_corrupt_compressed_page_data_is_a_plain_refusal(tmp_path):
+    folder = tmp_path / 'out'
+    folder.mkdir()
+    path = pathlib.Path(update_file.save(str(folder), [rec(URL_ANA, '', roster_body())], '2026-12-27'))
+    raw = bytearray(path.read_bytes())
+    # find the local header of page-000001.json and flip a byte inside its deflated data
+    name = b'page-000001.json'
+    at = raw.index(name)
+    start = at + len(name)
+    # local header: 30 bytes + name length + extra length; the name follows offset 30 of the local header
+    header = raw.rfind(b'PK\x03\x04', 0, at)
+    extra_len = int.from_bytes(raw[header + 28:header + 30], 'little')
+    data = header + 30 + len(name) + extra_len
+    assert raw[header + 8:header + 10] == b'\x08\x00'      # deflated
+    raw[data + 2] ^= 0xFF
+    path.write_bytes(bytes(raw))
+    with pytest.raises(update_file.UpdateFileError):
+        update_file.open_file(str(path))
+
+
 def test_older_file_date_is_used_for_ages_and_today(tmp_path, monkeypatch):
     # contracts and ratings count ages from the passed day, not the PC's clock
     d_old, d_new = datetime.date(2026, 12, 27), datetime.date(2030, 12, 27)
