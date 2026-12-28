@@ -11,11 +11,13 @@ import subprocess
 import threading
 import time
 
-from .. import perf
+from .. import hud, perf
 from . import builds, emusettings, pcinfo, procs
 
 TEXT = 'Play NHL 24'
 EARLY = 20              # seconds: a game that closes sooner did not get to its first picture
+HIDE_AFTER = 20         # seconds a living game without a window waits before Overtime hides itself
+POLL = 0.2              # seconds between looks at the game while it runs
 SEEN = 1.5              # seconds the look at the running programs is good for
 FOLLOW = 4              # seconds to wait for the emulator to start itself again
 LOG = os.path.join('log', 'shad_log.txt')
@@ -37,6 +39,11 @@ def perf_settings(prefs):
 def vram_gc(prefs):
     """The memory fix's switch (hajdeo-vram, the Tallcedar-native build): on unless the player turned it off."""
     return (prefs.get('setup') or {}).get('vram_gc', True) is not False
+
+
+def hide_while_playing(prefs):
+    """Hide Overtime's window while the game runs: on unless the player turned it off."""
+    return (prefs.get('setup') or {}).get('hide_play', True) is not False
 
 
 def build_env(build, cfg, prefs):
@@ -120,6 +127,7 @@ class Game:
         self.proc = None
         self.build = None           # the one this app started
         self.thread = None          # waits for the game's end (tests wait for it)
+        self.hidden = False         # we hid the app's window for this game
         self._seen = (0.0, False)
 
     def ours(self):
@@ -211,18 +219,57 @@ class Game:
             time.sleep(.4)
         return None
 
+    def _maybe_hide(self, begun, alive):
+        """Hide Overtime once the game's own window is there, or after HIDE_AFTER seconds of a living process."""
+        if self.hidden or not alive or not hide_while_playing(self.ctl.prefs):
+            return
+        if hud.game_rect() is None and time.time() - begun < HIDE_AFTER:
+            return
+        self.hidden = True
+        try:
+            self.ctl.hide_app()
+        except Exception as err:  # noqa: BLE001 (a window that cannot hide must not stop the game)
+            self.hidden = False
+            self.ctl.host.log(f'Overtime could not hide itself: {err}')
+
+    def _show(self):
+        """Show Overtime again after it hid itself. Safe to call more than once."""
+        if not self.hidden:
+            return
+        self.hidden = False
+        try:
+            self.ctl.show_app()
+        except Exception as err:  # noqa: BLE001 (the game is over; the end message still comes)
+            self.ctl.host.log(f'Overtime could not come back: {err}')
+
     def _wait(self, proc, build, cfg, begun):
-        code = proc.wait()
-        seconds = time.time() - begun
-        pid = proc.pid
-        while (new := self._again(pid)):
-            code, pid = 0, new              # a process this app did not start: its exit code is not known
-            self._watch(pid, build, cfg)
-            while self._alive(pid):
-                time.sleep(1)
+        try:
+            while True:
+                code = proc.poll()
+                if code is not None:
+                    break
+                self._maybe_hide(begun, True)
+                try:
+                    code = proc.wait(timeout=POLL)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
             seconds = time.time() - begun
-        self._seen = (time.monotonic(), False)
-        self.proc = self.build = None
+            pid = proc.pid
+            while (new := self._again(pid)):
+                code, pid = 0, new              # a process this app did not start: its exit code is not known
+                self._watch(pid, build, cfg)
+                while self._alive(pid):
+                    self._maybe_hide(begun, True)
+                    time.sleep(POLL)
+                seconds = time.time() - begun
+        except Exception as err:  # noqa: BLE001 (a broken wait must not leave the app hidden or stuck)
+            self.ctl.host.log(f'The wait for the game stopped: {err}')
+            return
+        finally:
+            self._show()
+            self._seen = (time.monotonic(), False)
+            self.proc = self.build = None
         self._ended(build, code, seconds, begun)
 
     @staticmethod

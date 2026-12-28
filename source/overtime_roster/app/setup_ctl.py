@@ -80,7 +80,8 @@ class SetupCtl(Part):
              'setup_find_set': 'find_set', 'setup_auto': 'auto', 'setup_set': 'set_one', 'setup_settings': 'settings',
              'setup_settings_save': 'settings_save', 'setup_input': 'input', 'setup_input_save': 'input_save',
              'setup_pads': 'pads', 'setup_pad_colour': 'pad_colour',
-             'setup_perf': 'set_perf', 'setup_vram_gc': 'set_vram_gc', 'setup_vram': 'setup_vram',
+             'setup_perf': 'set_perf', 'setup_vram_gc': 'set_vram_gc', 'setup_hide_play': 'set_hide_play',
+             'setup_vram': 'setup_vram',
              'setup_download': 'download', 'setup_utah': 'install_utah', 'setup_utah_restore': 'restore_utah',
              'setup_utah_check': 'check_utah',
              'setup_copy_targets': 'copy_targets', 'setup_copy': 'copy', 'setup_play': 'play'}
@@ -161,6 +162,7 @@ class SetupCtl(Part):
                           for b in c.builds.all()],
                'current': now.id if now else None, 'busy': bool(c.busy), 'running': running, 'ram': ram,
                'ram_low': low and not running, 'gpu': self.gpu()['name'], 'perf': launch.perf_settings(c.prefs),
+               'hide_play': {'on': launch.hide_while_playing(c.prefs), 'shown': bool(getattr(c, 'windowed', False))},
                'pad_colours': pad_colours(c.prefs), 'pad_defaults': padbattery.COLOURS, 'pad_low': padbattery.LOW,
                'perf_env': [f'{k}={v}' for k, v in launch.perf.launch_env({'fps': True}).items()],
                'build': None, 'card': None, 'problems': [], 'vram': None,
@@ -540,6 +542,11 @@ class SetupCtl(Part):
 
     def set_vram_gc(self, on):
         self.ctl.remember(setup={**(self.ctl.prefs.get('setup') or {}), 'vram_gc': bool(on)})
+        self.ctl.changed('setup')
+
+    def set_hide_play(self, on):
+        """Hide Overtime's window while the game runs: on for everybody unless the player turned it off."""
+        self.ctl.remember(setup={**(self.ctl.prefs.get('setup') or {}), 'hide_play': bool(on)})
         self.ctl.changed('setup')
 
     # --- the Tallcedar-native build (hajdeo-vram) --------------------------------------------------------------------------

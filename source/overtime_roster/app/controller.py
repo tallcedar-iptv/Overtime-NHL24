@@ -36,6 +36,9 @@ class Controller:
         self.player = None          # the player picked on the Roster tab (roster_ctl.py sets it)
         self.parts = {}
         self.close_app = None       # set by the window/browser runner: closes the app without asking (app update)
+        self.hide_app = lambda: None    # set by the window runner: hides Overtime while the game runs (no-op without a window)
+        self.show_app = lambda: None    # set by the window runner: brings it back (no-op without a window)
+        self.windowed = False       # True only while the window runner has a pywebview window
         self.calls = registry.attach(self)
         self.tab_parts = registry.tab_parts(self)
         self.shell, self.rail = self.parts['shell'], self.parts['rail']
