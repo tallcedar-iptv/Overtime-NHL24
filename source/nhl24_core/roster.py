@@ -50,6 +50,7 @@ class Roster:
         self._start = None                          # problems that were in the file when it was opened
         self._kept_hand = self._read_hand()
         self._update = None                         # (data, options, clubs) of the last preview
+        self._update_today = None                   # the date that preview counts ages from (None: today)
 
     # --- state
     @property
@@ -683,7 +684,8 @@ class Roster:
             | ({'ahl'} if on['ahl'] or on['releases'] else set())
         data = sources.gather(parts, clubs, refresh, progress, cache=cache, used=used)
         sources.check_clubs(data['nhl'])
-        self._update = data, on, clubs, today
+        self._update = data, on, clubs
+        self._update_today = today
         if bases is not None:
             self._bases = bases
         run = self._plan(World(bytearray(self._db)))
@@ -698,7 +700,8 @@ class Roster:
                 'notes': run.notes + run.failed, 'teams': run.teams(), 'counts': counts, 'ratings': run.ratings}
 
     def _plan(self, world, skip=(), take=()):
-        data, on, clubs, today = self._update
+        data, on, clubs = self._update
+        today = getattr(self, '_update_today', None)
         hand = self._hand_now()
         # a time-shifted roster is matched to the real NHL on real dates and put back on its calendar after
         extra = {'today': today} if today is not None else {}
