@@ -99,9 +99,9 @@ def birth(world, w):
     return f"{g(w, 'qFnd') + 1900:04d}-{min(12, g(w, 'JKLp') + 1):02d}-{g(w, 'Kswi') + 1:02d}"
 
 
-def age(born):
+def age(born, on=None):
     y, m, d = map(int, born.split('-'))
-    now = today()
+    now = on or today()
     return now.year - y - ((now.month, now.day) < (m, d))
 
 

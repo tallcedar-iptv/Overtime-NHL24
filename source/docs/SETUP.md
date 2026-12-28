@@ -262,6 +262,8 @@ the textures (e.g. a freshly downloaded hilals build).
 
 ## Patch: Ratings Model
 
+**Update files.** After a Check on Patch, **Save this update as a file** writes `Overtime roster YYYY-MM-DD.otroster` (a ZIP with `about.json` and the cache pages that check used, including prospects' rights pages when a Prospects check ran) into a folder you pick. **Use an update file** on any roster or PC opens it into its own folder under `rosterupdate\files\`, validates it as a stranger's file (format 1, plain names, size limits, URLs and tags the app asks for, check numbers and body shapes), never overwrites the normal cache, reads it with `refresh=False` and shows **From your file, DD Month YYYY** with the same changes; Apply/Undo/Save work as always and ages/contracts/ratings use the file's date instead of today. **Check for today's update** clears the file and goes back to the live sites. A damaged, huge, renamed or newer-format file is refused with one plain sentence and changes nothing; a missing part is named and the rest goes on. Browser mode asks for the folder or file path in a prompt.
+
 Patch has exactly two modes: **Roster update** and **Roster + ratings**. Roster + ratings applies today's NHL rosters
 and lines and also computes ratings for every NHL and AHL player in the open roster: press Check and the
 app fetches current and prior season raw stats from MoneyPuck.com public `seasonSummary` CSVs (NHL; cached per user;

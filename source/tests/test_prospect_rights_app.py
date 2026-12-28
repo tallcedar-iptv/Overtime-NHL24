@@ -51,7 +51,7 @@ def test_who_holds_whom_today_reaches_the_plan_and_offline_is_said(app, monkeypa
     assert 'live' not in seen[-1] and view()['checked'] and view()['meta']['live'] is False
     assert 'with the club that drafted them' in view()['meta']['warnings'][0]
     live = {'holders': [], 'prospects': [], 'picks': {}, 'saved': None, 'notes': ['1 page was missing.']}
-    monkeypatch.setattr(prospectupdate_ctl.prospect_rights, 'gather', lambda year: live)
+    monkeypatch.setattr(prospectupdate_ctl.prospect_rights, 'gather', lambda year, **kw: live)
     api.prospectupdate_check()
     settle(ctl)
     assert seen[-1]['live'] is live and view()['meta']['live'] is True

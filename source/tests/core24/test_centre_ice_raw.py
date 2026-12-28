@@ -776,12 +776,12 @@ def test_preview_update_ratings_gathers_moneypuck_ahl_stats_and_replans_offline(
     monkeypatch.setattr(roster_mod.sources, 'check_clubs', lambda rosters: None)
     calls = []
 
-    def fake_gather(parts, clubs, refresh=True, progress=None):
+    def fake_gather(parts, clubs, refresh=True, progress=None, cache=None, used=None):
         calls.append({'parts': set(parts), 'clubs': list(clubs), 'refresh': refresh, 'progress': progress})
         return data
 
     class CapturingRun:
-        def __init__(self, w, d, options, clubs, hand, skip=(), take=(), bases=None):
+        def __init__(self, w, d, options, clubs, hand, skip=(), take=(), bases=None, today=None):
             calls.append({'bases': bases, 'options': dict(options)})
             self.changes, self.conflicts, self.notes, self.failed, self.ratings = [], [], [], [], []
 

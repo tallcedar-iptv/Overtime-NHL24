@@ -189,10 +189,11 @@ class Matcher:
 
 
 class Run:
-    def __init__(self, world, data, options, clubs, hand, skip=(), take=(), bases=None):
+    def __init__(self, world, data, options, clubs, hand, skip=(), take=(), bases=None, today=None):
         self.world, self.data, self.on, self.clubs = world, data, {**DEFAULTS, **options}, list(clubs)
         self.hand, self.skip, self.take = hand, set(skip), set(take)
         self.bases = bases            # {str(player id): [rating before the first refresh, what it wrote]}
+        self.today = today or players.today()   # the day ages count from (a saved update file's date when opened)
         self.changes, self.conflicts, self.notes, self.failed = [], [], [], []
         self.touched = set()            # teams that lost or won a player
         self.unhand = {'club': set(), 'number': set(), 'letter': set(), 'lines': set()}
@@ -571,7 +572,7 @@ class Run:
                 self.notes.append(f"{p['first']} {p['last']}: the AHL's list has no birth date, so he is not made.")
                 continue
             g = {'D': 'D', 'G': 'G'}.get(p['position'], 'F')
-            young = int(p['birth'][:4]) >= players.today().year - 21
+            young = int(p['birth'][:4]) >= self.today.year - 21
             self._make(p, number, usual.get(g, 66) - 3 * young, 'ahl_create',
                        f"create:{norm(p['first'] + p['last'])}:{p['birth']}")
 
@@ -589,11 +590,11 @@ class Run:
                 continue
             if not hasattr(self, '_spare'):
                 self._spare = [w for w in world.named() if world.club(w) == 0 and w in world.rated
-                               and w not in self.hand['club'] and players.age(players.birth(world, w)) <= 36]
+                               and w not in self.hand['club'] and players.age(players.birth(world, w), self.today) <= 36]
             pool = [w for w in self._spare if world.group(w) == g and world.club(w) == 0 and w not in self.place
                     and w not in self.farm and w not in self.held]
             junior = world.league(number).key in ('ohl', 'qmjhl', 'whl')
-            pool.sort(key=lambda w: (junior and players.age(players.birth(world, w)) > 21, abs(world.overall(w) - level), w))
+            pool.sort(key=lambda w: (junior and players.age(players.birth(world, w), self.today) > 21, abs(world.overall(w) - level), w))
             for w in pool[:short]:
                 if self._go('moves', 'move', w, number, f'Free agents -> {self._where(number)}', key=f'fill:{w}',
                             reason='The club was short of players'):
@@ -659,11 +660,11 @@ class Run:
     def _contracts(self):
         world, mine = self.world, {NUMBERS[c] for c in self.clubs}
         for w in sorted(world.at):
-            if contracts.needs(world, w):
+            if contracts.needs(world, w, today=self.today):
                 club = world.club(w) if world.club(w) <= 32 else world.bio(w, 'dbBW')     # in the AHL: whose he is
                 if club not in mine:
                     continue
-                values, text = contracts.estimate(players.birth(world, w))
+                values, text = contracts.estimate(players.birth(world, w), today=self.today)
                 if self._go('contracts', 'contract', w, club, text):
                     contracts.write(world, w, values)
 
@@ -761,7 +762,7 @@ class Run:
         world = self.world
         from . import centre_ice
         try:
-            plan = centre_ice.plan_estimated(world, self.place, self.data, bases=self.bases)
+            plan = centre_ice.plan_estimated(world, self.place, self.data, bases=self.bases, today=self.today)
         except (KeyError, TypeError, ValueError, AttributeError) as e:  # a roster this does not read: fail closed
             self.notes.append(f'Ratings model skipped: {e}. Nothing in it was changed.')
             return

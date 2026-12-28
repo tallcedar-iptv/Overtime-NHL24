@@ -11,7 +11,9 @@ at the app's start, only when the player presses Check. The download runs on a c
 ctl.lock is free and the window stays alive; the comparison with the open roster (under a second) then works from what
 was downloaded. docs/CONTRACT.md.
 """
+import datetime
 import json
+import os
 import re
 import threading
 import time
@@ -19,7 +21,7 @@ import time
 import nhl24_core as core
 from nhl24_core.centre_ice import base_tag
 
-from . import paths, settings
+from . import paths, settings, update_file
 from .registry import Part
 from .shell import friendly_date
 
@@ -49,7 +51,8 @@ class RosterUpdateCtl(Part):
              'rosterupdate_mode': 'set_mode', 'rosterupdate_club': 'pick_club', 'rosterupdate_pick': 'pick',
              'rosterupdate_take': 'take_conflict', 'rosterupdate_list': 'open_list',
              'rosterupdate_ratings': 'open_ratings', 'rosterupdate_apply': 'apply',
-             'rosterupdate_run': 'run', 'rosterupdate_undo': 'undo'}
+             'rosterupdate_run': 'run', 'rosterupdate_undo': 'undo',
+             'rosterupdate_save_file': 'save_file', 'rosterupdate_use_file': 'use_file'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -57,6 +60,10 @@ class RosterUpdateCtl(Part):
         self._bases_cache = None        # {place: {player id: base}}, read from bases.json on first use
         self._facts = (None, None)      # (the roster's state, what is in it)
         self.running = ''               # '' | 'check' | 'apply'
+        self.file = None                # active .otroster: {about, folder, pages, parts}
+        self.pages = {}                 # (url, tag) -> the page records the last comparison used
+        self.checked_date = ''          # ISO date of the last live check
+        self.file_missing = []          # parts the active file lacks for the current options
         self._forget()
 
     def started(self):
@@ -320,6 +327,115 @@ class RosterUpdateCtl(Part):
         """Download today's rosters (and stats in Roster + ratings mode) and compare the open roster with them."""
         return self._look(True)
 
+    # --- update files ----------------------------------------------------------------------------------------------------
+    @staticmethod
+    def _needed_parts(options):
+        parts = {'nhl'}
+        if options.get('create') or options.get('ratings'):
+            parts.add('stats')
+        if options.get('ratings'):
+            parts |= {'stats', 'seasons', 'edge', 'moneypuck', 'ahl_stats'}
+        if options.get('lines') or options.get('releases'):
+            parts.add('lines')
+        if options.get('letters'):
+            parts.add('letters')
+        if options.get('ahl') or options.get('releases'):
+            parts.add('ahl')
+        return parts
+
+    def _update_file_missing(self, options):
+        if not self.file:
+            return []
+        return sorted(self._needed_parts(options) - set(self.file['parts']))
+
+    def _file_pages(self):
+        pages = dict(self.pages)
+        if self.file:
+            pages.update(self.file.get('pages') or {})
+        pp = self.ctl.parts.get('prospectupdate')
+        if pp is not None:
+            pages.update(getattr(pp, 'pages', {}) or {})
+        return pages
+
+    def _clear_file(self):
+        if self.file:
+            update_file.drop(self.file.get('folder'))
+        self.file = None
+        self.file_missing = []
+        self.pages = {}
+
+    def _set_file(self, info):
+        old = self.file
+        self.file = info
+        if old and old.get('folder') and old['folder'] != info['folder']:
+            update_file.drop(old['folder'])
+        self.pages = dict(info['pages'])
+
+    def save_file(self, folder=''):
+        """Save the pages the last check(s) used as an .otroster file in a folder (a job)."""
+        c = self.ctl
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        pages = self._file_pages()
+        if not pages:
+            return self._refuse('Press Check first, then save this update as a file.')
+        if folder is None or folder == '':
+            picked = c.host.pick(True, '')
+            if picked is None:
+                return {'type': True}
+            if not picked:
+                return {'cancelled': True}
+            folder = picked
+        folder = str(folder).strip().strip('"')
+        if not os.path.isabs(folder) or not os.path.isdir(folder):
+            return self._refuse('That folder is not there. Pick another one.')
+        date = self.file['about']['date'] if self.file else (self.checked_date or datetime.date.today().isoformat())
+
+        def work():
+            return update_file.save(folder, pages, date)
+
+        def done(path):
+            c.host.log(f'Saved the update file: {path}')
+            c.say(f'Saved {os.path.basename(path)}.', 'good')
+        c.job('Saving the update file...', work, done, expected=(update_file.UpdateFileError,))
+        return None
+
+    def use_file(self, path=''):
+        """Open an .otroster file, unpack it into its own app folder and run its check with refresh=False."""
+        c = self.ctl
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        if path is None or path == '':
+            picked = c.host.pick(False, '', ('Overtime roster updates (*.otroster)', 'All files (*.*)'))
+            if picked is None:
+                return {'type': True}
+            if not picked:
+                return {'cancelled': True}
+            path = picked
+        path = str(path).strip().strip('"')
+
+        def work():
+            return update_file.open_file(path)
+
+        def done(info):
+            self._set_file(info)
+            when = update_file.date_text(info['about']['date'])
+            c.host.log(f'Opened update file from {when}.')
+            c.say(f'From your file, {when}.', 'good')
+            if 'nhl' in info['parts']:
+                self._look(False)
+            else:
+                pp = c.parts.get('prospectupdate')
+                if pp is not None and 'prospects' in info['parts']:
+                    pp.check()
+                else:
+                    c.say('That update file has no pages this app can use.', 'caution')
+
+        def failed(message):
+            c.say(message, 'bad')
+        c.job('Reading the update file...', work, done, failed, expected=(update_file.UpdateFileError,))
+        return None
+
     def _look(self, fresh):
         c = self.ctl
         with c.lock:
@@ -331,6 +447,9 @@ class RosterUpdateCtl(Part):
             return self._refuse('Pick a roster in Setup first.')
         if not any(options.values()):
             return self._refuse('Switch on at least one part of the update first.')
+        active = None if fresh else self.file
+        self.file_missing = self._update_file_missing(options) if active else []
+        pages = {}
 
         def progress(text, done, total):
             if self._stop.is_set():
@@ -341,8 +460,11 @@ class RosterUpdateCtl(Part):
             try:
                 sources = None
                 if fresh:
+                    self._clear_file()
+                    self.checked_date = datetime.date.today().isoformat()
                     sources = core.open_folder(folder).preview_update(
-                        options, refresh=True, progress=progress, bases=bases)['sources']
+                        options, refresh=True, progress=progress, bases=bases, used=pages)['sources']
+                    self.pages = dict(pages)
                     c.say('Comparing the roster...', 'info', DOWNLOAD)
                 with c.lock:
                     self._compare(session, options, sources)
@@ -360,13 +482,33 @@ class RosterUpdateCtl(Part):
                 n = len(self.plan['changes']) + len(self.plan['conflicts'])
                 c.say(f"{session.name}: {_count(n, 'difference')} from today's NHL." if n else
                       f"{session.name} has today's NHL rosters already.", 'good')
+            elif self.file:
+                n = len(self.plan['changes']) + len(self.plan['conflicts'])
+                c.say(f"{session.name}: {_count(n, 'difference')} from your file." if n else
+                      f"{session.name} has the same rosters as your file.", 'good')
         return self._job('check', "Getting today's NHL rosters..." if fresh else 'Comparing the roster...', work, done)
 
     def _compare(self, session, options, sources=None):
         """Compare the open roster with what is downloaded. Under ctl.lock, in a job."""
-        plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session))
+        active = self.file
+        extra = {'cache': active['folder'], 'today': datetime.date.fromisoformat(active['about']['date'])} if active else {}
+        used = {}
+        plan = session.roster.preview_update(options, refresh=False, bases=self._bases(session), used=used, **extra)
+        if used:
+            self.pages = dict(used)
+        if active:
+            self.file_missing = self._update_file_missing(options)
+            for part in self.file_missing:
+                line = f"The file has no {update_file.PART_LABELS.get(part, part)} part; those changes are left out."
+                if line not in plan['notes']:
+                    plan['notes'].append(line)
+            day = datetime.date.fromisoformat(active['about']['date'])
+            when = datetime.datetime.combine(day, datetime.datetime.now().time()).timestamp()
+        else:
+            self.file_missing = []
+            when = time.time()
         plan['sources'] = sources or (self.plan or {}).get('sources') or plan['sources']
-        plan['when'], plan['state'] = time.time(), self._state()
+        plan['when'], plan['state'] = when, self._state()
         self.plan = plan
 
     def _leave_the_rest(self, skipped):
@@ -540,6 +682,10 @@ class RosterUpdateCtl(Part):
                 return self._refuse('Pick a roster in Setup first.')
             options = self.options()
             bases = self._bases(session)
+            if self.file:
+                self._clear_file()
+                self.checked_date = datetime.date.today().isoformat()
+                bases = self._bases(session)
         if not any(options.values()):
             return self._refuse('Switch on at least one part of the update first.')
 
@@ -550,8 +696,10 @@ class RosterUpdateCtl(Part):
 
         def work():
             try:
+                pages = {}
                 sources = core.open_folder(session.folder).preview_update(
-                    options, refresh=True, progress=progress, bases=bases)['sources']
+                    options, refresh=True, progress=progress, bases=bases, used=pages)['sources']
+                self.pages = dict(pages)
                 c.say('Comparing the roster...', 'info', DOWNLOAD)
                 with c.lock:
                     self._compare(session, options, sources)
@@ -702,7 +850,14 @@ class RosterUpdateCtl(Part):
             options = self.options()
             m = self.mode()
             mode = {'ratings': m == 'ratings'}
+            file_info = None
+            if self.file:
+                about = self.file['about']
+                file_info = {'date': about['date'], 'when': update_file.date_text(about['date']),
+                             'parts': list(self.file['parts']),
+                             'missing': [update_file.PART_LABELS.get(p, p) for p in self.file_missing]}
             out = {'roster': {'id': s.slot, 'name': s.name, 'place': s.label} if s else None, 'busy': bool(c.busy),
+                   'file': file_info, 'can_save_file': bool(self._file_pages()),
                    'run': {'kind': self.running, 'can_cancel': self.running in ('check', 'run')} if self.running else None,
                    'mode': mode,
                    'switches': [{'key': o['key'], 'title': o['label'], 'sub': o['note'], 'source': o['source'],

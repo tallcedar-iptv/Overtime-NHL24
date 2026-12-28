@@ -114,14 +114,16 @@ def _unlisted(holders, prospects, picks):
     return out
 
 
-def gather(target_year, refresh=True):
+def gather(target_year, refresh=True, cache=None, used=None):
     """{'holders', 'prospects', 'picks', 'saved', 'notes'}. SyncError when the list of who holds whom cannot be read."""
-    web, older = sources.Web(refresh), False
+    web, older = (sources.Web(refresh, folder=cache) if cache else sources.Web(refresh)), False
+    fallback = None
     try:
         try:                        # kept apart from the page of 0.1.31, which cannot read one with ids
             holders = web.read(SEARCH, parse_holders, tag='ids')
         except (OSError, sources.FormatError):
-            holders, older = sources.Web(False).read(SEARCH, parse_holders), True
+            fallback = sources.Web(False, folder=cache) if cache else sources.Web(False)
+            holders, older = fallback.read(SEARCH, parse_holders), True
     except (OSError, sources.FormatError) as e:
         raise SyncError(f"NHL.com's list of who holds which player could not be read. {sources._why(e)}") from e
     years = range(int(target_year) - YEARS, int(target_year))
@@ -141,6 +143,10 @@ def gather(target_year, refresh=True):
     if lost:
         notes.append(f"{len(lost)} of NHL.com's {len(jobs)} prospect, player and draft pages could not be read, so some drafted "
                      'players may be missing. Check again later.')
+    if used is not None:
+        used.update(web.used)
+        if fallback is not None:
+            used.update(fallback.used)
     return {'holders': holders, 'prospects': prospects, 'picks': picks, 'saved': web.saved or older, 'notes': notes}
 
 

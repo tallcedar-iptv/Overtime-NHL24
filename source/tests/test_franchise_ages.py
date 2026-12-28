@@ -22,7 +22,7 @@ MCDAVID = '1997-01-13'
 
 @pytest.fixture(autouse=True)
 def no_nhl_com(monkeypatch):
-    def offline(*_a):
+    def offline(*_a, **_k):
         raise core.SyncError('NHL.com could not be read.')
     monkeypatch.setattr(core.prospect_rights, 'gather', offline)
 

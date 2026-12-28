@@ -42,13 +42,13 @@ def estimate(born, today=None):
     return {'kKhd': hit, 'IhDG': years, 'LoVD': int(entry), 'tmHg': 1}, text + ' (estimated)'
 
 
-def needs(world, w):
+def needs(world, w, today=None):
     """Whether he is on an NHL club, or a young player an NHL club has in the AHL, without a contract. Older AHL players
     without one are on AHL contracts, as in the stock roster."""
     fields, club = world.fields['ubPc'], world.club(w)
     if not all(tag in fields for tag in FIELDS) or world.bio(w, 'kKhd') or not 1 <= club <= 68 or 33 <= club <= 36:
         return False
-    return club <= 32 or bool(world.bio(w, 'dbBW')) and age_on(players.birth(world, w), season_start()) < ENTRY_AGE
+    return club <= 32 or bool(world.bio(w, 'dbBW')) and age_on(players.birth(world, w), season_start(today)) < ENTRY_AGE
 
 
 def write(world, w, values):

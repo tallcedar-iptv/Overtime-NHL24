@@ -665,7 +665,8 @@ class Roster:
                 out[k] = (out[k] - s.unhand[k]) | s.hand[k]
         return out
 
-    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None):
+    def preview_update(self, options=None, refresh=True, teams=None, progress=None, bases=None, cache=None, today=None,
+                       used=None):
         on = dict(update.DEFAULTS)
         for k, v in (options or {}).items():
             if k not in on:
@@ -680,9 +681,9 @@ class Roster:
             | ({'moneypuck', 'ahl_stats'} if on['ratings'] else set()) \
             | ({'lines'} if on['lines'] or on['releases'] else set()) | ({'letters'} if on['letters'] else set()) \
             | ({'ahl'} if on['ahl'] or on['releases'] else set())
-        data = sources.gather(parts, clubs, refresh, progress)
+        data = sources.gather(parts, clubs, refresh, progress, cache=cache, used=used)
         sources.check_clubs(data['nhl'])
-        self._update = data, on, clubs
+        self._update = data, on, clubs, today
         if bases is not None:
             self._bases = bases
         run = self._plan(World(bytearray(self._db)))
@@ -697,11 +698,12 @@ class Roster:
                 'notes': run.notes + run.failed, 'teams': run.teams(), 'counts': counts, 'ratings': run.ratings}
 
     def _plan(self, world, skip=(), take=()):
-        data, on, clubs = self._update
+        data, on, clubs, today = self._update
         hand = self._hand_now()
         # a time-shifted roster is matched to the real NHL on real dates and put back on its calendar after
+        extra = {'today': today} if today is not None else {}
         return timeshift.on_real_dates(world, lambda w: update.Run(
-            w, data, on, clubs, hand, skip, take, bases=self._bases).run(),
+            w, data, on, clubs, hand, skip, take, bases=self._bases, **extra).run(),
              refs=timeshift.default_references() + timeshift.source_references(data))
 
     def apply_update(self, skip=(), take=(), progress=None):

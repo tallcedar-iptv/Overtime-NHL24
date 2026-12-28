@@ -119,8 +119,10 @@ class Web:
     """Reads pages through the cache. `refresh=False` never uses the network. `oldest` and `saved` say how old the
     oldest page used is and whether any came from an older copy because the download failed."""
 
-    def __init__(self, refresh=True, clock=time.time):
+    def __init__(self, refresh=True, clock=time.time, folder=None):
         self.refresh, self.clock = refresh, clock
+        self.folder = os.path.abspath(folder) if folder else None
+        self.used = {}              # (url, tag) -> the cache record this check read
         self._lock = threading.Lock()
         self._reset()
 
@@ -131,7 +133,7 @@ class Web:
         # A page parsed two ways (the AHL bootstrap for clubs vs stats) needs two cache entries; otherwise one
         # parser's saved shape is handed to the other parser and a key such as 'seasons' is missing.
         key = url if not tag else url + '\0' + str(tag)
-        return os.path.join(cache_dir(), 'web', hashlib.sha1(key.encode()).hexdigest()[:20] + '.json')
+        return os.path.join(self.folder or cache_dir(), 'web', hashlib.sha1(key.encode()).hexdigest()[:20] + '.json')
 
     def _kept(self, url, tag=''):
         try:
@@ -159,7 +161,7 @@ class Web:
         """parse(bytes) of a page, from the cache while it is fresh (`fresh` seconds). Raises FormatError or OSError."""
         kept, now = self._kept(url, tag), self.clock()
         if kept and (not self.refresh or now - kept[0] < fresh):
-            return self._used(*kept)
+            return self._serve(url, tag, *kept)
         if not self.refresh:
             raise NoCopy('there is no saved copy')
         try:
@@ -172,10 +174,16 @@ class Web:
                 raise
             with self._lock:
                 self.saved, self.error = True, e
-            return self._used(*kept)
+            return self._serve(url, tag, *kept)
         body = json.loads(json.dumps(body))         # the same shape now as when it comes from the cache
         self._keep(url, now, body, tag)
-        return self._used(now, body)
+        return self._serve(url, tag, now, body)
+
+    def _serve(self, url, tag, at, body):
+        """Return one page and remember the record for an update file's pages."""
+        self.used[(url, tag)] = {'version': CACHE_VERSION, 'url': url, 'tag': tag, 'at': at,
+                                 'check': _check(body), 'body': body}
+        return self._used(at, body)
 
     def _used(self, at, body):
         with self._lock:
@@ -735,7 +743,7 @@ def _ask(web, url, parse, tag=''):
     return lambda: web.read(url, parse, tag=tag)
 
 
-def gather(parts, clubs, refresh=True, progress=None):
+def gather(parts, clubs, refresh=True, progress=None, cache=None, used=None):
     """{'nhl': {club: [player]}, 'stats': {NHL.com id: [...]}, 'letters': {club: [[number, NAME, letter]]}, 'lines': {club: page},
     'ahl': {club name in the game: [player]}, 'sources': [...]} for the wanted `parts` ('nhl' always) and `clubs` (all 32
     rosters are read whatever the clubs: a player may come from any). Raises SyncError without the NHL rosters.
@@ -750,7 +758,7 @@ def gather(parts, clubs, refresh=True, progress=None):
 
     def run(key, jobs):
         """Run one source's jobs; (its good answers, the failed ones)."""
-        web = webs.setdefault(key, Web(refresh))
+        web = webs.setdefault(key, Web(refresh, folder=cache) if cache else Web(refresh))
 
         def step():
             # each answer takes its part of what is left, so a total that changes never moves the bar back
@@ -903,6 +911,9 @@ def gather(parts, clubs, refresh=True, progress=None):
         else:
             note('ahl_stats', bad)
     progress('Working out the changes', 1, 1)
+    if used is not None:
+        for web in webs.values():
+            used.update(web.used)
     return data
 
 
