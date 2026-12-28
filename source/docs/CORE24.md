@@ -435,6 +435,11 @@ Undo still works after a save. Backups are never deleted by this package.
 
 If the power fails between the two renames, the next `list_slots`, `open_slot` or `save` puts the old slot back.
 
+`slots.swap_folder(source, savedata, name, skip=())` puts a raw save folder (not a roster database), such as a Franchise
+`BeAGM<n>`, in for `savedata/name` with the same lock, refusal while `nhl24.exe` runs, temporary folder beside it, read-back
+comparison and two renames. `skip` names files not copied (a backup's own note). `tidy` recovers a `BeAGM<n>` folder left
+between the renames the same way as a roster slot.
+
 ## Known limits
 
 - Contracts are only filled in where a player has none (`contracts.py`, an estimate from his age); salaries and portraits

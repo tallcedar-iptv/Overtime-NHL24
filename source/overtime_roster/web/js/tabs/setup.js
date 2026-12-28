@@ -272,6 +272,29 @@ function BoostCard({ s }) {
   <//>`;
 }
 
+// --- Franchise copies ------------------------------------------------------------------------------------------------------------
+const FRANCHISE_INFO = [
+  { head: 'Franchise copies', items: ['A copy is made before Play when a Franchise saved in NHL 24 has changed. The newest 10 of each are kept.',
+    'Put back copies the Franchise that is there now first, so you can put that one back in turn. Close NHL 24 first.'] },
+];
+
+function FranchiseCard({ s }) {
+  const f = s.franchise || { rows: [] };
+  return html`<${Card} title="Franchise copies" className="su-franchise"
+      aside=${html`<${Info} title="Franchise copies" sections=${FRANCHISE_INFO}/>`}>
+    <div class="card-body">
+      ${f.rows.length === 0 ? html`<${Empty} small>No Franchise copies yet. They are made when you press Play.<//>`
+        : html`<div class="list su-flist">${f.rows.map((x) => html`<div key=${x.id} class="su-state su-frow">
+          <div class="su-fmain"><div class="su-fname">${x.label}</div>
+            <div class="su-meta">${[x.when, x.size_text].filter(Boolean).join(' · ')}</div></div>
+          <${Button} small disabled=${s.busy || s.running}
+            title=${s.running ? 'Close NHL 24 first' : 'Copies the Franchise that is there now first, then puts this copy back'}
+            onClick=${() => call('setup_franchise_put', x.id)}>Put back<//>
+        </div>`)}</div>`}
+    </div>
+  <//>`;
+}
+
 // --- 2 Which roster do you work on? ---------------------------------------------------------------------------------------------
 const ROSTER_INFO = [
   { head: 'Your rosters', items: ['The custom rosters saved in the build you picked. Click one to work on it: Roster, Lines, Strategy and Patch change that one.',
@@ -389,6 +412,6 @@ export default function Setup() {
   const s = useSlice('setup');
   const r = useSlice('rosters');
   if (!s || !r) return null;
-  return html`<div class="columns su"><div class="col"><${WhereCard} s=${s}/><${BoostCard} s=${s}/></div>
+  return html`<div class="columns su"><div class="col"><${WhereCard} s=${s}/><${BoostCard} s=${s}/><${FranchiseCard} s=${s}/></div>
     <div class="col"><${Rosters} s=${s} r=${r}/></div></div>`;
 }

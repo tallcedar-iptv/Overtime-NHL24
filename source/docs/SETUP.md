@@ -119,6 +119,13 @@ again (`Emulator::Relaunch`): the new process is followed, its exit code is not 
 seconds of the game's process still living. It comes back before the end message or crash question, also after a crash or an emulator
 restart, and if the wait for the game stops with an error. A start that ends before its window appears never hides the app.
 
+**Franchise copies**: before Play, each `BeAGM<n>` save in the build's save folder is compared by contents with its newest copy
+and copied when it changed; the newest 10 of each are kept under `backups\franchises\<build>\<save folder>`. Only `BeAGM<n>`
+is copied (`Profile0` and the rosters are not). Under 2 GB free skips the copy and says so; a failed copy says so in one line and
+never stops the game. Setup's **Franchise copies** card lists the current build's copies (date, size) with **Put back**. Put back
+refuses while NHL 24 runs, copies the Franchise that is there now first (so Put back can itself be put back), then swaps the
+chosen copy in with `nhl24_core.slots.swap_folder` (lock, read back, atomic rename).
+
 ## Utah Mammoth textures and the rebuilt hilals exe (`setup_utah`)
 
 **Known limitation: the Utah colours/backgrounds are not fixed.** The team-select, favourite-team and menu backgrounds

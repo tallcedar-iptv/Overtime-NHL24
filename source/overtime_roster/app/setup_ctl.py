@@ -19,7 +19,7 @@ import time
 
 import nhl24_core as core
 
-from . import builds, configfile, durable, emuinput, emusettings, ghrelease as gh, gpuinfo, launch, padbattery, patch_ctl, paths, pcinfo, rostercopy, utah_bundle
+from . import builds, configfile, durable, emuinput, emusettings, franchise_backup, ghrelease as gh, gpuinfo, launch, padbattery, patch_ctl, paths, pcinfo, rostercopy, utah_bundle
 from .registry import Part
 from .suite_common import SuiteError
 
@@ -84,7 +84,8 @@ class SetupCtl(Part):
              'setup_vram': 'setup_vram',
              'setup_download': 'download', 'setup_utah': 'install_utah', 'setup_utah_restore': 'restore_utah',
              'setup_utah_check': 'check_utah',
-             'setup_copy_targets': 'copy_targets', 'setup_copy': 'copy', 'setup_play': 'play'}
+             'setup_copy_targets': 'copy_targets', 'setup_copy': 'copy', 'setup_play': 'play',
+             'setup_franchise_put': 'put_franchise'}
     TAB = 'setup'
 
     def __init__(self, ctl):
@@ -165,11 +166,12 @@ class SetupCtl(Part):
                'hide_play': {'on': launch.hide_while_playing(c.prefs), 'shown': bool(getattr(c, 'windowed', False))},
                'pad_colours': pad_colours(c.prefs), 'pad_defaults': padbattery.COLOURS, 'pad_low': padbattery.LOW,
                'perf_env': [f'{k}={v}' for k, v in launch.perf.launch_env({'fps': True}).items()],
-               'build': None, 'card': None, 'problems': [], 'vram': None,
+               'build': None, 'card': None, 'problems': [], 'vram': None, 'franchise': {'rows': []},
                'get': [{'id': ident, 'name': builds.LABELS[ident], 'about': builds.ABOUT[ident],
                         'have': c.builds.get(ident) is not None} for ident in ('hilals', 'hajdeo')]}
         if now is None:
             return out
+        out['franchise'] = {'rows': franchise_backup.list_copies(now)}
         game = builds.game_info(now.eboot)
         picked = (c.prefs.get('builds') or {}).get(now.id)
         home = builds.app_folder()
@@ -618,6 +620,33 @@ class SetupCtl(Part):
         c.shell.ask('Write over that roster?', [f"{name} ({there['label']}) of {target.name} will be replaced.",
                                                 'It goes to the backups folder first.'],
                     [('Write over it', 'copy', 'danger'), ('Go back', 'back', 'plain')], {'copy': go}, tone='caution')
+        return None
+
+    # --- Franchise copies -------------------------------------------------------------------------------------------------
+    def put_franchise(self, ident):
+        """Put a Franchise copy of the build in use back. The Franchise there now is copied first."""
+        c = self.ctl
+        build = c.builds.current
+        if build is None:
+            return self._refuse('No NHL 24 build was found on this PC.')
+        try:
+            if core.game_running():
+                return self._refuse('NHL 24 is running. Close it first, then put a Franchise copy back.')
+        except OSError:
+            return self._refuse('Windows did not say whether NHL 24 is running, so nothing was put back.')
+        row = next((x for x in franchise_backup.list_copies(build) if x['id'] == ident), None)
+        if row is None:
+            return self._refuse('That Franchise copy is not there any more. Try again.')
+
+        def work():
+            return franchise_backup.put_back(build, ident)
+
+        def done(result):
+            c.host.log(f"Put back {result['slot']} from the Franchise copy made {row['when']}"
+                       + (f"; the one before it is {result['backup']}." if result.get('backup') else '.'))
+            c.say(f"Put back {result['slot']} from {row['when']}.", 'good')
+            c.changed('setup')
+        c.job('Putting the Franchise copy back...', work, done, expected=(franchise_backup.CopyError,))
         return None
 
     # --- a build from GitHub (the app is a launcher: the builds can be fetched into its own folder) -----------------------
