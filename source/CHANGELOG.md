@@ -5,6 +5,9 @@
 ### Setup
 - **Overtime hides while you play.** Press Play and Overtime steps aside once NHL 24's window is there, then comes back when
 the game closes or crashes, with its usual message. A switch in Setup's Boost performance card, on by default, turns it off.
+- **Franchise copies.** Before Play, changed Franchise saves are copied first and the newest 10 of each are kept.
+  Setup's **Franchise copies** card lists the date and size of each copy, with **Put back**, which copies the Franchise that
+  is there now first so it can itself be taken back. Only `BeAGM` Franchise saves are copied; rosters keep their own backups.
 
 ## 0.1.39
 
