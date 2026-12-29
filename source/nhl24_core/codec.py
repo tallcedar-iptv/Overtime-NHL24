@@ -12,6 +12,7 @@ import os
 import re
 import struct
 import zlib
+from bisect import bisect_right
 from dataclasses import dataclass
 
 import lz4.block
@@ -152,13 +153,13 @@ def pack(data):
 @dataclass(frozen=True)
 class Table:
     tag: str
-    start: int          # its header
+    start: int          # its CRC slot and header
     row_size: int
     last_bit: int       # the game's deleted flag
     capacity: int
     count: int
     rows: int           # the first row
-    end: int            # past the last row it has room for: the CRC of fields and rows stands here
+    end: int            # the next table's start (or the last table's rows CRC): the CRC stands here
     fields: tuple       # (tag, type, bit offset, bits)
 
 
@@ -169,18 +170,39 @@ def tables(db):
             raise SlotError('the roster file holds no EA database')
         n = struct.unpack_from('<I', db, 0x10)[0]
         base = DIRECTORY + 8 * n
-        if n > 500:
+        if n > 500 or base > len(db):
             raise SlotError('the roster database is damaged')
-        out = {}
+        raw = []
+        seen_tags, seen_offsets = set(), set()
         for i in range(n):
             tag, offset = struct.unpack_from('<4sI', db, DIRECTORY + 8 * i)
             tag, t = tag.decode('latin1'), base + offset
+            if tag in seen_tags or offset in seen_offsets:
+                raise SlotError('the roster database is damaged')
+            seen_tags.add(tag); seen_offsets.add(offset)
+            if t < base or t + 40 > len(db) - 4:
+                raise SlotError('the roster database is damaged')
+            raw.append((tag, t))
+        starts = sorted(t for _tag, t in raw)
+        out = {}
+        for tag, t in raw:
             row_size, last_bit = struct.unpack_from('<II', db, t + 8)
             cap, count = struct.unpack_from('<HH', db, t + 20)
-            nf = struct.unpack_from('<I', db, t + 28)[0]
+            nf = db[t + 28]                         # only the low byte counts field descriptors
             rows = t + 40 + 16 * nf
-            end = rows + cap * row_size
-            if nf > 5000 or end + 4 > len(db):
+            next_index = bisect_right(starts, t)
+            if next_index < len(starts):
+                end = starts[next_index]
+            else:
+                # The last table's rows CRC lives at the next 4 bytes.  Roster databases carry
+                # an 18-byte trailer after that CRC; Franchise databases end at the CRC itself
+                # (or have trailing padding before it, as some tables do before the next table).
+                natural = rows + cap * row_size
+                if natural == len(db) - 4 or natural == len(db) - 22:
+                    end = natural
+                else:
+                    end = len(db) - 4
+            if rows > end or rows + cap * row_size > end:
                 raise SlotError('the roster database is damaged')
             fields = []
             for k in range(nf):
