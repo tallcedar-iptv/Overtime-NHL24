@@ -8,6 +8,9 @@ the game closes or crashes, with its usual message. A switch in Setup's Boost pe
 - **Franchise copies.** Before Play, changed Franchise saves are copied first and the newest 10 of each are kept.
   Setup's **Franchise copies** card lists the date and size of each copy, with **Put back**, which copies the Franchise that
   is there now first so it can itself be taken back. Only `BeAGM` Franchise saves are copied; rosters keep their own backups.
+- **Update files on Patch.** After a Check, **Save this update as a file** writes an `.otroster` file; later, on another
+  roster or PC and also without internet, **Use an update file** shows the same changes and Apply works as always.
+  **Check for today's update** goes back to live data.
 
 ## 0.1.39
 
