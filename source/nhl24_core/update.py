@@ -166,14 +166,23 @@ class Matcher:
         self.by_last.setdefault(self.info[w][1], []).append(w)
         self.by_birth.setdefault(birth, []).append(w)
 
+    def mark_twins(self, rows):
+        """Remember every surname and birth date two different given names of one real list share (NHL and AHL together)."""
+        first = {}
+        for real in rows:
+            if not isinstance(real, dict):
+                continue
+            key, name = (norm(real.get('last', '')), real.get('birth', '')), norm(real.get('first', ''))
+            if not key[0] or not name:
+                continue
+            if not same_first(first.setdefault(key, name), name):
+                self.twins.add(key)
+
     def all(self, wanted, taken=()):
         """{index in `wanted`: player id}; `wanted` = [(real player, team number)]. Each player is given out once, to the
         best fit, and nobody in `taken`."""
-        pairs, first = [], {}
-        for real, _club in wanted:
-            key, name = (norm(real['last']), real['birth']), norm(real['first'])
-            if not same_first(first.setdefault(key, name), name):
-                self.twins.add(key)
+        pairs = []
+        self.mark_twins([real for real, _club in wanted])
         for i, (real, club) in enumerate(wanted):
             cands = set(self.by_last.get(norm(real['last']), ())) | set(self.by_birth.get(real['birth'], ()))
             for w in cands:
@@ -286,6 +295,7 @@ class Run:
         self.ahl_team_numbers = set()
         ahl = self._ahl_players()
         self.matcher = matcher = Matcher(world)
+        matcher.mark_twins([p for p, _n in wanted] + [p for p, _n in ahl])
         # the NHL's lists first: a player called up today can be on his AHL club's list too, and is the NHL club's
         found = matcher.all(wanted)
         here = {(norm(p['first'] + p['last']), p['birth']) for p, _n in wanted}
