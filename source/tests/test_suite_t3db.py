@@ -46,11 +46,8 @@ def _db_bytes(specs):
     n = len(specs)
     body = bytearray()
     directory = bytearray()
-    for spec in specs:
-        if not body:
-            body += bytes(4)  # directory CRC stands at base before the first table
-        directory += struct.pack('<4sI', spec['tag'].encode('latin1')[:4].ljust(4, b'\0'),
-                                 len(body) if spec is not specs[0] else 4)
+    for spec in specs:  # directory CRC stands at base before the first table
+        directory += struct.pack('<4sI', spec['tag'].encode('latin1')[:4].ljust(4, b'\0'), len(body))
         row_size = spec['row_size']
         count = spec.get('used', len(spec['rows']))
         t = struct.pack('<4I', 0, 6, row_size, row_size * 8 - 1)
@@ -60,7 +57,8 @@ def _db_bytes(specs):
                              f['bits'])
         rows = b''.join(spec['rows'])[:spec['cap'] * row_size]
         rows = rows.ljust(spec['cap'] * row_size, b'\x00')
-        body += t + rows + bytes(4)
+        body += t + rows
+    body += bytes(4)
     db = bytearray(b'DB\x00\x08' + struct.pack('<IIII', 0, 0, 0, n) + bytes(4) + directory + body)
     struct.pack_into('<I', db, 8, len(db))
     for _name, at, (a, b) in codec._crc_places(db):

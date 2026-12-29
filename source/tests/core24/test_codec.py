@@ -11,18 +11,19 @@ from nhl24_core import codec
 from nhl24_core.vendor.rostertool import edb, nhlsave, verify_crc
 
 
-def tiny(tables):
+def tiny(tables, trailer=b''):
     """An EA database: {tag: (row size, capacity, [row bytes], [(field, bit offset, bits)])}."""
     n = len(tables)
     body, directory = bytearray(), bytearray()
     for tag, (size, cap, rows, fields) in tables.items():
-        directory += struct.pack('<4sI', tag.encode(), len(body) + 4 if not body else len(body))
-        if not body:
-            body += bytes(4)            # the directory's own CRC stands first
+        directory += struct.pack('<4sI', tag.encode(), len(body))
         t = struct.pack('<4I', 0, 6, size, size * 8 - 1) + struct.pack('<IHHIIII', 0, cap, len(rows), 0, len(fields), 0, 0)
         for name, off, bits in fields:
             t += struct.pack('<II4sI', 3, off, name.encode(), bits)
-        body += t + b''.join(rows).ljust(cap * size, b'\0') + bytes(4)
+        body += t + b''.join(rows).ljust(cap * size, b'\0')
+    body += bytes(4)                    # the last table's data CRC slot
+    if trailer:
+        body += trailer
     db = bytearray(b'DB\x00\x08' + struct.pack('<IIII', 0, 0, 0, n) + bytes(4) + directory + body)
     for _name, at, (a, b) in codec._crc_places(db):
         struct.pack_into('<I', db, at, codec.crc(db[a:b]))
@@ -37,6 +38,18 @@ def two_tables():
 def test_the_crc_is_the_roster_tools():
     for data in (b'', b'a', b'NHL 24', bytes(range(256)) * 3):
         assert codec.crc(data) == nhlsave.crc32_msb(data)
+
+
+def test_a_roster_style_trailer_stays_outside_the_last_table_crc():
+    f = [('vfEq', 0, 16)]
+    data = tiny({'AAAA': (4, 2, [struct.pack('<I', 1)], f)}, trailer=b'x' * 18)
+    assert codec.bad_crcs(data) == []
+    t = codec.tables(data)['AAAA']
+    assert t.end == len(data) - 22
+    assert struct.unpack_from('<I', data, t.end)[0] == codec.crc(data[t.start + 40:t.end])
+    broken = bytearray(data)
+    broken[t.rows] ^= 1
+    assert codec.bad_crcs(broken) == ['AAAA rows']
 
 
 def test_only_changed_tables_get_new_crcs_and_old_ones_in_the_open_roster_do_not_count():
