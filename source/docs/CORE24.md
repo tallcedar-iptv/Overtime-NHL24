@@ -442,7 +442,7 @@ If the power fails between the two renames, the next `list_slots`, `open_slot` o
 `slots.swap_folder(source, savedata, name, skip=())` puts a raw save folder (not a roster database), such as a Franchise
 `BeAGM<n>`, in for `savedata/name` with the same lock, refusal while `nhl24.exe` runs, temporary folder beside it, read-back
 comparison and two renames. `skip` names files not copied (a backup's own note). `tidy` recovers a `BeAGM<n>` folder left
-between the renames the same way as a roster slot. `slots.FRANCHISE_SLOTS` is 16 (`BeAGM0` to `BeAGM15`);
+between the renames the same way as a roster slot. `slots.FRANCHISE_SLOTS` is 15 (`BeAGM0` to `BeAGM14`; `BeAGM15` and up are the game's backups, never written);
 `slots.free_franchise(savedata)` returns the lowest free name or `None`; `slots.put_franchise_copy(source, savedata, name,
 verify=None)` writes only into a free name: it locks, refuses while playing or when the name is taken, copies beside,
 compares every file, calls `verify(temp folder)` before the swap and removes only its own temp folder on failure. It never

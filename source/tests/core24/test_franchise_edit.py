@@ -255,8 +255,8 @@ def test_free_slot_and_copy_swap_leave_originals_and_refuse_when_full(tmp_path, 
     savedata = tmp_path / 'savedata'
     savedata.mkdir()
     (savedata / 'BeAGM2').mkdir()
-    (savedata / 'BeAGM15').mkdir()
-    assert slots.FRANCHISE_SLOTS == 16
+    (savedata / 'BeAGM14').mkdir()
+    assert slots.FRANCHISE_SLOTS == 15
     assert slots.free_franchise(savedata) == 'BeAGM0'
 
     src = make_source(tmp_path)
@@ -267,7 +267,7 @@ def test_free_slot_and_copy_swap_leave_originals_and_refuse_when_full(tmp_path, 
     assert pathlib.Path(target, 'sce_sys', 'param.sfo').read_bytes() == b'sfo'
     assert len(seen) == 1 and pathlib.Path(seen[0]).name.startswith(slots.NEW + 'BeAGM0-')
     assert not list(savedata.glob(slots.NEW + '*'))
-    assert sorted(p.name for p in savedata.iterdir()) == ['BeAGM0', 'BeAGM15', 'BeAGM2']
+    assert sorted(p.name for p in savedata.iterdir()) == ['BeAGM0', 'BeAGM14', 'BeAGM2']
 
     # Refuse an occupied place and leave it untouched.
     was = (savedata / 'BeAGM0' / 'DATA').read_bytes()
@@ -292,6 +292,24 @@ def test_free_slot_and_copy_swap_leave_originals_and_refuse_when_full(tmp_path, 
     # Freeing one place gives the lowest free name back.
     os.rmdir(savedata / 'BeAGM3')
     assert slots.free_franchise(savedata) == 'BeAGM3'
+
+
+def test_backup_slots_15_and_up_are_never_free_or_written(tmp_path, monkeypatch):
+    monkeypatch.setattr(slots, 'game_running', lambda: False)
+    savedata = tmp_path / 'savedata'
+    savedata.mkdir()
+    for name in ('BeAGM15', 'BeAGM16', 'BeAGM17'):
+        (savedata / name).mkdir()
+    assert slots.FRANCHISE_SLOTS == 15
+    assert slots.free_franchise(savedata) == 'BeAGM0'
+    for i in range(15):
+        (savedata / f'BeAGM{i}').mkdir(exist_ok=True)
+    assert slots.free_franchise(savedata) is None
+    src = make_source(tmp_path)
+    for bad in ('BeAGM15', 'BeAGM16'):
+        with pytest.raises(SaveError) as err:
+            slots.put_franchise_copy(src, savedata, bad, lambda folder: None)
+        assert 'BeAGM0 to BeAGM14' in str(err.value)
 
 
 def test_copy_write_refuses_while_the_game_runs(tmp_path, monkeypatch):

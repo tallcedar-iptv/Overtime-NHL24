@@ -223,7 +223,7 @@ replacing them; `franchise_save_copy()` (a job) writes
 only a new copy: it stages the save folder under `paths.CACHE/franchise/copy-*`, packs with
 `franchise.pack_edits(fr, edits, name)`, patches `sce_sys/param.sfo` (`codec.patch_sfo({'SAVEDATA_DIRECTORY': name,
 'MAINTITLE': slots.franchise_title(name)})`), writes `NAME`, then puts it into the lowest free `BeAGM<n>`
-(`slots.FRANCHISE_SLOTS`, 0..15) with `slots.put_franchise_copy` and `franchise.verify_copy` as its verify step
+(`slots.FRANCHISE_SLOTS`, 0..14; `BeAGM15` and up are backups) with `slots.put_franchise_copy` and `franchise.verify_copy` as its verify step
 (checking the INDEX name, save-info JSON and `MAINTITLE`/`SAVEDATA_DIRECTORY` on disk); it refuses while NHL 24 runs, when the slots are full, when nothing is staged, and when a change or the round
 trip is not understood; failure keeps the staged changes and leaves the source untouched; success clears `changes`, sets
 `saved_slot`, refreshes `saves`, and says `Saved as <slot>.` The page's `Save as a copy` dialog says `This is new. Your own
