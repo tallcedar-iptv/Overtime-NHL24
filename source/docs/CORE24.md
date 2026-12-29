@@ -456,6 +456,7 @@ It is separate from the roster engine above and returns dataclasses, not JSON-re
 | Function / method | Returns |
 |---|---|
 | `open_folder(folder)` | `Franchise`: `slot`, `season_date` (a `date` from `__SaveLoadMetaData`'s `SeasonYear`), `clubs` (128 `Club`), `players`, `packed`, `roles` |
+| `save_info(folder)` | `{slot, is_backup, backup_of, club}` without reading players: `is_backup` and `backup_of` come from the save's own `__SaveLoadMetaData` (`IsBackup`, `CurrentSaveId`), never from the slot number; `backup_of` is the zero-based `CurrentSaveId` of a backup or `None`; the outer frame is decoded to prove the save is readable |
 | `Franchise.pack()` | `(INDEX, DATA)`: the save put together again. Unchanged frames reuse their original bytes; changed frames are re-encoded |
 | `unpack(data, index)` | `Packed`: INDEX entries, outer `Frame`, inner `Frame` list with `decoded` bytes that may be changed before `pack` |
 | `pack(packed)` | `(INDEX, DATA)` from a `Packed` |

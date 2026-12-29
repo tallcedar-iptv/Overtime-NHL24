@@ -119,7 +119,7 @@ def test_one_press_opens_the_newest_franchise_from_a_copy(app):
     view = app.open_newest()
     assert view['view'] == 'franchise' and view['loaded'] and view['slot'] == 'BeAGM7'
     assert [s['slot'] for s in view['saves']] == ['BeAGM7', 'BeAGM3']
-    assert 'BeAGM7' in view['saves'][0]['label'] and view['clubs'][0]['name'] == 'Fake Club 0'
+    assert view['saves'][0]['label'].startswith('Franchise Mode 8 · Secret Club Name · ') and view['clubs'][0]['name'] == 'Fake Club 0'
     assert view['club'] == 1 and view['scope'] == 'club' and view['warning'] == ''
     assert str(app.save_dir) not in json.dumps(view) and 'OT24' not in json.dumps(view)
     assert tree(app.save_dir) == before                    # the save itself was not touched
@@ -133,6 +133,43 @@ def test_one_press_opens_the_newest_franchise_from_a_copy(app):
     app.ctl.shutdown()
     assert copies_under_cache() == []
     assert tree(app.save_dir) == before
+
+
+def test_backups_stay_after_owns_and_unreadable_stays_in_list(app):
+    make_save(app.save_dir / 'BeAGM3', slot='BeAGM3')
+    make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
+    make_save(app.save_dir / 'BeAGM2', slot='BeAGM2',
+              metadata=tf.make_metadata(20240115, is_backup=True, current_save_id=6),
+              file_info=tf.make_file_info(True))
+    make_save(app.save_dir / 'BeAGM15', slot='BeAGM15',
+              metadata=tf.make_metadata(20240115, is_backup=True, current_save_id=2),
+              file_info=tf.make_file_info(True))
+    make_save(app.save_dir / 'BeAGM4', slot='BeAGM4', corrupt_outer=True)
+    make_save(app.save_dir / 'BeAGM1', slot='RosterCustom0')
+    for name, when in (('BeAGM3', 1_700_000_100), ('BeAGM7', 1_700_000_200),
+                       ('BeAGM2', 1_700_000_300), ('BeAGM15', 1_700_000_250),
+                       ('BeAGM4', 1_700_000_400), ('BeAGM1', 1_700_000_350)):
+        stamp(app.save_dir / name, when)
+    view = app.open_newest()
+    assert view['slot'] == 'BeAGM7'                       # newest own save, not the newer backup
+    rows = view['saves']
+    assert [r['slot'] for r in rows] == ['BeAGM7', 'BeAGM3', 'BeAGM2', 'BeAGM15', 'BeAGM4', 'BeAGM1']
+    assert rows[0]['backup'] is False and rows[0]['label'].startswith('Franchise Mode 8 · Secret Club Name · ')
+    assert rows[1]['label'].startswith('Franchise Mode 4 · Secret Club Name · ')
+    assert rows[2]['backup'] is True and rows[2]['backup_of'] == 6
+    assert rows[2]['label'].startswith('Backup of Franchise Mode 7')
+    assert rows[3]['backup'] is True and rows[3]['backup_of'] == 2
+    assert rows[3]['label'].startswith('Backup of Franchise Mode 3')
+    assert rows[4]['problem'] and rows[4]['label'] == 'BeAGM4 · unreadable'
+    assert rows[5]['problem'] and rows[5]['label'] == 'BeAGM1 · unreadable'
+    assert all(r['problem'].endswith('.') and r['problem'].count('.') == 1 for r in rows if r['problem'])
+
+    app.api.franchise_open('BeAGM2')                      # an older backup can still be opened
+    app.settle()
+    assert app.view()['slot'] == 'BeAGM2'
+    refused = app.api.franchise_open('BeAGM4')
+    assert refused['refused'] and 'damaged' in refused['refused'].lower()
+    assert app.view()['slot'] == 'BeAGM2' and app.ctl.status['tone'] == 'bad'
 
 
 def test_entering_franchise_during_a_job_opens_newest_when_it_ends(app):

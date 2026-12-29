@@ -632,6 +632,21 @@ def test_damaged_or_unknown_save_gives_one_plain_sentence(tmp_path, case):
     assert_one_sentence(err.value)
 
 
+def test_save_info_reads_own_and_backup_from_save_not_slot(tmp_path):
+    own = build_save(tmp_path / 'BeAGM3', slot='BeAGM3')
+    assert franchise.save_info(own) == {'slot': 'BeAGM3', 'is_backup': False, 'backup_of': None,
+                                        'club': 'Secret Club Name'}
+    backup = build_save(tmp_path / 'BeAGM2', slot='BeAGM2',
+                        metadata=make_metadata(is_backup=True, current_save_id=6),
+                        file_info=make_file_info(True))
+    assert franchise.save_info(backup) == {'slot': 'BeAGM2', 'is_backup': True, 'backup_of': 6,
+                                          'club': 'Secret Club Name'}
+    bad = build_save(tmp_path / 'BeAGM4', slot='BeAGM4', corrupt_outer=True)
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise.save_info(bad)
+    assert_one_sentence(err.value)
+
+
 def test_codec_field_count_uses_only_the_low_byte_and_next_table_crc_slot(tmp_path):
     folder = build_save(tmp_path / 'save')
     fr = franchise.open_folder(folder)

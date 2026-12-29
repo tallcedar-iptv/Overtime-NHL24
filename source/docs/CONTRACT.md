@@ -202,11 +202,15 @@ saved the roster meanwhile, the player is asked; when NHL 24 runs, nothing is wr
 ## Franchise view under Roster (`franchise_ctl.py`, `roster-franchise.js`)
 
 Roster's top switch (`franchise_view('roster' | 'franchise')`) shows the Franchise view in the same tab;
-`FranchiseCtl` has slice `franchise` and no `TAB`. Opening reads a copy of only `DATA` and `INDEX` from the newest complete
-`BeAGM<n>` folder of the current build, under `paths.CACHE/franchise`, with the core's `franchise.open_folder`; the save
-folder itself is never written, and the copy is removed on another open, a build change and `shutdown`. Leftover `view-*` and
+`FranchiseCtl` has slice `franchise` and no `TAB`. The list reads every `BeAGM<n>` folder of the current build with
+`franchise.save_info`: own saves (`IsBackup` false) come first newest first, named `Franchise Mode <n+1> · <club> · <date>`;
+the game's backups follow newest first, labelled `Backup of Franchise Mode <CurrentSaveId+1> · <date>`; an unreadable save
+stays in the list as `BeAGM<n> · unreadable` with a one-sentence `problem`. Opening picks the newest readable own save by
+default (a backup only when there is no own save), then reads a copy of only `DATA` and `INDEX` from that folder, under
+`paths.CACHE/franchise`, with the core's `franchise.open_folder`; the save folder itself is never written, and the copy is
+removed on another open, a build change and `shutdown`. Leftover `view-*` and
 `copy-*` folders from a killed run are cleaned at startup, before each open and on shutdown. The slice: `view`,
-`saves`, `loaded`, `busy`, `slot`, `season`, `clubs` (`{number, name}` by name), `club`, `scope`, `scopes` (`club`,
+`saves` (`{slot, label, modified_text, backup, backup_of, club, problem}`), `loaded`, `busy`, `slot`, `season`, `clubs` (`{number, name}` by name), `club`, `scope`, `scopes` (`club`,
 `prospects`, `rights`), `query`, `count`, `rows_key`, `warning`, `problem`, `changes` (`[{index, name, old, new, fields}]`
 staged in memory, never written to the source), `saving` (a save job runs), `saved_slot` (the new slot just written); no
 app folder path is sent to the page. Pressing Franchise while another job runs waits for it, then opens the newest save

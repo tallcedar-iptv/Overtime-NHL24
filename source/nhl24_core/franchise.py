@@ -15,6 +15,8 @@ import datetime
 import json
 import re
 import struct
+
+import lz4.frame
 from bisect import bisect_left
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -58,6 +60,7 @@ E_EDIT_ROUND_TRIP = 'This Franchise save cannot be packed byte for byte, so it i
 E_EDIT_VERIFY = 'The new Franchise copy did not read back as it was written, so nothing was saved.'
 E_EDIT_SLOT = 'That is not a free Franchise slot name.'
 E_EDIT_META = 'This Franchise save has no readable save information, so a copy cannot be made.'
+E_SAVE_INFO = 'The Franchise save has no readable save information.'
 
 
 def _fail(message: str, detail: str = '') -> None:
@@ -715,8 +718,8 @@ def _read_int(db: bytes, table, row: int, fields, name: str) -> int:
     return _read_bits(db[start:start + table.row_size], bit, bits)
 
 
-def _season_date(packed: Packed) -> datetime.date:
-    metas = [entry for entry in packed._entries if entry.name == '__SaveLoadMetaData']
+def _metadata_obj(entries) -> dict:
+    metas = [entry for entry in entries if entry.name == '__SaveLoadMetaData']
     if len(metas) != 1:
         _fail(E_METADATA)
     try:
@@ -725,6 +728,10 @@ def _season_date(packed: Packed) -> datetime.date:
         _fail(E_METADATA)
     if not isinstance(info, dict):
         _fail(E_METADATA)
+    return info
+
+
+def _season_from_info(info: dict) -> datetime.date:
     raw = info.get('SeasonYear')
     if not isinstance(raw, int) or isinstance(raw, bool):
         _fail(E_METADATA)
@@ -735,6 +742,10 @@ def _season_date(packed: Packed) -> datetime.date:
         return datetime.date(int(text[:4]), int(text[4:6]), int(text[6:]))
     except ValueError:
         _fail(E_METADATA)
+
+
+def _season_date(packed: Packed) -> datetime.date:
+    return _season_from_info(_metadata_obj(packed._entries))
 
 
 def _row_deleted(db: bytes, table, row: int) -> bool:
@@ -1282,6 +1293,70 @@ def verify_copy(folder, fr: Franchise, edits, packed=None) -> dict:
     if texts.get('SAVEDATA_DIRECTORY') != slot or texts.get('MAINTITLE') != slots.franchise_title(slot):
         _fail(E_EDIT_VERIFY)
     return report
+
+
+def save_info(path) -> dict:
+    """Read a save's name, whether it is a backup, the save it backs up and its club, without reading players.
+
+    `is_backup` and `metadata.CurrentSaveId` come from the save itself, never from the slot number: the game
+    writes backups into BeAGM15 and up, but a copied backup can sit anywhere.  `backup_of` is the game's
+    zero-based CurrentSaveId for a backup, None for an own save.  The outer frame is decoded to prove the
+    save is not damaged.  Returns {'slot', 'is_backup', 'backup_of', 'club'}.
+    """
+    folder = Path(path)
+    try:
+        data = (folder / 'DATA').read_bytes()
+        index = (folder / 'INDEX').read_bytes()
+    except (OSError, TypeError) as exc:
+        raise FranchiseError(E_FOLDER, detail=str(exc)) from exc
+    try:
+        entries = codec.parse(index, data)
+    except SlotError as exc:
+        raise FranchiseError(E_DAMAGED, detail=str(exc)) from exc
+    beagm = [i for i, entry in enumerate(entries) if entry.name.startswith('BeAGM')]
+    if not beagm:
+        _fail(E_KIND)
+    if len(beagm) != 1:
+        _fail(E_BEAGM)
+    bi = beagm[0]
+    payload = entries[bi].payload
+    if len(payload) < 13 or payload[:1] != b'\x01':
+        _fail(E_DAMAGED)
+    try:
+        decoded = lz4.frame.decompress(payload[1:-4])
+    except Exception as exc:
+        raise FranchiseError(E_DAMAGED, detail=str(exc)) from None
+    if struct.unpack_from('<I', payload, len(payload) - 4)[0] != len(decoded):
+        _fail(E_DAMAGED)
+    info = _metadata_obj(entries)
+    _season_from_info(info)
+    files = [entry for entry in entries if entry.name == '__SaveLoadFileInfo']
+    if len(files) != 1:
+        _fail(E_SAVE_INFO)
+    try:
+        file_info = json.loads(files[0].payload.decode('utf-8'))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        _fail(E_SAVE_INFO)
+    if not isinstance(file_info, dict) or not isinstance(file_info.get('IsBackup'), bool):
+        _fail(E_SAVE_INFO)
+    is_backup = info.get('IsBackup')
+    if not isinstance(is_backup, bool) or file_info['IsBackup'] != is_backup:
+        _fail(E_SAVE_INFO)
+    current = info.get('CurrentSaveId')
+    if not isinstance(current, int) or isinstance(current, bool):
+        _fail(E_SAVE_INFO)
+    if is_backup:
+        if not 0 <= current < slots.FRANCHISE_SLOTS:
+            _fail(E_SAVE_INFO)
+        backup_of = current
+    else:
+        if current != -1:
+            _fail(E_SAVE_INFO)
+        backup_of = None
+    club = info.get('TeamFullName')
+    if not isinstance(club, str):
+        _fail(E_SAVE_INFO)
+    return {'slot': entries[bi].name, 'is_backup': is_backup, 'backup_of': backup_of, 'club': club}
 
 
 def open_folder(path) -> Franchise:
