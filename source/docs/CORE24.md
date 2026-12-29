@@ -48,6 +48,7 @@ system said (`'URLError: ...'`, or `''`), for the log.
 | `GameRunningError` (a `SaveError`) | `game_running` | `nhl24.exe` is running |
 | `SyncError` | `network`, `format`, `preview` | No download and no saved copy; a site that changed; `apply_update` without a preview |
 | `Cancelled` | `cancelled` | The player cancelled a check that was downloading pages (`Web`/`each` and `prospect_rights.gather` stop) |
+| `FranchiseError` (in `nhl24_core.franchise`, not `core`) | `franchise` | A Franchise folder missing, a roster save given, or a damaged/unknown Franchise; `str(e)` is one plain sentence |
 
 ## Module functions
 
@@ -442,6 +443,38 @@ If the power fails between the two renames, the next `list_slots`, `open_slot` o
 `BeAGM<n>`, in for `savedata/name` with the same lock, refusal while `nhl24.exe` runs, temporary folder beside it, read-back
 comparison and two renames. `skip` names files not copied (a backup's own note). `tidy` recovers a `BeAGM<n>` folder left
 between the renames the same way as a roster slot.
+
+## Franchise saves
+
+`nhl24_core.franchise` reads an NHL 24 Franchise folder (`BeAGM<n>` with `DATA` and `INDEX`) without changing it.
+It is separate from the roster engine above and returns dataclasses, not JSON-ready dicts.
+
+| Function / method | Returns |
+|---|---|
+| `open_folder(folder)` | `Franchise`: `slot`, `season_date` (a `date` from `__SaveLoadMetaData`'s `SeasonYear`), `clubs` (128 `Club`), `players`, `packed`, `roles` |
+| `Franchise.pack()` | `(INDEX, DATA)`: the save put together again. Unchanged frames reuse their original bytes; changed frames are re-encoded |
+| `unpack(data, index)` | `Packed`: INDEX entries, outer `Frame`, inner `Frame` list with `decoded` bytes that may be changed before `pack` |
+| `pack(packed)` | `(INDEX, DATA)` from a `Packed` |
+
+A `Fact` has `value` and `how`: `'sure'` (text from the save, database tables, metadata date, or values two saves agree
+on), `'likely'` (comparison-only offsets such as overall and contract), or `'unknown'` with `value is None`. Draft
+year/round/pick/club are `'sure'` because same-state copies agree on all common drafted ids as well as being fixed
+record offsets; overall, contract and rights stay `'likely'`. A `Club` has `number` (1-128), `name`, `city` and
+`short`. A `Player` has `index`, `first_name`, `last_name`, `name`, `club` (current club), `age` (from birth date on
+the season date; a future birth date is `unknown`), `overall`, `contract_years`, `contract_amount` (dollars, stored u16
+x $5,000), `draft_year`, `draft_round`, `draft_pick`, `draft_club`, `rights` and `id`, each a `Fact`. Unknown or deleted
+rows are `unknown`, never guessed.
+
+The reader finds the BeAGM record and metadata by name (regardless of INDEX order), decodes the outer LZ4 frame after
+the leading `0x01`, finds inner frames by their magic and identifies roles by structure, not tags or position: a
+`DB\0\x08` stream whose `codec.tables` and `bad_crcs` pass (the database), a stream with the padded-name record
+structure (the player records), the club table (128 rows with city/full/short names and `vfEq` 0..127) and the roster
+rows (`dXSB`/`XSWT`/`sVRt`/`QgFs`/`toWX`). Deleted DB08 rows (marked by a table's `last_bit`) are skipped. Missing,
+duplicate or damaged roles raise `FranchiseError` with one plain sentence, never a partial result. `season_date` is
+also available as `Franchise.date`.
+
+`source/tools/franchise_outline.py folder` prints a names-free outline (season date, inner frame sizes and roles,
+table/CRC/club/record counts, how many facts are sure/likely/unknown); a damaged save prints one sentence and exits 1.
 
 ## Known limits
 
