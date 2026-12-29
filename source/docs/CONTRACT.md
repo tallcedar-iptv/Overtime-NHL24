@@ -516,7 +516,9 @@ folder on the game drive, verifies, then swaps `game-UPDATE` into place (never t
 closed and ~6 GB free. Both `suite_update_apply` and `suite_update_rollback` ask for confirmation first, enforce the
 US write gates (EU/unknown/wrong base/Centre Ice backup/`<root>-mods` are refused; an installed Mods package is layered
 like every Suite write and shown as a note on Suite Game, except that `suite_update_rollback` refuses while one is installed
-or half installed, because it deletes the current `game-UPDATE` with the package's files in it), and validate that any
+or half installed, because it deletes the current `game-UPDATE` with the package's files in it; it refuses the same way while one
+of Overtime's own Suite edits that wrote into `game-UPDATE` is still in the game (`suite_update.own_edits_in_update`), or
+when that undo list cannot be read or is locked), and validate that any
 rollback backup is a plain
 `game-UPDATE.ot24-backup-*` folder directly under the current root. When the game already has the stock US 01.60 update
 (`game-UPDATE` with `01.60`, `patch_layer`), the view exposes `game.update_present` and `update.already_installed`/

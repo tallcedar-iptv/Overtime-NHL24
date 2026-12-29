@@ -212,6 +212,8 @@ export default function SuiteScorebug({ go, active }) {
   const closeExp = () => { expRef.current = ''; setExpPath(''); setExpTyping(false); };
   const inGame = u.in_game || { state: 'unknown' };
   const isDefault = u.style === 'ea';
+  const older = !isDefault && inGame.state === 'custom' && inGame.current === false && inGame.style === u.style
+    && inGame.settings === u.settings_string && u.can.apply;
   return html`<div class="cm-scorebug-page">
     <${Card} n="1" title="Scorebug">
       <div class="card-body cm-body">
@@ -224,7 +226,7 @@ export default function SuiteScorebug({ go, active }) {
             <${Button} small disabled=${!u.can.export || busy} onClick=${doExport}>Export pack…<//>
             <${Button} small disabled=${!u.can.read || busy} onClick=${() => call('suite_scorebug_read')}>Read from game<//>
             <${Button} small kind="primary" disabled=${!u.can.apply || busy} onClick=${() => call('suite_scorebug_apply')}
-              title=${isDefault ? "Replaces both scoreclock movies with the game's original EA default scorebug that Overtime saved before its first scorebug write. The game must be closed." : "Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie)."}>${isDefault ? 'Restore EA default' : 'Write to game'}<//>
+              title=${isDefault ? "Replaces both scoreclock movies with the game's original EA default scorebug that Overtime saved before its first scorebug write. The game must be closed." : "Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie)."}>${isDefault ? 'Restore EA default' : (older ? 'Write it again' : 'Write to game')}<//>
           </div>
         </div>
         ${isDefault ? html`<div class="cm-note">EA's default scorebug is the game's original scorebug. There are no layout or colour settings to edit; choose ESPN+ or NHL on Prime Video to customise a style, or press Restore EA default to put the original scorebug back.</div>` : html`
