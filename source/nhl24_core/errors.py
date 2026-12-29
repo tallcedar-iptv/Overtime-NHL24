@@ -23,6 +23,10 @@ class SyncError(CoreError):
     code = 'network'
 
 
+class Cancelled(CoreError):
+    code = 'cancelled'
+
+
 class SaveError(CoreError):
     code = 'write'
 

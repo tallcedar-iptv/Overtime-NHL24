@@ -7,7 +7,7 @@ import pytest
 
 from nhl24_core import contracts, players, prospect_board as pb, prospect_rights as pr, prospect_update as pu
 from nhl24_core import sources, timeshift as ts
-from nhl24_core.errors import SyncError
+from nhl24_core.errors import Cancelled, SyncError
 from nhl24_core.world import NUMBERS
 from test_prospect_rights import META, _world
 
@@ -244,3 +244,15 @@ def test_bad_numbers_from_nhl_com_are_a_plain_format_error(monkeypatch):
     monkeypatch.setattr(sources, '_get', lambda url: bad)
     with pytest.raises(sources.FormatError):
         sources.Web(True).read(pr.PICKS.format(year=2025), pr.parse_picks)
+
+
+def test_gather_stops_when_cancelled(monkeypatch):
+    seen = []
+
+    def get(url, cancelled=None):
+        seen.append(url)
+        return b'[]'
+    monkeypatch.setattr(sources, '_get', get)
+    with pytest.raises(Cancelled):
+        pr.gather(2027, cancelled=lambda: len(seen) >= 1)
+    assert len(seen) == 1

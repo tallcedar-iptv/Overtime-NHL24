@@ -324,6 +324,7 @@ function ProspectsCard({ u }) {
         ${allIn && html`<div class="gp-now-state good" role="status"><span class="gp-dot good"></span><span>Already applied: every prospect is in this roster. No need to run it again.</span></div>`}
         <div class="gp-buttons">
           <${Button} kind=${applied ? 'ghost' : 'featured'} disabled=${!u.can.check} onClick=${() => call('prospectupdate_check')}>${u.checked ? 'Check again' : 'Check prospects'}<//>
+          ${u.can.cancel && html`<${Button} kind="gold-line" onClick=${() => call('prospectupdate_cancel')}>Cancel<//>`}
           <${Button} kind="primary" disabled=${!u.can.apply} onClick=${() => call('prospectupdate_apply')}>
             Apply ${(counts.add || 0) + (counts.update || 0)} ${((counts.add || 0) + (counts.update || 0)) === 1 ? 'change' : 'changes'}<//>
           <${Button} kind="gold-line" disabled=${!u.can.undo} onClick=${() => call('prospectupdate_undo')}>Undo prospects edit<//>

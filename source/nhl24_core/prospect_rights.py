@@ -13,7 +13,7 @@ import collections
 import json
 
 from . import players, sources, update
-from .errors import SyncError
+from .errors import Cancelled, SyncError
 from .world import CODES, NUMBERS
 
 SEARCH = 'https://search.d3.nhle.com/api/v1/search/player?culture=en-us&limit=25000&q=*&active=true'
@@ -114,28 +114,38 @@ def _unlisted(holders, prospects, picks):
     return out
 
 
-def gather(target_year, refresh=True, cache=None, used=None):
+def gather(target_year, refresh=True, cache=None, used=None, cancelled=None):
     """{'holders', 'prospects', 'picks', 'saved', 'notes'}. SyncError when the list of who holds whom cannot be read."""
+    def check():
+        if cancelled is not None and cancelled():
+            raise Cancelled('Cancelled.')
+    check()
     web, older = (sources.Web(refresh, folder=cache) if cache else sources.Web(refresh)), False
+    if cancelled is not None:
+        web.cancelled = cancelled
     fallback = None
     try:
         try:                        # kept apart from the page of 0.1.31, which cannot read one with ids
             holders = web.read(SEARCH, parse_holders, tag='ids')
         except (OSError, sources.FormatError):
             fallback = sources.Web(False, folder=cache) if cache else sources.Web(False)
+            if cancelled is not None:
+                fallback.cancelled = cancelled
             holders, older = fallback.read(SEARCH, parse_holders), True
     except (OSError, sources.FormatError) as e:
         raise SyncError(f"NHL.com's list of who holds which player could not be read. {sources._why(e)}") from e
     years = range(int(target_year) - YEARS, int(target_year))
     jobs = {('club', c): lambda c=c: web.read(CLUB.format(club=c), parse_prospects) for c in sources.CLUBS}
     jobs.update({('year', y): lambda y=y: web.read(PICKS.format(year=y), parse_picks) for y in years})
-    pages = web.each(jobs, lambda: None)
+    pages = web.each(jobs, lambda: None, cancelled=cancelled)
     lost = [k for k, v in pages.items() if isinstance(v, Exception)]
     prospects = [{**p, 'club': k[1]} for k in jobs if k not in lost and k[0] == 'club' for p in pages[k]]
     picks = {k[1]: pages[k] for k in jobs if k not in lost and k[0] == 'year'}
     # without every club list nobody can tell who is on none
     early = _unlisted(holders, prospects, picks) if not any(k[0] == 'club' for k in lost) else {}
-    single = web.each({n: lambda n=n: web.read(PLAYER.format(id=n), parse_player, fresh=PAGE_FRESH) for n in early}, lambda: None)
+    check()
+    single = web.each({n: lambda n=n: web.read(PLAYER.format(id=n), parse_player, fresh=PAGE_FRESH) for n in early},
+                      lambda: None, cancelled=cancelled)
     lost += [n for n, v in single.items() if isinstance(v, Exception)]
     prospects += [single[n] for n in early if n not in lost and single[n] and single[n]['drafted'] == early[n]]
     jobs.update(single)
