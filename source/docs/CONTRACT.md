@@ -616,6 +616,15 @@ The Suite's Tuner page changes gameplay settings of the player's own game. It ne
   emulator runs: `<game>-UPDATE\eboot.bin` (or `-patch`), else the game's own; an eboot in `<game>-mods` is refused. An eboot with
   fewer than `FEWEST` readable settings is not known, and the page then offers nothing.
 - **Reading** is a job (about a second), done once for each eboot (path, size, time, version) and kept in memory only.
+  `tuner_scan` reads the value and its smallest and largest from the instructions that fill the setting's record: two numbers
+  loaded from a constant, one number loaded a word at a time with its smallest left zero, a 32-bit or 64-bit immediate whole
+  number (the 64-bit one holds value and smallest together), a yes/no byte, or a number kept in a data place. A description set
+  in its register more than 400 bytes before it is stored falls back to the setting's code name; names and category stored up to
+  300 bytes before the kind are still found. Where the place is not certain it is left out, never guessed: of Hockey Modding
+  Suite's 22,925 names in the 1.60 list, 2,408 are left unread. They are settings whose starting number is first stored as zero
+  and set somewhere else (1,170), whole numbers carried in a shared register (588), defaults outside the range the record itself
+  holds (562), a negative whole number stored with its smallest in one 64-bit immediate (69), smallest equal to largest (12),
+  yes/no not written by a one-byte store (6), and one other form.
 - **Rows** are asked for with `suite_tuner_list({text, group, changed, offset})`: at most `PAGE` at a time. Names are the game's; the groups
   are found from words in the names (`tuner.GROUPS`). `tuner_words.NAMES` gives a plain name, other words and what is known to the settings
   somebody tried or the game itself describes (group `known`, always first); the page must not claim more of the others. The

@@ -54,6 +54,77 @@ class Program:
         self.code += b'\x90' * T.WINDOW
         return place
 
+    def add_carried_label(self, name, kind, value, lo=0.0, hi=1.0, about='', path=''):
+        """A record whose description register was set more than 400 bytes before it is stored."""
+        r, self.record = self.record, self.record + 0x58
+        self.rip(b'\x4c\x8d\x3d', self.const((about or name).encode() + b'\0'))
+        self.code += b'\x90' * 500
+        self.rip(b'\x48\x8d\x0d', self.const(name.encode() + b'\0'))
+        self.rip(b'\x48\x89\x0d', r + 0x10)
+        if path:
+            self.rip(b'\x48\x8d\x15', self.const(path.encode() + b'\0'))
+            self.rip(b'\x48\x89\x15', r + 0x08)
+        self.rip(b'\x4c\x89\x3d', r + 0x18)
+        self.rip(b'\xc7\x05', r + 0x20, struct.pack('<I', kind))
+        assert kind == T.FLOAT
+        self.rip(b'\xc5\xfb\x10\x05', self.const(struct.pack('<ff', value, lo)))
+        self.rip(b'\xc5\xf8\x13\x05', r + 0x38)
+        self.rip(b'\xc7\x05', r + 0x40, struct.pack('<f', hi))
+        self.code += b'\x90' * T.WINDOW
+        return r
+
+    def add_int_movabs(self, name, value, lo, hi, about='', path=''):
+        """A whole number whose starting value and smallest are one 64-bit number."""
+        r, self.record = self.record, self.record + 0x58
+        self.rip(b'\x48\x8d\x0d', self.const(name.encode() + b'\0'))
+        self.rip(b'\x48\x89\x0d', r + 0x10)
+        if path:
+            self.rip(b'\x48\x8d\x15', self.const(path.encode() + b'\0'))
+            self.rip(b'\x48\x89\x15', r + 0x08)
+        if about:
+            self.rip(b'\x48\x8d\x0d', self.const(about.encode() + b'\0'))
+        self.rip(b'\x48\x89\x0d', r + 0x18)
+        self.rip(b'\xc7\x05', r + 0x20, struct.pack('<I', T.INT))
+        self.code += b'\x48\xb8' + struct.pack('<ii', value, lo)
+        self.rip(b'\x48\x89\x05', r + 0x38)
+        self.rip(b'\xc7\x05', r + 0x40, struct.pack('<i', hi))
+        self.code += b'\x90' * T.WINDOW
+        return r
+
+    def add_float_dword(self, name, value, hi, about='', path=''):
+        """A float loaded one word at a time, so its smallest is zero."""
+        r, self.record = self.record, self.record + 0x58
+        self.rip(b'\x48\x8d\x0d', self.const(name.encode() + b'\0'))
+        self.rip(b'\x48\x89\x0d', r + 0x10)
+        if path:
+            self.rip(b'\x48\x8d\x15', self.const(path.encode() + b'\0'))
+            self.rip(b'\x48\x89\x15', r + 0x08)
+        if about:
+            self.rip(b'\x48\x8d\x0d', self.const(about.encode() + b'\0'))
+        self.rip(b'\x48\x89\x0d', r + 0x18)
+        self.rip(b'\xc7\x05', r + 0x20, struct.pack('<I', T.FLOAT))
+        self.rip(b'\xc5\xf9\x6e\x05', self.const(struct.pack('<f', value)))
+        self.rip(b'\xc5\xf9\xd6\x05', r + 0x38)
+        self.rip(b'\xc7\x05', r + 0x40, struct.pack('<f', hi))
+        self.code += b'\x90' * T.WINDOW
+        return r
+
+    def add_far_metadata(self, name, kind, value, lo, hi):
+        """A record whose names are stored 200 bytes before its kind."""
+        r, self.record = self.record, self.record + 0x58
+        self.rip(b'\x48\x8d\x0d', self.const(name.encode() + b'\0'))
+        self.rip(b'\x48\x89\x0d', r + 0x10)
+        self.rip(b'\x48\x8d\x15', self.const(b'AI/Far\0'))
+        self.rip(b'\x48\x89\x15', r + 0x08)
+        self.rip(b'\x48\x89\x0d', r + 0x18)
+        self.code += b'\x90' * 200
+        self.rip(b'\xc7\x05', r + 0x20, struct.pack('<I', kind))
+        assert kind == T.INT
+        self.rip(b'\x48\xc7\x05', r + 0x38, struct.pack('<i', value))
+        self.rip(b'\xc7\x05', r + 0x40, struct.pack('<i', hi))
+        self.code += b'\x90' * T.WINDOW
+        return r
+
     def build(self):
         assert len(self.code) <= TEXT
         text = bytes(self.code).ljust(TEXT, b'\x90') + bytes(self.consts)
@@ -156,3 +227,58 @@ def test_a_description_does_not_hide_the_code_name():
     a, b = T.scan(p.build()).settings
     assert (a.key, a.code, a.path) == ('Normal stick pickup radius (FEET)', 'gPickupStickRadius', 'AI/Pickups/AcquireTuning')
     assert (b.key, b.code, b.path) == ('gPuckFrames', '', '')
+
+
+def test_a_label_kept_in_a_register_from_far_before_keeps_the_code_name():
+    p = Program()
+    p.add_carried_label('gGuardingActionEffort', T.FLOAT, 0.5, 0.0, 1.0, about='Effort', path='AI/Checking/CPU/Guarding')
+    data = p.build()
+    c = T.scan(data)
+    s = c.by_key()['gGuardingActionEffort']
+    assert (s.name, s.code, s.kind, s.value, s.lo, s.hi, s.path) == (
+        'gGuardingActionEffort', '', 'float', 0.5, 0.0, 1.0, 'AI/Checking/CPU/Guarding')
+    rows = T.lines(c, {'gGuardingActionEffort': 0.95})
+    memory = apply(data, rows)
+    s = c.by_key()['gGuardingActionEffort']
+    load = memory[s.at]
+    assert load[:4] == s.old[:4]
+    slot = s.at + 8 + struct.unpack('<i', load[4:])[0]
+    assert memory[slot] == struct.pack('<ff', 0.95, 0.0)
+
+
+@pytest.mark.parametrize('value,lo', [(0, -100), (-5, -100), (12, 0)])
+def test_a_whole_number_and_its_smallest_as_one_64_bit_number(value, lo):
+    p = Program()
+    p.add_int_movabs('gHybridTolerance', value, lo, 100)
+    data = p.build()
+    c = T.scan(data)
+    s = c.by_key()['gHybridTolerance']
+    assert (s.kind, s.value, s.lo, s.hi) == ('int', value, lo, 100)
+    rows = T.lines(c, {'gHybridTolerance': 25})
+    memory = apply(data, rows)
+    assert memory[s.at] == struct.pack('<i', 25)
+    image = T.Image(data)
+    assert image.read(s.at + 4, 4) == struct.pack('<i', lo)
+    assert T.applied(c, T.xml(c, {'gHybridTolerance': 25}, '01.60')) == {'gHybridTolerance': 25}
+
+
+def test_a_float_loaded_one_word_at_a_time_has_its_smallest_zero():
+    p = Program()
+    p.add_float_dword('gAudioFrames', 150.0, 4000.0, path='NIS/Overlays')
+    data = p.build()
+    c = T.scan(data)
+    s = c.by_key()['gAudioFrames']
+    assert (s.kind, s.value, s.lo, s.hi) == ('float', 150.0, 0.0, 4000.0)
+    memory = apply(data, T.lines(c, {'gAudioFrames': 200.0}))
+    load = memory[s.at]
+    assert load[:4] == s.old[:4]
+    slot = s.at + 8 + struct.unpack('<i', load[4:])[0]
+    assert struct.unpack('<ff', memory[slot]) == (200.0, 0.0)
+    assert c.cave <= slot < c.cave + c.cave_size
+
+
+def test_a_record_whose_names_are_stored_further_before_its_kind_is_still_read():
+    p = Program()
+    p.add_far_metadata('gFarTicks', T.INT, 7, 0, 50)
+    s = T.scan(p.build()).by_key()['gFarTicks']
+    assert (s.kind, s.value, s.lo, s.hi, s.path) == ('int', 7, 0, 50, 'AI/Far')

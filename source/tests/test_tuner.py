@@ -217,6 +217,31 @@ def test_settings_have_plain_names_and_are_found_by_other_words(build):
     assert len(keys(group='known')) == 2
 
 
+def test_the_guarding_effort_is_plain_and_in_the_ice_house_preset():
+    from overtime_roster.app import tuner_presets
+    from overtime_roster.app.tuner_words import NAMES
+    plain, other, about = NAMES['gGuardingActionEffort']
+    assert plain == "Computer's effort when guarding you" and about
+    ice = next(p for p in tuner_presets.PRESETS if p[0] == 'icehouse')
+    assert ice[4]['gGuardingActionEffort'] == 0.95
+
+
+def test_a_setting_without_its_label_shows_its_plain_name(build):
+    p = Program()
+    p.add_carried_label('gGuardingActionEffort', T.FLOAT, 0.5, 0.0, 1.0, about='Effort', path='AI/Checking/CPU/Guarding')
+    put_game(build / 'game-UPDATE', p.build(), '01.60')
+    ctl, api = app()
+    api.suite_tuner_open()
+    jobwait.settle(ctl)
+    row = api.suite_tuner_list({})['rows'][0]
+    assert row['key'] == row['name'] == 'gGuardingActionEffort'
+    assert row['words'] == "Computer's effort when guarding you" and row['about']
+    assert [x['key'] for x in api.suite_tuner_list({'text': 'computer guarding effort'})['rows']] == ['gGuardingActionEffort']
+    api.suite_tuner_preset('icehouse', True)
+    changed = api.suite_tuner_list({'changed': True})['rows']
+    assert [(x['name'], x['value']) for x in changed] == [('gGuardingActionEffort', 0.95)]
+
+
 def test_every_plain_name_is_its_own():
     from overtime_roster.app.tuner_words import ALSO, NAMES, spelled
     assert len({n for n, _other, _about in NAMES.values()}) == len(NAMES)
