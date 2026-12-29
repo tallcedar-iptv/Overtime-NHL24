@@ -15,6 +15,11 @@ from overtime_roster.window.host import WebHost
 from setup_kit import install
 
 
+@pytest.fixture(autouse=True)
+def franchise_tests_do_not_ask_windows_about_nhl24(monkeypatch):
+    monkeypatch.setattr(slots, 'game_running', lambda: False)
+
+
 def make_build(tmp_path, ident='hilals'):
     savedata = tmp_path / ident / 'user' / 'home' / '1000' / 'savedata' / 'CUSA37933'
     savedata.mkdir(parents=True)
@@ -279,6 +284,11 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(slots, 'game_running', lambda: False)
     _host, ctl, api = app_main.build(reopen=False)
     return ctl, api, root
+
+
+def test_franchise_tests_do_not_ask_windows_whether_nhl24_is_running(monkeypatch):
+    monkeypatch.setattr(slots, 'process_names', lambda: (_ for _ in ()).throw(AssertionError('asked Windows')))
+    assert slots.game_running() is False
 
 
 def test_setup_lists_franchise_copies_and_put_back_call_restores(app):
