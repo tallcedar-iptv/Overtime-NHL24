@@ -182,6 +182,18 @@ def test_put_back_refuses_while_the_game_runs(tmp_path, monkeypatch):
     assert tree(pathlib.Path(b.save_dir) / 'BeAGM0') == was and len(fb.list_copies(b)) == copies
 
 
+def test_put_back_says_windows_did_not_answer_when_it_cannot_list_running_programs(tmp_path, monkeypatch):
+    b = make_build(tmp_path)
+    put_save(b, data=b'A', index=b'A')
+    fb.before_play(b)
+    ident = fb.list_copies(b)[0]['id']
+    was = tree(pathlib.Path(b.save_dir) / 'BeAGM0')
+    monkeypatch.setattr(slots, 'game_running', lambda: (_ for _ in ()).throw(OSError('not available')))
+    with pytest.raises(fb.CopyError, match='Windows did not say whether NHL 24 is running'):
+        fb.put_back(b, ident)
+    assert tree(pathlib.Path(b.save_dir) / 'BeAGM0') == was
+
+
 def test_a_damaged_franchise_is_not_skipped_silently_before_play(tmp_path):
     b = make_build(tmp_path)
     folder = pathlib.Path(b.save_dir) / 'BeAGM0'

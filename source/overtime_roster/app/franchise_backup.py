@@ -15,7 +15,7 @@ import time
 import uuid
 
 from nhl24_core import slots
-from nhl24_core.errors import CoreError, GameRunningError
+from nhl24_core.errors import CoreError, GameRunningError, SaveError
 
 from . import durable, paths
 
@@ -277,7 +277,7 @@ def put_back(build, ident):
         slots.refuse_while_playing()
     except GameRunningError:
         raise CopyError('NHL 24 is running. Close it first, then put a Franchise copy back.') from None
-    except OSError:
+    except SaveError:
         raise CopyError('Windows did not say whether NHL 24 is running, so nothing was put back.') from None
     target = os.path.join(build.save_dir, slot)
     if os.path.lexists(target) and (slots.is_link(target) or not os.path.isdir(target)):
