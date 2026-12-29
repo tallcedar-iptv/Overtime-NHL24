@@ -204,7 +204,12 @@ export function Info({ title, sections = [], text, label = 'More about this', na
   useLayoutEffect(() => {
     if (!open) { if (place) setPlace(null); return; }
     let next = infoSpot(dot.current, pop.current);
-    if (small) next = { ...next, width: Math.min(next.width, 420) };
+    if (small) {
+      next = { ...next, width: Math.min(next.width, 420) };
+      const r = dot.current.getBoundingClientRect();
+      next.left = Math.max(INFO_EDGE, Math.min(r.left + r.width / 2 - next.width / 2,
+                                               window.innerWidth - INFO_EDGE - next.width));
+    }
     if (!place || Object.keys(next).some((k) => next[k] !== place[k])) setPlace(next);
   });
   useEffect(() => {

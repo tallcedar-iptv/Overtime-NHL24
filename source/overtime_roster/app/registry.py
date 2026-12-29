@@ -24,6 +24,7 @@ PARTS = (
     ('ages', 'ages_ctl', 'AgesCtl'),
     ('jerseys', 'jerseys_ctl', 'JerseysCtl'),
     ('roster', 'roster_ctl', 'RosterCtl'),
+    ('franchise', 'franchise_ctl', 'FranchiseCtl'),
     ('trade', 'trade_ctl', 'TradeCtl'),
     ('newplayer', 'newplayer_ctl', 'NewPlayerCtl'),
     ('sheets', 'sheets_ctl', 'SheetsCtl'),
@@ -79,6 +80,9 @@ class Part:
     def build_changed(self):
         """Another build is the current one, or its folder changed."""
 
+    def idle(self):
+        """No job runs now, after a job's done/failed ran; a part may start one it waited to start."""
+
     def drafts(self):
         """Changes typed on the tab but not applied yet, as a short text, or ''. Save asks before leaving them out."""
         return ''
@@ -92,13 +96,13 @@ class Part:
 def part_classes():
     """[(key, class)] of every part. The modules are imported here, not at the top (each imports Part from this
     module), and by name (not importlib): the exe's builder must see them."""
-    from . import (ages_ctl, changes_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, newplayer_ctl, patch_ctl, prospectupdate_ctl,
-                   putback_ctl, rail, roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell, strategy_ctl, suite_ctl,
-                   teams_ctl, trade_ctl, tuner_ctl, update_ctl)
+    from . import (ages_ctl, changes_ctl, franchise_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, newplayer_ctl, patch_ctl,
+                   prospectupdate_ctl, putback_ctl, rail, roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell,
+                   strategy_ctl, suite_ctl, teams_ctl, trade_ctl, tuner_ctl, update_ctl)
     modules = {m.__name__.rsplit('.', 1)[-1]: m for m in (
-        ages_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, newplayer_ctl, patch_ctl, prospectupdate_ctl, putback_ctl, rail,
-        roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell, strategy_ctl, suite_ctl, trade_ctl, tuner_ctl,
-        update_ctl, changes_ctl, teams_ctl)}
+        ages_ctl, franchise_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, newplayer_ctl, patch_ctl, prospectupdate_ctl,
+        putback_ctl, rail, roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell, strategy_ctl, suite_ctl,
+        trade_ctl, tuner_ctl, update_ctl, changes_ctl, teams_ctl)}
     return [(key, getattr(modules[module], name)) for key, module, name in PARTS]
 
 

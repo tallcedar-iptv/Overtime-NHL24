@@ -70,6 +70,7 @@ function App() {
   const status = useSlice('status');
   const rail = useSlice('rail');
   const save = useSlice('save');
+  const franchise = useSlice('franchise');
   const question = useSlice('question');
   const short = useShort();
   const asked = params.get('tab');
@@ -149,7 +150,7 @@ function App() {
           class=${cls('pane', `tab-${t.id}`, 'enter')} hidden=${tab !== t.id}>
         <${TabPane} id=${t.id} entry=${mods[t.id]} active=${tab === t.id} go=${pickTab}/>
       </section>`)}
-      <section class="pane teamstage" hidden=${!teamTab}>
+      <section class=${cls('pane', 'teamstage', tab === 'roster' && franchise && franchise.view === 'franchise' && 'fr-mode')} hidden=${!teamTab}>
         <${Rail} s=${rail}/>
         <div class="tpanes">
           ${TABS.filter((t) => t.team && seen.has(t.id)).map((t) => html`<div key=${t.id}
