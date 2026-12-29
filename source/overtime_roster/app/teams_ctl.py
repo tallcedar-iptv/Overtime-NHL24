@@ -46,6 +46,8 @@ MSG_NO_PICTURE = 'That picture is not one of this team.'
 MSG_COLOUR = 'Type a colour as six letters and numbers, for example 1D428A.'
 MSG_SAME = 'These are the colours the game has already.'
 MSG_NO_TEAMS = "The game's list of teams could not be read."
+MSG_DB_DRAFT = ('The Database view has edits of nhl_game that are not saved yet. Save them or put them back first: after these '
+                'colours they could not be saved. Nothing was changed.')
 
 
 def _plain(text):
@@ -426,6 +428,8 @@ class TeamsCtl(Part):
         game = self._now()
         if game is None:
             return self.suite._refuse(MSG_READ_FIRST)
+        if self._db_drafts():
+            return self.suite._refuse(MSG_DB_DRAFT)
         number, team = self.team, game['teams'][self.team]
         new = {}
         for field, text in (wanted or {}).items():
@@ -439,6 +443,8 @@ class TeamsCtl(Part):
         what = f"Team colours: {team['name']}"
 
         def write(root, tx):
+            if self._db_drafts():
+                raise SuiteError(MSG_DB_DRAFT, 'db_draft')
             db = suite_t3db.read_game_db(root, game['index'])
             if read_teams(db).get(number, {}).get('row') != team['row']:
                 raise SuiteError(suite_t3db.MSG_DB_MOVED, 'db_changed')
@@ -448,6 +454,13 @@ class TeamsCtl(Part):
             recipe = suite_keep.for_db('nhl_game', what, [(TABLE, team['row'], field, value) for field, value in new.items()])
             return suite_t3db.save_game_db(root, game['index'], buf, db, note=what, mod=recipe, **tx)
         return self._write(game, f'Writing the colours of {team["name"]}…', write, f"The colours of {team['name']} are in the game.", team['name'])
+
+    def _db_drafts(self):
+        """True while the Database view holds unsaved edits of the game's nhl_game: its Save refuses a database that changed
+        since it was opened (suite_t3db.MSG_DB_MOVED), so a write here would cost the player those edits."""
+        with self.ctl.lock:
+            db = self.suite.db or {}
+        return db.get('kind') == 'game' and db.get('db') == 'nhl_game' and db.get('working') != db.get('original')
 
     # --- the slice -------------------------------------------------------------------------------------------------------
     def _mine(self):
