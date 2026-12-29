@@ -60,7 +60,7 @@ function Search({ s }) {
   if (!box.current) box.current = echo({ text: s.query, show: setText, send: (t) => call('franchise_search', t, scope.current) });
   useEffect(() => box.current.python(s.query), [s.query]);
   useEffect(() => () => box.current.stop(), []);
-  return html`<input class="field fr-search" value=${text} placeholder="Find a player in any club" aria-label="Find a player in any club"
+  return html`<input class="field ro-search fr-search" value=${text} placeholder="Find a player in any club" aria-label="Find a player in any club"
     spellcheck="false" onInput=${(e) => box.current.type(e.target.value)}
     onKeyDown=${(e) => {
       if (e.key === 'ArrowDown' || e.key === 'Enter') {
