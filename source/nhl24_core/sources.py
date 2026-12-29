@@ -167,7 +167,9 @@ class Web:
         try:
             try:
                 body = parse(_get(url))
-            except (KeyError, TypeError, IndexError, AttributeError, UnicodeDecodeError, json.JSONDecodeError) as e:
+            except FormatError:
+                raise
+            except (KeyError, TypeError, IndexError, AttributeError, UnicodeDecodeError, ValueError, OverflowError) as e:
                 raise FormatError(f'{url.split("/")[2]} changed the page this reads ({type(e).__name__})') from e
         except (OSError, FormatError) as e:
             if not kept:

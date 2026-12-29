@@ -236,3 +236,11 @@ def test_only_who_has_none_and_an_nhl_club_gets_one():
     contracts.write(w, 60, contracts.estimate(old)[0])
     assert not contracts.needs(w, 60) and w.bio(60, 'kKhd') == 180
     assert w.bio(60, 'GKKz') == 94 + 27
+
+
+def test_bad_numbers_from_nhl_com_are_a_plain_format_error(monkeypatch):
+    bad = json.dumps({'picks': [{'firstName': {'default': 'A'}, 'lastName': {'default': 'B'},
+                                 'teamAbbrev': 'BOS', 'round': 'x', 'pickInRound': 1, 'overallPick': 1}]}).encode()
+    monkeypatch.setattr(sources, '_get', lambda url: bad)
+    with pytest.raises(sources.FormatError):
+        sources.Web(True).read(pr.PICKS.format(year=2025), pr.parse_picks)
