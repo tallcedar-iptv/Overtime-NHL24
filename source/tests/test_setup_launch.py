@@ -346,6 +346,14 @@ def test_a_start_that_fails_at_once_never_hides(bench, monkeypatch):
     assert events == [] and bench.asked() == 'NHL 24 closed by itself'
 
 
+def test_a_window_check_error_does_not_stop_the_wait_or_the_end_message(bench, monkeypatch):
+    monkeypatch.setattr(hud, 'game_rect', lambda: (_ for _ in ()).throw(RuntimeError('EnumWindows')))
+    bench.part.play()
+    bench.report()
+    bench.stop(1)
+    assert bench.asked() == 'NHL 24 closed by itself'
+
+
 def test_a_process_that_lives_without_a_window_hides_after_the_wait(bench, monkeypatch):
     events = record_window(bench)
     monkeypatch.setattr(hud, 'game_rect', lambda: None)

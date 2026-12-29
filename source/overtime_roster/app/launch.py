@@ -233,7 +233,11 @@ class Game:
         """Hide Overtime once the game's own window is there, or after HIDE_AFTER seconds of a living process."""
         if self.hidden or not alive or not hide_while_playing(self.ctl.prefs):
             return
-        if hud.game_rect() is None and time.time() - begun < HIDE_AFTER:
+        try:
+            rect = hud.game_rect()
+        except Exception:  # noqa: BLE001 (a window check error must not end the wait or lose the end message)
+            rect = None
+        if rect is None and time.time() - begun < HIDE_AFTER:
             return
         self.hidden = True
         try:
