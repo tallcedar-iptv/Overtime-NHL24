@@ -6,6 +6,7 @@ import pathlib
 import re
 import shutil
 import struct
+import threading
 import time
 import types
 
@@ -132,6 +133,40 @@ def test_one_press_opens_the_newest_franchise_from_a_copy(app):
     assert tree(app.save_dir) == before
 
 
+def test_entering_franchise_during_a_job_opens_newest_when_it_ends(app):
+    make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
+    gate = threading.Event()
+
+    def slow():
+        gate.wait(10)
+        return 'done'
+
+    app.ctl.job('Opening the roster...', slow)
+    assert app.ctl.busy
+    app.api.franchise_view('franchise')
+    mid = app.view()
+    gate.set()
+    app.settle()
+    assert mid['view'] == 'franchise' and mid['saves'][0]['slot'] == 'BeAGM7'
+    view = app.view()
+    assert view['view'] == 'franchise' and view['loaded'] and view['slot'] == 'BeAGM7'
+    assert not view['busy'] and view['problem'] == ''
+
+
+def test_build_change_drops_the_franchise_view_and_copy(app):
+    make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
+    app.open_newest()
+    assert app.view()['loaded'] and len(copies_under_cache()) == 1
+    app.ctl.builds_changed()
+    view = app.view()
+    assert view['view'] == 'roster' and not view['loaded'] and view['slot'] is None and view['problem'] == ''
+    assert copies_under_cache() == []
+    app.api.franchise_view('franchise')
+    app.settle()
+    view = app.view()
+    assert view['view'] == 'franchise' and view['loaded'] and view['slot'] == 'BeAGM7'
+
+
 def test_club_prospects_rights_and_search_over_the_league(app):
     make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
     app.open_newest()
@@ -220,6 +255,17 @@ def test_damaged_wrong_kind_missing_and_bad_slot_keep_the_old_view_with_one_sent
         assert view['slot'] == 'BeAGM7' and view['problem'] and view['problem'].endswith('.')
         assert view['problem'].count('.') == 1 and 'Alpha' not in view['problem']
         assert app.ctl.status['tone'] == 'bad'
+
+
+def test_copy_failure_keeps_no_copy_and_says_one_sentence(app, monkeypatch):
+    make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
+    monkeypatch.setattr(shutil, 'copyfile', lambda *a: (_ for _ in ()).throw(PermissionError('in use')))
+    app.api.franchise_view('franchise')
+    app.settle()
+    view = app.view()
+    assert not view['loaded'] and 'could not be copied' in view['problem']
+    assert view['problem'].endswith('.') and view['problem'].count('.') == 1
+    assert copies_under_cache() == []
 
 
 def test_game_running_says_the_view_may_be_old(app, monkeypatch):

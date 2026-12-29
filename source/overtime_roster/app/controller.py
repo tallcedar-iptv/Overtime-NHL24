@@ -87,6 +87,7 @@ class Controller:
             yield
         finally:
             self._release()
+            self._notify_idle()
 
     def job(self, text, work, done=None, failed=None, expected=(), progress=-1):
         """work() in a background thread with the busy flag held and `text` on the Help bar. Then done(result), or
@@ -112,11 +113,13 @@ class Controller:
             clear_leftover()
             if done:
                 done(result)
+            self._notify_idle()
 
         def bad(message):
             self._release()
             clear_leftover()
             (failed or (lambda m: self.say(m, 'bad')))(message)
+            self._notify_idle()
         try:
             return jobs.run(go, good, bad, expected)
         except BaseException:
@@ -137,8 +140,20 @@ class Controller:
 
     def _busy_changed(self):
         self.changed('status', 'app', 'save', 'rosters', 'rosterupdate', 'ages', 'suite_jersey_match', 'prospectupdate', 'putback',
-                     'suite_mods', 'suite_team',
+                     'suite_mods', 'suite_team', 'franchise',
                      *(p.TAB for p in self.parts.values() if p.TAB))
+
+    def _notify_idle(self):
+        """No job runs now: parts that waited to start one (FranchiseCtl) may go on."""
+        if self.busy:
+            return
+        for part in list(self.parts.values()):
+            fn = getattr(part, 'idle', None)
+            if fn:
+                try:
+                    fn()
+                except Exception as err:  # noqa: BLE001 (the job is done; a part's idle must not take the app down)
+                    self.host.log(f'After the job: {err}')
 
     # --- the settings ------------------------------------------------------------------------------------------------
     def remember(self, **kv):

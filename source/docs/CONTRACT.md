@@ -55,7 +55,8 @@ class LinesCtl(Part):
 - `tests/test_app.py` fails when the page uses a call or slice that does not exist.
 
 Hooks a part may have (`registry.Part` says when each is called): `started()`, `shown()`, `hide()`, `follow(team)`,
-`rail_number(team)`, `roster_changed()`, `build_changed()`, `drafts()`, `dirty(team)`.
+`rail_number(team)`, `roster_changed()`, `build_changed()`, `drafts()`, `dirty(team)`, `idle()` (no job runs now,
+after a job's done/failed; a part may start one it waited to start).
 
 ## The Controller (`self.ctl`)
 
@@ -206,7 +207,9 @@ from the newest complete `BeAGM<n>` folder of the current build, under `paths.CA
 `franchise.open_folder`; the save folder itself is never written, and the copy is removed on another open, a build change
 and `shutdown`. The slice: `view`, `saves`, `loaded`, `busy`, `slot`, `season`, `clubs` (`{number, name}` by name), `club`,
 `scope`, `scopes` (`club`, `prospects`, `rights`), `query`, `count`, `rows_key`, `warning`, `problem`; no app folder path is
-sent to the page. Calls: `franchise_list`, `franchise_open(slot)` (a job; a failure keeps the old view and one sentence),
+sent to the page. Pressing Franchise while another job runs waits for it, then opens the newest save (the slice says
+busy meanwhile); changing build drops the view back to Roster and removes the copy. Calls: `franchise_list`,
+`franchise_open(slot)` (a job; a failure keeps the old view and one sentence),
 `franchise_pick_club(number)` (clears the search, keeps the scope), `franchise_search(text, scope)` (every word in the
 player's name over all clubs, `roster_ctl.norm`), `franchise_rows()` -> `{key, rows}` for `rows_key`, and
 `franchise_export(folder=None)` -> opens the folder picker or takes a typed folder; writes every player to a UTF-8 CSV with

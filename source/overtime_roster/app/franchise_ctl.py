@@ -19,6 +19,7 @@ import tempfile
 from nhl24_core import franchise, slots
 
 from . import durable, paths, procs
+from .controller import Busy
 from .registry import Part
 from .roster_ctl import norm
 from .shell import friendly_date
@@ -30,7 +31,7 @@ NO_BUILD = 'No NHL 24 build was found, so there are no Franchise saves to show.'
 NO_SAVES = '{label} has no Franchise saves yet; start one in NHL 24 and come back.'
 NO_SLOT = 'That Franchise save is not there any more.'
 NO_VIEW = 'Open a Franchise save first.'
-COPY_FAILED = 'The Franchise save could not be copied to read it. Is the disk full?'
+COPY_FAILED = 'The Franchise save could not be copied to read it; the disk may be full or the save may be in use.'
 CSV_HEADERS = ['id', 'first', 'last', 'club', 'age', 'overall', 'contract_years', 'contract_amount',
                'draft_year', 'draft_round', 'draft_pick', 'draft_club', 'rights']
 
@@ -110,6 +111,7 @@ class FranchiseCtl(Part):
         self.warning = ''
         self.problem = ''
         self._cache = (None, [])
+        self._pending_open = None
 
     # --- running game and saves list (under ctl.lock) ----------------------------------------------------------------
     def _note_running(self):
@@ -138,6 +140,7 @@ class FranchiseCtl(Part):
                 self._refresh_locked()
                 need = self.fr is None
             else:
+                self._pending_open = None
                 need = False
         c.changed('franchise')
         if need:
@@ -239,29 +242,39 @@ class FranchiseCtl(Part):
                 self.problem = missing
                 text = missing
                 tone = 'bad' if slot is not None else 'caution'
+                self._pending_open = None
             else:
                 text, tone = '', 'caution'
+                self.problem = ''
         c.changed('franchise')
         if chosen is None:
             c.say(text, tone)
             return {'refused': text}
+        if c.busy:
+            with c.lock:
+                self._pending_open = chosen
+            c.changed('franchise')
+            return {'waiting': True}
 
         data, index = os.path.join(build.save_dir, chosen, 'DATA'), os.path.join(build.save_dir, chosen, 'INDEX')
 
         def work():
-            root = paths.app_dir(paths.CACHE, 'franchise')
-            dest = tempfile.mkdtemp(prefix='view-', dir=root)
+            dest = None
             try:
+                root = paths.app_dir(paths.CACHE, 'franchise')
+                dest = tempfile.mkdtemp(prefix='view-', dir=root)
                 if slots.is_link(os.path.dirname(data)):
                     raise franchise.FranchiseError('That Franchise save is a link to another folder, so it was not read.')
                 for name, source in (('DATA', data), ('INDEX', index)):
                     shutil.copyfile(source, os.path.join(dest, name))
                 return franchise.open_folder(dest), dest
             except franchise.FranchiseError:
-                shutil.rmtree(dest, ignore_errors=True)
+                if dest:
+                    shutil.rmtree(dest, ignore_errors=True)
                 raise
             except OSError as err:
-                shutil.rmtree(dest, ignore_errors=True)
+                if dest:
+                    shutil.rmtree(dest, ignore_errors=True)
                 raise franchise.FranchiseError(COPY_FAILED, detail=str(err)) from err
 
         def done(result):
@@ -295,12 +308,28 @@ class FranchiseCtl(Part):
             c.say(message, 'bad')
             c.changed('franchise')
 
-        c.job('Reading the Franchise...', work, done, failed, expected=(franchise.FranchiseError,))
+        try:
+            c.job('Reading the Franchise...', work, done, failed, expected=(franchise.FranchiseError,))
+        except Busy:
+            with c.lock:
+                self._pending_open = chosen
+            c.changed('franchise')
+            return {'waiting': True}
+        with c.lock:
+            self._pending_open = None
         c.changed('franchise')
         return {'ok': True}
 
+    def idle(self):
+        c = self.ctl
+        with c.lock:
+            chosen, self._pending_open = self._pending_open, None
+        if chosen:
+            self.open(chosen)
+
     def build_changed(self):
-        with self.ctl.lock:
+        c = self.ctl
+        with c.lock:
             old, self.copy_dir = self.copy_dir, None
             self.fr = None
             self.slot = None
@@ -310,12 +339,15 @@ class FranchiseCtl(Part):
             self.problem = ''
             self.warning = ''
             self._cache = (None, [])
+            self.view_name = 'roster'
+            self._pending_open = None
         if old:
             shutil.rmtree(old, ignore_errors=True)
 
     def shutdown(self):
         with self.ctl.lock:
             old, self.copy_dir = self.copy_dir, None
+            self._pending_open = None
         if old:
             shutil.rmtree(old, ignore_errors=True)
 

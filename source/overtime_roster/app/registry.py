@@ -80,6 +80,9 @@ class Part:
     def build_changed(self):
         """Another build is the current one, or its folder changed."""
 
+    def idle(self):
+        """No job runs now, after a job's done/failed ran; a part may start one it waited to start."""
+
     def drafts(self):
         """Changes typed on the tab but not applied yet, as a short text, or ''. Save asks before leaving them out."""
         return ''
