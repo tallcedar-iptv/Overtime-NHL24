@@ -2,6 +2,13 @@
 
 ## 0.1.41
 
+### Change a copy
+- **Change a player in a new Franchise copy.** In Roster, switch to **Franchise**, select a player and press
+  **Change...** to change his contract years, contract amount (in $5,000 steps) or the club that holds his rights.
+  Changes wait in a list with **Undo** until you press **Save as a copy...**, which writes them into a new
+  Franchise save in a free place and says "This is new. Your own Franchise stays as it is." Your own Franchise
+  is never changed. Whether NHL 24 lists the new save is not proven yet.
+
 ### Franchise page
 - **Look at any Franchise.** In the Roster tab, switch to **Franchise** and Overtime opens your newest Franchise save
   from a copy, never changing it. Pick a club to see its players, **Prospects** (drafted by the club, not on its
