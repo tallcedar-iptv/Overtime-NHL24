@@ -79,6 +79,8 @@ function List({ s, sel, onPick, open }) {
         title="Make a new player for any club or the free agents">New player...<//>
       <${Button} small className="ro-check-btn" disabled=${s.busy} onClick=${() => open('check')}
         title="What is wrong in this roster, and what the game accepts but looks odd">Check roster...<//>
+      <${Button} small className="ro-utah-btn" disabled=${s.busy} onClick=${() => call('roster_utah_colours')}
+        title="Writes the Utah Mammoth team colours into this roster. It is one edit: Undo takes it back. Press Save to keep it.">Utah colours<//>
       <${SheetsButtons} busy=${s.busy}/>
     </div>
     ${s.trouble.length > 0 && html`<button type="button" class="note caution ro-trouble" title=${s.trouble.join('\n')}
