@@ -18,7 +18,7 @@ PRESETS = (
     ('glass', 'Glass and interceptions', 'Sonku', 'The glass breaks far less often, and passes no longer slip through a defender in the lane.', {
         'gGlassBreakCheckProbability': 0.01, 'gGlassBreakPuckProbability': 0.02, 'gAddDefensiveInterceptionError': 0}),
     ('icehouse', 'Looser puck, fresher goalies', 'The Ice House', 'Shorter reach for loose pucks, more effort in the neutral zone, and goalies that tire less and come out farther.', {
-        'gNeutralZoneEffort': 0.85, 'gPickupStickRadius': 0.55, 'gPickupSkateRadius': 1.8, 'gAlwaysPickupPuckSpeed': 22,
+        'gNeutralZoneEffort': 0.85, 'gGuardingActionEffort': 0.95, 'gPickupStickRadius': 0.55, 'gPickupSkateRadius': 1.8, 'gAlwaysPickupPuckSpeed': 22,
         'gGoalieFatigueBaseEnergyReductionOnSaveAttemptCPU': 15, 'gGoalieFatigueBaseEnergyReductionOnSaveAttemptHuman': 15,
         'gGoalieMaxChallengeFeetAggressiveGoalie': 9.5}),
 )

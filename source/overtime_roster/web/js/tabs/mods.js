@@ -102,11 +102,13 @@ function PackageCard({ u, typing, setTyping, typed, setTyped, typedRef, changeTy
   return html`<${Card} n="1" title="Mod package" className="md-package">
     <div class="card-body md-body">
       <${Field} label="Package file">
-        <${PathText} path=${p.path} unset="No mod package picked yet."/>
+        ${p.path
+          ? html`<div class="field path" title=${p.path}><span class="tail">${p.path.split(/[\\/]/).pop()}</span></div>`
+          : html`<div class="field path unset">No mod package picked yet.</div>`}
       <//>
       <div class="md-buttons">
         <${Button} kind="primary" disabled=${!u.can.pick} onClick=${choose}
-          title="Pick the .cimspkg file you downloaded from your own files">Choose mod package…<//>
+          title="Pick the .cimspkg file you downloaded from your own files">Choose a mod package…<//>
       </div>
       ${typing && html`<div class="md-typed">
         <${TextField} value=${typed} placeholder="Full path to the .cimspkg file" onChange=${changeTyped} onEnter=${usePath}

@@ -298,7 +298,7 @@ def test_the_utah_update_is_refused_while_nhl24_runs(fresh, web, monkeypatch):
     assert 'NHL 24 is running' in reply['error'] and len(web.asked) == asked
 
 
-def test_setup_look_fetches_utah_textures_for_a_fresh_tallcedar_build(fresh, web):
+def test_setup_look_does_not_fetch_utah_textures_for_a_fresh_tallcedar_build(fresh, web):
     home, hajdeo, ctl, api = fresh
     install(home / 'emulator' / 'dist', B.VRAM)
     ctl.builds.refresh()
@@ -307,15 +307,21 @@ def test_setup_look_fetches_utah_textures_for_a_fresh_tallcedar_build(fresh, web
     add_utah(web, make_zip(UTAH_FILES))
     api.setup_look()
     settle(ctl)
-    assert ctl.status['tone'] == 'good', ctl.status
     tex = pathlib.Path(vram.user_dir) / 'texture_override'
+    assert not tex.exists() or not list(tex.glob('*.dds'))
+    assert not ctl.parts['setup'].view()['utah']['installed']
+    assert vram.name in ctl.parts['setup'].view()['utah']['out_builds']
+    api.setup_utah()
+    settle(ctl)
+    assert ctl.status['tone'] == 'good', ctl.status
     assert sorted(x.name for x in tex.glob('*.dds')) == ['a.dds', 'b.dds']
     assert (tex / 'a.dds').read_bytes() == b'dds a'
     asked = len(web.asked)
     api.setup_look()
     settle(ctl)
-    assert len(web.asked) == asked                       # already there: no second lookup
+    assert len(web.asked) == asked
     assert ctl.parts['setup'].view()['utah']['installed']
+    assert vram.name in ctl.parts['setup'].view()['utah']['in_builds']
 
 
 # --- the rebuilt hilals v1.0.2 nhl24.exe (APP_VER 01.00 + 01.60 hook), pinned to release v0.1.7 -----------------------------
@@ -765,7 +771,7 @@ def test_setup_look_leaves_a_hilals_build_alone_and_the_button_updates_it(fresh,
     assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
     assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
     assert dds_names(hilals) == []
-    assert web.asked.count(PIN_URL) == 0 and ctl.parts['setup']._utah_auto_tried is False
+    assert web.asked.count(PIN_URL) == 0
     api.setup_utah()
     settle(ctl)
     assert ctl.status['tone'] == 'good', ctl.status
@@ -788,7 +794,7 @@ def test_setup_look_does_not_download_the_exe_on_0160(fresh, web, monkeypatch):
     assert len(web.asked) == asked and not ctl.busy
     assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
     assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
-    assert ctl.parts['setup']._utah_auto_tried is False
+
 
 
 def test_the_button_on_0160_copies_only_textures_to_hilals(fresh, web, monkeypatch):
@@ -810,30 +816,25 @@ def test_the_button_on_0160_copies_only_textures_to_hilals(fresh, web, monkeypat
     assert PIN_URL not in web.asked
 
 
-def test_auto_utah_retriggers_after_refresh_and_build_changed(fresh, web, monkeypatch):
+def test_look_and_refresh_never_fill_a_build_by_themselves(fresh, web, monkeypatch):
     home, hajdeo, ctl, api = fresh
     stock_hash(monkeypatch)
     pin_exe(monkeypatch, web)
     add_utah(web, make_zip(UTAH_FILES))
     vram, vroot = add_vram(home, ctl)
     set_textures(vram, ())
-    api.setup_look()
-    settle(ctl)
-    assert ctl.status['tone'] == 'good'
-    assert dds_names(vram) == ['a.dds', 'b.dds']
-    assert ctl.parts['setup']._utah_auto_tried is True
-    hilals, root = add_hilals(home, ctl, textures=False)    # a new hilals build: the automatic update still leaves it alone
-    ctl.parts['setup']._utah_auto_tried = True              # prove refresh/build_changed resets the once-per-session flag
+    hilals, root = add_hilals(home, ctl, textures=False)
+    for _ in range(2):
+        api.setup_look()
+        settle(ctl)
     api.setup_refresh()
     settle(ctl)
-    assert ctl.parts['setup']._utah_auto_tried is False
-    set_textures(vram, ())
     api.setup_look()
     settle(ctl)
-    assert dds_names(vram) == ['a.dds', 'b.dds']            # the Tallcedar-native build is filled again
-    assert dds_names(hilals) == []
+    assert dds_names(vram) == [] and dds_names(hilals) == []
     assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
     assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
+    assert 'utah' not in (ctl.prefs.get('setup') or {})
 
 
 def test_a_downloaded_hilals_build_is_not_updated_by_a_look(fresh, web, monkeypatch):
@@ -847,7 +848,7 @@ def test_a_downloaded_hilals_build_is_not_updated_by_a_look(fresh, web, monkeypa
     add_utah(web, make_zip(UTAH_FILES), tag='v1.0.2')
     api.setup_look()
     settle(ctl)
-    assert ctl.parts['setup']._utah_auto_tried is False
+
     api.setup_download('hilals')
     settle(ctl)
     assert ctl.status['tone'] == 'good', ctl.status
@@ -858,38 +859,35 @@ def test_a_downloaded_hilals_build_is_not_updated_by_a_look(fresh, web, monkeypa
     assert (made / 'nhl24.exe').read_bytes() == STOCK_EXE
     assert not (made / 'nhl24.exe.hilals-1.0.2.stock').exists()
     assert PIN_URL not in web.asked
-    assert ctl.parts['setup']._utah_auto_tried is False
 
 
-def test_no_auto_utah_while_game_runs_or_app_busy(fresh, web, monkeypatch):
+def test_look_never_applies_utah_even_when_the_game_is_closed_and_the_app_free(fresh, web, monkeypatch):
     home, hajdeo, ctl, api = fresh
     add_utah(web, make_zip(UTAH_FILES))
     vram, root = add_vram(home, ctl)
     set_textures(vram, ())
-    part = ctl.parts['setup']
 
     monkeypatch.setattr(procs, 'game_running', lambda: True)
     api.setup_look()
     settle(ctl)
-    assert part._utah_auto_tried is False and dds_names(vram) == []
+    assert dds_names(vram) == []
     monkeypatch.setattr(procs, 'game_running', lambda: False)
 
     real_blocked = setup_ctl.configfile.blocked
     monkeypatch.setattr(setup_ctl.configfile, 'blocked', lambda: 'NHL 24 is running. Close it first.')
     api.setup_look()
     settle(ctl)
-    assert part._utah_auto_tried is False and dds_names(vram) == []
+    assert dds_names(vram) == []
     monkeypatch.setattr(setup_ctl.configfile, 'blocked', real_blocked)
 
     ctl.busy = 'another job'
     api.setup_look()
-    assert part._utah_auto_tried is False and dds_names(vram) == []
+    assert dds_names(vram) == []
     ctl.busy = None
 
     api.setup_look()
     settle(ctl)
-    assert dds_names(vram) == ['a.dds', 'b.dds']
-    assert part._utah_auto_tried is True
+    assert dds_names(vram) == [] and not ctl.busy
 
 
 def test_a_hilals_build_without_a_user_folder_gets_its_own_line_and_the_rest_are_done(fresh, web, monkeypatch):
@@ -906,7 +904,6 @@ def test_a_hilals_build_without_a_user_folder_gets_its_own_line_and_the_rest_are
     assert len(web.asked) == asked and not ctl.busy
     assert (root / 'nhl24.exe').read_bytes() == STOCK_EXE
     assert not (root / 'nhl24.exe.hilals-1.0.2.stock').exists()
-    assert ctl.parts['setup']._utah_auto_tried is False
     reply = api.setup_utah()
     assert 'error' not in reply
     settle(ctl)

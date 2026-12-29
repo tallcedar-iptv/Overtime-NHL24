@@ -442,7 +442,7 @@ If the power fails between the two renames, the next `list_slots`, `open_slot` o
 `slots.swap_folder(source, savedata, name, skip=())` puts a raw save folder (not a roster database), such as a Franchise
 `BeAGM<n>`, in for `savedata/name` with the same lock, refusal while `nhl24.exe` runs, temporary folder beside it, read-back
 comparison and two renames. `skip` names files not copied (a backup's own note). `tidy` recovers a `BeAGM<n>` folder left
-between the renames the same way as a roster slot. `slots.FRANCHISE_SLOTS` is 16 (`BeAGM0` to `BeAGM15`);
+between the renames the same way as a roster slot. `slots.FRANCHISE_SLOTS` is 15 (`BeAGM0` to `BeAGM14`; `BeAGM15` and up are the game's backups, never written);
 `slots.free_franchise(savedata)` returns the lowest free name or `None`; `slots.put_franchise_copy(source, savedata, name,
 verify=None)` writes only into a free name: it locks, refuses while playing or when the name is taken, copies beside,
 compares every file, calls `verify(temp folder)` before the swap and removes only its own temp folder on failure. It never
@@ -456,6 +456,7 @@ It is separate from the roster engine above and returns dataclasses, not JSON-re
 | Function / method | Returns |
 |---|---|
 | `open_folder(folder)` | `Franchise`: `slot`, `season_date` (a `date` from `__SaveLoadMetaData`'s `SeasonYear`), `clubs` (128 `Club`), `players`, `packed`, `roles` |
+| `save_info(folder)` | `{slot, is_backup, backup_of, club}` without reading players: `is_backup` and `backup_of` come from the save's own `__SaveLoadMetaData` (`IsBackup`, `CurrentSaveId`), never from the slot number; `backup_of` is the zero-based `CurrentSaveId` of a backup or `None`; the outer frame is decoded to prove the save is readable |
 | `Franchise.pack()` | `(INDEX, DATA)`: the save put together again. Unchanged frames reuse their original bytes; changed frames are re-encoded |
 | `unpack(data, index)` | `Packed`: INDEX entries, outer `Frame`, inner `Frame` list with `decoded` bytes that may be changed before `pack` |
 | `pack(packed)` | `(INDEX, DATA)` from a `Packed` |
@@ -483,7 +484,7 @@ table/CRC/club/record counts, how many facts are sure/likely/unknown); a damaged
 ### Changing a copy
 
 `nhl24_core.franchise` can change exactly three fields of a player's record inside a **copy**: contract years
-(`base + 238`, one byte, 0..255), contract amount (`base + 87`, u16 little-endian in steps of $5,000, $0..$327,675,000)
+(`base + 238`, one byte, 0..8), contract amount (`base + 87`, u16 little-endian in steps of $5,000, $0..$327,675,000)
 and rights club (`base + 336`, signed byte: club number 1..32 minus one, or -1 for none), with
 `base = record_start + 0x41`. These are the fixed fields from `_shared/facts/franchise-save.md`; `01` shows them as
 `likely` Facts because the game does not name them, and every other field stays read only.
@@ -491,14 +492,18 @@ and rights club (`base + 336`, signed byte: club number 1..32 minus one, or -1 f
 `open_folder` keeps the copy's raw `(INDEX, DATA)` on `Franchise.raw`. `check_edit(fr, index, years, amount, rights)`
 validates one complete edit and returns `{index, name, old, new}`; it refuses a player whose record is not fully
 understood (no sure id, contract/rights bytes that do not match the read player, rights byte outside -1..31), a bad
-amount or years, or a rights club outside 1..32, each with one plain sentence. `pack_edits(fr, edits)` takes complete
+amount or years, or a rights club outside 1..32, each with one plain sentence. `pack_edits(fr, edits, slot=None)` takes complete
 edits (`[{index, years, amount, rights}]`), first proves `fr.pack()` equals `fr.raw` byte for byte, writes only the
-changed bytes on a copy of the record frame, reuses untouched 64-KiB blocks, re-encodes touched blocks and the outer
-frame with their LZ4 checksums, and decodes the result again: it raises unless only the wanted record bytes differ,
-all other inner streams and outer gaps are byte-identical, the DB checks are still right and the non-BeAGM INDEX
-records keep their bytes and places. It returns `(INDEX, DATA, report)`, leaving the source untouched, and refuses a
-save whose unchanged pack is not exact (`03` writes `blocked.md` if that ever happens). `verify_copy(folder, fr, edits,
-packed=None)` reads a beside copy back from disk and compares the raw pair and every player with the expected result.
+changed bytes on a copy of the record frame, writes the copy as an own save of `slot` (or the source slot when None):
+the BeAGM INDEX entry is renamed, `__SaveLoadFileInfo` and `__SaveLoadMetaData` say `"IsBackup":false` and
+`"CurrentSaveId":-1` in the JSON layout they already had, reuses untouched 64-KiB blocks, re-encodes touched blocks
+and the outer frame with their LZ4 checksums, and decodes the result again: it raises unless only the wanted record
+bytes, those save-info values and the checksums differ, all other inner streams and outer gaps are byte-identical,
+the DB checks are still right and the non-BeAGM INDEX records keep their bytes (their offsets may move with the save
+info). It returns `(INDEX, DATA, report)` with `report['slot']`, leaving the source untouched, and refuses a save whose
+unchanged pack is not exact (`03` writes `blocked.md` if that ever happens). `verify_copy(folder, fr, edits,
+packed=None)` reads a beside copy back from disk and compares the raw pair, every player and `sce_sys/param.sfo`'s
+`MAINTITLE`/`SAVEDATA_DIRECTORY` with the expected result.
 
 ## Known limits
 

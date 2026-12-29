@@ -18,7 +18,7 @@ from .errors import GameRunningError, SaveError, SlotError
 SLOTS = 15              # NHL 19 lists RosterCustom0-14; NHL 24 is taken to do the same
 NAME = re.compile(r'RosterCustom(\d+)')
 FRANCHISE = re.compile(r'BeAGM\d+')
-FRANCHISE_SLOTS = 16        # BeAGM0 to BeAGM15, as high as the known saves go
+FRANCHISE_SLOTS = 15        # BeAGM0 to BeAGM14: BeAGM15 and up are the game's backups, never written
 GAME = 'nhl24.exe'
 NEW, OLD = '.overtime-new-', '.overtime-old-'
 INTENT = '.overtime-saving-'        # says which old folder belongs to a slot while it is being swapped
@@ -445,8 +445,14 @@ def swap_folder(source, savedata, name, skip=()):
         return target
 
 
+def franchise_title(name):
+    """The Franchise save's name as NHL 24 writes it: Franchise Mode <n+1> for BeAGM<n>."""
+    m = FRANCHISE.fullmatch(name or '')
+    return f'Franchise Mode {int(m[0][5:]) + 1}' if m else str(name or '')
+
+
 def free_franchise(savedata):
-    """The lowest free Franchise folder name (BeAGM0 to BeAGM15), or None when all are taken."""
+    """The lowest free Franchise folder name (BeAGM0 to BeAGM14), or None when all are taken."""
     if not savedata or not os.path.isdir(savedata):
         return None
     for i in range(FRANCHISE_SLOTS):

@@ -15,12 +15,14 @@ import datetime
 import json
 import re
 import struct
+
+import lz4.frame
 from bisect import bisect_left
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import codec
+from . import codec, slots
 from .errors import CoreError, SlotError
 from .players import age as _age
 
@@ -50,12 +52,15 @@ E_EDIT_EMPTY = 'There is nothing to change.'
 E_EDIT_BAD = 'That change is not complete.'
 E_EDIT_DUPLICATE = 'That player is changed twice in the list.'
 E_EDIT_SAME = 'Those values are the same as the save.'
-E_EDIT_YEARS = 'The contract years must be a whole number from 0 to 255.'
+E_EDIT_YEARS = 'The contract years must be a whole number from 0 to 8.'
 E_EDIT_AMOUNT = 'The amount must be a whole number of $5,000 steps, from $0 to $327,675,000.'
 E_EDIT_RIGHTS = 'The rights club must be one of the 32 clubs the game stores rights for, or no club.'
 E_EDIT_UNKNOWN = 'That player record is not fully understood, so it is left alone.'
 E_EDIT_ROUND_TRIP = 'This Franchise save cannot be packed byte for byte, so it is left alone.'
 E_EDIT_VERIFY = 'The new Franchise copy did not read back as it was written, so nothing was saved.'
+E_EDIT_SLOT = 'That is not a free Franchise slot name.'
+E_EDIT_META = 'This Franchise save has no readable save information, so a copy cannot be made.'
+E_SAVE_INFO = 'The Franchise save has no readable save information.'
 
 
 def _fail(message: str, detail: str = '') -> None:
@@ -713,8 +718,8 @@ def _read_int(db: bytes, table, row: int, fields, name: str) -> int:
     return _read_bits(db[start:start + table.row_size], bit, bits)
 
 
-def _season_date(packed: Packed) -> datetime.date:
-    metas = [entry for entry in packed._entries if entry.name == '__SaveLoadMetaData']
+def _metadata_obj(entries) -> dict:
+    metas = [entry for entry in entries if entry.name == '__SaveLoadMetaData']
     if len(metas) != 1:
         _fail(E_METADATA)
     try:
@@ -723,6 +728,10 @@ def _season_date(packed: Packed) -> datetime.date:
         _fail(E_METADATA)
     if not isinstance(info, dict):
         _fail(E_METADATA)
+    return info
+
+
+def _season_from_info(info: dict) -> datetime.date:
     raw = info.get('SeasonYear')
     if not isinstance(raw, int) or isinstance(raw, bool):
         _fail(E_METADATA)
@@ -733,6 +742,10 @@ def _season_date(packed: Packed) -> datetime.date:
         return datetime.date(int(text[:4]), int(text[4:6]), int(text[6:]))
     except ValueError:
         _fail(E_METADATA)
+
+
+def _season_date(packed: Packed) -> datetime.date:
+    return _season_from_info(_metadata_obj(packed._entries))
 
 
 def _row_deleted(db: bytes, table, row: int) -> bool:
@@ -953,7 +966,7 @@ AMOUNT_OFFSET = 87
 RIGHTS_OFFSET = 336
 AMOUNT_STEP = 5000
 AMOUNT_MAX = 65535 * AMOUNT_STEP
-YEARS_MAX = 255
+YEARS_MAX = 8
 RIGHTS_CLUBS = 32
 
 
@@ -1026,10 +1039,91 @@ def _outer_gaps(decoded: bytes, frames: list[Frame]) -> list[bytes]:
     return gaps
 
 
-def _compare_readback(fr: Franchise, new_fr: Franchise, reports: list[dict]) -> None:
-    if new_fr.season_date != fr.season_date or new_fr.slot != fr.slot \
+def _json_scalar(payload: bytes, key: str, value: bool | int) -> bytes:
+    try:
+        text = payload.decode('utf-8')
+        obj = json.loads(text)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        _fail(E_EDIT_META)
+    if not isinstance(obj, dict) or key not in obj:
+        _fail(E_EDIT_META)
+    if isinstance(value, bool):
+        pattern = re.compile(r'("' + re.escape(key) + r'"\s*:\s*)(?:true|false)')
+        replacement = 'true' if value else 'false'
+    else:
+        pattern = re.compile(r'("' + re.escape(key) + r'"\s*:\s*)(-?\d+)')
+        replacement = str(value)
+    new_text, count = pattern.subn(lambda m: m.group(1) + replacement, text, count=1)
+    if count != 1:
+        _fail(E_EDIT_META)
+    try:
+        got = json.loads(new_text)
+    except json.JSONDecodeError:
+        _fail(E_EDIT_META)
+    if got.get(key) is not value if isinstance(value, bool) else got.get(key) != value:
+        _fail(E_EDIT_META)
+    return new_text.encode('utf-8')
+
+
+def _own_entries(packed: Packed, slot: str) -> list:
+    entries = list(packed._entries)
+    old = entries[packed.beagm]
+    if not re.fullmatch(r'BeAGM\d+', old.name):
+        _fail(E_EDIT_META)
+    entries[packed.beagm] = codec.Entry(slot, old.extra, old.stamp, old.payload, old.unset, old.start)
+    for name, key, value in (('__SaveLoadFileInfo', 'IsBackup', False),
+                             ('__SaveLoadMetaData', 'IsBackup', False),
+                             ('__SaveLoadMetaData', 'CurrentSaveId', -1)):
+        found = [i for i, e in enumerate(entries) if e.name == name]
+        if len(found) != 1:
+            _fail(E_EDIT_META)
+        i = found[0]
+        e = entries[i]
+        entries[i] = codec.Entry(e.name, e.extra, e.stamp, _json_scalar(e.payload, key, value), e.unset, e.start)
+    return entries
+
+
+def _own_values(packed: Packed, slot: str) -> None:
+    entries = packed._entries
+    beagm = [e for e in entries if e.name.startswith('BeAGM')]
+    if len(beagm) != 1 or beagm[0].name != slot:
+        _fail(E_EDIT_VERIFY)
+    for name, key, value in (('__SaveLoadFileInfo', 'IsBackup', False),
+                             ('__SaveLoadMetaData', 'IsBackup', False),
+                             ('__SaveLoadMetaData', 'CurrentSaveId', -1)):
+        found = [e for e in entries if e.name == name]
+        if len(found) != 1:
+            _fail(E_EDIT_VERIFY)
+        try:
+            obj = json.loads(found[0].payload.decode('utf-8'))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            _fail(E_EDIT_VERIFY)
+        if not isinstance(obj, dict) or obj.get(key) is not value if isinstance(value, bool) \
+                else not isinstance(obj, dict) or obj.get(key) != value:
+            _fail(E_EDIT_VERIFY)
+
+
+def _sfo_values(raw: bytes, keys=('MAINTITLE', 'SAVEDATA_DIRECTORY')) -> dict:
+    try:
+        magic, _ver, key_at, data_at, count = struct.unpack_from('<4sIIII', raw)
+        if magic != b'\0PSF' or count > 4096:
+            raise ValueError('not a param.sfo')
+        out = {}
+        for i in range(count):
+            ko, _fmt, _used, room, do = struct.unpack_from('<HHIII', raw, 20 + 16 * i)
+            key = raw[key_at + ko:raw.index(b'\0', key_at + ko)].decode('ascii')
+            if key in keys:
+                out[key] = raw[data_at + do:data_at + do + room].split(b'\0', 1)[0].decode('utf-8')
+        return out
+    except (struct.error, ValueError, UnicodeDecodeError):
+        _fail(E_EDIT_VERIFY)
+
+
+def _compare_readback(fr: Franchise, new_fr: Franchise, reports: list[dict], slot: str) -> None:
+    if new_fr.season_date != fr.season_date or new_fr.slot != slot \
             or len(new_fr.players) != len(fr.players) or len(new_fr.clubs) != len(fr.clubs):
         _fail(E_EDIT_VERIFY)
+    _own_values(new_fr.packed, slot)
     edits = {r['index']: r for r in reports}
     for old_p, new_p in zip(fr.players, new_fr.players):
         if old_p.index != new_p.index:
@@ -1050,15 +1144,22 @@ def _compare_readback(fr: Franchise, new_fr: Franchise, reports: list[dict]) -> 
                 _fail(E_EDIT_VERIFY)
 
 
-def pack_edits(fr: Franchise, edits) -> tuple[bytes, bytes, dict]:
+def pack_edits(fr: Franchise, edits, slot=None) -> tuple[bytes, bytes, dict]:
     """Pack a copy with the changed years/amount/rights of the named players; nothing is written.
 
-    Returns (INDEX, DATA, report).  The source Franchise is not changed.  Refuses unless the unchanged
-    save packs byte for byte, a record is fully understood, values fit the stored form, and the result
-    differs only at the wanted record bytes (and the LZ4 frame checksums around them).
+    Returns (INDEX, DATA, report).  The source Franchise is not changed.  The copy is written as an own
+    save of `slot` (the source slot when None): its BeAGM name is `slot`, and the save information
+    says it is not a backup (IsBackup false, CurrentSaveId -1), keeping the JSON layout it had.
+    Refuses unless the unchanged save packs byte for byte, a record is fully understood, values fit the
+    stored form, and the result differs only at the wanted record bytes, the save information and the
+    LZ4 frame checksums around them.
     """
     if not isinstance(fr, Franchise) or fr.raw is None:
         _fail(E_EDIT_ROUND_TRIP)
+    slot = fr.slot if slot is None else slot
+    if not isinstance(slot, str) or not slots.FRANCHISE.fullmatch(slot) \
+            or slot != f'BeAGM{int(slot[5:])}' or int(slot[5:]) >= slots.FRANCHISE_SLOTS:
+        _fail(E_EDIT_SLOT)
     try:
         now = pack(fr.packed)
     except Exception as exc:
@@ -1107,7 +1208,7 @@ def pack_edits(fr: Franchise, edits) -> tuple[bytes, bytes, dict]:
                         'old': old, 'new': new, 'fields': fields})
     if not diffs:
         _fail(E_EDIT_SAME)
-    new_packed = replace(fr.packed, inner=[
+    new_packed = replace(fr.packed, _entries=_own_entries(fr.packed, slot), inner=[
         replace(frame, decoded=bytes(changed)) if i == rec_index else frame
         for i, frame in enumerate(fr.packed.inner)])
     try:
@@ -1144,14 +1245,26 @@ def pack_edits(fr: Franchise, edits) -> tuple[bytes, bytes, dict]:
     old_entries, new_entries = fr.packed._entries, rebuilt._entries
     if len(old_entries) != len(new_entries):
         _fail(E_EDIT_VERIFY)
+    old_info = _own_entries(fr.packed, slot)
+    expected = {name: next(e.payload for e in old_info if e.name == name)
+                for name in ('__SaveLoadFileInfo', '__SaveLoadMetaData')}
     for i, (old_e, new_e) in enumerate(zip(old_entries, new_entries)):
-        if (old_e.name, old_e.extra, old_e.stamp, old_e.unset) != \
-                (new_e.name, new_e.extra, new_e.stamp, new_e.unset):
+        if (old_e.extra, old_e.stamp, old_e.unset) != (new_e.extra, new_e.stamp, new_e.unset):
             _fail(E_EDIT_VERIFY)
-        if i != fr.packed.beagm and (new_e.payload != old_e.payload or new_e.start != old_e.start):
+        if i == fr.packed.beagm:
+            if new_e.name != slot:
+                _fail(E_EDIT_VERIFY)
+        elif new_e.name != old_e.name:
             _fail(E_EDIT_VERIFY)
-    _compare_readback(fr, new_fr, reports)
-    return new_index, new_data, {'edits': reports, 'bytes': len(diffs), 'record_frame': rec_index}
+        if i == fr.packed.beagm:
+            continue
+        if old_e.name in expected:
+            if new_e.payload != expected[old_e.name]:
+                _fail(E_EDIT_VERIFY)
+        elif new_e.payload != old_e.payload:
+            _fail(E_EDIT_VERIFY)
+    _compare_readback(fr, new_fr, reports, slot)
+    return new_index, new_data, {'edits': reports, 'bytes': len(diffs), 'record_frame': rec_index, 'slot': slot}
 
 
 def verify_copy(folder, fr: Franchise, edits, packed=None) -> dict:
@@ -1159,10 +1272,12 @@ def verify_copy(folder, fr: Franchise, edits, packed=None) -> dict:
     if packed is None:
         packed = pack_edits(fr, edits)
     expected_index, expected_data, report = packed
+    slot = report.get('slot', fr.slot)
     folder = Path(folder)
     try:
         data = (folder / 'DATA').read_bytes()
         index = (folder / 'INDEX').read_bytes()
+        sfo = (folder / 'sce_sys' / 'param.sfo').read_bytes()
     except (OSError, TypeError) as exc:
         raise FranchiseError(E_EDIT_VERIFY, detail=str(exc)) from None
     if index != expected_index or data != expected_data:
@@ -1173,8 +1288,75 @@ def verify_copy(folder, fr: Franchise, edits, packed=None) -> dict:
         raise FranchiseError(E_EDIT_VERIFY, detail=str(exc)) from None
     if got.raw != (expected_index, expected_data):
         _fail(E_EDIT_VERIFY)
-    _compare_readback(fr, got, report['edits'])
+    _compare_readback(fr, got, report['edits'], slot)
+    texts = _sfo_values(sfo)
+    if texts.get('SAVEDATA_DIRECTORY') != slot or texts.get('MAINTITLE') != slots.franchise_title(slot):
+        _fail(E_EDIT_VERIFY)
     return report
+
+
+def save_info(path) -> dict:
+    """Read a save's name, whether it is a backup, the save it backs up and its club, without reading players.
+
+    `is_backup` and `metadata.CurrentSaveId` come from the save itself, never from the slot number: the game
+    writes backups into BeAGM15 and up, but a copied backup can sit anywhere.  `backup_of` is the game's
+    zero-based CurrentSaveId for a backup, None for an own save.  The outer frame is decoded to prove the
+    save is not damaged.  Returns {'slot', 'is_backup', 'backup_of', 'club'}.
+    """
+    folder = Path(path)
+    try:
+        data = (folder / 'DATA').read_bytes()
+        index = (folder / 'INDEX').read_bytes()
+    except (OSError, TypeError) as exc:
+        raise FranchiseError(E_FOLDER, detail=str(exc)) from exc
+    try:
+        entries = codec.parse(index, data)
+    except SlotError as exc:
+        raise FranchiseError(E_DAMAGED, detail=str(exc)) from exc
+    beagm = [i for i, entry in enumerate(entries) if entry.name.startswith('BeAGM')]
+    if not beagm:
+        _fail(E_KIND)
+    if len(beagm) != 1:
+        _fail(E_BEAGM)
+    bi = beagm[0]
+    payload = entries[bi].payload
+    if len(payload) < 13 or payload[:1] != b'\x01':
+        _fail(E_DAMAGED)
+    try:
+        decoded = lz4.frame.decompress(payload[1:-4])
+    except Exception as exc:
+        raise FranchiseError(E_DAMAGED, detail=str(exc)) from None
+    if struct.unpack_from('<I', payload, len(payload) - 4)[0] != len(decoded):
+        _fail(E_DAMAGED)
+    info = _metadata_obj(entries)
+    _season_from_info(info)
+    files = [entry for entry in entries if entry.name == '__SaveLoadFileInfo']
+    if len(files) != 1:
+        _fail(E_SAVE_INFO)
+    try:
+        file_info = json.loads(files[0].payload.decode('utf-8'))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        _fail(E_SAVE_INFO)
+    if not isinstance(file_info, dict) or not isinstance(file_info.get('IsBackup'), bool):
+        _fail(E_SAVE_INFO)
+    is_backup = info.get('IsBackup')
+    if not isinstance(is_backup, bool) or file_info['IsBackup'] != is_backup:
+        _fail(E_SAVE_INFO)
+    current = info.get('CurrentSaveId')
+    if not isinstance(current, int) or isinstance(current, bool):
+        _fail(E_SAVE_INFO)
+    if is_backup:
+        if not 0 <= current < slots.FRANCHISE_SLOTS:
+            _fail(E_SAVE_INFO)
+        backup_of = current
+    else:
+        if current != -1:
+            _fail(E_SAVE_INFO)
+        backup_of = None
+    club = info.get('TeamFullName')
+    if not isinstance(club, str):
+        _fail(E_SAVE_INFO)
+    return {'slot': entries[bi].name, 'is_backup': is_backup, 'backup_of': backup_of, 'club': club}
 
 
 def open_folder(path) -> Franchise:

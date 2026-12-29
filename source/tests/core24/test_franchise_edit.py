@@ -129,11 +129,13 @@ def test_refuses_an_edit_with_the_same_values(tmp_path):
 def test_verify_copy_accepts_the_packed_result_and_rejects_an_extra_byte(tmp_path):
     folder, fr = make_fr(tmp_path)
     edit = edited_args()
-    packed = franchise.pack_edits(fr, [edit])
+    packed = franchise.pack_edits(fr, [edit], 'BeAGM4')
     out = tmp_path / 'copy'
     out.mkdir()
     (out / 'DATA').write_bytes(packed[1])
     (out / 'INDEX').write_bytes(packed[0])
+    (out / 'sce_sys').mkdir()
+    (out / 'sce_sys' / 'param.sfo').write_bytes(tf.make_sfo('BeAGM4'))
     report = franchise.verify_copy(out, fr, [edit], packed)
     assert report['edits'][0]['index'] == 0
 
@@ -143,9 +145,20 @@ def test_verify_copy_accepts_the_packed_result_and_rejects_an_extra_byte(tmp_pat
     data[-20] ^= 1
     (bad / 'DATA').write_bytes(bytes(data))
     (bad / 'INDEX').write_bytes(packed[0])
+    (bad / 'sce_sys').mkdir()
+    (bad / 'sce_sys' / 'param.sfo').write_bytes(tf.make_sfo('BeAGM4'))
     with pytest.raises(franchise.FranchiseError) as err:
         franchise.verify_copy(bad, fr, [edit], packed)
     assert str(err.value).endswith('.') and str(err.value).count('.') == 1
+
+    wrong_sfo = tmp_path / 'wrong-sfo'
+    wrong_sfo.mkdir()
+    (wrong_sfo / 'DATA').write_bytes(packed[1])
+    (wrong_sfo / 'INDEX').write_bytes(packed[0])
+    (wrong_sfo / 'sce_sys').mkdir()
+    (wrong_sfo / 'sce_sys' / 'param.sfo').write_bytes(tf.make_sfo('BeAGM4', 'Franchise Mode 9'))
+    with pytest.raises(franchise.FranchiseError):
+        franchise.verify_copy(wrong_sfo, fr, [edit], packed)
 
 
 def test_refuses_amount_the_game_does_not_use_and_bad_years_or_rights(tmp_path):
@@ -157,6 +170,7 @@ def test_refuses_amount_the_game_does_not_use_and_bad_years_or_rights(tmp_path):
         dict(edited_args(), amount=-5000),
         dict(edited_args(), amount=65536 * 5000),
         dict(edited_args(), years=-1),
+        dict(edited_args(), years=9),
         dict(edited_args(), years=256),
         dict(edited_args(), rights=0),
         dict(edited_args(), rights=33),
@@ -170,6 +184,11 @@ def test_refuses_amount_the_game_does_not_use_and_bad_years_or_rights(tmp_path):
     assert {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()} == before
     assert franchise.pack_edits(fr, [dict(edited_args(), years=0, amount=0, rights=None)])[2]['edits'][0]['new'] == \
         {'years': 0, 'amount': 0, 'rights': None}
+    assert franchise.YEARS_MAX == 8
+    assert franchise.pack_edits(fr, [dict(edited_args(), years=8)])[2]['edits'][0]['new']['years'] == 8
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise.pack_edits(fr, [dict(edited_args(), years=9)])
+    assert str(err.value) == 'The contract years must be a whole number from 0 to 8.'
 
 
 def test_refuses_player_whose_record_is_not_fully_understood(tmp_path):
@@ -199,6 +218,33 @@ def test_refuses_when_round_trip_gate_is_not_exact(tmp_path):
     assert ((folder / 'DATA').read_bytes(), (folder / 'INDEX').read_bytes()) == before
 
 
+@pytest.mark.parametrize('source_slot,is_backup,current_id', [('BeAGM2', False, -1), ('BeAGM15', True, 6)])
+def test_pack_edits_writes_own_save_of_new_slot_keeping_json_layout(tmp_path, source_slot, is_backup, current_id):
+    folder = tf.build_save(tmp_path / 'src', slot=source_slot,
+                           metadata=tf.make_metadata(is_backup=is_backup, current_save_id=current_id, pretty=True),
+                           file_info=tf.make_file_info(is_backup, pretty=True))
+    fr = franchise.open_folder(folder)
+    index, data, report = franchise.pack_edits(fr, [edited_args()], 'BeAGM4')
+    assert report['slot'] == 'BeAGM4'
+    out = tmp_path / 'copy'
+    out.mkdir()
+    (out / 'DATA').write_bytes(data)
+    (out / 'INDEX').write_bytes(index)
+    copy = franchise.open_folder(out)
+    assert copy.slot == 'BeAGM4'
+    entries = codec.parse(index, data)
+    names = [e.name for e in entries]
+    assert 'BeAGM4' in names and source_slot not in names
+    info = next(e.payload for e in entries if e.name == '__SaveLoadFileInfo')
+    meta = next(e.payload for e in entries if e.name == '__SaveLoadMetaData')
+    assert info == b'{\n"IsBackup":false\n}'
+    assert meta.decode() == (
+        '{\n"TeamFullName":"Secret Club Name",\n"PlayerLastName":"Secret Meta Person",\n'
+        '"CurrentSaveId":-1,\n"IsBackup":false,\n"SeasonYear":20240115,\n"UserName":"Secret User"\n}'
+    )
+    assert copy.players[0].contract_years == franchise.Fact(5, 'likely')
+
+
 def make_source(root, slot='BeAGM0'):
     src = root / 'staged'
     (src / 'sce_sys').mkdir(parents=True)
@@ -215,8 +261,8 @@ def test_free_slot_and_copy_swap_leave_originals_and_refuse_when_full(tmp_path, 
     savedata = tmp_path / 'savedata'
     savedata.mkdir()
     (savedata / 'BeAGM2').mkdir()
-    (savedata / 'BeAGM15').mkdir()
-    assert slots.FRANCHISE_SLOTS == 16
+    (savedata / 'BeAGM14').mkdir()
+    assert slots.FRANCHISE_SLOTS == 15
     assert slots.free_franchise(savedata) == 'BeAGM0'
 
     src = make_source(tmp_path)
@@ -227,7 +273,7 @@ def test_free_slot_and_copy_swap_leave_originals_and_refuse_when_full(tmp_path, 
     assert pathlib.Path(target, 'sce_sys', 'param.sfo').read_bytes() == b'sfo'
     assert len(seen) == 1 and pathlib.Path(seen[0]).name.startswith(slots.NEW + 'BeAGM0-')
     assert not list(savedata.glob(slots.NEW + '*'))
-    assert sorted(p.name for p in savedata.iterdir()) == ['BeAGM0', 'BeAGM15', 'BeAGM2']
+    assert sorted(p.name for p in savedata.iterdir()) == ['BeAGM0', 'BeAGM14', 'BeAGM2']
 
     # Refuse an occupied place and leave it untouched.
     was = (savedata / 'BeAGM0' / 'DATA').read_bytes()
@@ -252,6 +298,24 @@ def test_free_slot_and_copy_swap_leave_originals_and_refuse_when_full(tmp_path, 
     # Freeing one place gives the lowest free name back.
     os.rmdir(savedata / 'BeAGM3')
     assert slots.free_franchise(savedata) == 'BeAGM3'
+
+
+def test_backup_slots_15_and_up_are_never_free_or_written(tmp_path, monkeypatch):
+    monkeypatch.setattr(slots, 'game_running', lambda: False)
+    savedata = tmp_path / 'savedata'
+    savedata.mkdir()
+    for name in ('BeAGM15', 'BeAGM16', 'BeAGM17'):
+        (savedata / name).mkdir()
+    assert slots.FRANCHISE_SLOTS == 15
+    assert slots.free_franchise(savedata) == 'BeAGM0'
+    for i in range(15):
+        (savedata / f'BeAGM{i}').mkdir(exist_ok=True)
+    assert slots.free_franchise(savedata) is None
+    src = make_source(tmp_path)
+    for bad in ('BeAGM15', 'BeAGM16'):
+        with pytest.raises(SaveError) as err:
+            slots.put_franchise_copy(src, savedata, bad, lambda folder: None)
+        assert 'BeAGM0 to BeAGM14' in str(err.value)
 
 
 def test_copy_write_refuses_while_the_game_runs(tmp_path, monkeypatch):

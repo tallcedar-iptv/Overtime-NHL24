@@ -63,8 +63,9 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
   brings it back when the game closes.
 - **Franchise copies** lists changed `BeAGM` Franchise saves copied before Play, with **Put back**.
 - **Apply Utah update to all builds** adds the Utah Mammoth textures and colours to hilals, HajDEO and Tallcedar-native,
-  with a line per build. **Restore stock Utah files** takes them out of every game folder the button changed, and the
-  update stays off until you press Apply again. **Check Utah colours** says whether the colours are in your game files.
+  with a line per build. Nothing is applied by itself; every build gets Utah only when you press this. **Restore stock
+  Utah files** takes them out of every game folder the button changed, and nothing puts them back until you press Apply
+  again. **Check Utah colours** says whether the colours are in your game files.
 - Press **Check again** if a warning (a missing DLL, low memory) is shown, then **Play NHL 24**.
 
 ### Patch
@@ -183,12 +184,12 @@ most. Other leagues are left unchanged. The model is built on the Centre Ice rat
 **Prospects update.** Adds 677 real prospects from the 2027, 2028, 2029 and 2030 draft classes to the game's 2024 to 2027
 drafts, so a new Franchise has real players to draft for four years. They play for junior and European clubs until then.
 
-**Utah Mammoth.** The included build renames Arizona to Utah in game. The Tallcedar-native build gets the Utah textures
-and colours by itself. For hilals and HajDEO, press **Apply Utah update to all builds**: it adds 64 bundled Utah logos and
-textures and says what it did for each build. With the US 1.60 update and the Oodle DLL it also sets Utah blue in the
-game's databases and the Utah arena lights, with a backup. **Restore stock Utah files** undoes every game folder the button
-changed. The automatic Utah update never edits a roster save; the Roster tab's **Utah colours** button can put Utah's colours
-into your custom roster as one undoable edit. Some menu backgrounds can still show Arizona red. On a hilals build at version
+**Utah Mammoth.** The included build renames Arizona to Utah in game. Press **Apply Utah update to all builds** for any
+build: it adds 64 bundled Utah logos and textures and says what it did for each build. Nothing applies Utah by itself; the
+Tallcedar-native build, hilals and HajDEO get it only when you press the button. With the US 1.60 update and the Oodle DLL
+it also sets Utah blue in the game's databases and the Utah arena lights, with a backup. **Restore stock Utah files**
+undoes every game folder the button changed. The Utah update never edits a roster save; the Roster tab's **Utah colours**
+button can put Utah's colours into your custom roster as one undoable edit. Some menu backgrounds can still show Arizona red. On a hilals build at version
 01.00, Apply can replace `nhl24.exe` with a rebuilt hilals 1.0.2 file and keeps the original as
 `nhl24.exe.hilals-1.0.2.stock`. Installing a package's rosters replaces the roster databases, so press Apply again
 afterwards.
@@ -247,7 +248,7 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - NHL 24 Franchise works out each player's overall from his attributes. Overtime writes attributes that match the
   overall, but a Franchise already in progress keeps its own ratings. Start a new Franchise from the saved roster. For a
   roster saved with an older version, press **Check roster...**, then **Make Franchise-ready**.
-- Existing Franchise saves keep the colours they were created with. The automatic Utah update never edits a roster save; use
+- Existing Franchise saves keep the colours they were created with. The Utah update never edits a roster save; use
   the Roster tab's **Utah colours** button on a custom roster if it still shows Arizona red.
 - The Utah colours need the US 1.60 update and the Oodle DLL. Some menu backgrounds still show Arizona red.
 - Roster updates change the custom roster save only. Load it under **Customize Rosters**.

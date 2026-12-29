@@ -122,7 +122,7 @@ function EditModal({ s, row, onClose }) {
       <${Button} disabled=${working} onClick=${onClose}>Cancel<//>`}>
     <div class="fr-edit-who"><strong>${row.name}</strong></div>
     <div class="fr-edit-fields">
-      <${Field} label="Contract years" hint="0 to 255">
+      <${Field} label="Contract years" hint="0 to 8">
         <input class="field fr-edit-in" value=${years} autoFocus inputmode="numeric" spellcheck="false"
           onInput=${(e) => setYears(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') submit(); }}/><//>
       <${Field} label="Contract amount ($)" hint="Whole steps of $5,000">
@@ -240,7 +240,7 @@ function SaveModal({ s, onClose }) {
       <${Button} disabled=${busy} onClick=${close}>Cancel<//>`}>
     <p class="fr-new">${NEW_SENTENCE}</p>
     <p class="fr-save-copy">The changed player${(s.changes || []).length === 1 ? '' : 's'} will be written into a new
-      Franchise save in the first free place (BeAGM0 to BeAGM15). Nothing is replaced.</p>
+      Franchise save in the first free place (BeAGM0 to BeAGM14). Nothing is replaced.</p>
     <div class="fr-save-list" role="list">
       ${(s.changes || []).map((c) => html`<div class="fr-save-row" role="listitem" key=${c.index}>
         <span class="fr-change-name">${c.name}</span>

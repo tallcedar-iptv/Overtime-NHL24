@@ -37,12 +37,18 @@ SAVE_NO_SFO = 'This Franchise save has no sce_sys/param.sfo, so a copy cannot be
 SAVE_BAD_SFO = "The save's param.sfo could not be read, so a copy cannot be named."
 SAVE_NO_SLOT = 'No free Franchise slot is left. Delete one in NHL 24 first.'
 SAVE_BUSY = 'Wait for the current action to finish, then try again.'
+SAVE_CHANGED = 'This Franchise was played since you opened it. Open it again first.'
 CSV_HEADERS = ['id', 'first', 'last', 'club', 'age', 'overall', 'contract_years', 'contract_amount',
                'draft_year', 'draft_round', 'draft_pick', 'draft_club', 'rights']
 
 
 def _save_rows(build):
-    """[{slot, label, modified, modified_text}] of the build's complete Franchise folders, newest first."""
+    """[{slot, label, modified, modified_text, backup, backup_of, club, problem}] of the build's Franchise folders.
+
+    Own saves come first, newest first, then the game's backups, newest first, and unreadable saves last.  The
+    save itself says whether it is a backup (IsBackup, CurrentSaveId), never its slot number.  An unreadable
+    save stays in the list with a one-sentence problem so the player can see why it was not opened.
+    """
     if build is None:
         return []
     try:
@@ -57,14 +63,33 @@ def _save_rows(build):
         try:
             if not os.path.isdir(folder) or slots.is_link(folder):
                 continue
-            if not (os.path.isfile(os.path.join(folder, 'DATA')) and os.path.isfile(os.path.join(folder, 'INDEX'))):
-                continue
-            when = max(os.path.getmtime(os.path.join(folder, 'DATA')), os.path.getmtime(os.path.join(folder, 'INDEX')))
+            stamps = []
+            for leaf in ('DATA', 'INDEX'):
+                leaf_path = os.path.join(folder, leaf)
+                if os.path.exists(leaf_path):
+                    stamps.append(os.path.getmtime(leaf_path))
+            when = max(stamps) if stamps else os.path.getmtime(folder)
         except OSError:
-            continue
-        rows.append({'slot': name, 'modified': when, 'modified_text': slots.when(when),
-                     'label': f'{name} · {friendly_date(when)}'})
-    rows.sort(key=lambda x: (-x['modified'], x['slot']))
+            when = 0
+        problem = ''
+        try:
+            info = franchise.save_info(folder)
+        except franchise.FranchiseError as err:
+            info = {'is_backup': False, 'backup_of': None, 'club': ''}
+            problem = str(err)
+        date = friendly_date(when) if when else ''
+        if problem:
+            label = f'{name} · unreadable'
+        elif info['is_backup']:
+            label = f'Backup of Franchise Mode {info["backup_of"] + 1} · {date}'
+        else:
+            club = info.get('club') or ''
+            title = slots.franchise_title(name)
+            label = f'{title} · {club} · {date}' if club else f'{title} · {date}'
+        rows.append({'slot': name, 'modified': when, 'modified_text': slots.when(when) if when else '',
+                     'label': label, 'backup': bool(info.get('is_backup')),
+                     'backup_of': info.get('backup_of'), 'club': info.get('club') or '', 'problem': problem})
+    rows.sort(key=lambda x: (bool(x['problem']), x['backup'], -x['modified'], x['slot']))
     return rows
 
 
@@ -223,7 +248,9 @@ class FranchiseCtl(Part):
             clubs = self._clubs_locked()
             return {
                 'view': self.view_name,
-                'saves': [{'slot': s['slot'], 'label': s['label'], 'modified_text': s['modified_text']}
+                'saves': [{'slot': s['slot'], 'label': s['label'], 'modified_text': s['modified_text'],
+                           'backup': s.get('backup', False), 'backup_of': s.get('backup_of'),
+                           'club': s.get('club', ''), 'problem': s.get('problem', '')}
                           for s in self.saves],
                 'loaded': self.fr is not None,
                 'busy': bool(c.busy),
@@ -266,12 +293,24 @@ class FranchiseCtl(Part):
             self.saves = saves
             self._note_running()
             if slot is None:
-                chosen = saves[0]['slot'] if saves else None
-                missing = None if saves else NO_SAVES.format(label=build.label)
+                readable = [x for x in saves if not x.get('problem')]
+                own = [x for x in readable if not x.get('backup')]
+                pick = own[0] if own else (readable[0] if readable else None)
+                if pick is not None:
+                    chosen, missing = pick['slot'], None
+                elif not saves:
+                    chosen, missing = None, NO_SAVES.format(label=build.label)
+                else:
+                    chosen, missing = None, saves[0].get('problem') or NO_SAVES.format(label=build.label)
             else:
-                chosen = slot if isinstance(slot, str) and slots.FRANCHISE.fullmatch(slot) \
-                    and any(x['slot'] == slot for x in saves) else None
-                missing = NO_SLOT if chosen is None else None
+                row = next((x for x in saves if x['slot'] == slot), None) \
+                    if isinstance(slot, str) and slots.FRANCHISE.fullmatch(slot) else None
+                if row is None:
+                    chosen, missing = None, NO_SLOT
+                elif row.get('problem'):
+                    chosen, missing = None, row['problem']
+                else:
+                    chosen, missing = slot, None
             if chosen is None:
                 self.problem = missing
                 text = missing
@@ -346,6 +385,10 @@ class FranchiseCtl(Part):
         def failed(message):
             with c.lock:
                 self.problem = message
+                row = next((x for x in self.saves if x['slot'] == chosen), None)
+                if row is not None and not row.get('problem'):
+                    row['problem'] = message
+                    row['label'] = f'{chosen} · unreadable'
                 self._note_running()
             c.say(message, 'bad')
             c.changed('franchise')
@@ -486,6 +529,15 @@ class FranchiseCtl(Part):
             slots.refuse_while_playing()
         except slots.SaveError as err:
             return self._refuse(str(err), 'bad')
+        try:
+            with open(os.path.join(savedata, slot, 'INDEX'), 'rb') as f:
+                now_index = f.read()
+            with open(os.path.join(savedata, slot, 'DATA'), 'rb') as f:
+                now_data = f.read()
+        except OSError:
+            return self._refuse(NO_SLOT, 'bad')
+        if fr.raw is None or fr.raw != (now_index, now_data):
+            return self._refuse(SAVE_CHANGED, 'bad')
         name = slots.free_franchise(savedata)
         if name is None:
             return self._refuse(SAVE_NO_SLOT, 'bad')
@@ -515,7 +567,7 @@ class FranchiseCtl(Part):
                         if slots.is_link(src):
                             raise franchise.FranchiseError('That Franchise save holds a link to another folder, so it was not copied.')
                         shutil.copyfile(src, os.path.join(target_dir, leaf))
-                index_bytes, data_bytes, report = franchise.pack_edits(fr, edits)
+                index_bytes, data_bytes, report = franchise.pack_edits(fr, edits, name)
                 for leaf, raw in (('DATA', data_bytes), ('INDEX', index_bytes), ('NAME', name.encode('ascii'))):
                     with open(os.path.join(stage, leaf), 'wb') as f:
                         f.write(raw)
@@ -525,7 +577,8 @@ class FranchiseCtl(Part):
                 try:
                     with open(sfo, 'rb') as f:
                         raw = f.read()
-                    patched = codec.patch_sfo(raw, {'SAVEDATA_DIRECTORY': name})
+                    patched = codec.patch_sfo(raw, {'SAVEDATA_DIRECTORY': name,
+                                                    'MAINTITLE': slots.franchise_title(name)})
                 except Exception as err:
                     raise franchise.FranchiseError(SAVE_BAD_SFO, detail=str(err)) from err
                 with open(sfo, 'wb') as f:

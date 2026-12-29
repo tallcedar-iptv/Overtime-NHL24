@@ -21,7 +21,8 @@ KINDS = {BOOL: 'bool', INT: 'int', FLOAT: 'float', REF: 'ref'}
 BASE = 0x400000        # a patch line counts addresses from here
 PAGE = 0x4000
 WINDOW = 330           # the code of one record is shorter than this
-AROUND = (-40, 120)    # the other two texts are stored this close: up to 40 bytes after, 120 before
+AROUND = (-40, 300)    # the other two texts are stored this close: up to 40 bytes after, 300 before
+NAME_NEAR = (7, 300)   # the description (or the name again) is stored this close before the kind
 F32_MAX = 3.4028234663852886e38
 
 
@@ -117,6 +118,8 @@ def _target(code, at, size):
 _KIND = re.compile(rb'\xc7\x05....[\x01\x02\x04\x0c]\0\0\0', re.S)
 _STORE = re.compile(rb'\xc5[\xf8\xfb\x78\x7b][\x13\x11][\x05\x0d\x15\x1d\x25\x2d\x35\x3d]', re.S)
 _LOAD = re.compile(rb'\xc5[\xfa\xfb\x7a\x7b]\x10[\x05\x0d\x15\x1d\x25\x2d\x35\x3d]', re.S)
+_DSTORE = re.compile(rb'\xc5[\x78\x79\x7a\x7b\xf8\xf9\xfa\xfb]\xd6[\x05\x0d\x15\x1d\x25\x2d\x35\x3d]', re.S)
+_DLOAD = re.compile(rb'\xc5[\x78\x79\x7a\x7b\xf8\xf9\xfa\xfb]\x6e[\x05\x0d\x15\x1d\x25\x2d\x35\x3d]', re.S)
 
 
 def _pointer(image, code, at, where, near):
@@ -133,7 +136,7 @@ def _pointer(image, code, at, where, near):
 
 
 def _name(image, code, at, record):
-    return _pointer(image, code, at, record + 0x18, (7, 60))
+    return _pointer(image, code, at, record + 0x18, NAME_NEAR)
 
 
 def _register(code, at):
@@ -156,6 +159,33 @@ def _loaded(image, code, begin, end, where):
     return None
 
 
+def _float_dword(image, code, begin, end, where):
+    """A number loaded one word at a time: vmovd xmm, [place] then vmovq [where], xmm; the smallest is zero."""
+    for m in _DSTORE.finditer(code, begin, end):
+        i = m.start()
+        if _target(code, i, 8) != where:
+            continue
+        loads = [k.start() for k in _DLOAD.finditer(code, begin, i) if _register(code, k.start()) == _register(code, i)]
+        if not loads:
+            return None
+        at = loads[-1]
+        raw = image.read(_target(code, at, 8), 4)
+        return (at, raw + b'\0' * 4) if raw else None
+    return None
+
+
+def _movabs_int(code, begin, end, where):
+    """A whole number whose value and smallest are one 64-bit movabs into a register, then stored at `where`."""
+    for j in range(begin, end - 6):
+        if code[j] in (0x48, 0x4c) and code[j + 1] == 0x89 and code[j + 2] & 0xc7 == 5 and _target(code, j, 7) == where:
+            reg = (code[j + 2] >> 3 & 7) | (code[j] >> 2 & 1) << 3
+            k = code.rfind(bytes([0x48 | (reg >> 3), 0xb8 + (reg & 7)]), begin, j)
+            if k >= 0:
+                return k + 2, code[k + 2:k + 10]
+            return None
+    return None
+
+
 def _imm(code, begin, end, where, op, size):
     """(address of the constant, the constant) of a `mov [where], constant`."""
     at = code.find(op, begin, end)
@@ -170,16 +200,26 @@ def _imm(code, begin, end, where, op, size):
 def _read(image, code, at, record, kind):
     begin, end = at + 10, min(at + WINDOW, len(code))
     if kind == FLOAT:
-        got, top = _loaded(image, code, begin, end, record + 0x38), _imm(code, begin, end, record + 0x40, b'\xc7\x05', 4)
+        top = _imm(code, begin, end, record + 0x40, b'\xc7\x05', 4)
+        got = _loaded(image, code, begin, end, record + 0x38)
+        if not got:
+            got = _float_dword(image, code, begin, end, record + 0x38)
         if got and top:
             value, lo = struct.unpack('<ff', got[1])
             return value, lo, struct.unpack('<f', top[1])[0], got[0], code[got[0]:got[0] + 8]
     elif kind == INT:
-        got, top = _imm(code, begin, end, record + 0x38, b'\x48\xc7\x05', 4), _imm(code, begin, end, record + 0x40, b'\xc7\x05', 4)
+        top = _imm(code, begin, end, record + 0x40, b'\xc7\x05', 4)
+        got = _imm(code, begin, end, record + 0x38, b'\x48\xc7\x05', 4)
         if got and top:                                  # one constant holds the value; the smallest is 0
             value, hi = struct.unpack('<i', got[1])[0], struct.unpack('<i', top[1])[0]
             if value >= 0:
                 return value, 0, hi, got[0], got[1]
+        if not got:
+            got = _movabs_int(code, begin, end, record + 0x38)
+            if got and top:
+                value, lo = struct.unpack('<ii', got[1])
+                hi = struct.unpack('<i', top[1])[0]
+                return value, lo, hi, got[0], got[1][:4]
     elif kind == BOOL:
         got = _imm(code, begin, end, record + 0x38, b'\xc6\x05', 1)
         if got and got[1][0] in (0, 1):
@@ -217,7 +257,8 @@ def scan(data, progress=None):
         record = _target(code, at, 6) + 4 - 0x20
         if record in seen:
             continue
-        name = _name(image, code, at, record)
+        inner = _pointer(image, code, at, record + 0x10, AROUND)
+        name = _name(image, code, at, record) or inner
         if not name:
             continue
         seen.add(record)
@@ -230,7 +271,6 @@ def scan(data, progress=None):
             continue
         used[name] = used.get(name, 0) + 1
         key = name if used[name] == 1 else f'{name} #{used[name]}'
-        inner = _pointer(image, code, at, record + 0x10, AROUND)
         path = _pointer(image, code, at, record + 0x08, AROUND)
         found.append(Setting(key, name, KINDS[kind], value, lo, hi, place, bytes(old), '' if inner in (None, name) else inner, path or ''))
         if progress and not len(found) % 2000:

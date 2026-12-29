@@ -21,6 +21,7 @@ NAMES = {
     'gAddDefensiveInterceptionError': ('Defenders can miss an interception', 'pass passing lane block intercept', 'Off stops passes going through defenders in the lane.'),
     # computer players
     'gNeutralZoneEffort': ('Neutral zone effort', 'cpu ai computer backcheck hustle lazy', 'The Ice House uses 0.85.'),
+    'gGuardingActionEffort': ("Computer's effort when guarding you", 'cpu ai computer defense defence guarding guard shadow pressure', 'The Ice House uses 0.95.'),
     'gCPU_RepeatedHooksGetDisciplineCheck': ("Computer's repeated hooks depend on discipline", 'cpu ai penalty penalties hooking', 'On: fewer pointless penalties.'),
     # shooting
     'gGlobalShotErrorScale': ('Shot error, all shots', 'shooting accuracy aim miss wild accurate', 'Higher means fewer pinpoint shots.'),

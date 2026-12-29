@@ -202,11 +202,15 @@ saved the roster meanwhile, the player is asked; when NHL 24 runs, nothing is wr
 ## Franchise view under Roster (`franchise_ctl.py`, `roster-franchise.js`)
 
 Roster's top switch (`franchise_view('roster' | 'franchise')`) shows the Franchise view in the same tab;
-`FranchiseCtl` has slice `franchise` and no `TAB`. Opening reads a copy of only `DATA` and `INDEX` from the newest complete
-`BeAGM<n>` folder of the current build, under `paths.CACHE/franchise`, with the core's `franchise.open_folder`; the save
-folder itself is never written, and the copy is removed on another open, a build change and `shutdown`. Leftover `view-*` and
+`FranchiseCtl` has slice `franchise` and no `TAB`. The list reads every `BeAGM<n>` folder of the current build with
+`franchise.save_info`: own saves (`IsBackup` false) come first newest first, named `Franchise Mode <n+1> · <club> · <date>`;
+the game's backups follow newest first, labelled `Backup of Franchise Mode <CurrentSaveId+1> · <date>`; an unreadable save
+stays in the list as `BeAGM<n> · unreadable` with a one-sentence `problem`. Opening picks the newest readable own save by
+default (a backup only when there is no own save), then reads a copy of only `DATA` and `INDEX` from that folder, under
+`paths.CACHE/franchise`, with the core's `franchise.open_folder`; the save folder itself is never written, and the copy is
+removed on another open, a build change and `shutdown`. Leftover `view-*` and
 `copy-*` folders from a killed run are cleaned at startup, before each open and on shutdown. The slice: `view`,
-`saves`, `loaded`, `busy`, `slot`, `season`, `clubs` (`{number, name}` by name), `club`, `scope`, `scopes` (`club`,
+`saves` (`{slot, label, modified_text, backup, backup_of, club, problem}`), `loaded`, `busy`, `slot`, `season`, `clubs` (`{number, name}` by name), `club`, `scope`, `scopes` (`club`,
 `prospects`, `rights`), `query`, `count`, `rows_key`, `warning`, `problem`, `changes` (`[{index, name, old, new, fields}]`
 staged in memory, never written to the source), `saving` (a save job runs), `saved_slot` (the new slot just written); no
 app folder path is sent to the page. Pressing Franchise while another job runs waits for it, then opens the newest save
@@ -220,11 +224,13 @@ inside a build, and never touches a save; `franchise_change(index, years, amount
 dollars in $5,000 steps); `franchise_drop_change(index)` removes a staged change; staged changes count as typed work (`drafts()` says
 `N Franchise change(s) not saved yet.`), so closing and switching build ask first, and `franchise_open(slot)` asks before
 replacing them; `franchise_save_copy()` (a job) writes
-only a new copy: it stages the save folder under `paths.CACHE/franchise/copy-*`, packs with `franchise.pack_edits`, copies
-and patches `sce_sys/param.sfo` (`codec.patch_sfo({'SAVEDATA_DIRECTORY': name})`), writes `NAME`, then puts it into the
-lowest free `BeAGM<n>` (`slots.FRANCHISE_SLOTS`, 0..15) with `slots.put_franchise_copy` and `franchise.verify_copy` as its
-verify step; it refuses while NHL 24 runs, when the slots are full, when nothing is staged, and when a change or the round
-trip is not understood; failure keeps the staged changes and leaves the source untouched; success clears `changes`, sets
+only a new copy: it stages the save folder under `paths.CACHE/franchise/copy-*`, packs with
+`franchise.pack_edits(fr, edits, name)`, patches `sce_sys/param.sfo` (`codec.patch_sfo({'SAVEDATA_DIRECTORY': name,
+'MAINTITLE': slots.franchise_title(name)})`), writes `NAME`, then puts it into the lowest free `BeAGM<n>`
+(`slots.FRANCHISE_SLOTS`, 0..14; `BeAGM15` and up are backups) with `slots.put_franchise_copy` and `franchise.verify_copy` as its verify step
+(checking the INDEX name, save-info JSON and `MAINTITLE`/`SAVEDATA_DIRECTORY` on disk); it refuses while NHL 24 runs, when the source's `DATA`/`INDEX` no longer equal `fr.raw` (`This Franchise was played
+since you opened it. Open it again first.`), when the slots are full, when nothing is staged, and when a change or the
+round trip is not understood; failure keeps the staged changes and leaves the source untouched; success clears `changes`, sets
 `saved_slot`, refreshes `saves`, and says `Saved as <slot>.` The page's `Save as a copy` dialog says `This is new. Your own
 Franchise stays as it is.` Rows carry facts `{value, how}` / `{name, how}`; `sure` plain, `likely` a quiet dotted value with
 `Info` (`?`), `unknown` shown `-`. While NHL 24 runs (or Windows will not say) `warning` says the view may be old.
@@ -349,7 +355,11 @@ jerseys is the Suite's Jerseys page.
 
 ## Mods
 
-Settings key `mods`: `{package: '<abs path to .cimspkg>'}` (path only; no package content or hashes).
+Settings key `mods`: `{package: '<abs path to .cimspkg>'}` (path only; no package content or hashes). A remembered path is
+used only while that file still exists and is not inside another Overtime folder (`OvertimeNHL24.exe`, `emulator/dist/nhl24.exe`
+or `source/overtime_roster` above it); otherwise the tab starts empty with Choose a mod package. The full path is only the
+hover title, never the visible text. The package's own name appears only after the player chose it or while its install
+record exists (installed or part installed); a gone package file still lets that install be reverted, named from the record.
 Folders: `backups/mods` (Overtime's own mod backups), `mods/imports` (validated manifest snapshots), `cache/mods` (hash-check cache,
 and `scan-<package hash>.json.gz`, the last 8 scans).
 Overtime never reads, modifies or deletes Centre Ice's `user\cims_mod_backup` (its presence only blocks Apply with a note).
@@ -496,6 +506,11 @@ sleeves then get the 90 and 270 degrees of nearly every stamp. A kit with neithe
 
 A style movie is written with `suite_scorehold.hold`: its outer layer stays hidden until the game sends the first team colours,
 team name or practice text (before that the movie would show AWAY and HOME); an unknown movie is written as it is.
+`suite_scorehold.redraw` adds the Prime circle repair: when the turn ends, and when `setFace('pp')` shows the power play face
+without a turn (`showClock`, `hideGoal`, `hideShootout`, `onAdded`, `warningChanged`), it makes the label and draws the time
+again with the movie's own instructions; a movie that already has both is left alone. `suite_scorehold.versions(movie)`
+returns `(movie, held, turned, redraw(held))` so the earlier 0.1.36 movie with only the turn repair is recognised and offered
+Write it again.
 The Scorebug preview iframe loads once; the page sends each new `previewer.query` with `postMessage` (`ot24-preview`,
 `ot24-preview-idle`; the frame answers `ot24-preview-ready`, `ot24-preview-shown` and `ot24-preview-failed`) and the
 frame swaps in a second Ruffle player when it has drawn, so there is no reload and no flash. A load has 20 s; a first
@@ -601,6 +616,15 @@ The Suite's Tuner page changes gameplay settings of the player's own game. It ne
   emulator runs: `<game>-UPDATE\eboot.bin` (or `-patch`), else the game's own; an eboot in `<game>-mods` is refused. An eboot with
   fewer than `FEWEST` readable settings is not known, and the page then offers nothing.
 - **Reading** is a job (about a second), done once for each eboot (path, size, time, version) and kept in memory only.
+  `tuner_scan` reads the value and its smallest and largest from the instructions that fill the setting's record: two numbers
+  loaded from a constant, one number loaded a word at a time with its smallest left zero, a 32-bit or 64-bit immediate whole
+  number (the 64-bit one holds value and smallest together), a yes/no byte, or a number kept in a data place. A description set
+  in its register more than 400 bytes before it is stored falls back to the setting's code name; names and category stored up to
+  300 bytes before the kind are still found. Where the place is not certain it is left out, never guessed: of Hockey Modding
+  Suite's 22,925 names in the 1.60 list, 2,408 are left unread. They are settings whose starting number is first stored as zero
+  and set somewhere else (1,170), whole numbers carried in a shared register (588), defaults outside the range the record itself
+  holds (562), a negative whole number stored with its smallest in one 64-bit immediate (69), smallest equal to largest (12),
+  yes/no not written by a one-byte store (6), and one other form.
 - **Rows** are asked for with `suite_tuner_list({text, group, changed, offset})`: at most `PAGE` at a time. Names are the game's; the groups
   are found from words in the names (`tuner.GROUPS`). `tuner_words.NAMES` gives a plain name, other words and what is known to the settings
   somebody tried or the game itself describes (group `known`, always first); the page must not claim more of the others. The

@@ -1,4 +1,4 @@
-"""Restore of the Utah files sticks (02s.1): no automatic path puts them back, and Restore undoes every colour change."""
+"""Restore of the Utah files: nothing puts them back by itself, and Restore undoes every colour change."""
 import pathlib
 
 import pytest
@@ -30,7 +30,7 @@ def test_after_restore_four_looks_start_no_apply_job(fresh, monkeypatch):
     ctl.parts['setup']._run_utah_restore()
     settle(ctl)
     assert not (tex / 'a.dds').exists()
-    assert ctl.prefs['setup']['utah_restored'] is True
+    assert 'utah_restored' not in ctl.prefs['setup']
     started = _count_jobs(ctl, monkeypatch)
     for _ in range(4):
         api.setup_look()
@@ -41,7 +41,7 @@ def test_after_restore_four_looks_start_no_apply_job(fresh, monkeypatch):
     assert started == []
 
 
-def test_apply_utah_update_clears_the_restored_flag(fresh):
+def test_apply_utah_update_puts_them_back_whatever_an_old_setting_says(fresh):
     home, hajdeo, ctl, api = fresh
     vram, vroot = add_vram(home, ctl)
     tex = pathlib.Path(vram.user_dir) / 'texture_override'
@@ -49,10 +49,11 @@ def test_apply_utah_update_clears_the_restored_flag(fresh):
     settle(ctl)
     ctl.parts['setup']._run_utah_restore()
     settle(ctl)
-    assert ctl.prefs['setup']['utah_restored'] is True
+    assert 'utah_restored' not in ctl.prefs['setup']
+    ctl.remember(setup={'utah_restored': True})             # an old setting is neither read nor changed
     api.setup_utah()
     settle(ctl)
-    assert 'utah_restored' not in ctl.prefs['setup']
+    assert ctl.prefs['setup']['utah_restored'] is True
     assert (tex / 'a.dds').exists() and ctl.prefs['setup']['utah']['textures'] == 2
 
 
@@ -85,6 +86,5 @@ def test_restore_undoes_colours_applied_in_two_separate_steps(fresh, monkeypatch
     assert read('nhl/ui/a.bin') == b'A' * 512 and read('nhl/ui/b.bin') == b'B' * 512
     assert suite_engine.read_undo(str(root), backups)['entries'] == []
     assert 'Stock game colours restored: 2 Utah colour changes undone' in ctl.status['text']
-    assert ctl.prefs['setup']['utah_restored'] is True
-    assert 'utah_colours' not in ctl.prefs['setup']
+    assert 'utah_colours' not in ctl.prefs['setup'] and 'utah_restored' not in ctl.prefs['setup']
 

@@ -1,4 +1,4 @@
-"""The app starts with a remembered roster while the Utah colours are missing: the roster opens, then the colours go on."""
+"""Starting the app never applies the Utah update or its colours by itself, with or without a remembered roster."""
 import threading
 
 from overtime_roster.app import save_ctl, setup_ctl
@@ -6,23 +6,17 @@ from overtime_roster.app.controller import Busy
 from overtime_roster.window import main
 
 
-def _colours_missing(monkeypatch, asked, hold):
-    S = setup_ctl.SetupCtl
-    monkeypatch.setattr(S, '_utah_need', lambda self: {'colours': True, 'textures': False, 'exe': False})
-    monkeypatch.setattr(S, '_utah_restored', lambda self: False)
-    monkeypatch.setattr(S, '_auto_root', lambda self: '/game')
-    monkeypatch.setattr(setup_ctl.configfile, 'blocked', lambda *a: '')
-
-    def install(self, auto=False):
-        asked.append(self.ctl.busy)
-        self.ctl.job('Applying Utah Mammoth textures...', hold.wait)
-    monkeypatch.setattr(S, 'install_utah', install)
+def _no_utah_jobs(monkeypatch, asked):
+    def install(self, *a, **k):
+        asked.append((a, k))
+        return {'error': 'nothing should start by itself'}
+    monkeypatch.setattr(setup_ctl.SetupCtl, 'install_utah', install)
 
 
-def test_the_last_roster_opens_before_the_colours_go_on(monkeypatch, tmp_path):
+def test_the_last_roster_opens_without_any_utah_job(monkeypatch, tmp_path):
     monkeypatch.setenv('OT24_APP_DIR', str(tmp_path))
     asked, hold = [], threading.Event()
-    _colours_missing(monkeypatch, asked, hold)
+    _no_utah_jobs(monkeypatch, asked)
     monkeypatch.setattr(save_ctl.SaveCtl, 'reopen', lambda self: self.ctl.job('Opening Roster...', hold.wait))
     _host, ctl, _api = main.build(reopen=True)
     monkeypatch.setattr(ctl.parts['setup'].game, 'running', lambda fresh=False: False)
@@ -32,16 +26,13 @@ def test_the_last_roster_opens_before_the_colours_go_on(monkeypatch, tmp_path):
         hold.set()
 
 
-def test_the_colours_start_by_themselves_without_a_roster_to_open(monkeypatch, tmp_path):
+def test_starting_without_a_roster_starts_no_utah_job(monkeypatch, tmp_path):
     monkeypatch.setenv('OT24_APP_DIR', str(tmp_path))
-    asked, hold = [], threading.Event()
-    _colours_missing(monkeypatch, asked, hold)
+    asked = []
+    _no_utah_jobs(monkeypatch, asked)
     monkeypatch.setattr(setup_ctl.launch.Game, 'running', lambda self, fresh=False: False)
     _host, ctl, _api = main.build(reopen=True)
-    try:
-        assert asked == [None] and ctl.busy
-    finally:
-        hold.set()
+    assert asked == [] and not ctl.busy
 
 
 def test_a_busy_app_still_starts(monkeypatch, tmp_path):
