@@ -264,8 +264,9 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
   a package writes over and its database art on all-ticked installs, with an optional **Even out player portraits** framing;
   replacement pictures of another shape warn that they will be stretched.
 
-Not checked in the game yet: hiding Overtime while playing, the in-game look of evened-out portraits, and Utah colours in a
-custom roster.
+Not checked in the game yet: hiding Overtime while playing; Franchise copies with a real Franchise save; update files with
+live sites or on a second PC; the Suite safety fixes on a real game install; the in-game look of evened-out portraits from a
+real package; and Utah colours in a custom roster.
 
 ## What's new in 0.1.39
 

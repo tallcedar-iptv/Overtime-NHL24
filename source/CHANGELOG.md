@@ -2,6 +2,31 @@
 
 ## 0.1.40
 
+### Setup
+- **Overtime hides while you play.** Press Play and Overtime steps aside once NHL 24's window is there, then comes back when
+  the game closes or crashes, with its usual message. A switch in Setup's Boost performance card, on by default, turns it off.
+- **Franchise copies.** Before Play, changed Franchise saves are copied first and the newest 10 of each are kept.
+  Setup's **Franchise copies** card lists the date and size of each copy, with **Put back**, which copies the Franchise that
+  is there now first so it can itself be taken back. Only `BeAGM` Franchise saves are copied; rosters keep their own backups.
+
+### Patch
+- **Update files on Patch.** After a Check, **Save this update as a file** writes an `.otroster` file; later, on another
+  roster or PC and also without internet, **Use an update file** shows the same changes and Apply works as always.
+  **Check for today's update** goes back to live data.
+
+### Suite
+- **Three Suite safety fixes.** A scorebug an older Overtime wrote can be written again (**Write it again** when that is
+  really what is in the game). Rolling back the US 1.60 update refuses while one of your Suite edits in it would be lost,
+  and stops with a sentence if its edit list cannot be read. Saving team colours waits until unsaved Database edits of
+  the game database are saved first.
+
+### Suite and Mods
+- **Undo and Mods leftovers.** Restore stock no longer asks a wrong "files changed" question or shows only "Something went wrong"
+  after an undo could not be saved. Installs with every type ticked put back pictures the package writes over, such as
+  goal-song menu pictures, and keep the package's roster database art. If portraits are in the package, an off-by-default
+  **Even out player portraits** option shrinks only portraits whose first visible row is 1 to 9 while leaving cut-off
+  portraits and those starting at row 10 or later alone; Revert still puts every file back.
+
 ### Prospects, roster and pictures
 - **Prospect and roster bugs fixed.** Twins and players whose birthday differs between the game and an AHL list are no longer
   taken for one man or added twice; the prospects check has a **Cancel** button and says plainly when NHL.com sends bad data;
@@ -12,29 +37,9 @@
 - **Picture shape warning.** On Suite > Textures, a replacement picture of another shape says it will be stretched to fit
   before it is added.
 
-### Suite and Mods
-- **Undo and Mods leftovers.** Restore stock no longer asks a wrong "files changed" question or shows only "Something went wrong"
-  after an undo list could not be written. Installs with every type ticked put back pictures the package writes over, such as
-  goal-song menu pictures, and keep the package's roster database art. If portraits are in the package, an off-by-default
-  **Even out player portraits** option shrinks oversized portraits while leaving portraits cut off at the top alone; Revert
-  still puts every file back.
-
-### Setup
-- **Overtime hides while you play.** Press Play and Overtime steps aside once NHL 24's window is there, then comes back when
-the game closes or crashes, with its usual message. A switch in Setup's Boost performance card, on by default, turns it off.
-- **Franchise copies.** Before Play, changed Franchise saves are copied first and the newest 10 of each are kept.
-  Setup's **Franchise copies** card lists the date and size of each copy, with **Put back**, which copies the Franchise that
-  is there now first so it can itself be taken back. Only `BeAGM` Franchise saves are copied; rosters keep their own backups.
-- **Update files on Patch.** After a Check, **Save this update as a file** writes an `.otroster` file; later, on another
-  roster or PC and also without internet, **Use an update file** shows the same changes and Apply works as always.
-  **Check for today's update** goes back to live data.
-- **Three Suite safety fixes.** A scorebug an older Overtime wrote can be written again (**Write it again** when that is
-  really what is in the game). Rolling back the US 1.60 update refuses while one of your Suite edits in it would be lost,
-  and stops with a sentence if its edit list cannot be read. Saving team colours waits until unsaved Database edits of
-  the game database are saved first.
-
-- Not checked in the game yet: hiding Overtime while playing, the in-game look of evened-out portraits, and Utah colours
-  in a custom roster.
+Not checked in the game yet: hiding Overtime while playing; Franchise copies with a real Franchise save; update files with
+live sites or on a second PC; the Suite safety fixes on a real game install; evened-out portraits from a real package; and
+Utah colours in a custom roster.
 
 ## 0.1.39
 
