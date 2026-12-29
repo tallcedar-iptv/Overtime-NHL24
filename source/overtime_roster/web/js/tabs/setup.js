@@ -123,6 +123,9 @@ const BOOST_INFO = [
     'Sharpness: to the right is sharper. Too much gives bright edges.'] },
   { need: 'fps', head: 'Frame rate', items: ['The most frames a second. Above 60 needs a fast processor. With uneven frames, try 60 or 90.'] },
   { head: 'V-Sync', items: ['On: no tearing, a little more delay. Off: the newest finished frame is shown, with little delay.'] },
+  { need: 'frame_gen', head: 'Frame generation', items: [
+    "NVIDIA frame generation adds frames between the game's own. It needs an RTX 40 or 50 card and NVIDIA's files beside nhl24.exe.",
+    'V-Sync goes off while it is on. It comes back as it was when you turn it off.'] },
   { need: 'pro', head: 'PS4 Pro mode', items: ['The game runs as on a PS4 Pro, with finer shadows and reflections. Experimental, and it needs plenty of graphics memory: leave it off on a card with 8 GB or less if the game slows down.'] },
   { need: 'lod', head: 'Textures', items: ['Subtle and Sharp show more detail on jerseys and ice. Sharp can shimmer.', '16x filtering keeps ice and boards sharp at an angle.'] },
   { head: 'F9 overlay', items: ['F9 in the game shows FPS, graphics card, memory and more: off, compact, detailed.',
@@ -147,8 +150,8 @@ function Sharpness({ sharp, off, onSet }) {
       onPointerUp=${done} onKeyUp=${done} onBlur=${done}/><b>${Math.round(now / 10)} %</b></span>`;
 }
 
-function Row({ label, title, note, tone, children }) {
-  return html`<div class="su-state su-res" title=${title}><span class="su-st">${label}</span>${children}</div>
+function Row({ label, title, note, tone, wide, children }) {
+  return html`<div class=${cls('su-state su-res', wide && 'su-wide')} title=${title}><span class="su-st">${label}</span>${children}</div>
     ${note && html`<div class=${cls('su-news', tone)}>${note}</div>`}`;
 }
 
@@ -159,8 +162,12 @@ function Choices({ c, off }) {
       <${Segmented} options=${c.sizes} value=${c.size} disabled=${off} onChange=${(v) => set('size', v)}/><//>
     <${Row} label="Display">
       <${Segmented} options=${c.modes} value=${c.mode} disabled=${off} onChange=${(v) => set('mode', v)}/>
-      <span class="su-every" title=${c.present === 'Immediate' ? 'Present mode is Immediate (Game settings): frames can tear' : 'On: no tearing, a little more delay'}>
-        <${Switch} on=${c.vsync} disabled=${off} onChange=${(v) => set('vsync', v)}>V-Sync<//></span><//>
+      <span class="su-every" title=${c.frame_gen ? 'Frame generation keeps V-Sync off' : c.present === 'Immediate' ? 'Present mode is Immediate (Game settings): frames can tear' : 'On: no tearing, a little more delay'}>
+        <${Switch} on=${c.vsync} disabled=${off || c.frame_gen} onChange=${(v) => set('vsync', v)}>V-Sync<//></span><//>
+    ${'frame_gen' in c && html`<${Row} label="Frame generation" wide
+      note=${c.frame_gen_note} tone=${!c.frame_gen && c.frame_gen_why ? 'caution' : ''}>
+      <${Switch} on=${c.frame_gen} disabled=${off || (!c.frame_gen && !!c.frame_gen_why)} label="Frame generation"
+        onChange=${(v) => set('frame_gen', v)}>${c.frame_gen ? 'On' : 'Off'}<//><//>`}
     ${'fps' in c && html`<${Row} label="Frame rate"><${Segmented} options=${c.rates} value=${c.fps} disabled=${off}
       onChange=${(v) => set('GPU.vblank_frequency', v)}/><//>`}
     <${Row} label="Upscaler" note=${c.dlss_why} tone="caution">

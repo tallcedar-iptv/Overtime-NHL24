@@ -19,3 +19,12 @@ def test_dlss_needs_an_rtx_card():
     assert gpuinfo.info(['AMD Radeon RX 6800']) == {'name': 'AMD Radeon RX 6800', 'rtx': 0, 'dlss': False}
     assert gpuinfo.info(['Intel(R) UHD Graphics', 'NVIDIA GeForce RTX 2060'])['rtx'] == 20
     assert gpuinfo.info([]) == {'name': '', 'rtx': 0, 'dlss': False}
+
+
+def test_frame_gen_needs_an_rtx_40_or_50():
+    assert gpuinfo.can_frame_gen({'name': 'NVIDIA GeForce RTX 5080', 'rtx': 50, 'dlss': True})
+    assert gpuinfo.can_frame_gen({'name': 'NVIDIA GeForce RTX 4070 Laptop GPU', 'rtx': 40, 'dlss': True})
+    assert not gpuinfo.can_frame_gen({'name': 'NVIDIA GeForce RTX 3060 Ti', 'rtx': 30, 'dlss': True})
+    assert not gpuinfo.can_frame_gen({'name': 'NVIDIA GeForce RTX 2060', 'rtx': 20, 'dlss': True})
+    assert not gpuinfo.can_frame_gen({'name': 'AMD Radeon RX 7900 XTX', 'rtx': 0, 'dlss': False})
+    assert not gpuinfo.can_frame_gen({})

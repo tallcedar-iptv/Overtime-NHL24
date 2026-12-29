@@ -459,16 +459,67 @@ class SetupCtl(Part):
         self._looked = None
         self.ctl.changed('setup', 'app')
 
+    def _frame_gen_saved(self, ident):
+        """The present mode frame generation switched off for this build, or ''."""
+        modes = ((self.ctl.prefs.get('setup') or {}).get('frame_gen_vsync') or {})
+        return modes.get(ident, '') if isinstance(modes, dict) else ''
+
+    def _frame_gen_remember(self, ident, mode):
+        """Remember the present mode frame generation switched off, or forget it when `mode` is None."""
+        def merge(old):
+            new = dict(old or {})
+            modes = dict(new.get('frame_gen_vsync') or {})
+            if mode is None:
+                modes.pop(ident, None)
+            else:
+                modes[ident] = mode
+            if modes:
+                new['frame_gen_vsync'] = modes
+            else:
+                new.pop('frame_gen_vsync', None)
+            return new
+        self.ctl.remember_update('setup', merge)
+
     def set_one(self, ident, value, rev):
         """One choice on the Boost performance card, written at once. `rev`: the card's."""
+        frame_gen, saved = False, ''
         try:
             build = self._now()
-            emusettings.save(build, {ident: value}, rev)
+            changes = {ident: value}
+            if ident == 'frame_gen':
+                frame_gen = emusettings.coerce(emusettings.field(build, ident), value)
+                if frame_gen:
+                    card = emusettings.card(build, None, self.gpu())
+                    if card.get('error'):
+                        raise configfile.SettingsError(card['error'])
+                    if 'frame_gen' not in card:
+                        raise configfile.SettingsError('Frame generation needs an RTX 40 or 50 card.')
+                    if card['frame_gen_why']:
+                        raise configfile.SettingsError(card['frame_gen_why'])
+                cfg = emusettings.read(build)
+                saved = self._frame_gen_saved(build.id)
+                before = emusettings.get(cfg, 'GPU', 'present_mode', 'Mailbox')
+                if frame_gen:
+                    changes = {'frame_gen': True, 'GPU.present_mode': 'Mailbox'}
+                elif saved:
+                    changes = {'frame_gen': False, 'GPU.present_mode': saved}
+                else:
+                    changes = {'frame_gen': False}
+            elif ident == 'vsync' and value and emusettings.get_frame_gen(emusettings.read(build)):
+                raise configfile.SettingsError('Frame generation keeps V-Sync off. Turn frame generation off first.')
+            emusettings.save(build, changes, rev)
         except ValueError as err:
             self.ctl.changed('setup')
             return self._refuse(err)
+        if ident == 'frame_gen':
+            if frame_gen:
+                if not saved:
+                    self._frame_gen_remember(build.id, before if before in ('Mailbox', 'Fifo', 'Immediate') else 'Mailbox')
+            elif saved:
+                self._frame_gen_remember(build.id, None)
         self._saved(build, f'{ident} = {value}')
-        self.ctl.say('Saved. NHL 24 uses it from its next start.', 'good')
+        note = ' V-Sync goes off while frame generation is on.' if ident == 'frame_gen' and frame_gen else ''
+        self.ctl.say(f'Saved. NHL 24 uses it from its next start.{note}', 'good')
 
     def settings(self):
         try:
@@ -485,6 +536,11 @@ class SetupCtl(Part):
         except ValueError as err:
             self.ctl.changed('setup')
             return {'error': str(err), 'changed': isinstance(err, configfile.ChangedError)}
+        if changes and 'GPU.present_mode' in changes:
+            cfg = emusettings.read(build)
+            mode = emusettings.get(cfg, 'GPU', 'present_mode', 'Mailbox')
+            if emusettings.get_frame_gen(cfg) and mode in ('Mailbox', 'Fifo', 'Immediate'):
+                self._frame_gen_remember(build.id, mode)
         self._saved(build, ', '.join(f'{k} = {v}' for k, v in (changes or {}).items()))
         return self.settings()
 

@@ -1,4 +1,4 @@
-"""The graphics card and the screen: can this PC run DLSS (hilals' build)?
+"""The graphics card and the screen: can this PC run DLSS (hilals' build) and frame generation?
 
 The display adapters' names come from the registry (the names Device Manager shows), no driver call. An NVIDIA RTX
 card's generation is the number after "RTX" cut to its first digit times ten (RTX 4090 -> 40; "RTX A4000" and other
@@ -10,6 +10,7 @@ import sys
 CLASS_KEY = r'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
 _RTX = re.compile(r'\bRTX\s*(\d{4})\b', re.I)
 DLSS_FROM = 20
+FRAME_GEN_FROM = 40        # NVIDIA frame generation: RTX 40 and 50
 DESKTOPVERTRES = 117        # GetDeviceCaps: the screen's height in real pixels, whatever the Windows scaling
 
 
@@ -73,6 +74,11 @@ def screen_height():
     except (OSError, AttributeError, ValueError):
         return None
     return height if isinstance(height, int) and height > 0 else None
+
+
+def can_frame_gen(gpu):
+    """True for an RTX 40 or 50 card (rtx 40 or higher): NVIDIA frame generation needs one."""
+    return bool(gpu) and gpu.get('rtx', 0) >= FRAME_GEN_FROM
 
 
 def info(names=None):

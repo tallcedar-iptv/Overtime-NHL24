@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.41**. Every version is on the
+Current version: **0.1.42**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -253,6 +253,15 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.1.42
+
+- **Frame generation:** on the new 1.1.6 emulator, an RTX 40 or 50 card and with NVIDIA's frame generation files beside
+  `nhl24.exe`, Setup's Boost performance card shows a **Frame generation** switch. If the files are missing, one line names
+  what is missing. Turning it on tells you V-Sync goes off and puts V-Sync back as it was when you turn it off.
+
+The emulator file in this ZIP stays 1.1.5 until the 1.1.6 emulator is built separately.
+Not checked in the game yet: generated frames on a real game.
 
 ## What's new in 0.1.41
 
