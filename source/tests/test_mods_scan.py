@@ -299,6 +299,17 @@ def test_tab_scan_tick_install_and_revert(app):
     assert fake_mods.tree_hashes(root / 'game') == before and view(ctl)['item']['status'] == 'stock'
 
 
+def test_tab_even_portraits_option_is_off_by_default_and_toggles(app):
+    ctl, api = app['ctl'], app['api']
+    do_import(app)
+    run(ctl, api.mods_scan)
+    assert view(ctl)['even_portraits'] is False
+    api.mods_even_portraits(True)
+    assert view(ctl)['even_portraits'] is True
+    api.mods_even_portraits(False)
+    assert view(ctl)['even_portraits'] is False
+
+
 def test_tab_remembers_a_scan_and_ignores_a_broken_one(app, monkeypatch):
     ctl, api = app['ctl'], app['api']
     do_import(app)

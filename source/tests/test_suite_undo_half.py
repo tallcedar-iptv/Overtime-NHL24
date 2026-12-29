@@ -240,3 +240,33 @@ def test_the_list_never_stays_at_checking(app, monkeypatch):     # noqa: F811
         m.setattr(suite_restore, 'history', broken)
         rows = changes(app)
     assert rows and not rows[0]['can'] and rows[0]['why'] and app['ctl'].parts['changes']._looking is None
+
+
+def test_restore_stock_with_files_already_back_and_undo_list_unwritable(app, monkeypatch):  # noqa: F811
+    pictures(app, pic=RED, ice1=BLUE)
+    logo(app, 22, BLUE)
+    pictures(app, pic=GREEN, ice1=RED)
+    with monkeypatch.context() as m:
+        def full(*_a):
+            raise OSError(28, 'No space left')
+        m.setattr(suite_engine, '_save_undo_entries', full)
+        said = stock(app)['text']
+    assert 'half way' in said and 'No space' in said
+    assert fake_mods.tree_hashes(app['root']) == app['stock']
+    assert stock(app)['tone'] == 'good'
+    assert fake_mods.tree_hashes(app['root']) == app['stock'] and changes(app) == []
+
+
+def test_restore_stock_after_an_undo_whose_list_was_not_written(app, monkeypatch):  # noqa: F811
+    pictures(app, pic=RED, ice1=BLUE)
+    logo(app, 22, BLUE)
+    pictures(app, pic=GREEN, ice1=RED)
+    with monkeypatch.context() as m:
+        def full(*_a):
+            raise OSError(28, 'No space left')
+        m.setattr(suite_engine, '_save_undo_entries', full)
+        said = undo(app)['text']
+    assert 'half way' in said
+    assert fake_mods.tree_hashes(app['root']) != app['stock']
+    assert stock(app)['tone'] == 'good'
+    assert fake_mods.tree_hashes(app['root']) == app['stock'] and changes(app) == []

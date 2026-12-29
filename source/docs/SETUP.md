@@ -306,7 +306,10 @@ edits (Utah colours, centre ice logos and other Suite changes) do not get in the
 before an install, and the question names them. If the scan says the game files are not original, something else changed
 them: copy fresh `game` and `game-UPDATE` folders in.
 Without a scan the whole package is installed. A roster you saved before keeps its old jersey list: save a new custom
-roster in the game after installing jerseys.
+roster in the game after installing jerseys. Pictures a package writes over in place are always put back from the backup,
+even with every type ticked. If portraits are in the package, **Even out player portraits** appears in the checklist, off
+by default: ticked, it shrinks only oversized portraits whose head is not cut off at the top; portraits cut off at the top
+are left exactly as they are. Revert still puts every file back.
 
 The Mods page is ordered
 **1 Mod package -> 2 Game / Check game -> 3 Changes**. Once a fresh check confirms the game matches stock, the button

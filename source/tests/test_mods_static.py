@@ -28,7 +28,7 @@ def test_registry_has_mods_part_slice_and_nine_calls():
     assert len(slices) == len(registry.slices())          # no slice claimed twice (attach raises otherwise)
     mod_keys = {k for k, _m in registry.calls().items() if k.startswith('mods')}
     assert mod_keys == {'mods_pick', 'mods_import', 'mods_check', 'mods_apply', 'mods_revert', 'mods_cancel',
-                        'mods_open_backup', 'mods_scan', 'mods_choose'}
+                        'mods_open_backup', 'mods_scan', 'mods_choose', 'mods_even_portraits'}
     parts = {key: (module, name) for key, module, name in registry.PARTS}
     assert parts['mods'] == ('mods_ctl', 'ModsCtl')
     classes = dict(registry.part_classes())
@@ -58,13 +58,14 @@ def test_mods_js_uses_its_slice_and_calls_and_names_no_package():
     calls = set(re.findall(r"\bcall\('(\w+)'", text))
     assert calls and all(c.startswith('mods_') for c in calls)
     assert calls <= {'mods_pick', 'mods_import', 'mods_check', 'mods_apply', 'mods_revert', 'mods_cancel',
-                     'mods_open_backup', 'mods_scan', 'mods_choose'}
+                     'mods_open_backup', 'mods_scan', 'mods_choose', 'mods_even_portraits'}
     code = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
     code = '\n'.join(line for line in code.splitlines() if not line.strip().startswith('//'))
     assert not re.search(r'\bteam\s*[:=]', code)
     assert 'export default function Mods' in text and 'export const tip' in text
     assert 'export const enter' not in text
     assert "call('mods_scan')" in text and "call('mods_choose', t.id, on)" in text and 's.types.map' in text
+    assert 'Even out player portraits' in text and "call('mods_even_portraits', on)" in text
     assert 'cannot be selected separately' not in text and '2026' not in text       # the list comes from the scan
     assert 'centre ice' not in text.lower() and 'centericemodding' not in text.lower()   # any package, no maker named
     assert 'Game checked' in text and 'Suite synced to the current game files.' in text

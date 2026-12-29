@@ -80,6 +80,10 @@ function Contents({ u }) {
       ${t.locked && html`<div class="md-note">Cannot be left out: ${t.locked}.</div>`}
     </div>`)}</div>
     ${s.problem && html`<div class="md-problem" role="alert">${s.problem}</div>`}
+    ${!s.installed && s.types.some((t) => t.id === 'portraits') && html`<div class="md-type md-even">
+      <${Checkbox} on=${Boolean(u.even_portraits)} disabled=${u.busy} onChange=${(on) => call('mods_even_portraits', on)}
+        title="Shrinks oversized portraits so the top of the head sits lower. Portraits cut off at the top stay as they are.">Even out player portraits<//>
+    </div>`}
     ${!s.types.length && html`<div class="md-note">Nothing in this package was recognised, so it can only be installed whole.</div>`}
     <div class="md-note">What you leave unticked stays as in the original game. To change it later, revert and install again.</div>
     ${(u.can.scan || scanning) && html`<div class="md-buttons">

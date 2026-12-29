@@ -685,6 +685,7 @@ def _sort(c, package, oodle, say, cancelled):
 
     # the package's side
     changed, news, textures = [], {}, {}
+    texture_res, chunk_spots = {}, collections.defaultdict(list)
     total, done, unread = sum(map(len, c['moved'].values())) or 1, 0, 0
     for rel, rows in c['moved'].items():
         for at, walk in rows.items():
@@ -701,16 +702,24 @@ def _sort(c, package, oodle, say, cancelled):
                 loc = _loc(e)
                 if kind == 'res' and item['type'] == TEXTURE and name not in textures:
                     raw = layers.read(loc, HEAD)
-                    textures[name] = _texture_chunk(raw, loc[4]) if raw else None
+                    guid = _texture_chunk(raw, loc[4]) if raw else None
+                    textures[name] = guid
+                    if guid:
+                        texture_res[name] = {'loc': list(loc), 'guid': guid}
                 was = anywhere.get((kind, name))
+                fresh = changed_now = False
                 if was is None:
                     if layers.is_new(loc):
                         news.setdefault((kind, name), top[1])
+                        fresh = True
                 elif item['sha1'] not in was or not same_bytes(item['sha1'], loc, was[item['sha1']][1]):
                     olds = by_toc[rel].get((kind, name)) or was
                     changed.append({'toc': rel, 'at': at, 'n': n, 'kind': kind, 'name': name, 'top': top, 'item': item,
                                     'loc': loc, 'olds': list(olds.values()),
                                     'meta': man.chunk_meta in metas.get((rel, *top), {man.chunk_meta})})
+                    changed_now = True
+                if kind == 'chunk' and (fresh or changed_now):
+                    chunk_spots[name].append({'toc': toc_at[rel], 'at': at, 'n': n, 'loc': list(loc)})
     owner = {}
     for name, guid in textures.items():
         if guid:
@@ -763,6 +772,7 @@ def _sort(c, package, oodle, say, cancelled):
     legacy_guids = {g for side in ('old_legacy', 'new_legacy') for g in c[side]} \
         | {r['guid'] for side in ('old_legacy', 'new_legacy') for files in c[side].values() for r in files.values()}
     table_refs, table_new, table_changed = [], set(), set()
+    table_spots = collections.defaultdict(list)
     for rel, table in c['new_chunks'].items():
         old = {guid: _loc(e) for (guid, _p), e in c['old_chunks'][rel].items()}
         for guid in old.keys() - {guid for guid, _p in table} - legacy_guids:
@@ -771,6 +781,7 @@ def _sort(c, package, oodle, say, cancelled):
             loc = _loc(e)
             if guid in legacy_guids or not layers.is_new(loc) and (guid not in old or old[guid] == loc):
                 continue
+            table_spots[guid].append([toc_at[rel], pos, list(loc)])
             if guid not in old:
                 table_new.add(guid)
                 continue
@@ -817,6 +828,15 @@ def _sort(c, package, oodle, say, cancelled):
                 lock(ref[2 if ref in table_refs else 3], 'its originals could not be read')
         ref.append(digests[was])
 
+    portrait_refs = []
+    for name, info in sorted(texture_res.items()):
+        if type_of(name) != 'portraits':
+            continue
+        refs = [{'kind': 'bundle', **spot} for spot in chunk_spots.get(info['guid'], ())]
+        refs.extend({'kind': 'table', 'toc': t, 'pos': pos, 'loc': loc}
+                    for t, pos, loc in table_spots.get(info['guid'], ()))
+        if refs:
+            portrait_refs.append({'name': name, 'guid': info['guid'], 'res_loc': list(info['loc']), 'refs': refs})
     legacy = _legacy_changes(c, oodle, lock)
     stop()
     # counting: pictures where a type has them, whole files for the rest
@@ -858,8 +878,8 @@ def _sort(c, package, oodle, say, cancelled):
             rows.append({'id': ident, 'label': label, 'pictures': pictures, 'new': n['new'], 'files': n['files'],
                          'pieces': extra, 'on': ident not in OFF, 'locked': locked.get(ident, '')})
     return {'schema': SCHEMA, 'package': package['package']['manifest_sha256'], 'types': rows, 'tocs': toc_names,
-            'table_refs': table_refs, 'bundle_refs': bundle_refs, 'raw_refs': raw_refs, 'altered': layers.altered, 'legacy': legacy, 'plain': plain,
-            'unreadable': unread}
+            'table_refs': table_refs, 'bundle_refs': bundle_refs, 'raw_refs': raw_refs, 'portrait_refs': portrait_refs,
+            'altered': layers.altered, 'legacy': legacy, 'plain': plain, 'unreadable': unread}
 
 
 def _users(c, changed, owner, oodle, stop):

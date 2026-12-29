@@ -18,6 +18,7 @@
 .tab-mods .md-types { display: flex; flex-direction: column; gap: 4px; }
 .tab-mods .md-type { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; font-size: 13.5px; }
 .tab-mods .md-type .md-note { grid-column: 1 / -1; }
+.tab-mods .md-even { grid-template-columns: minmax(0, 1fr); margin-top: 2px; padding-top: 5px; border-top: 1px solid var(--metal-flat); }
 .tab-mods .md-count { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tab-mods .md-status { padding: 8px 10px; background: var(--tile); font-size: 14px; font-weight: 600; line-height: 1.4;
   color: var(--text); box-shadow: inset 3px 0 0 var(--text-off); }
