@@ -8,7 +8,7 @@ that does not look as expected is given back unchanged, and one that has the cha
 
 The Prime circle turns to show a power play. Its label and time are placed while that side is still out of sight, and the game
 then draws both about a line too high, until the penalty clock moves. `redraw` makes a new label and draws the time again when
-the turn ends, with the movie's own instructions for both."""
+the turn ends and when the power play face is shown without a turn, with the movie's own instructions for both."""
 import struct
 import zlib
 
@@ -25,6 +25,7 @@ _OPERANDS = {**{op: 'u' for op in _U}, **{op: 'uu' for op in (0x32, 0x43, 0x44, 
 LOOKUPSWITCH, PUSHNULL, PUSHTRUE, PUSHFALSE, RETURNVOID, GETLEX, SETPROPERTY, GETPROPERTY, IFEQ, IFNE, GETLOCAL_1 = (
     0x1b, 0x20, 0x26, 0x27, 0x47, 0x60, 0x61, 0x66, 0x13, 0x14, 0xd1)
 PUSHSTRING, IFFALSE, FINDPROPSTRICT, FINDPROPERTY, CALLPROPERTY, CALLPROPVOID = 0x2c, 0x12, 0x5d, 0x5e, 0x46, 0x4f
+EQUALS = 0xab
 
 
 class _Unexpected(Exception):
@@ -250,24 +251,37 @@ def _pool(abc):
     return _strings(r)
 
 
-def _redraw(abc):
+def _redraw(abc, set_face=True):
     """flipMid's last tween ends with the action "drawPP"; runAction then runs the instructions buildPuck makes the label with and
-    those updatePowerplayTime draws the time with."""
+    those updatePowerplayTime draws the time with. setFace('pp') also runs those same instructions when the power play face is
+    shown without a turn (showClock, hideGoal, hideShootout, onAdded, warningChanged)."""
     names, methods, bodies = _parse(abc)
-    if not all(name in methods for name in ('flipMid', 'runAction', 'buildPuck', 'updatePowerplayTime')):
+    required = ('flipMid', 'runAction', 'buildPuck', 'updatePowerplayTime')
+    if set_face:
+        required += ('setFace',)
+    if not all(name in methods for name in required):
         raise _Unexpected('methods')
     action = _pool(abc).index('drawPP')
+    pp_name = _pool(abc).index('pp') if set_face else 0
 
     def part(name):
         body = bodies[methods[name]]
         return body, [(at, op, names[n] if op in (GETLEX, SETPROPERTY, FINDPROPSTRICT, FINDPROPERTY, CALLPROPERTY, CALLPROPVOID) else n)
                       for at, op, n in _code(abc, body)]
     flip, code = part('flipMid')
-    if (PUSHSTRING, action) in [(op, n) for _at, op, n in code]:
+    has_turn = (PUSHSTRING, action) in [(op, n) for _at, op, n in code]
+    at = []
+    if not has_turn:
+        at = [a[0] for a, b in zip(code, code[1:]) if a[1] == PUSHNULL and b[1:] == (GETLEX, 'EASE_OUT')]
+        if len(at) != 1:
+            raise _Unexpected('flipMid')
+    face, face_code = part('setFace') if set_face else (None, [])
+    face_done = bool(set_face and any(x[1:] in ((FINDPROPSTRICT, 'isPowerPlay'), (CALLPROPERTY, 'isPowerPlay'))
+                                      for x in face_code))
+    if has_turn and (not set_face or face_done):
         return None                                      # it has the change
-    at = [a[0] for a, b in zip(code, code[1:]) if a[1] == PUSHNULL and b[1:] == (GETLEX, 'EASE_OUT')]
-    if len(at) != 1:
-        raise _Unexpected('flipMid')
+    if set_face and not face_done and (not face_code or face_code[-1][1] != RETURNVOID):
+        raise _Unexpected('setFace')
 
     time, code = part('updatePowerplayTime')
     want = [(FINDPROPSTRICT, 'isPowerPlay'), (CALLPROPERTY, 'isPowerPlay'), (IFFALSE, None), (FINDPROPSTRICT, 'drawPP'),
@@ -289,16 +303,31 @@ def _redraw(abc):
     def jump(op, over):
         return bytes([op]) + len(over).to_bytes(3, 'little') + over
     todo = ask + jump(IFFALSE, get + bytes([PUSHFALSE]) + show + label + draw)       # the old label goes out of sight
-    run, code = part('runAction')
-    deep = run[0] - 4                                    # its stack size; the three sizes after it take a byte each here
-    if code[-1][1] != RETURNVOID or run[4] or flip[4] or puck[3] > 127 or max(abc[deep:run[0]]) > 127 or abc[deep] != run[3]:
-        raise _Unexpected('runAction')
+    run = None
+    if not has_turn:
+        run, rcode = part('runAction')
+        if rcode[-1][1] != RETURNVOID or run[4] or flip[4] or puck[3] > 127 or max(abc[run[0] - 4:run[0]]) > 127 \
+                or abc[run[0] - 4] != run[3]:
+            raise _Unexpected('runAction')
+    if set_face and not face_done:
+        if face[4] or puck[3] > 127 or max(abc[face[0] - 4:face[0]]) > 127 or abc[face[0] - 4] != face[3]:
+            raise _Unexpected('setFace')
     key = bytes([PUSHSTRING]) + _u30(action)
+    inserts = []
+    if not has_turn:
+        inserts += [(flip, flip[1] + at[0], 1, key),
+                    (run, run[2] - 1, 0, bytes([GETLOCAL_1]) + key + jump(IFNE, todo))]
+    if set_face and not face_done:
+        face_block = (bytes([GETLOCAL_1, PUSHSTRING]) + _u30(pp_name) + bytes([EQUALS])
+                      + jump(IFFALSE, todo))
+        inserts.append((face, face[2] - 1, 0, face_block))
     out = bytearray(abc)
-    out[deep] = max(run[3], puck[3])
-    for (length_at, code_at, code_end, _stack, _caught), at, gone, new in sorted((
-            (flip, flip[1] + at[0], 1, key), (run, run[2] - 1, 0, bytes([GETLOCAL_1]) + key + jump(IFNE, todo))), key=lambda x: -x[1]):
-        out[at:at + gone] = new
+    if not has_turn:
+        out[run[0] - 4] = max(run[3], puck[3])
+    if set_face and not face_done:
+        out[face[0] - 4] = max(face[3], puck[3])
+    for (length_at, code_at, code_end, _stack, _caught), at_pos, gone, new in sorted(inserts, key=lambda x: -x[1]):
+        out[at_pos:at_pos + gone] = new
         out[length_at:code_at] = _u30(code_end - code_at + len(new) - gone)
     return bytes(out)
 
@@ -330,9 +359,11 @@ def redraw(movie):
 
 
 def versions(movie):
-    """The movie as each Overtime wrote it: as it is, held (0.1.35), and with both repairs, which is how it is written now."""
+    """The movie as each Overtime wrote it: as it is, held (0.1.35), redrawn after the turn (0.1.36), and with the face
+    repair too, which is how it is written now."""
     held = hold(movie)
-    return movie, held, redraw(held)
+    turned = hold(held, lambda abc: _redraw(abc, set_face=False))
+    return movie, held, turned, redraw(held)
 
 
 def hold(movie, change=None):

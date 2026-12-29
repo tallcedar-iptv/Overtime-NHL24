@@ -21,7 +21,8 @@ def _class(movie):
     def look(abc):
         names, methods, bodies = hold._parse(abc)
         for name, number in methods.items():
-            seen[name] = [(op, names[n] if op in (hold.GETLEX, hold.SETPROPERTY, hold.GETPROPERTY) else n)
+            seen[name] = [(op, names[n] if op in (hold.GETLEX, hold.SETPROPERTY, hold.GETPROPERTY, hold.FINDPROPSTRICT,
+                                                    hold.FINDPROPERTY, hold.CALLPROPERTY, hold.CALLPROPVOID) else n)
                           for _at, op, n in hold._code(abc, bodies[number])]
     real, hold._change = hold._change, look
     try:
@@ -50,7 +51,7 @@ def test_the_scorebug_starts_hidden_and_the_teams_show_it(style):
 
 def test_the_prime_circle_draws_its_power_play_again_after_the_turn():
     old, new = _class(_movie('prime')), _class(hold.redraw(_movie('prime')))
-    assert {name for name in old if new[name] != old[name]} == {'flipMid', 'runAction'} and set(new) == set(old)
+    assert {name for name in old if new[name] != old[name]} == {'flipMid', 'runAction', 'setFace'} and set(new) == set(old)
     at = next(i for i, (a, b) in enumerate(zip(old['flipMid'], new['flipMid'])) if a != b)
     assert old['flipMid'][at] == (hold.PUSHNULL, None) and new['flipMid'][at][0] == hold.PUSHSTRING
     assert old['flipMid'][at + 1:] == new['flipMid'][at + 1:]
@@ -62,12 +63,35 @@ def test_the_prime_circle_draws_its_power_play_again_after_the_turn():
     assert calls[-2:] == [hold.FINDPROPSTRICT, hold.CALLPROPVOID] and calls.count(hold.IFFALSE) == 1
     label = [x for x in more if x == (hold.GETLEX, '_ppLabel')]
     assert len(label) == 3                              # the old one hidden, the new one placed and shown
+    face = new['setFace'][len(old['setFace']) - 1:-1]
+    assert new['setFace'][:len(old['setFace']) - 1] == old['setFace'][:-1]
+    assert new['setFace'][-1] == old['setFace'][-1]
+    assert face[0] == (hold.GETLOCAL_1, None) and face[1][0] == hold.PUSHSTRING
+    assert face[2][0] == hold.EQUALS
+    fops = [op for op, _n in face]
+    assert fops.count(hold.IFFALSE) == 2 and (hold.FINDPROPSTRICT, 'isPowerPlay') in face
+    assert (hold.CALLPROPVOID, 'drawPP') in face
+    assert [x for x in face if x == (hold.GETLEX, '_ppLabel')].count((hold.GETLEX, '_ppLabel')) == 3
+
+
+def test_the_prime_circle_draws_its_power_play_again_when_the_face_shows_without_a_turn():
+    old, new = _class(_movie('prime')), _class(hold.redraw(_movie('prime')))
+    face_old, face_new = old['setFace'], new['setFace']
+    added = face_new[:len(face_old) - 1]
+    assert added == face_old[:-1]
+    extra = face_new[len(face_old) - 1:-1]
+    assert extra[0] == (hold.GETLOCAL_1, None) and extra[1][0] == hold.PUSHSTRING
+    assert extra[2][0] == hold.EQUALS
+    assert any(x == (hold.FINDPROPSTRICT, 'isPowerPlay') for x in extra)
+    assert any(x == (hold.CALLPROPVOID, 'drawPP') for x in extra)
 
 
 def test_every_version_of_a_movie_is_known_and_the_other_style_has_no_circle():
-    first, held, both = hold.versions(_movie('prime'))
-    assert len({sb.fingerprint(m) for m in (first, held, both)}) == 3
-    assert hold.versions(both) == (both, both, both) and hold.redraw(first) != first
+    first, held, turned, both = hold.versions(_movie('prime'))
+    assert len({sb.fingerprint(m) for m in (first, held, turned, both)}) == 4
+    assert hold.versions(both) == (both, both, both, both) and hold.redraw(first) != first
+    assert hold.redraw(turned) == both                     # the 0.1.36 movie is offered Write it again
+    assert hold.versions(turned)[-1] == both and turned != both
     assert hold.redraw(_movie('espn')) == _movie('espn')
 
 

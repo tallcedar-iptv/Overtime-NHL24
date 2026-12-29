@@ -506,6 +506,11 @@ sleeves then get the 90 and 270 degrees of nearly every stamp. A kit with neithe
 
 A style movie is written with `suite_scorehold.hold`: its outer layer stays hidden until the game sends the first team colours,
 team name or practice text (before that the movie would show AWAY and HOME); an unknown movie is written as it is.
+`suite_scorehold.redraw` adds the Prime circle repair: when the turn ends, and when `setFace('pp')` shows the power play face
+without a turn (`showClock`, `hideGoal`, `hideShootout`, `onAdded`, `warningChanged`), it makes the label and draws the time
+again with the movie's own instructions; a movie that already has both is left alone. `suite_scorehold.versions(movie)`
+returns `(movie, held, turned, redraw(held))` so the earlier 0.1.36 movie with only the turn repair is recognised and offered
+Write it again.
 The Scorebug preview iframe loads once; the page sends each new `previewer.query` with `postMessage` (`ot24-preview`,
 `ot24-preview-idle`; the frame answers `ot24-preview-ready`, `ot24-preview-shown` and `ot24-preview-failed`) and the
 frame swaps in a second Ruffle player when it has drawn, so there is no reload and no flash. A load has 20 s; a first
