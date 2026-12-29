@@ -65,3 +65,61 @@ def test_an_edit_that_was_taken_out_by_itself_does_not_stop_it(app):
     assert [r['label'] for r in changes(app)][1].startswith('Center ice')
     restore(app, 1)                                 # the update's center ice 1 comes back by itself
     assert suite_update.own_edits_in_update(app['root']) == []
+
+
+def test_a_damaged_undo_list_stops_the_rollback(app):
+    """An unreadable list might hold edits in game-UPDATE: it must stop with a plain sentence, not count as none."""
+    import pathlib
+    from overtime_roster.app import paths, suite_engine
+    ctl = app['ctl']
+    backups = paths.app_path(paths.BACKUPS, 'suite')
+    undo = pathlib.Path(suite_engine._undo_path(app['root'], backups))
+    undo.parent.mkdir(parents=True, exist_ok=True)
+    undo.write_text('{not a list', encoding='utf-8')
+    before = fake_mods.tree_hashes(app['root'])
+    with pytest.raises(SuiteError) as err:
+        _rollback(app)
+    assert err.value.code == 'suite_edits_unreadable' and 'could not be read' in str(err.value)
+    assert fake_mods.tree_hashes(app['root']) == before and os.path.isdir(_update(app))
+    suite = ctl.parts['suite']
+    suite._remember_update_state('', app['root'])
+    with ctl.lock:
+        suite.update_installed = True
+    answer = app['api'].suite_update_rollback()
+    assert 'error' in answer and 'could not be read' in answer['error']
+    assert fake_mods.tree_hashes(app['root']) == before and os.path.isdir(_update(app))
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows file lock')
+def test_a_locked_undo_list_stops_the_rollback(app):
+    """Another program holding the undo list open means Overtime cannot tell whether edits are in the update."""
+    import ctypes
+    import pathlib
+    from ctypes import wintypes
+    from overtime_roster.app import paths, suite_engine
+    ctl = app['ctl']
+    backups = paths.app_path(paths.BACKUPS, 'suite')
+    undo = pathlib.Path(suite_engine._undo_path(app['root'], backups))
+    undo.parent.mkdir(parents=True, exist_ok=True)
+    undo.write_text('{"schema": 1, "root": "x", "entries": []}', encoding='utf-8')
+    k32 = ctypes.windll.kernel32
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = k32.CreateFileW(str(undo), 0x80000000 | 0x40000000, 0, None, 3, 0x80, None)
+    assert handle not in (None, ctypes.c_void_p(-1).value)
+    before = fake_mods.tree_hashes(app['root'])
+    try:
+        with pytest.raises(SuiteError) as err:
+            _rollback(app)
+        assert err.value.code == 'suite_edits_unreadable'
+        suite = ctl.parts['suite']
+        suite._remember_update_state('', app['root'])
+        with ctl.lock:
+            suite.update_installed = True
+        answer = app['api'].suite_update_rollback()
+        assert 'error' in answer and 'could not be read' in answer['error']
+    finally:
+        k32.CloseHandle(handle)
+    assert fake_mods.tree_hashes(app['root']) == before and os.path.isdir(_update(app))

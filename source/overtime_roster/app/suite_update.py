@@ -35,6 +35,8 @@ MSG_MODS_PACKAGE = ('A mod package is installed in this game, and its files in g
                     'folder. Revert it on the Mods tab first. Nothing was changed.')
 MSG_OWN_EDITS = ("Overtime's own edits are in game-UPDATE and would be deleted with that folder: {what}. Take them out on "
                  'Suite, Mods & restore first (Restore under Your changes, or Undo last change). Nothing was changed.')
+MSG_OWN_EDITS_UNREADABLE = ("Overtime's list of its own changes could not be read, so the US 1.60 update was not rolled "
+                            'back. Try again. Nothing was changed.')
 UPDATE_NEW_PREFIX = 'game-UPDATE.ot24-new-'
 UPDATE_OLD_PREFIX = 'game-UPDATE.ot24-old-'
 EMULATOR_REL = ('emulator', 'dist', 'nhl24.exe')
@@ -985,21 +987,25 @@ def find_update_backups(root):
 def own_edits_in_update(root, backups_dir=None):
     """The names of Overtime's own Suite edits that are in the game and wrote into game-UPDATE ([]: none). A picture that the
     update also has is written there (the game shows the update's copy), so rolling the update back would delete the edit
-    while its undo record stays: Undo and Restore stock then refuse for good. An undo list that cannot be read counts as none."""
+    while its undo record stays: Undo and Restore stock then refuse for good. An undo list that cannot be read or is
+    locked stops the rollback with a plain sentence (it might hold edits that would be deleted)."""
     from . import suite_keep
     backups_dir = backups_dir or paths.app_path(paths.BACKUPS, 'suite')
     try:
         undo = suite_engine.read_undo(root, backups_dir)
-        if undo['problem']:
-            return []
+    except OSError as err:
+        raise SuiteError(MSG_OWN_EDITS_UNREADABLE, 'suite_edits_unreadable') from err
+    if undo['problem']:
+        raise SuiteError(MSG_OWN_EDITS_UNREADABLE, 'suite_edits_unreadable')
+    try:
         out = []
         for entry, recipe in suite_keep.in_place(undo['entries']):
             if any(suite_common.norm_rel(rel).lower().startswith(UPDATE_FOLDER.lower() + '\\')
                    for rel in entry.get('toc_written') or ()):
                 out.append(suite_keep.label_of(entry, recipe))
         return out
-    except (SuiteError, OSError, KeyError, TypeError, ValueError):
-        return []
+    except (SuiteError, OSError, KeyError, TypeError, ValueError) as err:
+        raise SuiteError(MSG_OWN_EDITS_UNREADABLE, 'suite_edits_unreadable') from err
 
 
 def rollback_update(root, backup='', *, processes=None, program_path=None, backups_dir=None):

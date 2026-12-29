@@ -3129,12 +3129,13 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             colours = [{'abbr': row[0], 'primary': row[1], 'secondary': row[2]}
                        for row in (settings.team_colours or [])]
         already = self._scorebug_matches_game(style, settings, in_game)
+        older = bool(not is_default and (in_game or {}).get('current') is False and (in_game or {}).get('style') == style
+                     and suite_scorebug.settings_equal(style, settings, (in_game or {}).get('settings', '')))
         write_note = ''
         if already:
             write_note = ('EA default is already in the game.' if is_default
                           else 'Current selection is already in the game (most recent write to the game).')
-        elif (not is_default and (in_game or {}).get('current') is False and (in_game or {}).get('style') == style
-              and suite_scorebug.settings_equal(style, settings, (in_game or {}).get('settings', ''))):
+        elif older:
             write_note = suite_scorebug.MSG_IN_GAME_OLDER
         can = {
             'apply': bool(shape_ok and not busy and not write_problem and not already
@@ -4797,9 +4798,13 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         problem = self._update_root_gate()
         if not problem and suite_engine.mods_installed_state(root):
             problem = suite_update.MSG_MODS_PACKAGE
-        own = [] if problem else suite_update.own_edits_in_update(root)
-        if own:
-            problem = suite_update.MSG_OWN_EDITS.format(what=', '.join(own))
+        if not problem:
+            try:
+                own = suite_update.own_edits_in_update(root)
+            except SuiteError as err:
+                return self._refuse(str(err))
+            if own:
+                problem = suite_update.MSG_OWN_EDITS.format(what=', '.join(own))
         if problem:
             return self._refuse(problem)
         lines = [root]

@@ -29,6 +29,8 @@ def test_older_scorebug_can_be_written_again(tmp_path, make_app):
     v = view(app, 'suite_scorebug')
     assert v['in_game']['state'] == 'custom' and v['in_game']['style'] == 'espn'
     assert v['can']['apply'] is True and 'older Overtime' in v['write_note']   # repairs can be written again
+    js = (pathlib.Path(__file__).parents[1] / 'overtime_roster/web/js/tabs/suite-scorebug.js').read_text(encoding='utf-8')
+    assert "older ? 'Write it again' : 'Write to game'" in js
     # the latest movie with the same settings really is already there: nothing to write
     latest_movie = sb.write_settings(latest, text)
     root2 = pathlib.Path(_legacy_root(tmp_path, 'latest-bug', {GAME_A: latest_movie, GAME_B: latest_movie}))
@@ -38,7 +40,8 @@ def test_older_scorebug_can_be_written_again(tmp_path, make_app):
     settle(app2['ctl'])
     call(app2, 'suite_scorebug_read')
     settle(app2['ctl'])
-    assert view(app2, 'suite_scorebug')['can']['apply'] is False
+    v2 = view(app2, 'suite_scorebug')
+    assert v2['can']['apply'] is False and 'older Overtime' not in v2['write_note']
 
 
 def test_update_rollback_keeps_own_suite_edits(tmp_path, make_app):
@@ -80,7 +83,11 @@ def test_saving_team_colours_waits_for_unsaved_database_edits(teams_app):
     before = teams_view(a['ctl'], 'suite_team')
     colours_before = [(c['field'], c['value']) for g in before['colours'] for c in g['colours']]
     reply = a['api'].suite_team_colours({'XooE': '00ff00'})
-    assert 'asked' in reply and 'unsaved' in teams_view(a['ctl'], 'question')['title'].lower()
-    ask_answer(a['ctl'], a['api'], reply['asked'], 'cancel')
+    settle(a['ctl'])
+    assert 'error' in reply and 'not saved' in reply['error']
     after = [(c['field'], c['value']) for g in teams_view(a['ctl'], 'suite_team')['colours'] for c in g['colours']]
     assert after == colours_before and teams_view(a['ctl'], 'suite_teams')['dirty'] is True
+    # the player's edit can still be saved afterwards
+    assert 'asked' in a['api'].suite_db_save()
+    ask_answer(a['ctl'], a['api'], a['ctl'].shell.asking['id'], 'go')
+    assert a['ctl'].status['text'] == 'Saved the database edits.', a['ctl'].status
