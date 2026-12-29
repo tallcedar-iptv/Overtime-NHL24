@@ -406,6 +406,8 @@ def change(build, cfg, changes):
     order = {i: n for n, i in enumerate((*CARD, *BY_ID))}
     for f, v in sorted(todo, key=lambda x: order[x[0]['id']]):
         f['write'](out, coerce(f, v))
+    if 'GPU.present_mode' in (changes or {}) and get_frame_gen(out) and get(out, 'GPU', 'present_mode', 'Mailbox') == 'Fifo':
+        raise SettingsError('Frame generation keeps V-Sync off. Turn frame generation off first.')
     for key, value in (('internal_screen_width', 1920), ('internal_screen_height', 1080)):
         if key not in out.get('GPU', {}):       # the emulator's own default is 1280x720; every launcher writes these two
             put(out, 'GPU', key, value)

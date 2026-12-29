@@ -150,8 +150,8 @@ function Sharpness({ sharp, off, onSet }) {
       onPointerUp=${done} onKeyUp=${done} onBlur=${done}/><b>${Math.round(now / 10)} %</b></span>`;
 }
 
-function Row({ label, title, note, tone, children }) {
-  return html`<div class="su-state su-res" title=${title}><span class="su-st">${label}</span>${children}</div>
+function Row({ label, title, note, tone, wide, children }) {
+  return html`<div class=${cls('su-state su-res', wide && 'su-wide')} title=${title}><span class="su-st">${label}</span>${children}</div>
     ${note && html`<div class=${cls('su-news', tone)}>${note}</div>`}`;
 }
 
@@ -164,10 +164,10 @@ function Choices({ c, off }) {
       <${Segmented} options=${c.modes} value=${c.mode} disabled=${off} onChange=${(v) => set('mode', v)}/>
       <span class="su-every" title=${c.frame_gen ? 'Frame generation keeps V-Sync off' : c.present === 'Immediate' ? 'Present mode is Immediate (Game settings): frames can tear' : 'On: no tearing, a little more delay'}>
         <${Switch} on=${c.vsync} disabled=${off || c.frame_gen} onChange=${(v) => set('vsync', v)}>V-Sync<//></span><//>
-    ${'frame_gen' in c && html`<${Row} label="Frame generation"
+    ${'frame_gen' in c && html`<${Row} label="Frame generation" wide
       note=${c.frame_gen_note} tone=${!c.frame_gen && c.frame_gen_why ? 'caution' : ''}>
-      <${Switch} on=${c.frame_gen} disabled=${off || (!c.frame_gen && !!c.frame_gen_why)}
-        onChange=${(v) => set('frame_gen', v)}>Frame generation<//><//>`}
+      <${Switch} on=${c.frame_gen} disabled=${off || (!c.frame_gen && !!c.frame_gen_why)} label="Frame generation"
+        onChange=${(v) => set('frame_gen', v)}>${c.frame_gen ? 'On' : 'Off'}<//><//>`}
     ${'fps' in c && html`<${Row} label="Frame rate"><${Segmented} options=${c.rates} value=${c.fps} disabled=${off}
       onChange=${(v) => set('GPU.vblank_frequency', v)}/><//>`}
     <${Row} label="Upscaler" note=${c.dlss_why} tone="caution">

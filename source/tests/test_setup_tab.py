@@ -331,3 +331,33 @@ def test_frame_gen_failed_write_or_stale_page_changes_nothing(app, monkeypatch):
     assert 'as it was' in reply['error']
     assert open(build.config, 'rb').read() == start
     assert not E.get_frame_gen(E.read(build)) and 'frame_gen_vsync' not in (ctl.prefs.get('setup') or {})
+
+
+def test_game_settings_present_mode_while_frame_gen_is_on(app, monkeypatch):
+    """Game settings cannot put V-Sync back while Frame generation is on; a mode picked there is kept when it is turned off."""
+    from overtime_roster.app import emusettings as E
+    ctl, api = app
+    root = ctl.roots[B.VRAM]
+    for name in FRAME_GEN_DLLS:
+        (root / name).write_bytes(b'MZ')
+    monkeypatch.setattr(ctl.parts['setup'], '_gpu', {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True})
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6' if path.startswith(str(root)) else '1.1.5')
+    ctl.builds.refresh()
+    build = ctl.builds.get(B.VRAM)
+    E.save(build, {'GPU.present_mode': 'Fifo'}, configfile.load(build.config)[1])
+    card = ctl.parts['setup'].view()['card']
+    assert api.setup_set('frame_gen', True, card['rev']) == {'ok': True}
+    assert ctl.prefs['setup']['frame_gen_vsync'][B.VRAM] == 'Fifo'
+    rev = api.setup_settings()['rev']
+    reply = api.setup_settings_save({'GPU.present_mode': 'Fifo', 'General.volume_slider': 10}, rev)
+    assert 'Frame generation keeps V-Sync off' in reply['error']
+    assert E.read(build)['GPU']['present_mode'] == 'Mailbox' and E.get(E.read(build), 'General', 'volume_slider', 100) != 10
+    assert ctl.prefs['setup']['frame_gen_vsync'][B.VRAM] == 'Fifo'
+    reply = api.setup_settings_save({'GPU.present_mode': 'Immediate'}, rev)
+    assert 'error' not in reply
+    assert E.read(build)['GPU']['present_mode'] == 'Immediate'
+    assert ctl.prefs['setup']['frame_gen_vsync'][B.VRAM] == 'Immediate'
+    card = ctl.parts['setup'].view()['card']
+    assert api.setup_set('frame_gen', False, card['rev']) == {'ok': True}
+    assert E.read(build)['GPU']['present_mode'] == 'Immediate'
+    assert B.VRAM not in (ctl.prefs.get('setup', {}).get('frame_gen_vsync') or {})

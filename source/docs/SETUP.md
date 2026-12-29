@@ -74,8 +74,9 @@ emulator loads are beside `nhl24.exe` (`sl.interposer.dll`, `sl.common.dll`, `sl
 missing files; the switch cannot be turned on. Another card, or 1.1.5, shows nothing. Turning it on sets
 `GPU.frame_gen` to `"dlss"` and `GPU.present_mode` to `"Mailbox"`, says V-Sync goes off, and remembers the present mode
 it had (`Fifo`, `Mailbox` or `Immediate`) under `setup.frame_gen_vsync.<build>` in Overtime's `settings.json`; turning it
-off puts that exact mode back and forgets it. V-Sync's switch is disabled while frame generation is on and setting it on
-is refused. A build without the setting refuses it (`does not have`). No environment variable is used: the emulator
+off puts that exact mode back and forgets it (a present mode picked in Game settings while frame generation is on is
+remembered as the one to put back). V-Sync's switch is disabled while frame generation is on and setting it on is refused,
+both on the card and in Game settings. A build without the setting refuses it (`does not have`). No environment variable is used: the emulator
 reads `user\config.json`; missing files or a card it cannot use make it log one `OVERTIME_FG:` line and stay plain.
 
 Where this app differs on purpose:

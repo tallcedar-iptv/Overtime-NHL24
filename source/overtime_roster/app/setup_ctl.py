@@ -536,6 +536,11 @@ class SetupCtl(Part):
         except ValueError as err:
             self.ctl.changed('setup')
             return {'error': str(err), 'changed': isinstance(err, configfile.ChangedError)}
+        if changes and 'GPU.present_mode' in changes:
+            cfg = emusettings.read(build)
+            mode = emusettings.get(cfg, 'GPU', 'present_mode', 'Mailbox')
+            if emusettings.get_frame_gen(cfg) and mode in ('Mailbox', 'Fifo', 'Immediate'):
+                self._frame_gen_remember(build.id, mode)
         self._saved(build, ', '.join(f'{k} = {v}' for k, v in (changes or {}).items()))
         return self.settings()
 
