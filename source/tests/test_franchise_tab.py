@@ -334,7 +334,7 @@ def test_page_files_and_static_expectations():
     assert 'Info' in js and 'toFixed(3)' in js and '$' in js
     calls = set(re.findall(r"\bcall\('(\w+)'", js))
     assert calls <= {'franchise_list', 'franchise_open', 'franchise_pick_club', 'franchise_search', 'franchise_rows',
-                     'franchise_export'}
+                     'franchise_export', 'franchise_change', 'franchise_drop_change', 'franchise_save_copy'}
     assert not re.search(r'later|coming soon|not yet|edit contract|save changes', js, re.I)
     assert re.search(r"\buseSlice\('franchise'\)", js)
     roster = (WEB / 'js' / 'tabs' / 'roster.js').read_text(encoding='utf-8')

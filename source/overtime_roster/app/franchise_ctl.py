@@ -16,7 +16,7 @@ import os
 import shutil
 import tempfile
 
-from nhl24_core import franchise, slots
+from nhl24_core import codec, franchise, slots
 
 from . import durable, paths, procs
 from .controller import Busy
@@ -32,6 +32,11 @@ NO_SAVES = '{label} has no Franchise saves yet; start one in NHL 24 and come bac
 NO_SLOT = 'That Franchise save is not there any more.'
 NO_VIEW = 'Open a Franchise save first.'
 COPY_FAILED = 'The Franchise save could not be copied to read it; the disk may be full or the save may be in use.'
+SAVE_NOTHING = 'Change a player first.'
+SAVE_NO_SFO = 'This Franchise save has no sce_sys/param.sfo, so a copy cannot be named.'
+SAVE_BAD_SFO = "The save's param.sfo could not be read, so a copy cannot be named."
+SAVE_NO_SLOT = 'No free Franchise slot is left. Delete one in NHL 24 first.'
+SAVE_BUSY = 'Wait for the current action to finish, then try again.'
 CSV_HEADERS = ['id', 'first', 'last', 'club', 'age', 'overall', 'contract_years', 'contract_amount',
                'draft_year', 'draft_round', 'draft_pick', 'draft_club', 'rights']
 
@@ -95,7 +100,8 @@ class FranchiseCtl(Part):
     SLICES = {'franchise': 'view'}
     CALLS = {'franchise_view': 'set_view', 'franchise_list': 'refresh_saves', 'franchise_open': 'open',
              'franchise_pick_club': 'pick_club', 'franchise_search': 'search', 'franchise_rows': 'rows',
-             'franchise_export': 'export'}
+             'franchise_export': 'export', 'franchise_change': 'change', 'franchise_drop_change': 'drop_change',
+             'franchise_save_copy': 'save_copy'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -110,6 +116,9 @@ class FranchiseCtl(Part):
         self.query = ''
         self.warning = ''
         self.problem = ''
+        self.changes = {}           # index -> {index, name, old, new, fields} not saved yet
+        self.saving = False
+        self.saved_slot = ''
         self._cache = (None, [])
         self._pending_open = None
 
@@ -208,6 +217,10 @@ class FranchiseCtl(Part):
                 'rows_key': self._rows_key_locked(),
                 'warning': self.warning,
                 'problem': self.problem,
+                'changes': [{'index': c['index'], 'name': c['name'], 'old': c['old'],
+                             'new': c['new'], 'fields': c['fields']} for c in self.changes.values()],
+                'saving': self.saving,
+                'saved_slot': self.saved_slot,
             }
 
     def rows(self):
@@ -215,10 +228,10 @@ class FranchiseCtl(Part):
             return {'key': self._rows_key_locked(), 'rows': self._filtered_locked()}
 
     # --- opening a save copy ----------------------------------------------------------------------------------------
-    def _refuse(self, text):
+    def _refuse(self, text, tone='caution'):
         with self.ctl.lock:
             self.problem = text
-        self.ctl.say(text, 'caution')
+        self.ctl.say(text, tone)
         self.ctl.changed('franchise')
         return {'refused': text}
 
@@ -289,6 +302,7 @@ class FranchiseCtl(Part):
                 self.fr, self.slot = fr, chosen
                 self.load_id += 1
                 self.problem = ''
+                self.changes, self.saving, self.saved_slot = {}, False, ''
                 self.scope, self.query = 'club', ''
                 self._cache = (None, [])
                 clubs = self._clubs_locked()
@@ -338,6 +352,7 @@ class FranchiseCtl(Part):
             self.saves = []
             self.problem = ''
             self.warning = ''
+            self.changes, self.saving, self.saved_slot = {}, False, ''
             self._cache = (None, [])
             self.view_name = 'roster'
             self._pending_open = None
@@ -378,6 +393,149 @@ class FranchiseCtl(Part):
                 self.scope = scope
             self._cache = (None, [])
         c.changed('franchise')
+
+    # --- changing a copy ---------------------------------------------------------------------------------------------
+    def change(self, index=None, years=None, amount=None, rights=None):
+        c = self.ctl
+        with c.lock:
+            fr = self.fr
+            if fr is None:
+                return self._refuse(NO_VIEW, 'bad')
+            if c.busy or self.saving:
+                return self._refuse(SAVE_BUSY, 'bad')
+            try:
+                checked = franchise.check_edit(fr, index, years, amount, rights)
+            except franchise.FranchiseError as err:
+                return self._refuse(str(err), 'bad')
+            fields = [k for k in ('years', 'amount', 'rights') if checked['old'][k] != checked['new'][k]]
+            self.changes[index] = {**checked, 'fields': fields}
+            self.problem, self.saved_slot = '', ''
+        c.changed('franchise')
+        return {'ok': True}
+
+    def drop_change(self, index=None):
+        c = self.ctl
+        with c.lock:
+            if self.fr is None:
+                return self._refuse(NO_VIEW, 'bad')
+            if c.busy or self.saving:
+                return self._refuse(SAVE_BUSY, 'bad')
+            try:
+                key = int(index)
+            except (TypeError, ValueError):
+                return {'ok': True}
+            if key in self.changes:
+                del self.changes[key]
+                self.problem, self.saved_slot = '', ''
+        c.changed('franchise')
+        return {'ok': True}
+
+    def save_copy(self):
+        c = self.ctl
+        with c.lock:
+            if self.fr is None:
+                return self._refuse(NO_VIEW, 'bad')
+            if not self.changes:
+                return self._refuse(SAVE_NOTHING, 'bad')
+            if c.busy or self.saving:
+                return self._refuse(SAVE_BUSY, 'bad')
+            build = c.builds.current
+            if build is None:
+                return self._refuse(NO_BUILD, 'bad')
+            fr, slot, savedata = self.fr, self.slot, build.save_dir
+            edits = [{'index': x['index'], 'years': x['new']['years'], 'amount': x['new']['amount'],
+                      'rights': x['new']['rights']} for x in self.changes.values()]
+            self.problem, self.saved_slot = '', ''
+        try:
+            slots.refuse_while_playing()
+        except slots.SaveError as err:
+            return self._refuse(str(err), 'bad')
+        name = slots.free_franchise(savedata)
+        if name is None:
+            return self._refuse(SAVE_NO_SLOT, 'bad')
+        with c.lock:
+            if c.busy or self.saving:
+                return self._refuse(SAVE_BUSY, 'bad')
+            self.saving = True
+        c.changed('franchise')
+
+        def work():
+            stage = None
+            try:
+                root = paths.app_dir(paths.CACHE, 'franchise')
+                stage = tempfile.mkdtemp(prefix='copy-', dir=root)
+                source = os.path.join(savedata, slot)
+                if slots.is_link(source):
+                    raise franchise.FranchiseError('That Franchise save is a link to another folder, so it was not copied.')
+                for cur, dirs, files in os.walk(source):
+                    rel = os.path.relpath(cur, source)
+                    target_dir = stage if rel == os.curdir else os.path.join(stage, rel)
+                    os.makedirs(target_dir, exist_ok=True)
+                    for d in dirs:
+                        if slots.is_link(os.path.join(cur, d)):
+                            raise franchise.FranchiseError('That Franchise save holds a link to another folder, so it was not copied.')
+                    for leaf in files:
+                        src = os.path.join(cur, leaf)
+                        if slots.is_link(src):
+                            raise franchise.FranchiseError('That Franchise save holds a link to another folder, so it was not copied.')
+                        shutil.copyfile(src, os.path.join(target_dir, leaf))
+                index_bytes, data_bytes, report = franchise.pack_edits(fr, edits)
+                for leaf, raw in (('DATA', data_bytes), ('INDEX', index_bytes), ('NAME', name.encode('ascii'))):
+                    with open(os.path.join(stage, leaf), 'wb') as f:
+                        f.write(raw)
+                sfo = os.path.join(stage, 'sce_sys', 'param.sfo')
+                if not os.path.isfile(sfo) or slots.is_link(sfo):
+                    raise franchise.FranchiseError(SAVE_NO_SFO)
+                try:
+                    with open(sfo, 'rb') as f:
+                        raw = f.read()
+                    patched = codec.patch_sfo(raw, {'SAVEDATA_DIRECTORY': name})
+                except Exception as err:
+                    raise franchise.FranchiseError(SAVE_BAD_SFO, detail=str(err)) from err
+                with open(sfo, 'wb') as f:
+                    f.write(patched)
+                    f.flush()
+                    os.fsync(f.fileno())
+
+                def verify(folder):
+                    franchise.verify_copy(folder, fr, edits, packed=(index_bytes, data_bytes, report))
+
+                target = slots.put_franchise_copy(stage, savedata, name, verify=verify)
+                return target, report
+            finally:
+                if stage:
+                    shutil.rmtree(stage, ignore_errors=True)
+
+        def done(result):
+            target, report = result
+            with c.lock:
+                self.saving = False
+                self.changes = {}
+                self.saved_slot = name
+                self.problem = ''
+                self._refresh_locked()
+            c.host.log(f'Saved Franchise copy {name} with {len(report["edits"])} changed player(s).')
+            c.say(f'Saved as {name}.', 'good')
+            c.changed('franchise')
+
+        def failed(message):
+            with c.lock:
+                self.saving = False
+                self.problem = message
+                self._note_running()
+            c.say(message, 'bad')
+            c.changed('franchise')
+
+        try:
+            c.job('Saving a copy...', work, done, failed,
+                  expected=(franchise.FranchiseError, slots.SaveError))
+        except Busy:
+            with c.lock:
+                self.saving = False
+            c.changed('franchise')
+            return {'busy': True}
+        c.changed('franchise')
+        return {'ok': True}
 
     # --- CSV export -------------------------------------------------------------------------------------------------
     def csv_text(self, fr):
