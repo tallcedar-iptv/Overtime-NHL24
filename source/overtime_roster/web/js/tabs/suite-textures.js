@@ -119,6 +119,7 @@ export default function SuiteTextures({ go, active }) {
             <${Button} small onClick=${closeRepl}>Close<//>
           </div>`}
           ${replacement.problem && html`<${Why} text=${replacement.problem}/>`}
+          ${replacement.warning && html`<div class="cm-note" role="status">${replacement.warning}</div>`}
           <${Field} label="Mod name">
             <${TextField} value=${u.mod_name} placeholder="Texture replacements"
               onChange=${(text) => call('suite_setting', 'tex_mod', text)} ariaLabel="Texture mod name (defaults to Texture replacements)"/>

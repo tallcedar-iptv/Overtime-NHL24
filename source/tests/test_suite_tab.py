@@ -640,6 +640,27 @@ def test_textures_scan_search_pick_export_and_mod(tmp_path, make_app, monkeypatc
     assert len(suite_modlib.list_mods()) == 1
 
 
+def test_a_replacement_of_another_shape_warns_before_it_is_added(tmp_path, make_app):
+    root = _texture_root(tmp_path)
+    app = make_app(root)
+    part, ctl = app['part'], app['ctl']
+    assert call(app, 'suite_tex_list') == {'ok': True}
+    settle(ctl)
+    assert call(app, 'suite_tex_pick', 'content/demo') == {'ok': True}
+    settle(ctl)
+    wide = tmp_path / 'wide.png'
+    wide.write_bytes(suite_image.write_png(32, 8, bytes((1, 2, 3, 255)) * (32 * 8)))
+    assert call(app, 'suite_tex_replace_path', str(wide)) == {'ok': True}
+    warning = view(app, 'suite_textures')['replacement']['warning']
+    assert '32x8' in warning and '16x16' in warning and 'stretched' in warning
+    same = tmp_path / 'same.png'
+    same.write_bytes(suite_image.write_png(16, 16, bytes((1, 2, 3, 255)) * (16 * 16)))
+    assert call(app, 'suite_tex_replace_path', str(same)) == {'ok': True}
+    assert view(app, 'suite_textures')['replacement']['warning'] == ''
+    js = (pathlib.Path(__file__).resolve().parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'suite-textures.js').read_text(encoding='utf-8')
+    assert 'replacement.warning' in js
+
+
 def test_textures_lock_consistency_and_progress_ratio(tmp_path, make_app, monkeypatch):
     root = _texture_root(tmp_path)
     app = make_app(root)
