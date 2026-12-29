@@ -73,7 +73,7 @@ emulator loads are beside `nhl24.exe` (`sl.interposer.dll`, `sl.common.dll`, `sl
 `sl.reflex.dll`, `sl.pcl.dll`). With the build and card right but files missing, the row stays and one line names the
 missing files; the switch cannot be turned on. Another card, or 1.1.5, shows nothing while it is off. While
 `GPU.frame_gen` is `"dlss"` in the file the row always stays, even if the build, card or files no longer qualify, so Off
-is always possible. Turning it on sets
+is always possible; the note also names missing files while it is on. Turning it on sets
 `GPU.frame_gen` to `"dlss"` and `GPU.present_mode` to `"Mailbox"`, says V-Sync goes off, and remembers the present mode
 it had (`Fifo`, `Mailbox` or `Immediate`) under `setup.frame_gen_vsync.<build>` in Overtime's `settings.json`; turning it
 off puts that exact mode back and forgets it (a present mode picked in Game settings while frame generation is on is

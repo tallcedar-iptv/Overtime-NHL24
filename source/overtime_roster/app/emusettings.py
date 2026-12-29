@@ -557,8 +557,9 @@ def card(build, screen=None, gpu=None):
     if on_frame_gen or ('framegen' in has and gpuinfo.can_frame_gen(gpu)):
         missing = [n for n in FRAME_GEN_FILES if not os.path.isfile(os.path.join(build.root, n))]
         why = f"Missing beside nhl24.exe: {', '.join(missing)}" if missing else ''
-        note = ('V-Sync goes off; it comes back as it was when you turn this off.'
-                if on_frame_gen else why)
+        note = 'V-Sync goes off; it comes back as it was when you turn this off.' if on_frame_gen else why
+        if on_frame_gen and why:
+            note = f'{why}. {note}'
         out['frame_gen'], out['frame_gen_why'], out['frame_gen_note'] = on_frame_gen, why, note
     if up == 'fsr_sharp':       # the file's number is how much the sharpening holds back, so the slider turns it round
         soft = _number(get(cfg, 'GPU', 'rcas_attenuation', 250), 250)

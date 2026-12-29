@@ -288,3 +288,17 @@ def test_frame_gen_card_only_for_a_1_1_6_exe_and_rtx_40_or_50(tmp_path, monkeypa
     assert on['frame_gen'] is True and 'V-Sync goes off' in on['frame_gen_note']
     E.save(newer, {'frame_gen': False}, rev(newer))
     assert E.card(newer, None, right)['frame_gen'] is False
+
+
+def test_frame_gen_note_names_missing_files_while_it_is_on(tmp_path, monkeypatch):
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6')
+    newer = build(tmp_path / 'newer', 'hilals')
+    right = {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True}
+    for name in FRAME_GEN_DLLS:
+        with open(os.path.join(newer.root, name), 'wb') as f:
+            f.write(b'MZ')
+    E.save(newer, {'frame_gen': True}, rev(newer))
+    os.remove(os.path.join(newer.root, 'sl.pcl.dll'))
+    on = E.card(newer, None, right)
+    assert on['frame_gen'] is True and on['frame_gen_why'] == 'Missing beside nhl24.exe: sl.pcl.dll'
+    assert on['frame_gen_why'] in on['frame_gen_note'] and 'V-Sync goes off' in on['frame_gen_note']
