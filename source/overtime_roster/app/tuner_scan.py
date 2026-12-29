@@ -5,6 +5,11 @@ Every setting is a record that start-up code fills in. For each one that code st
   +0x20  its kind (1 yes/no, 2 whole number, 4 number, 12 number kept elsewhere)
   +0x38  value, then smallest     +0x40  largest          (kind 12: +0x40 where the value is, +0x48 smallest and largest)
 The values are read from the instructions that fill the record, so they are the ones the game starts with.
+
+The emulator writes a line only where the bytes it expects are there, and another game file with the same version (another
+region's, another dump) can hold the same few bytes at that place for another setting. So each change also carries the
+instruction that stores its record's kind, as a line that writes those same bytes back: it points at this very record, and the
+file then goes in only where every one of them is where it was found.
 """
 from __future__ import annotations
 
@@ -41,6 +46,8 @@ class Setting:
     old: bytes         # the bytes there now
     code: str = ''     # its name in the game's code, when `name` is a description
     path: str = ''     # the game's own category: 'AI/Pickups/AcquireTuning'
+    mark: int = 0      # the instruction that stores the record's kind, and its bytes: it names this record and no other
+    marked: bytes = b''
 
 
 @dataclasses.dataclass(frozen=True)
@@ -232,7 +239,8 @@ def scan(data, progress=None):
         key = name if used[name] == 1 else f'{name} #{used[name]}'
         inner = _pointer(image, code, at, record + 0x10, AROUND)
         path = _pointer(image, code, at, record + 0x08, AROUND)
-        found.append(Setting(key, name, KINDS[kind], value, lo, hi, place, bytes(old), '' if inner in (None, name) else inner, path or ''))
+        found.append(Setting(key, name, KINDS[kind], value, lo, hi, place, bytes(old), '' if inner in (None, name) else inner, path or '',
+                             at, bytes(code[at:at + 10])))
         if progress and not len(found) % 2000:
             progress(at / size)
     places = {}
@@ -260,8 +268,9 @@ def check(setting, value):
     return value
 
 
-def lines(catalog, values):
-    """[(address, bytes there now, new bytes)] for {key: value}. Raises before anything is written."""
+def lines(catalog, values, marks=True):
+    """[(address, bytes there now, new bytes)] for {key: value}. Raises before anything is written. marks=False: without the
+    lines that pin each change to its record, as Overtime 0.1.34 to 0.1.39 wrote the file."""
     known, out, slot = catalog.by_key(), [], catalog.cave
     for key in sorted(values):
         s = known.get(key)
@@ -282,12 +291,14 @@ def lines(catalog, values):
             out.append((s.at, s.old, struct.pack('<i', value)))
         else:
             out.append((s.at, s.old, bytes([value])))
+        if marks and s.marked:
+            out.append((s.mark, s.marked, s.marked))
     return out
 
 
-def xml(catalog, values, app_ver):
+def xml(catalog, values, app_ver, marks=True):
     """The patch file for the emulator, or None when nothing differs from the game."""
-    rows = lines(catalog, values)
+    rows = lines(catalog, values, marks)
     if not rows:
         return None
     if not re.fullmatch(r'\d\d\.\d\d', app_ver):
@@ -312,6 +323,6 @@ def applied(catalog, text):
             if s.kind == 'float':
                 new = rows[s.at + 8 + struct.unpack('<i', new[4:])[0]][:4]
             values[s.key] = new[0] if s.kind == 'bool' else struct.unpack('<i' if s.kind == 'int' else '<f', new)[0]
-        return values if values and xml(catalog, values, meta.get('AppVer')) == text else None
+        return values if values and text in (xml(catalog, values, meta.get('AppVer')), xml(catalog, values, meta.get('AppVer'), False)) else None
     except (ET.ParseError, AttributeError, TypeError, ValueError, KeyError, IndexError, struct.error):
         return None
