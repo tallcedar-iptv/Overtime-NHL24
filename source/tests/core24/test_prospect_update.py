@@ -108,3 +108,19 @@ def test_the_prospects_update_never_lowers_a_stock_prospect(real_slot, savedata)
     pu.apply(w, plan)
     lowered = [(w.name(i), was, w.overall(i)) for i, was in before.items() if w.overall(i) < was]
     assert not lowered, lowered
+
+
+def test_made_prospects_are_lowered_again_when_board_order_changes(real_slot, savedata):
+    import os
+    import shutil
+    from nhl24_core import open_slot
+    dst = savedata / os.path.basename(real_slot)
+    shutil.copytree(real_slot, dst)
+    w = open_slot(str(savedata), dst.name)._world
+    first = pu.apply(w, pu.preview(w))
+    made = {i: w.overall(i) for i in first['added']}
+    assert made
+    pu.apply(w, pu.preview(w, board={'certainty': 2}))
+    pu.apply(w, pu.preview(w))
+    wrong = [(w.name(i), ovr, w.overall(i)) for i, ovr in made.items() if w.overall(i) != ovr]
+    assert not wrong, wrong[:5]

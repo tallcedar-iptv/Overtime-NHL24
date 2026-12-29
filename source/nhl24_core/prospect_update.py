@@ -742,7 +742,7 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
             reason = (f"he is {words[world.group(w)]} in the game and {words.get(result.get('group'), 'a forward')} in "
                       'the list; change his position on the Roster tab first')
             return skipped(reason, f'Left alone: {reason}.', w)
-        if row is None and w in world.rated:
+        if row is None and w <= MADE_IDS and w in world.rated:
             now = world.overall(w)
             if now > int(result['projected_current_ovr']):
                 result = {**result, 'projected_current_ovr': now}
