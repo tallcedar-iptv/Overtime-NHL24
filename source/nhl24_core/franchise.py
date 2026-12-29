@@ -1004,6 +1004,8 @@ def _checked_edit(fr: Franchise, index, years, amount, rights):
     old_rights_club = old_rights + 1 if old_rights >= 0 else None
     new = {'years': years, 'amount': amount, 'rights': rights}
     old = {'years': old_years, 'amount': old_units * AMOUNT_STEP, 'rights': old_rights_club}
+    if old == new:
+        _fail(E_EDIT_SAME)
     return player, base, old_years, old_units, old_rights, old, new
 
 
@@ -1094,7 +1096,8 @@ def pack_edits(fr: Franchise, edits) -> tuple[bytes, bytes, dict]:
             struct.pack_into('<H', changed, base + AMOUNT_OFFSET, new_units)
             for i in (0, 1):
                 at = base + AMOUNT_OFFSET + i
-                diffs[at] = (old_stream[at], changed[at])
+                if old_stream[at] != changed[at]:
+                    diffs[at] = (old_stream[at], changed[at])
             fields.append('amount')
         if new_rights != old_rights:
             struct.pack_into('<b', changed, base + RIGHTS_OFFSET, new_rights)

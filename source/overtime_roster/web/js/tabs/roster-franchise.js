@@ -89,7 +89,7 @@ const SCOPES = [['club', 'Club', "This club's current players"], ['prospects', '
                 ['rights', 'Rights', 'Players whose rights this club holds']];
 
 const parseNum = (text) => {
-  const clean = String(text || '').replace(/[,$\s]/g, '');
+  const clean = String(text || '').replace(/\$/g, '').replace(/,/g, '').replace(/\s/g, '');
   return clean === '' ? null : Number(clean);
 };
 const commas = (value) => (value == null ? '' : Number(value).toLocaleString('en-US'));

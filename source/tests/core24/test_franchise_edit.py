@@ -93,6 +93,39 @@ def test_edit_fields_offsets_and_only_wanted_bytes_differ(tmp_path):
     assert (folder / 'INDEX').read_bytes() == old_index
 
 
+def test_amount_change_with_one_byte_changed_is_accepted(tmp_path):
+    folder, fr = make_fr(tmp_path)
+    player = fr.players[0]
+    old_years = player.contract_years.value
+    old_amount = player.contract_amount.value
+    old_rights = player.rights.value.number
+    for new_amount in (old_amount + 5_000, old_amount + 256 * 5_000):
+        edit = {'index': 0, 'years': old_years, 'amount': new_amount, 'rights': old_rights}
+        index, data, report = franchise.pack_edits(fr, [edit])
+        assert report['bytes'] == 1
+        assert report['edits'][0]['new']['amount'] == new_amount
+        out = tmp_path / f'copy-{new_amount}'
+        out.mkdir()
+        (out / 'DATA').write_bytes(data)
+        (out / 'INDEX').write_bytes(index)
+        got = franchise.open_folder(out)
+        assert got.players[0].contract_amount == franchise.Fact(new_amount, 'likely')
+        assert got.players[0].contract_years == player.contract_years
+        assert got.players[0].rights == player.rights
+    assert (folder / 'DATA').read_bytes() == fr.raw[1]
+
+
+def test_refuses_an_edit_with_the_same_values(tmp_path):
+    folder, fr = make_fr(tmp_path)
+    player = fr.players[0]
+    args = {'index': 0, 'years': player.contract_years.value,
+            'amount': player.contract_amount.value, 'rights': player.rights.value.number}
+    for fn in (lambda: franchise.check_edit(fr, **args), lambda: franchise.pack_edits(fr, [args])):
+        with pytest.raises(franchise.FranchiseError) as err:
+            fn()
+        assert 'same' in str(err.value).lower() and str(err.value).count('.') == 1
+
+
 def test_verify_copy_accepts_the_packed_result_and_rejects_an_extra_byte(tmp_path):
     folder, fr = make_fr(tmp_path)
     edit = edited_args()
