@@ -73,7 +73,7 @@ The two scorebug style movies and the Ruffle previewer are credited in `..\NOTIC
 - `docs\CONTRACT.md`: how the app is put together.
 - `docs\CORE24.md`: the roster engine, Franchise save reading and changing a Franchise copy.
 - `docs\STRATEGY24.md`: the evidence behind each strategy field.
-- `docs\SETUP.md`: the Setup tab.
+- `docs\SETUP.md`: the Setup tab, its Boost performance card and Frame generation on a 1.1.6 or newer build.
 - `docs\PROSPECTS.md`: the prospects seed, model and game-apply engine.
 - `docs\PROSPECT_UPDATES.md`: how to refresh the prospects data for a new release.
 - `docs\PERF.md`: the F9 overlay.
