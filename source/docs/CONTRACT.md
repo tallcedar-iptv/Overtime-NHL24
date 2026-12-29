@@ -12,7 +12,7 @@ with the same class names looks the same at once.
 |---|---|---|
 | **Setup** (`docs/SETUP.md`) | `setup_ctl.py`, `builds.py`, `configfile.py`, `emusettings.py`, `emuinput.py`, `padbattery.py`, `launch.py`, `pcinfo.py`, `rostercopy.py`, `gpuinfo.py` | `js/tabs/setup.js`, `js/tabs/emusettings.js`, `css/tabs/setup.css` |
 | **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update + Ratings Model), `prospectupdate_ctl.py`, `ages_ctl.py` (Franchise ages), `ghrelease.py` | `js/tabs/patch.js`, `css/tabs/patch.css` |
-| **Roster** | `roster_ctl.py`, `roster_check.py`, `roster_trial.py`, `trade_ctl.py`, `newplayer_ctl.py`, `sheets_ctl.py`, `sheets_xlsx.py`, `session.py`, `save_ctl.py`, `myedits.py`, `teamlook.py` | `js/tabs/roster.js`, `js/tabs/roster-*.js`, `js/savebar.js`, `css/tabs/roster.css` |
+| **Roster** | `roster_ctl.py`, `roster_check.py`, `roster_trial.py`, `trade_ctl.py`, `newplayer_ctl.py`, `sheets_ctl.py`, `sheets_xlsx.py`, `session.py`, `save_ctl.py`, `myedits.py`, `teamlook.py`, `franchise_ctl.py` | `js/tabs/roster.js`, `js/tabs/roster-*.js` (Franchise view: `roster-franchise.js`), `js/savebar.js`, `css/tabs/roster.css` |
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
 | **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_engine.py`, `mods_scan.py`, `mods_part.py`, `mods_own.py`, `putback_ctl.py` | `js/tabs/mods.js`, `js/putback.js`, `css/tabs/mods.css` (prefix `md-`; `pb-` in `app.css`) |
@@ -197,6 +197,23 @@ Do not keep your own undo. Typed values that are not applied yet stay in your pa
 applied; it goes to `RosterCtl.apply_draft(draft)` first, which Roster's builder writes (return `{'error': ...}` to stop).
 Until then no draft is ever sent. Saving goes through the core: backup to `backups`, write beside, read back, swap. When NHL 24
 saved the roster meanwhile, the player is asked; when NHL 24 runs, nothing is written.
+
+## Franchise view under Roster (`franchise_ctl.py`, `roster-franchise.js`)
+
+Roster's top switch (`franchise_view('roster' | 'franchise')`) shows a read-only Franchise
+view in the same tab; `FranchiseCtl` has slice `franchise` and no `TAB`. Opening reads a copy of only `DATA` and `INDEX`
+from the newest complete `BeAGM<n>` folder of the current build, under `paths.CACHE/franchise`, with the core's
+`franchise.open_folder`; the save folder itself is never written, and the copy is removed on another open, a build change
+and `shutdown`. The slice: `view`, `saves`, `loaded`, `busy`, `slot`, `season`, `clubs` (`{number, name}` by name), `club`,
+`scope`, `scopes` (`club`, `prospects`, `rights`), `query`, `count`, `rows_key`, `warning`, `problem`; no app folder path is
+sent to the page. Calls: `franchise_list`, `franchise_open(slot)` (a job; a failure keeps the old view and one sentence),
+`franchise_pick_club(number)` (clears the search, keeps the scope), `franchise_search(text, scope)` (every word in the
+player's name over all clubs, `roster_ctl.norm`), `franchise_rows()` -> `{key, rows}` for `rows_key`, and
+`franchise_export(folder=None)` -> opens the folder picker or takes a typed folder; writes every player to a UTF-8 CSV with
+`free_path`/`durable.replace`, refuses folders inside a build, and never touches a save. Rows carry facts
+`{value, how}` / `{name, how}`; `sure` plain, `likely` a quiet dotted value with `Info` (`?`), `unknown` shown `-`.
+While NHL 24 runs (or Windows will not say) `warning` says the view may be old. `.teamstage.fr-mode` hides the league
+rail and Save bar only while Roster shows the Franchise view; Lines and Strategy keep them.
 
 ## The rail
 

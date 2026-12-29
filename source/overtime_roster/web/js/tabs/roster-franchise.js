@@ -88,22 +88,22 @@ function List({ s }) {
     { key: 'name', label: 'Player', width: 'minmax(130px, 2fr)', bold: true,
       sort: (r) => `${r.last} ${r.first}`.toLowerCase(),
       cell: (r) => html`<span class="fr-nm" title=${r.name}>${r.name}</span>` },
-    { key: 'club', label: 'Club', width: 'minmax(100px, 1.3fr)',
+    { key: 'club', label: draft ? 'Club now' : 'Club', width: 'minmax(100px, 1.3fr)',
       sort: (r) => (r.club.name || '').toLowerCase(),
       cell: (r) => html`<${ClubFact} fact=${r.club} field="club"/>` },
-    ...(draft ? [{ key: 'draft', label: 'Draft', width: 'minmax(115px, 1.3fr)',
+    { key: 'draft', label: 'Draft', width: 'minmax(115px, 1.3fr)',
       sort: (r) => (r.draft.how === 'unknown' ? '' : `${r.draft.year} ${r.draft.round} ${r.draft.pick}`),
-      cell: (r) => html`<${Draft} d=${r.draft}/>` }] : []),
-    { key: 'age', label: 'Age', width: '48px', align: 'r', num: true,
+      cell: (r) => html`<${Draft} d=${r.draft}/>` },
+    { key: 'age', label: 'Age', width: '54px', align: 'r', num: true,
       sort: (r) => (r.age.value == null ? -1 : r.age.value),
       cell: (r) => html`<${Fact} fact=${r.age} field="age"/>` },
-    { key: 'overall', label: 'OVR', width: '50px', align: 'r', num: true, title: 'Overall',
+    { key: 'overall', label: 'OVR', width: '58px', align: 'r', num: true, title: 'Overall',
       sort: (r) => (r.overall.value == null ? -1 : r.overall.value),
       cell: (r) => html`<${Fact} fact=${r.overall} field="overall"/>` },
-    { key: 'amount', label: 'Contract', width: '88px', align: 'r', num: true,
+    { key: 'amount', label: 'Contract', width: '98px', align: 'r', num: true,
       sort: (r) => (r.amount.value == null ? -1 : r.amount.value),
       cell: (r) => html`<${Fact} fact=${r.amount} field="amount" fmt=${usd}/>` },
-    { key: 'years', label: 'Years', width: '52px', align: 'r', num: true,
+    { key: 'years', label: 'Years', width: '56px', align: 'r', num: true,
       sort: (r) => (r.years.value == null ? -1 : r.years.value),
       cell: (r) => html`<${Fact} fact=${r.years} field="years"/>` },
   ], [draft]);
@@ -111,7 +111,8 @@ function List({ s }) {
     : s.scope === 'prospects' ? 'No prospects for this club.'
     : s.scope === 'rights' ? "Nobody's rights are held by this club." : 'Nobody plays for this club.';
   const count = `${s.count.toLocaleString('en-US')} ${s.query ? 'found in all clubs' : s.count === 1 ? 'player' : 'players'}`;
-  return html`<${Card} title=${s.query ? 'Search all clubs' : SCOPES.find(([v]) => v === s.scope)[1]} className="fr-players"
+  const title = s.query ? 'Search all clubs' : s.scope === 'club' ? 'Players' : SCOPES.find(([v]) => v === s.scope)[1];
+  return html`<${Card} title=${title} className="fr-players"
       aside=${html`<span class="fr-count">${count}</span>`}>
     <div class="fr-find">
       <${Search} s=${s}/>

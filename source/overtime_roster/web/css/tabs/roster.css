@@ -217,7 +217,7 @@
 .tab-roster .fr-table { padding: 0; }
 .tab-roster .fr-list .tbl-row { cursor: default; }
 .tab-roster .fr-nm { overflow: hidden; text-overflow: ellipsis; }
-.tab-roster .fr-how { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; }
+.tab-roster .fr-how { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
 .tab-roster .fr-val { overflow: hidden; text-overflow: ellipsis; }
 .tab-roster .fr-likely { border-bottom: 1px dotted var(--text-3); }
 .tab-roster .fr-q { display: inline-flex; flex: none; }
