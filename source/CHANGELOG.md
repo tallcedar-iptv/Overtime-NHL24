@@ -31,7 +31,10 @@ the game closes or crashes, with its usual message. A switch in Setup's Boost pe
 - **Three Suite safety fixes.** A scorebug an older Overtime wrote can be written again (**Write it again** when that is
   really what is in the game). Rolling back the US 1.60 update refuses while one of your Suite edits in it would be lost,
   and stops with a sentence if its edit list cannot be read. Saving team colours waits until unsaved Database edits of
-  `nhl_game` are saved first.
+  the game database are saved first.
+
+- Not checked in the game yet: hiding Overtime while playing, the in-game look of evened-out portraits, and Utah colours
+  in a custom roster.
 
 ## 0.1.39
 

@@ -57,6 +57,9 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 
 - Pick the game folder, the build and the roster you work on.
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
+- **Hide Overtime while you play** (on by default, in Boost performance) steps the app aside once NHL 24's window is there and
+  brings it back when the game closes.
+- **Franchise copies** lists changed `BeAGM` Franchise saves copied before Play, with **Put back**.
 - **Apply Utah update to all builds** adds the Utah Mammoth textures and colours to hilals, HajDEO and Tallcedar-native,
   with a line per build. **Restore stock Utah files** takes them out of every game folder the button changed, and the
   update stays off until you press Apply again. **Check Utah colours** says whether the colours are in your game files.
@@ -69,12 +72,13 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
   Daily Faceoff lines and AHL clubs. Each part has a switch.
 - **Roster + ratings** adds the Ratings Model, which rates NHL and AHL players from raw stats.
 - Press **Check** to see what would change. Nothing is written until you press **Apply**, then **Save**.
-  **Update & save** does all three.
+  **Update & save** does all three. After a Check, **Save this update as a file** writes an `.otroster` file and **Use an update
+  file** opens it on another folder or PC without internet; **Check for today's update** goes back to live sites.
 - **Franchise ages** moves birth dates 3 years back, because Franchise starts in 2023. Players then have their real ages
   in a new Franchise. The app goes on showing real ages, and **Back to real birth dates** takes it back.
 - **Prospects update** adds real draft prospects and keeps drafted players with the NHL club that holds them today.
   Those no club keeps go into the 2024 draft. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
-  the files to fill in.
+  the files to fill in. **Check prospects** can be cancelled and says plainly when NHL.com sends bad data.
 - A card for checking newer hilals and HajDEO builds is on the same tab.
 
 ### Roster
@@ -85,6 +89,7 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 - **New player...**, **Move / trade...** and **Release...** change who is on which club.
 - **Export to spreadsheet** and **Import spreadsheet** edit many players at once. **Check roster...** lists problems.
 - **Make Franchise-ready** (in **Check roster...**) fixes players whose overall would change in Franchise, as one Undo step.
+- **Utah colours** writes Utah's colours into this custom roster as one undoable edit; Save keeps it.
 - Press **Apply** on the card, then save with the Save bar.
 
 ### Lines
@@ -106,7 +111,8 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 
 - Installs a `.cimspkg` mod package that you already have. Overtime does not include or download one.
 - **Scan package** lists what any `.cimspkg` holds by type, such as jerseys, portraits, masks or ice. Tick what you want;
-  rosters and ratings start unticked.
+  rosters and ratings start unticked. With portraits in the package, an off-by-default **Even out player portraits** option
+  shrinks oversized portraits while leaving cut-off ones alone.
 - The steps are 1 Mod package, 2 Game, 3 Changes. Overtime backs the game files up first and can revert the install.
 - It checks file sizes and SHA-256 hashes, needs the game closed, and never runs `CIMS-Mod-Installer.exe`.
 
@@ -119,7 +125,8 @@ The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center
   folder...**, then **Check update** and **Install update**).
 - **Settings** sets the Oodle library and an optional style movie folder.
 - **Textures** shows the game's pictures by type (logos, jerseys, gear, arenas and more) and by team, or searches them by
-  name. Pick one to preview it, export it as PNG, or add a replacement picture to the mod list.
+  name. Pick one to preview it, export it as PNG, or add a replacement picture to the mod list. A picture of another shape
+  says it will be stretched to fit.
 
 ![Textures page](docs/screenshots/suite-textures.png)
 
@@ -174,7 +181,8 @@ drafts, so a new Franchise has real players to draft for four years. They play f
 and colours by itself. For hilals and HajDEO, press **Apply Utah update to all builds**: it adds 64 bundled Utah logos and
 textures and says what it did for each build. With the US 1.60 update and the Oodle DLL it also sets Utah blue in the
 game's databases and the Utah arena lights, with a backup. **Restore stock Utah files** undoes every game folder the button
-changed. Roster saves are never edited. Some menu backgrounds can still show Arizona red. On a hilals build at version
+changed. The automatic Utah update never edits a roster save; the Roster tab's **Utah colours** button can put Utah's colours
+into your custom roster as one undoable edit. Some menu backgrounds can still show Arizona red. On a hilals build at version
 01.00, Apply can replace `nhl24.exe` with a rebuilt hilals 1.0.2 file and keeps the original as
 `nhl24.exe.hilals-1.0.2.stock`. Installing a package's rosters replaces the roster databases, so press Apply again
 afterwards.
@@ -233,7 +241,8 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - NHL 24 Franchise works out each player's overall from his attributes. Overtime writes attributes that match the
   overall, but a Franchise already in progress keeps its own ratings. Start a new Franchise from the saved roster. For a
   roster saved with an older version, press **Check roster...**, then **Make Franchise-ready**.
-- Existing Franchise saves keep the colours they were created with. Roster saves are never edited for Utah.
+- Existing Franchise saves keep the colours they were created with. The automatic Utah update never edits a roster save; use
+  the Roster tab's **Utah colours** button on a custom roster if it still shows Arizona red.
 - The Utah colours need the US 1.60 update and the Oodle DLL. Some menu backgrounds still show Arizona red.
 - Roster updates change the custom roster save only. Load it under **Customize Rosters**.
 - Contracts are only filled in, with an estimate, for players who have none. Injuries and player photos are not edited.
@@ -245,6 +254,18 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 
 - **Hide Overtime while you play:** the app steps aside while NHL 24 is open and comes back when it closes, with a
   switch in Setup.
+- **Franchise copies:** changed Franchise saves are copied before Play (newest 10 kept) and can be put back from Setup.
+- **Update files on Patch:** save a checked roster update as an `.otroster` file and use it on another roster, folder or PC
+  without internet.
+- **Prospects and roster fixes:** no doubled twins or prospects whose birthday differs, a Cancel button and plain NHL.com
+  messages on the prospects check, stock prospect ratings never lowered, and no false "every prospect is in the roster" message.
+- **Utah colours in a custom roster:** one undoable **Utah colours** edit on the Roster tab.
+- **Mods and Suite leftovers:** Restore stock no longer asks a wrong question after a damaged undo list; Mods keeps pictures
+  a package writes over and its database art on all-ticked installs, with an optional **Even out player portraits** framing;
+  replacement pictures of another shape warn that they will be stretched.
+
+Not checked in the game yet: hiding Overtime while playing, the in-game look of evened-out portraits, and Utah colours in a
+custom roster.
 
 ## What's new in 0.1.39
 

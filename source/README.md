@@ -45,7 +45,9 @@ Patch has two modes: **Roster update** and **Roster + ratings**. Roster + rating
 and rates every NHL and AHL player in the open roster when you press Check. NHL players use MoneyPuck.com public
 `seasonSummary` CSVs, NHL Edge and NHL.com club stats. AHL players use the AHL hockeytech feed. ECHL, European, junior,
 legacy and free-agent players are left unchanged and counted separately. Nothing is fetched at startup and nothing
-applies by itself.
+applies by itself. Check can be cancelled, says plainly when NHL.com sends bad data, and an update can be saved as an
+`.otroster` file for use on another roster or PC without internet. The prospects update is on the same tab and keeps
+existing stock prospect overalls from dropping.
 
 There is no third mode and no ratings file picker. `ratings.json` is calibration-only data: the app never reads, imports
 or ships it. Offline validation runs in tests when `OT24_CI_SNAPSHOT` and `OT24_CI_RAW_DIR` name an external snapshot,
@@ -56,10 +58,13 @@ user, raw data not redistributed).
 
 The **Mods** tab installs your own Centre Ice `.cimspkg` package through Overtime's own engine and backup
 (`backups\mods`). None is bundled. It needs a US 01.00 base plus the US 1.60 update, the game closed and enough free
-space, and it never runs `CIMS-Mod-Installer.exe`.
+space, and it never runs `CIMS-Mod-Installer.exe`. An all-ticked install still restores originals the package writes over
+and offers an optional **Even out player portraits** framing for oversized uncut portraits.
 
 The **Suite tab** (Ctrl+7) reimplements the Centre Ice Modding Suite formats for your own game folder: textures,
-scorebug, Center Ice logos, roster databases, a mod list and a `.cimspkg` builder, plus the US 1.60 update helper.
+scorebug, Center Ice logos, roster databases, a mod list and a `.cimspkg` builder, plus the US 1.60 update helper. A
+replacement picture of another shape warns before it is added, and putting Utah colours into the open roster is one
+undoable edit on the Roster tab.
 Credit: **Centre Ice Mods** for the formats. No Centre Ice code, binaries, game files or package payloads are included.
 The two scorebug style movies and the Ruffle previewer are credited in `..\NOTICE.md`.
 
