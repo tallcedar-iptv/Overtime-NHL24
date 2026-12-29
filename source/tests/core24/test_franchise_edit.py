@@ -245,6 +245,47 @@ def test_pack_edits_writes_own_save_of_new_slot_keeping_json_layout(tmp_path, so
     assert copy.players[0].contract_years == franchise.Fact(5, 'likely')
 
 
+@pytest.mark.parametrize('current_id', [0, 1, 14])
+def test_a_save_made_after_loading_is_an_own_save_and_can_be_copied(tmp_path, current_id):
+    """NHL 24 writes the slot it loaded from as CurrentSaveId, no longer -1, when a loaded Franchise is saved."""
+    folder = tf.build_save(tmp_path / 'src', slot='BeAGM0', metadata=tf.make_metadata(current_save_id=current_id),
+                           file_info=tf.make_file_info(False))
+    info = franchise.save_info(folder)
+    assert (info['slot'], info['is_backup'], info['backup_of']) == ('BeAGM0', False, None)
+    index, data, _report = franchise.pack_edits(franchise.open_folder(folder), [edited_args()], 'BeAGM4')
+    meta = next(e.payload for e in codec.parse(index, data) if e.name == '__SaveLoadMetaData')
+    assert b'"CurrentSaveId":-1' in meta
+
+
+def loose_layout(folder, gap=0, tail=0, pieces=1):
+    """Lay the same files out as NHL 24 does when it saves over a save: a gap, old bytes at the end, a file in pieces."""
+    entries = codec.parse((folder / 'INDEX').read_bytes(), (folder / 'DATA').read_bytes())
+    index, data = bytearray(), bytearray()
+    for e in entries:
+        blob = struct.pack('<I', len(e.payload)) + e.extra + e.stamp + e.payload
+        cut = [0, len(blob)] if pieces == 1 or not e.name.startswith('BeAGM') else [0, 40, len(blob)]
+        index += e.name.encode('ascii').ljust(codec.NAME_LEN, b'\0') + struct.pack('<QQ', len(cut) - 1, len(blob))
+        for a, b in zip(cut, cut[1:]):
+            data += b'\xee' * gap
+            index += struct.pack('<QQ', len(data), len(data) + b - a) + e.unset
+            data += blob[a:b]
+    (folder / 'INDEX').write_bytes(bytes(index))
+    (folder / 'DATA').write_bytes(bytes(data) + b'\xee' * tail)
+
+
+@pytest.mark.parametrize('layout', [{'gap': 1}, {'tail': 565}, {'pieces': 2}, {'gap': 1, 'tail': 565, 'pieces': 2}])
+def test_a_save_with_gaps_or_a_file_in_pieces_can_be_copied(tmp_path, layout):
+    folder, tidy = make_fr(tmp_path)
+    loose_layout(folder, **layout)
+    before = (folder / 'INDEX').read_bytes(), (folder / 'DATA').read_bytes()
+    assert before != tidy.raw
+    fr = franchise.open_folder(folder)
+    index, data, _report = franchise.pack_edits(fr, [edited_args()])
+    # The copy is what the same save without gaps gives, and nothing else is lost or added.
+    assert (index, data) == franchise.pack_edits(tidy, [edited_args()])[:2]
+    assert ((folder / 'INDEX').read_bytes(), (folder / 'DATA').read_bytes()) == before
+
+
 def make_source(root, slot='BeAGM0'):
     src = root / 'staged'
     (src / 'sce_sys').mkdir(parents=True)

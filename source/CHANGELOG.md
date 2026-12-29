@@ -15,6 +15,16 @@
   Changes wait in a list with **Undo** until you press **Save as a copy...**, which writes them into a new
   Franchise save in a free place and says "This is new. Your own Franchise stays as it is." Your own Franchise
   is never changed. Whether NHL 24 lists or opens the new save is not proven yet.
+- **Backups stay backups.** Your own saves come first in the list, then the game's automatic backups. A copy never goes
+  into the places NHL 24 uses for its backups, and is refused if you played the Franchise after opening it.
+
+### Mods, Suite and Tuner
+- **Utah only when you ask.** Utah's textures and colours are written only when you press **Apply Utah update to all builds**.
+- **The Mods tab starts empty.** It no longer fills in a package from another Overtime folder or one that is gone.
+- **Prime power play.** The label and time are drawn again when the power play shows without a turn, such as after a goal.
+  This is not proven in the game yet.
+- **More Tuner settings.** The Tuner reads about 670 more settings of the game, including **Computer's effort when guarding
+  you**, which is now part of The Ice House's preset. Settings you changed before stay where they are.
 
 ## 0.1.40
 

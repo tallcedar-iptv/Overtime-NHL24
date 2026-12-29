@@ -456,7 +456,7 @@ It is separate from the roster engine above and returns dataclasses, not JSON-re
 | Function / method | Returns |
 |---|---|
 | `open_folder(folder)` | `Franchise`: `slot`, `season_date` (a `date` from `__SaveLoadMetaData`'s `SeasonYear`), `clubs` (128 `Club`), `players`, `packed`, `roles` |
-| `save_info(folder)` | `{slot, is_backup, backup_of, club}` without reading players: `is_backup` and `backup_of` come from the save's own `__SaveLoadMetaData` (`IsBackup`, `CurrentSaveId`), never from the slot number; `backup_of` is the zero-based `CurrentSaveId` of a backup or `None`; the outer frame is decoded to prove the save is readable |
+| `save_info(folder)` | `{slot, is_backup, backup_of, club}` without reading players: `is_backup` and `backup_of` come from the save's own `__SaveLoadMetaData` (`IsBackup`, `CurrentSaveId`), never from the slot number; `backup_of` is the zero-based `CurrentSaveId` of a backup or `None` (an own save has -1 when new and the slot it was loaded from after that, which is not checked); the outer frame is decoded to prove the save is readable |
 | `Franchise.pack()` | `(INDEX, DATA)`: the save put together again. Unchanged frames reuse their original bytes; changed frames are re-encoded |
 | `unpack(data, index)` | `Packed`: INDEX entries, outer `Frame`, inner `Frame` list with `decoded` bytes that may be changed before `pack` |
 | `pack(packed)` | `(INDEX, DATA)` from a `Packed` |
@@ -493,7 +493,8 @@ and rights club (`base + 336`, signed byte: club number 1..32 minus one, or -1 f
 validates one complete edit and returns `{index, name, old, new}`; it refuses a player whose record is not fully
 understood (no sure id, contract/rights bytes that do not match the read player, rights byte outside -1..31), a bad
 amount or years, or a rights club outside 1..32, each with one plain sentence. `pack_edits(fr, edits, slot=None)` takes complete
-edits (`[{index, years, amount, rights}]`), first proves `fr.pack()` equals `fr.raw` byte for byte, writes only the
+edits (`[{index, years, amount, rights}]`), first proves that every file in `fr.pack()` equals the one in `fr.raw` byte for byte (NHL 24 can leave gaps, old
+bytes at the end or a file in two pieces when it saves over a save; the copy is written without them), writes only the
 changed bytes on a copy of the record frame, writes the copy as an own save of `slot` (or the source slot when None):
 the BeAGM INDEX entry is renamed, `__SaveLoadFileInfo` and `__SaveLoadMetaData` say `"IsBackup":false` and
 `"CurrentSaveId":-1` in the JSON layout they already had, reuses untouched 64-KiB blocks, re-encodes touched blocks

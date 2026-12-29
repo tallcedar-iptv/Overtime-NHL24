@@ -229,6 +229,21 @@ def test_a_description_does_not_hide_the_code_name():
     assert (b.key, b.code, b.path) == ('gPuckFrames', '', '')
 
 
+def test_a_newly_read_setting_never_takes_the_number_of_an_older_one():
+    """Saved changes and tuning files hold the numbered name, so settings 0.1.40 could read keep the number they had."""
+    p = Program()
+    p.add('gSame', T.INT, 8, 0, 50)
+    p.add_int_movabs('gSame', 30, 1, 50)
+    p.add_far_metadata('gSame', T.INT, 31, 0, 50)
+    p.add('gSame', T.INT, 20, 0, 50)
+    p.add_float_dword('gLater', 3.0, 9.0)
+    p.add('gLater', T.FLOAT, 5.0, 0.0, 9.0)
+    c = T.scan(p.build())
+    assert {s.key: s.value for s in c.settings} == {'gSame': 8, 'gSame #2': 20, 'gSame #3': 30, 'gSame #4': 31,
+                                                    'gLater': 5.0, 'gLater #2': 3.0}
+    assert [s.value for s in c.settings] == [8, 30, 31, 20, 3.0, 5.0]         # the list keeps the game's order
+
+
 def test_a_label_kept_in_a_register_from_far_before_keeps_the_code_name():
     p = Program()
     p.add_carried_label('gGuardingActionEffort', T.FLOAT, 0.5, 0.0, 1.0, about='Effort', path='AI/Checking/CPU/Guarding')

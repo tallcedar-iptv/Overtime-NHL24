@@ -625,6 +625,8 @@ The Suite's Tuner page changes gameplay settings of the player's own game. It ne
   and set somewhere else (1,170), whole numbers carried in a shared register (588), defaults outside the range the record itself
   holds (562), a negative whole number stored with its smallest in one 64-bit immediate (69), smallest equal to largest (12),
   yes/no not written by a one-byte store (6), and one other form.
+  A name the game uses more than once gets ` #2`, ` #3`...: first the settings 0.1.40 could read, then the ones read since, so a
+  saved change or tuning file never moves to another setting.
 - **Rows** are asked for with `suite_tuner_list({text, group, changed, offset})`: at most `PAGE` at a time. Names are the game's; the groups
   are found from words in the names (`tuner.GROUPS`). `tuner_words.NAMES` gives a plain name, other words and what is known to the settings
   somebody tried or the game itself describes (group `known`, always first); the page must not claim more of the others. The
