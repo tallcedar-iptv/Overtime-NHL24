@@ -686,7 +686,7 @@ def test_offline(roster, web):
 def test_saved_copies_are_used_offline(roster, web, monkeypatch):
     roster.preview_update()
     real = sources.time.time
-    monkeypatch.setattr(sources.Web.__init__, '__defaults__', (True, lambda: real() + 3600))
+    monkeypatch.setattr(sources.Web.__init__, '__defaults__', (True, lambda: real() + 3600, None))
     web.broken[''] = OFFLINE
     u = roster.preview_update()
     assert all(s['saved'] and 'saved copy' in s['problem'] and s['as_of'] for s in u['sources'])
