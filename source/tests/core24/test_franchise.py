@@ -416,16 +416,23 @@ def test_a_future_birth_date_gives_unknown_age(tmp_path):
 
 
 def test_a_drafted_player_with_an_invalid_draft_year_keeps_round_pick_and_club(tmp_path):
-    players = [dict(PLAYERS[0], draft_year=255)]
     db = make_db({'ZZZZ': (4, 2, [struct.pack('<I', 7)], [('vfEq', 3, 0, 8), ('othr', 3, 8, 8)], 16, True),
                   'CLUB': make_club_table(), 'ROWS': make_roster_table([(0, 3)])})
-    fr = franchise.open_folder(build_save(tmp_path / 'save', db=db,
+    for draft_year in (0, 255):
+        players = [dict(PLAYERS[0], draft_year=draft_year)]
+        fr = franchise.open_folder(build_save(tmp_path / f'year{draft_year}', db=db,
+                                              record_stream=make_record_stream(players)))
+        p = fr.players[0]
+        assert p.draft_year == franchise.Fact(None, 'unknown')
+        assert p.draft_round == franchise.Fact(1, 'sure')
+        assert p.draft_pick == franchise.Fact(5, 'sure')
+        assert p.draft_club.value is fr.clubs[3]
+    # Round set with pick zero is not a drafted record: all draft facts stay unknown.
+    players = [dict(PLAYERS[0], pick=0, round=1)]
+    fr = franchise.open_folder(build_save(tmp_path / 'nopick', db=db,
                                           record_stream=make_record_stream(players)))
     p = fr.players[0]
-    assert p.draft_year == franchise.Fact(None, 'unknown')
-    assert p.draft_round == franchise.Fact(1, 'sure')
-    assert p.draft_pick == franchise.Fact(5, 'sure')
-    assert p.draft_club.value is fr.clubs[3]
+    assert p.draft_year == p.draft_round == p.draft_pick == p.draft_club == franchise.Fact(None, 'unknown')
 
 
 def test_round_trip_keeps_every_byte(tmp_path):
@@ -636,6 +643,7 @@ def test_decode_block_rejects_bad_blocks_and_uses_dictionary():
         (b'\x20', 'literal run exceeds block'),
         (b'\x00\x01', 'truncated match offset'),
         (b'\x00\x00\x00', 'invalid match offset'),
+        (b'\x00\x05\x00', 'invalid match offset'),
     ]
     for block, message in cases:
         with pytest.raises(franchise._Lz4Error, match=message):
@@ -652,6 +660,8 @@ def test_decode_frame_rejects_bad_headers_and_blocks():
         franchise._decode_frame(LZ4_MAGIC + b'\x62\x40\x00')
     with pytest.raises(franchise._Lz4Error, match='invalid block descriptor'):
         franchise._decode_frame(LZ4_MAGIC + b'\x60\x00\x00')
+    with pytest.raises(franchise._Lz4Error, match='invalid block descriptor'):
+        franchise._decode_frame(LZ4_MAGIC + b'\x60\x41\x00')
     with pytest.raises(franchise._Lz4Error, match='truncated content size'):
         franchise._decode_frame(LZ4_MAGIC + b'\x68\x40\x00')
     with pytest.raises(franchise._Lz4Error, match='truncated dictionary id'):
@@ -662,6 +672,10 @@ def test_decode_frame_rejects_bad_headers_and_blocks():
         franchise._decode_frame(lz4_header(0x60, 0x40))
     with pytest.raises(franchise._Lz4Error, match='invalid or truncated block'):
         franchise._decode_frame(lz4_header(0x60, 0x40) + struct.pack('<I', 1))
+    with pytest.raises(franchise._Lz4Error, match='invalid or truncated block'):
+        franchise._decode_frame(lz4_header(0x60, 0x40) + struct.pack('<I', 0x80000000))
+    with pytest.raises(franchise._Lz4Error, match='invalid or truncated block'):
+        franchise._decode_frame(lz4_header(0x60, 0x40) + struct.pack('<I', 65537))
     with pytest.raises(franchise._Lz4Error, match='truncated block checksum'):
         franchise._decode_frame(lz4_header(0x70, 0x40) + struct.pack('<I', 3 | 0x80000000) + b'abc')
     with pytest.raises(franchise._Lz4Error, match='invalid block checksum'):
@@ -693,6 +707,13 @@ def test_decode_frame_reads_compressed_and_optional_fields():
     frame = lz4_header(0x61, 0x40, dict_id) + struct.pack('<I', 3 | 0x80000000) + b'abc' + bytes(4)
     decoded = franchise._decode_frame(frame)
     assert decoded.decoded == b'abc' and decoded.header_extra == dict_id
+    # A dependent frame passes the previous output as the second block's dictionary.
+    first = b'\x30abc'
+    second = b'\x00\x01\x00'
+    frame = (lz4_header(0x40, 0x40) + struct.pack('<I', len(first)) + first +
+             struct.pack('<I', len(second)) + second + bytes(4))
+    decoded = franchise._decode_frame(frame)
+    assert decoded.decoded == b'abc' + b'c' * 4 and not decoded.block_independent
     # Block checksum and content checksum valid paths.
     frame = lz4_stored_frame(b'abc', flg=0x74, block_checksum=True, content_checksum=True)
     decoded = franchise._decode_frame(frame)
@@ -761,11 +782,17 @@ def test_unpack_and_pack_reject_damaged_containers(monkeypatch, tmp_path):
     assert_one_sentence(err.value)
     folder = build_save(tmp_path / 'save')
     index, data = (folder / 'INDEX').read_bytes(), (folder / 'DATA').read_bytes()
-    packed = franchise.unpack(data, index)
-    packed.inner[0].offset = len(packed.outer.original) + 1
-    with pytest.raises(franchise.FranchiseError) as err:
-        franchise.pack(packed)
-    assert_one_sentence(err.value)
+    for damage in ('offset_after_end', 'overlap', 'end_after_end'):
+        packed = franchise.unpack(data, index)
+        if damage == 'offset_after_end':
+            packed.inner[0].offset = len(packed.outer.original) + 1
+        elif damage == 'overlap':
+            packed.inner[1].offset = packed.inner[0].offset
+        else:
+            packed.inner[0].end = len(packed.outer.original) + 1
+        with pytest.raises(franchise.FranchiseError) as err:
+            franchise.pack(packed)
+        assert_one_sentence(err.value)
     # Unexpected encoder failure is wrapped in one sentence.
     packed = franchise.unpack(data, index)
     rec = next(f for f in packed.inner if b'Alpha' in f.decoded)
@@ -817,21 +844,28 @@ def test_helper_validation_errors():
         franchise._clubs(empty_club, table)
     assert_one_sentence(err.value)
     club_fields = make_club_table()[3]
-    with pytest.raises(franchise.FranchiseError) as err:
-        franchise._clubs(b'', types.SimpleNamespace(fields=club_fields, row_size=499, count=128))
-    assert_one_sentence(err.value)
+    for row_size, count in ((499, 128), (500, 127)):
+        with pytest.raises(franchise.FranchiseError) as err:
+            franchise._clubs(b'', types.SimpleNamespace(fields=club_fields, row_size=row_size, count=count))
+        assert_one_sentence(err.value)
     with pytest.raises(franchise.FranchiseError) as err:
         franchise._roster_rows(empty_club, table, {}, 1)
     assert_one_sentence(err.value)
     roster_fields = make_roster_table([(0, 0)])[3]
-    with pytest.raises(franchise.FranchiseError) as err:
-        franchise._roster_rows(b'', types.SimpleNamespace(fields=roster_fields, row_size=19, count=1), {}, 1)
-    assert_one_sentence(err.value)
-    stream = bytearray(make_record_stream(PLAYERS[:1]))
-    stream[8 + 0x28:8 + 0x41] = bytes(25)
-    with pytest.raises(franchise.FranchiseError) as err:
-        franchise._build_player(bytes(stream), 8, 0, datetime.date(2024, 1, 15), {}, {})
-    assert_one_sentence(err.value)
+    for row_size, count in ((19, 1), (20, 0)):
+        with pytest.raises(franchise.FranchiseError) as err:
+            franchise._roster_rows(b'', types.SimpleNamespace(fields=roster_fields, row_size=row_size, count=count), {}, 1)
+        assert_one_sentence(err.value)
+    for blank in (0x28, 0x41):
+        stream = bytearray(make_record_stream(PLAYERS[:1]))
+        stream[8 + blank:8 + blank + 25] = bytes(25)
+        with pytest.raises(franchise.FranchiseError) as err:
+            franchise._build_player(bytes(stream), 8, 0, datetime.date(2024, 1, 15), {}, {})
+        assert_one_sentence(err.value)
+    # rights code in 0..31 but the club map has no such code -> unknown, not a crash.
+    stream = make_record_stream(PLAYERS[:1])
+    player = franchise._build_player(stream, 8, 0, datetime.date(2024, 1, 15), {}, {})
+    assert player.rights == franchise.Fact(None, 'unknown')
 
 
 def _club_table_with(vf_eq=None, delete_row=None):
