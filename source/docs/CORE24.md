@@ -47,6 +47,7 @@ system said (`'URLError: ...'`, or `''`), for the log.
 | | `write` | Writing or verifying failed. The slot is as it was. `e.backup` is the backup made, or `None` |
 | `GameRunningError` (a `SaveError`) | `game_running` | `nhl24.exe` is running |
 | `SyncError` | `network`, `format`, `preview` | No download and no saved copy; a site that changed; `apply_update` without a preview |
+| `Cancelled` | `cancelled` | The player cancelled a check that was downloading pages (`Web`/`each` and `prospect_rights.gather` stop) |
 
 ## Module functions
 

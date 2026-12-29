@@ -9,9 +9,11 @@ own ratings by public rankings (prospect_board.py), and the rights option (on by
 players with their NHL club; they only change what the next Check plans.
 """
 import os
+import threading
 
 import nhl24_core as core
 from nhl24_core import prospect_board, prospect_data, prospect_rights, prospect_update, timeshift
+from nhl24_core.errors import Cancelled as CoreCancelled
 
 from . import update_file
 from .registry import Part
@@ -52,7 +54,8 @@ class ProspectUpdateCtl(Part):
              'prospectupdate_apply': 'apply', 'prospectupdate_undo': 'undo',
              'prospectupdate_csv': 'set_csv_folder', 'prospectupdate_templates': 'save_templates',
              'prospectupdate_board': 'set_board',
-             'prospectupdate_save_file': 'save_file', 'prospectupdate_use_file': 'use_file'}
+             'prospectupdate_save_file': 'save_file', 'prospectupdate_use_file': 'use_file',
+             'prospectupdate_cancel': 'cancel'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -64,6 +67,7 @@ class ProspectUpdateCtl(Part):
         self.pages = {}                 # page records its last Check used
         self.from_file = ''             # date of the update file its last Check read, or ''
         self._stop_never = object()
+        self._stop = threading.Event()
 
     def _prefs(self):
         return self.ctl.prefs.get('prospectupdate') or {}
@@ -207,17 +211,25 @@ class ProspectUpdateCtl(Part):
 
         def work():
             live, lost = None, ''
+            if self._stop.is_set():
+                return {'cancelled': True}
             if file_gap:
                 lost = "The file has no prospects' rights part, so the bundled prospects list is used."
             else:
                 try:
                     if has_file:
                         live = prospect_rights.gather(prospect_rights.target_year(), refresh=False,
-                                                      cache=active['folder'], used=pages)
+                                                      cache=active['folder'], used=pages,
+                                                      cancelled=self._stop.is_set)
                     else:
-                        live = prospect_rights.gather(prospect_rights.target_year(), used=pages)
+                        live = prospect_rights.gather(prospect_rights.target_year(), used=pages,
+                                                      cancelled=self._stop.is_set)
+                except CoreCancelled:
+                    return {'cancelled': True}
                 except core.SyncError as e:         # the bundled list alone still works
                     lost = str(e)
+            if self._stop.is_set():
+                return {'cancelled': True}
             with c.lock:
                 # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
                 plan = timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None,
@@ -238,6 +250,10 @@ class ProspectUpdateCtl(Part):
 
         def done(plan):
             self.running = ''
+            if plan.get('cancelled'):
+                c.say('Cancelled. Nothing was changed.')
+                self._push()
+                return
             self.plan = plan
             self.plan_state = self._state()
             self.applied = None
@@ -259,11 +275,17 @@ class ProspectUpdateCtl(Part):
             lines = str(message).split('\n')
             c.say(f'{lines[0]} {lines[1]} The card lists the rest.' if len(lines) > 2 else ' '.join(lines), 'bad')
 
+        self._stop.clear()
         try:
             c.job('Checking the prospects...', work, done, failed, expected=(core.CoreError, ValueError))
         except BaseException:
             self.running = ''
             raise
+        return None
+
+    def cancel(self):
+        if self.running == 'check':
+            self._stop.set()
         return None
 
     def _ready(self):
@@ -393,9 +415,11 @@ class ProspectUpdateCtl(Part):
                 'csv_folder': self.csv_folder(), 'board': self.board(),
                 'file': {'date': self.from_file, 'when': update_file.date_text(self.from_file)} if self.from_file else None,
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,
+                'all_in': bool(plan and counts.get('same', 0) > 0 and not any(counts.get(k, 0) for k in ('add', 'update', 'skip'))),
                 'counts': counts, 'changes': changes, 'skipped': skipped,
                 'classes': (plan or {}).get('classes') or [],
                 'can': {'check': bool(enabled and roster_open and not busy),
                         'apply': bool(enabled and plan and self._chosen_count() and not busy),
-                        'undo': bool(applied and not busy)},
+                        'undo': bool(applied and not busy),
+                        'cancel': bool(running == 'check' and busy)},
                 'meta': meta}

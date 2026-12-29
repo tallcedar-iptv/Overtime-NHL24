@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 from . import slots
-from .errors import SyncError
+from .errors import Cancelled, SyncError
 
 USER_AGENT = 'overtime-nhl24'
 CACHE_VERSION = 2       # raise it when a parse_* function returns another shape: older pages are then read again
@@ -50,6 +50,12 @@ AHL_NAMES = {'Hamilton': 'Bridgeport', 'Wilkes-Barre/Scranton': 'Wilkes-Barre'}
 OUT = ('ir', 'out', 'ltir', 'suspended')       # Daily Faceoff's words for a player who does not play
 
 _cache_dir = None
+_CANCEL = threading.local()
+
+
+def _cancelled():
+    cb = getattr(_CANCEL, 'fn', None)
+    return bool(cb and cb())
 
 
 def use_cache_dir(folder):
@@ -81,6 +87,8 @@ class _SameHosts(urllib.request.HTTPRedirectHandler):
 def _read(response):
     end, parts, size = time.monotonic() + WHOLE, [], 0
     while part := response.read1(1 << 16):
+        if _cancelled():
+            raise Cancelled('Cancelled.')
         size += len(part)
         if time.monotonic() > end or size > BIGGEST:
             raise TimeoutError('the page took too long')
@@ -90,6 +98,8 @@ def _read(response):
 
 def _get(url):
     """The bytes of a page (the one place that uses the network; tests replace it)."""
+    if _cancelled():
+        raise Cancelled('Cancelled.')
     try:
         import certifi
         context = ssl.create_default_context(cafile=certifi.where())
@@ -98,6 +108,8 @@ def _get(url):
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), _SameHosts())
     request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
     for attempt in range(TRIES):
+        if _cancelled():
+            raise Cancelled('Cancelled.')
         try:
             with opener.open(request, timeout=TIMEOUT) as r:
                 return _read(r)
@@ -108,6 +120,8 @@ def _get(url):
                 pause = min(20.0, float(e.headers.get('Retry-After')))
             except (TypeError, ValueError):
                 pause = 1.5 * 2 ** attempt
+            if _cancelled():
+                raise Cancelled('Cancelled.')
             time.sleep(pause)
 
 
@@ -124,6 +138,7 @@ class Web:
         self.folder = os.path.abspath(folder) if folder else None
         self.used = {}              # (url, tag) -> the cache record this check read
         self._lock = threading.Lock()
+        self.cancelled = None
         self._reset()
 
     def _reset(self):
@@ -159,6 +174,8 @@ class Web:
 
     def read(self, url, parse, tag='', fresh=FRESH):
         """parse(bytes) of a page, from the cache while it is fresh (`fresh` seconds). Raises FormatError or OSError."""
+        if self.cancelled and self.cancelled():
+            raise Cancelled('Cancelled.')
         kept, now = self._kept(url, tag), self.clock()
         if kept and (not self.refresh or now - kept[0] < fresh):
             return self._serve(url, tag, *kept)
@@ -166,8 +183,16 @@ class Web:
             raise NoCopy('there is no saved copy')
         try:
             try:
-                body = parse(_get(url))
-            except (KeyError, TypeError, IndexError, AttributeError, UnicodeDecodeError, json.JSONDecodeError) as e:
+                old_cancel, _CANCEL.fn = getattr(_CANCEL, 'fn', None), self.cancelled
+                try:
+                    body = parse(_get(url))
+                finally:
+                    _CANCEL.fn = old_cancel
+            except Cancelled:
+                raise
+            except FormatError:
+                raise
+            except (KeyError, TypeError, IndexError, AttributeError, UnicodeDecodeError, ValueError, OverflowError) as e:
                 raise FormatError(f'{url.split("/")[2]} changed the page this reads ({type(e).__name__})') from e
         except (OSError, FormatError) as e:
             if not kept:
@@ -190,20 +215,35 @@ class Web:
             self.oldest = at if self.oldest is None else min(self.oldest, at)
         return body
 
-    def each(self, jobs, step):
+    def each(self, jobs, step, cancelled=None):
         """{key: value or the exception} of {key: function}, several at once; step() in this thread after each."""
+        is_cancelled = cancelled or self.cancelled or (lambda: False)
         out = {}
         pool = concurrent.futures.ThreadPoolExecutor(WORKERS, thread_name_prefix='update')
+        waiting = {}
         try:
-            waiting = {pool.submit(fn): key for key, fn in jobs.items()}
-            for f in concurrent.futures.as_completed(waiting):
-                e = f.exception()
-                if e is not None and not isinstance(e, (OSError, FormatError)):
-                    raise e
-                out[waiting[f]] = e if e is not None else f.result()
-                step()
+            for key, fn in jobs.items():
+                if is_cancelled():
+                    raise Cancelled('Cancelled.')
+                waiting[pool.submit(fn)] = key
+            while waiting:
+                if is_cancelled():
+                    raise Cancelled('Cancelled.')
+                done, _ = concurrent.futures.wait(waiting, timeout=0.1,
+                                                 return_when=concurrent.futures.FIRST_COMPLETED)
+                for f in done:
+                    key = waiting.pop(f)
+                    e = f.exception()
+                    if isinstance(e, Cancelled):
+                        raise e
+                    if e is not None and not isinstance(e, (OSError, FormatError)):
+                        raise e
+                    out[key] = e if e is not None else f.result()
+                    step()
         finally:
-            pool.shutdown(wait=True, cancel_futures=True)
+            for f in waiting:
+                f.cancel()
+            pool.shutdown(wait=False, cancel_futures=True)
         return out
 
 

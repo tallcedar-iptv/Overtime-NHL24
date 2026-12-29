@@ -287,6 +287,26 @@ A moved roster stores earlier birth dates, and the app shows and takes real ones
 date, or takes one, goes through the part: `ctl.parts['ages'].calendar()` (`Calendar.real`, `.stored`, `.span`),
 `.births()`, `.player(Player)`. The calendar is measured once for each state of the open roster.
 
+## Prospects update (Patch)
+
+`ProspectUpdateCtl` (`prospectupdate_ctl.py`, slice `prospectupdate`): calls `prospectupdate_toggle`, `prospectupdate_check`,
+`prospectupdate_apply`, `prospectupdate_undo`, `prospectupdate_cancel`, `prospectupdate_csv`, `prospectupdate_templates`,
+`prospectupdate_board`, `prospectupdate_save_file`, `prospectupdate_use_file`. Check passes its cancel event through
+`prospect_rights.gather(..., cancelled=)` to `sources.Web`/`Web.each`, so Cancel returns at once with `Cancelled. Nothing was
+changed.` and the view exposes `can.cancel`. Malformed page values become `sources.FormatError` (plain message); bad CSV rows
+stay on the card. `update.Matcher` matches a prospect made younger for his draft class by full name within `DATED` years even
+when the listed birthday differs in day/month, and `Run` marks twins across the NHL and AHL lists together. The prospects
+update never lowers an existing stock prospect's overall; its plan and edits keep the higher value. The view's `all_in` is
+true only when `same > 0` and `add`, `update` and `skip` are all 0, so the card does not say every prospect is in the roster
+when some were skipped.
+
+## Utah colours in the roster (Roster)
+
+`RosterCtl` (`roster_ctl.py`) adds call `roster_utah_colours` (Roster tab **Utah colours** button): `utah_colours.apply_to_roster(roster)`
+writes the bundled savedata colour edits into the open roster's database with `plan_db` as one undoable edit (`Roster._edit`),
+reports how many values changed, and leaves saving to the player. Nothing calls `utah_colours.apply_to_saves()` or this edit
+automatically; the Setup automatic colour step still never touches roster saves.
+
 ## Jerseys in the roster (Suite, Jerseys)
 
 `JerseysCtl` (`jerseys_ctl.py`): slice `suite_jersey_match` (`roster`, `busy`, `problem`), call `suite_jerseys_match`. A save carries its own

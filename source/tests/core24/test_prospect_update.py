@@ -92,3 +92,19 @@ def test_preview_and_apply_roundtrip_real_slot(real_slot, savedata):
         assert r._world.bio(w, 'dbBW') == 0
         # Every created prospect must have a visible team row (team-0 key-only rows are dropped from BeAGM/roster).
         assert r._world.club(w) > 0 and r._world.club_row(w) is not None
+
+
+def test_the_prospects_update_never_lowers_a_stock_prospect(real_slot, savedata):
+    import os
+    import shutil
+    from nhl24_core import open_slot
+    dst = savedata / os.path.basename(real_slot)
+    shutil.copytree(real_slot, dst)
+    r = open_slot(str(savedata), dst.name)
+    w = r._world
+    plan = pu.preview(w)
+    before = {c['id']: w.overall(c['id']) for c in plan['changes']
+              if c['action'] == 'update' and c.get('id') is not None and 'result' in c}
+    pu.apply(w, plan)
+    lowered = [(w.name(i), was, w.overall(i)) for i, was in before.items() if w.overall(i) < was]
+    assert not lowered, lowered

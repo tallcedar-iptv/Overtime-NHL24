@@ -68,3 +68,13 @@ def test_the_whole_name_wins_over_a_first_letter():
 def test_one_man():
     assert update.one_man(('Jean-Luc', 'Foudy'), ('Jean', 'Foudy')) == 2
     assert update.one_man(('Jack', 'Hughes'), ('Luke', 'Hughes')) == 0
+
+
+def test_a_prospect_added_on_another_calendar_is_found_when_the_list_has_another_birthday():
+    from test_prospect_rights import HAGE, _hage_row, _world
+    w = _world(0)
+    _hage_row(w, 0, 3)                          # Michael Hage as the prospects update wrote him, 3 years younger
+    m = update.Matcher(w)
+    assert 50 in m.dated
+    real = _real('Michael', 'Hage', '2006-05-20')      # the AHL list has another day and month
+    assert m.all([(real, 40)]) == {0: 50}

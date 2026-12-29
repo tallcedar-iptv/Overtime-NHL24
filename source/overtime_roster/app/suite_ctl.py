@@ -280,7 +280,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         self.texture_scan = dict(_EMPTY_SCAN, skipped=_skipped_zero())
         self.picked = None
         self._pick_waits = False        # picked while the last preview is still being made: shown next
-        self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': ''}
+        self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': '', 'warning': '', 'w': 0, 'h': 0}
         self.layer = None
         self.exported = ''
         self._init_jerseys()
@@ -1790,12 +1790,21 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         ext = os.path.splitext(path)[1].lstrip('.').upper()
         return suite_image._unsupported_ext(ext) if ext in ('JPG', 'JPEG', 'GIF', 'PSD') else ''
 
+    @staticmethod
+    def _shape_warning(width, height, picked):
+        if width and height and picked and picked.get('w') and picked.get('h') \
+                and (int(width), int(height)) != (int(picked['w']), int(picked['h'])):
+            return (f"The picture is {width}x{height} but this texture is {picked['w']}x{picked['h']}; "
+                    'it will be stretched to fit.')
+        return ''
+
     def _set_replacement(self, path, problem=''):
         c = self.ctl
         path = _strip_path(path or '')
         if path and is_s_path(path):
             with c.lock:
-                self.replacement = {'path': path, 'name': '', 'exists': False, 'problem': MSG_S_DRIVE}
+                self.replacement = {'path': path, 'name': '', 'exists': False, 'problem': MSG_S_DRIVE, 'warning': '',
+                                    'w': 0, 'h': 0}
             c.say(MSG_S_DRIVE, 'caution')
             c.changed('suite_textures')
             return {'error': MSG_S_DRIVE}
@@ -1804,16 +1813,25 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         if not path:
             msg = 'Choose an image file from your own files to use as the replacement.'
             with c.lock:
-                self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': ''}
+                self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': '', 'warning': '', 'w': 0, 'h': 0}
             c.say(msg, 'caution')
             c.changed('suite_textures')
             return {'error': msg}
         problem = self._picture_problem(path) or problem
+        width = height = 0
         if exists:
             path = os.path.abspath(path)
             name = os.path.basename(path.replace('\\', '/'))
+            if not problem:
+                try:
+                    image = suite_image.read_image(path)
+                    width, height = image['w'], image['h']
+                except Exception:  # noqa: BLE001 (the apply step reports a damaged picture)
+                    width = height = 0
         with c.lock:
-            self.replacement = {'path': path, 'name': name, 'exists': exists, 'problem': problem}
+            warning = self._shape_warning(width, height, self.picked)
+            self.replacement = {'path': path, 'name': name, 'exists': exists, 'problem': problem, 'warning': warning,
+                                'w': width, 'h': height}
         if problem:
             c.say(problem, 'caution')
         c.changed('suite_textures')
@@ -1834,7 +1852,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
     def tex_clear(self):
         c = self.ctl
         with c.lock:
-            self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': ''}
+            self.replacement = {'path': '', 'name': '', 'exists': False, 'problem': '', 'warning': '', 'w': 0, 'h': 0}
         c.changed('suite_textures')
         return None
 
@@ -1912,7 +1930,10 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             if self.picked:
                 picked = dict(self.picked)
                 picked['preview'] = self._preview_view(picked['preview']) if picked.get('preview') else None
-            replacement = dict(self.replacement or {'path': '', 'name': '', 'exists': False, 'problem': ''})
+            replacement = dict(self.replacement or {'path': '', 'name': '', 'exists': False, 'problem': '', 'warning': '',
+                                                    'w': 0, 'h': 0})
+            replacement['warning'] = self._shape_warning(replacement.get('w', 0), replacement.get('h', 0),
+                                                         picked or self.picked)
             exported = self.exported
             mod_name = (self.prefs or {}).get('tex_mod', '')
             if not isinstance(mod_name, str):

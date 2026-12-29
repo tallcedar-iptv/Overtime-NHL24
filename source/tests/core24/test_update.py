@@ -444,6 +444,17 @@ def test_nobody_is_made_who_is_in_the_game(roster, web):
     nobody_twice(r, before)
 
 
+def test_twins_on_the_nhl_and_ahl_lists_stay_two_men(roster, web):
+    r = roster
+    p = pick(r, 'MTL', 'F')
+    card = {f['key']: f['value'] for f in r.player(p['id'])['fields']}
+    twin = {**FILLER, 'name': f"{p['first'][:1]}zq {p['last']}", 'birthdate': card['birth'], 'position': p['position']}
+    web.ahl['Calgary Wranglers'] = [x for x in web.ahl.get('Calgary Wranglers', []) if x.get('name') != twin['name']] + [twin]
+    u = r.preview_update()
+    made = [c for c in kinds(u, 'create') if c['name'] == twin['name']]
+    assert made, (twin['name'], u['notes'])
+
+
 def test_a_brother_born_the_same_day_is_another_man(roster, web):
     r = roster
     p = pick(r, 'MTL')
@@ -675,7 +686,7 @@ def test_offline(roster, web):
 def test_saved_copies_are_used_offline(roster, web, monkeypatch):
     roster.preview_update()
     real = sources.time.time
-    monkeypatch.setattr(sources.Web.__init__, '__defaults__', (True, lambda: real() + 3600))
+    monkeypatch.setattr(sources.Web.__init__, '__defaults__', (True, lambda: real() + 3600, None))
     web.broken[''] = OFFLINE
     u = roster.preview_update()
     assert all(s['saved'] and 'saved copy' in s['problem'] and s['as_of'] for s in u['sources'])

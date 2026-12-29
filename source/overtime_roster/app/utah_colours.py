@@ -334,3 +334,24 @@ def apply_to_saves(savedata_dirs, *, reverse=False, backups_root=None):
             results.append({'slot': slot, 'changed': changed, 'tags': tags, 'ok': ok,
                             'problem': '' if ok else 'the save did not read back the same'})
     return results
+
+def apply_to_roster(roster):
+    """Patch the Utah colours into an open roster's database as one undoable edit (not saved)."""
+    edits = load_savedata_patch()
+    seen = {}
+
+    def work(world):
+        raw = bytes(world.db)
+        saved, changed, tags = plan_db(raw, edits)
+        seen.update(changed_cells=changed, tags=list(tags))
+        if not changed:
+            return 'Utah colours are already in this roster.', [], []
+        utah = getattr(world, 'utah_display', False)
+        world.db[:] = saved
+        world.__init__(world.db)
+        world.utah_display = utah
+        return (f'Utah team colours: {changed} colour values written into this roster.',
+                [f'{changed} colour values updated'], [])
+
+    made = roster._edit('utah-colours', work)
+    return {**made, **seen}

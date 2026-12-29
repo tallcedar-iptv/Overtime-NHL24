@@ -69,7 +69,8 @@ class RosterCtl(Part):
     SLICES = {'roster': 'view'}
     CALLS = {'roster_rows': 'rows', 'roster_search': 'search', 'roster_pick': 'pick', 'roster_typed': 'keep_typed',
              'roster_apply': 'apply', 'roster_undo': 'undo', 'roster_check': 'problems', 'roster_show': 'show',
-             'roster_warm': 'warm', 'roster_chips': 'chips', 'roster_franchise_fix': 'franchise_fix'}
+             'roster_warm': 'warm', 'roster_chips': 'chips', 'roster_franchise_fix': 'franchise_fix',
+             'roster_utah_colours': 'utah_colours'}
     TAB = 'roster'
 
     def __init__(self, ctl):
@@ -512,6 +513,19 @@ class RosterCtl(Part):
         """Make Franchise-ready: every player whose overall Franchise would work out differently keeps the overall shown
         and gets attributes that give it. One undo step. Returns {changed} or {error}."""
         made = self.ctl.edit(lambda r: r.franchise_fix(), tab='roster')
+        if 'error' in made:
+            return {'error': made['error']}
+        return {'changed': made['changed'], 'message': made['message']}
+
+    def utah_colours(self):
+        """Write the Utah Mammoth colours into the open roster as one undoable edit, never by itself."""
+        from . import utah_colours
+        from .suite_common import SuiteError
+        try:
+            made = self.ctl.edit(lambda r: utah_colours.apply_to_roster(r), tab='roster')
+        except SuiteError as err:
+            self.ctl.say(str(err), 'bad')
+            return {'error': str(err)}
         if 'error' in made:
             return {'error': made['error']}
         return {'changed': made['changed'], 'message': made['message']}

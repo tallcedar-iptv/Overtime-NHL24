@@ -126,3 +126,20 @@ def test_the_card_counts_each_draft_class_and_lists_a_skip_once(app, monkeypatch
         {'year': 2027, 'game_year': 2024, 'add': 1, 'update': 0, 'same': 1, 'skip': 0},
         {'year': 2029, 'game_year': 2026, 'add': 0, 'update': 0, 'same': 0, 'skip': 1},
         {'year': 2031, 'game_year': 2028, 'add': 1, 'update': 0, 'same': 0, 'skip': 1}]
+
+
+def test_the_card_does_not_say_every_prospect_is_in_when_some_were_skipped(app, monkeypatch):
+    from overtime_roster.app import prospectupdate_ctl
+    ctl, api, _fake = app
+    api.prospectupdate_toggle(True)
+    plan = {'counts': {'add': 0, 'update': 0, 'same': 5, 'skip': 2}, 'changes': [], 'skipped': []}
+    monkeypatch.setattr(prospectupdate_ctl.timeshift, 'app_prospects_preview', lambda world, **k: plan)
+    api.prospectupdate_check()
+    settle(ctl)
+    assert ctl.host.sources['prospectupdate']()['all_in'] is False
+    plan['counts'] = {'add': 0, 'update': 0, 'same': 5, 'skip': 0}
+    api.prospectupdate_check()
+    settle(ctl)
+    assert ctl.host.sources['prospectupdate']()['all_in'] is True
+    js = (pathlib.Path(__file__).resolve().parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'patch.js').read_text(encoding='utf-8')
+    assert 'u.all_in' in js and 'every prospect is in this roster' in js

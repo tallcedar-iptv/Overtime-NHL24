@@ -83,3 +83,31 @@ def test_the_card_says_what_it_does_in_plain_words():
     js = PATCH_JS.read_text(encoding='utf-8')
     assert 'Keep drafted players with their NHL club' in js and "call('prospectupdate_board', 'rights', on)" in js
     assert 'instead of going back into the draft' in js and 'kept with their NHL club' in js
+
+
+def test_the_prospects_check_can_be_cancelled(app, monkeypatch):
+    import threading
+    import time
+    from nhl24_core.errors import Cancelled
+    from overtime_roster.app import prospectupdate_ctl
+    ctl, api, _fake = app
+    api.prospectupdate_toggle(True)
+    started = threading.Event()
+
+    def slow(year, cancelled=None, **kw):
+        started.set()
+        while not (cancelled and cancelled()):
+            time.sleep(0.01)
+        raise Cancelled('Cancelled.')
+    monkeypatch.setattr(prospectupdate_ctl.prospect_rights, 'gather', slow)
+    api.prospectupdate_check()
+    assert started.wait(2)
+    view = ctl.host.sources['prospectupdate']()
+    assert view['can']['cancel'] is True and view['running'] == 'check'
+    api.prospectupdate_cancel()
+    from test_patch_roster import settle
+    settle(ctl)
+    view = ctl.host.sources['prospectupdate']()
+    assert ctl.status['text'] == 'Cancelled. Nothing was changed.'
+    assert view['running'] == '' and view['can']['cancel'] is False
+    assert "call('prospectupdate_cancel')" in PATCH_JS.read_text(encoding='utf-8')
