@@ -67,7 +67,7 @@
 
 .tab-setup .su-padpick label { display: inline-flex; align-items: center; gap: 6px; }
 .tab-setup .su-padpick, .tab-setup .su-emu, .tab-setup .su-build, .tab-setup .su-res { flex-wrap: wrap; }
-.tab-setup .su-pad .su-st, .tab-setup .su-emu .su-st, .tab-setup .su-build .su-st, .tab-setup .su-res .su-st { flex: 0 0 auto; width: 84px; }
+.tab-setup .su-pad .su-st, .tab-setup .su-emu .su-st, .tab-setup .su-build .su-st, .tab-setup .su-res .su-st { flex: 0 0 auto; width: 112px; }
 .tab-setup .su-every { margin-left: 6px; color: var(--text); }
 .tab-setup .su-buildpick { flex: 0 1 290px; }
 .emu-ico { width: 17px; height: 14px; flex: none; }
@@ -151,7 +151,7 @@
 
 
 /* --- NHL 24's own rows --------------------------------------------------------------------------------------------------- */
-.tab-setup .su-news { margin: 3px 0 0 92px; font-size: 12px; line-height: 1.35; color: var(--text-3); }
+.tab-setup .su-news { margin: 3px 0 0 120px; font-size: 12px; line-height: 1.35; color: var(--text-3); }
 .tab-setup .su-news.caution, .tab-setup .su-news .caution { color: var(--caution); }
 .tab-setup .su-news code { font-size: 11px; word-break: break-word; }
 .tab-setup .su-vers { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 5px 0 0 84px; }

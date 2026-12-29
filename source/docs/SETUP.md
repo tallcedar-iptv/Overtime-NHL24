@@ -51,6 +51,7 @@ launcher's controls and calls its `SaveConfig()` on copies of real files: `tests
 | Display: Borderless | true, `"Windowed"` | all |
 | Display: Fullscreen | true, `"Fullscreen"` | all |
 | V-Sync on / off | `GPU.present_mode` `"Fifo"` / `"Mailbox"` | all |
+| Frame generation on / off | `GPU.frame_gen` `"dlss"` / `"off"`; `GPU.present_mode` `"Mailbox"` on, back to the mode it had off | build whose `nhl24.exe` says 1.1.6 or newer, RTX 40 or 50 card, NVIDIA's six files beside `nhl24.exe` |
 | Upscaler: Off | `GPU.fsr_enabled`, `rcas_enabled` (and `dlss_enabled`) false | all |
 | Upscaler: FSR | `fsr_enabled` true, the others false | all |
 | Upscaler: FSR + sharpening | `fsr_enabled`, `rcas_enabled` true | all |
@@ -65,6 +66,17 @@ launcher's controls and calls its `SaveConfig()` on copies of real files: `tests
 | 16x filtering | `GPU.anisotropic_filtering` and `Launcher.anisotropic_filtering`: 16 or 0 | hilals, Tallcedar-native |
 | PS4 Pro mode | `General.neo_mode` | hilals, Tallcedar-native |
 | Every controller is player 1 | `Input.merge_controllers` | all |
+
+**Frame generation** is shown on Setup's Boost performance card only when the build's `nhl24.exe` itself says 1.1.6 or
+newer (the folder name is not enough), the card is an RTX 40 or 50 (`gpuinfo.can_frame_gen`), and the six files the
+emulator loads are beside `nhl24.exe` (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `nvngx_dlssg.dll`,
+`sl.reflex.dll`, `sl.pcl.dll`). With the build and card right but files missing, the row stays and one line names the
+missing files; the switch cannot be turned on. Another card, or 1.1.5, shows nothing. Turning it on sets
+`GPU.frame_gen` to `"dlss"` and `GPU.present_mode` to `"Mailbox"`, says V-Sync goes off, and remembers the present mode
+it had (`Fifo`, `Mailbox` or `Immediate`) under `setup.frame_gen_vsync.<build>` in Overtime's `settings.json`; turning it
+off puts that exact mode back and forgets it. V-Sync's switch is disabled while frame generation is on and setting it on
+is refused. A build without the setting refuses it (`does not have`). No environment variable is used: the emulator
+reads `user\config.json`; missing files or a card it cannot use make it log one `OVERTIME_FG:` line and stay plain.
 
 Where this app differs on purpose:
 

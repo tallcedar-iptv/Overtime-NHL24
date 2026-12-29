@@ -245,3 +245,46 @@ def test_a_settings_write_retries_when_another_program_holds_the_file(tmp_path, 
     tries.clear()
     monkeypatch.setattr(durable, 'replace', lambda s, d: tries.append(1) or (_ for _ in ()).throw(PermissionError(13, 'x')))
     assert settings.save_text('{"b":2}', str(target)) is False and len(tries) == 3
+
+
+FRAME_GEN_DLLS = ('sl.interposer.dll', 'sl.common.dll', 'sl.dlss_g.dll', 'nvngx_dlssg.dll', 'sl.reflex.dll', 'sl.pcl.dll')
+
+
+def test_frame_gen_card_only_for_a_1_1_6_exe_and_rtx_40_or_50(tmp_path, monkeypatch):
+    folder = B.read(str(install(tmp_path / 'v1.1.6', 'hilals')), 'hilals')   # its folder says 1.1.6, its exe does not
+    assert folder.version == '1.1.6' and folder.version_from == 'folder'
+    assert 'framegen' not in E.needs(folder)
+    right = {'name': 'NVIDIA GeForce RTX 5070', 'rtx': 50, 'dlss': True}
+    assert 'frame_gen' not in E.card(folder, None, right)
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.5')
+    old = build(tmp_path / 'old', 'hilals')
+    assert old.version == '1.1.5' and old.version_from == 'exe'
+    assert 'framegen' not in E.needs(old)
+    assert 'frame_gen' not in E.card(old, None, right)
+    with pytest.raises(E.SettingsError, match='does not have'):
+        E.save(old, {'frame_gen': True}, rev(old))
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6')
+    newer = build(tmp_path / 'new', 'hilals')
+    assert newer.version == '1.1.6' and newer.version_from == 'exe' and 'framegen' in E.needs(newer)
+    for card in ({'name': 'AMD Radeon RX 7900', 'rtx': 0, 'dlss': False},
+                 {'name': 'NVIDIA GeForce RTX 3060', 'rtx': 30, 'dlss': True}):
+        assert 'frame_gen' not in E.card(newer, None, card)
+    for rtx, name in ((40, 'NVIDIA GeForce RTX 4070'), (50, 'NVIDIA GeForce RTX 5080')):
+        c = E.card(newer, None, {'name': name, 'rtx': rtx, 'dlss': True})
+        assert c['frame_gen'] is False and c['frame_gen_why'].startswith('Missing beside nhl24.exe:')
+        assert all(n in c['frame_gen_why'] for n in FRAME_GEN_DLLS) and c['frame_gen_note'] == c['frame_gen_why']
+    for name in FRAME_GEN_DLLS:
+        with open(os.path.join(newer.root, name), 'wb') as f:
+            f.write(b'MZ')
+    ready = E.card(newer, None, right)
+    assert ready['frame_gen'] is False and ready['frame_gen_why'] == '' and ready['frame_gen_note'] == ''
+    os.remove(os.path.join(newer.root, 'sl.common.dll'))
+    one = E.card(newer, None, right)
+    assert one['frame_gen_why'] == 'Missing beside nhl24.exe: sl.common.dll'
+    with open(os.path.join(newer.root, 'sl.common.dll'), 'wb') as f:
+        f.write(b'MZ')
+    E.save(newer, {'frame_gen': True}, rev(newer))
+    on = E.card(newer, None, right)
+    assert on['frame_gen'] is True and 'V-Sync goes off' in on['frame_gen_note']
+    E.save(newer, {'frame_gen': False}, rev(newer))
+    assert E.card(newer, None, right)['frame_gen'] is False

@@ -235,3 +235,99 @@ def test_the_battery_colours_are_the_players(app):
     assert look() == {'charging': '#0000ff'}
     ctl.prefs['pad_colours'] = ['nonsense']                         # a damaged settings file
     assert look() == {}
+
+
+FRAME_GEN_DLLS = ('sl.interposer.dll', 'sl.common.dll', 'sl.dlss_g.dll', 'nvngx_dlssg.dll', 'sl.reflex.dll', 'sl.pcl.dll')
+
+
+def test_frame_gen_switch_only_on_the_1_1_6_exe_and_rtx_40_or_50(app, monkeypatch):
+    from overtime_roster.app import emusettings as E
+    ctl, api = app
+    root = ctl.roots[B.VRAM]
+    for name in FRAME_GEN_DLLS:
+        (root / name).write_bytes(b'MZ')
+    monkeypatch.setattr(ctl.parts['setup'], '_gpu', {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True})
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.5')
+    ctl.builds.refresh()
+    assert 'frame_gen' not in ctl.parts['setup'].view()['card']
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6' if path.startswith(str(root)) else '1.1.5')
+    ctl.builds.refresh()
+    card = ctl.parts['setup'].view()['card']
+    assert ctl.builds.current.id == B.VRAM
+    assert card['frame_gen'] is False and card['frame_gen_why'] == '' and card['frame_gen_note'] == ''
+    # old build's own nhl24.exe stays hidden even with a newer one beside it
+    api.setup_build('hajdeo')
+    assert 'frame_gen' not in ctl.parts['setup'].view()['card']
+    api.setup_build(B.VRAM)
+    # missing NVIDIA files: one line says what is missing; the switch cannot be turned on
+    (root / 'sl.reflex.dll').unlink()
+    card = ctl.parts['setup'].view()['card']
+    assert card['frame_gen'] is False and card['frame_gen_why'] == 'Missing beside nhl24.exe: sl.reflex.dll'
+    start = open(ctl.builds.current.config, 'rb').read()
+    reply = api.setup_set('frame_gen', True, card['rev'])
+    assert 'sl.reflex.dll' in reply['error'] and open(ctl.builds.current.config, 'rb').read() == start
+    (root / 'sl.reflex.dll').write_bytes(b'MZ')
+    # wrong card: hidden and refused
+    monkeypatch.setattr(ctl.parts['setup'], '_gpu', {'name': 'NVIDIA GeForce RTX 3060', 'rtx': 30, 'dlss': True})
+    card = ctl.parts['setup'].view()['card']
+    assert 'frame_gen' not in card
+    start = open(ctl.builds.current.config, 'rb').read()
+    reply = api.setup_set('frame_gen', True, card['rev'])
+    assert 'RTX 40' in reply['error'] and open(ctl.builds.current.config, 'rb').read() == start
+
+
+def test_frame_gen_on_turns_vsync_off_and_off_puts_it_back(app, monkeypatch):
+    from overtime_roster.app import emusettings as E
+    ctl, api = app
+    root, build = ctl.roots[B.VRAM], ctl.builds.get(B.VRAM)
+    for name in FRAME_GEN_DLLS:
+        (root / name).write_bytes(b'MZ')
+    monkeypatch.setattr(ctl.parts['setup'], '_gpu', {'name': 'NVIDIA GeForce RTX 5080', 'rtx': 50, 'dlss': True})
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6' if path.startswith(str(root)) else '1.1.5')
+    ctl.builds.refresh()
+    build = ctl.builds.get(B.VRAM)
+    for before in ('Fifo', 'Immediate'):
+        E.save(build, {'GPU.present_mode': before}, configfile.load(build.config)[1])
+        card = ctl.parts['setup'].view()['card']
+        assert card['vsync'] is (before == 'Fifo')
+        assert api.setup_set('frame_gen', True, card['rev']) == {'ok': True}
+        cfg = E.read(build)
+        assert cfg['GPU']['frame_gen'] == 'dlss' and cfg['GPU']['present_mode'] == 'Mailbox'
+        assert ctl.prefs['setup']['frame_gen_vsync'][B.VRAM] == before
+        assert 'V-Sync goes off' in ctl.status['text']
+        now = ctl.parts['setup'].view()['card']
+        assert now['frame_gen'] is True and now['vsync'] is False and 'V-Sync goes off' in now['frame_gen_note']
+        assert 'V-Sync' in api.setup_set('vsync', True, now['rev'])['error']
+        assert E.read(build)['GPU']['present_mode'] == 'Mailbox'
+        assert api.setup_set('frame_gen', False, now['rev']) == {'ok': True}
+        cfg = E.read(build)
+        assert cfg['GPU']['frame_gen'] == 'off' and cfg['GPU']['present_mode'] == before
+        assert B.VRAM not in (ctl.prefs.get('setup', {}).get('frame_gen_vsync') or {})
+        back = ctl.parts['setup'].view()['card']
+        assert back['frame_gen'] is False and back['vsync'] is (before == 'Fifo')
+
+
+def test_frame_gen_failed_write_or_stale_page_changes_nothing(app, monkeypatch):
+    from overtime_roster.app import emusettings as E
+    ctl, api = app
+    root = ctl.roots[B.VRAM]
+    for name in FRAME_GEN_DLLS:
+        (root / name).write_bytes(b'MZ')
+    monkeypatch.setattr(ctl.parts['setup'], '_gpu', {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True})
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6' if path.startswith(str(root)) else '1.1.5')
+    ctl.builds.refresh()
+    build = ctl.builds.get(B.VRAM)
+    E.save(build, {'GPU.present_mode': 'Fifo'}, configfile.load(build.config)[1])
+    card = ctl.parts['setup'].view()['card']
+    reply = api.setup_set('frame_gen', True, 'stale-rev')
+    assert 'outside this app' in reply['error']
+    start = open(build.config, 'rb').read()
+    assert not E.get_frame_gen(E.read(build)) and 'frame_gen_vsync' not in (ctl.prefs.get('setup') or {})
+
+    def full(*_a):
+        raise OSError(28, 'No space left on device')
+    monkeypatch.setattr(configfile.durable, 'replace', full)
+    reply = api.setup_set('frame_gen', True, card['rev'])
+    assert 'as it was' in reply['error']
+    assert open(build.config, 'rb').read() == start
+    assert not E.get_frame_gen(E.read(build)) and 'frame_gen_vsync' not in (ctl.prefs.get('setup') or {})

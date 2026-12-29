@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.42
+
+### Setup
+- **Frame generation.** On the new 1.1.6 emulator, an RTX 40 or 50 card and with NVIDIA's frame generation files beside
+  `nhl24.exe`, Setup's Boost performance card shows a **Frame generation** switch. If the files are missing, one line
+  names what is missing. Turning it on tells you V-Sync goes off and puts V-Sync back as it was when you turn it off.
+  Not checked in the game yet: generated frames on a real game.
+
 ## 0.1.41
 
 ### Franchise page
