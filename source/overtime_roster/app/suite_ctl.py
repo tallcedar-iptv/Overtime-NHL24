@@ -4797,6 +4797,9 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         problem = self._update_root_gate()
         if not problem and suite_engine.mods_installed_state(root):
             problem = suite_update.MSG_MODS_PACKAGE
+        own = [] if problem else suite_update.own_edits_in_update(root)
+        if own:
+            problem = suite_update.MSG_OWN_EDITS.format(what=', '.join(own))
         if problem:
             return self._refuse(problem)
         lines = [root]
