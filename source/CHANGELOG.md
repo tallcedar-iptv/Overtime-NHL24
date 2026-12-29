@@ -2,6 +2,13 @@
 
 ## 0.1.40
 
+### Suite and Mods
+- **Undo and Mods leftovers.** Restore stock no longer asks a wrong "files changed" question or shows only "Something went wrong"
+  after an undo list could not be written. Installs with every type ticked put back pictures the package writes over, such as
+  goal-song menu pictures, and keep the package's roster database art. If portraits are in the package, an off-by-default
+  **Even out player portraits** option shrinks oversized portraits while leaving portraits cut off at the top alone; Revert
+  still puts every file back.
+
 ### Setup
 - **Overtime hides while you play.** Press Play and Overtime steps aside once NHL 24's window is there, then comes back when
 the game closes or crashes, with its usual message. A switch in Setup's Boost performance card, on by default, turns it off.
