@@ -2,6 +2,16 @@
 
 ## 0.1.40
 
+### Prospects, roster and pictures
+- **Prospect and roster bugs fixed.** Twins and players whose birthday differs between the game and an AHL list are no longer
+  taken for one man or added twice; the prospects check has a **Cancel** button and says plainly when NHL.com sends bad data;
+  existing stock prospects are never lowered by the update; and the card no longer says every prospect is in the roster when
+  some were skipped.
+- **Utah colours in a custom roster.** The Roster tab has a **Utah colours** button that writes Utah's colours into the open
+  roster as one undoable edit. Press Save to keep it; it is never applied by itself.
+- **Picture shape warning.** On Suite > Textures, a replacement picture of another shape says it will be stretched to fit
+  before it is added.
+
 ### Suite and Mods
 - **Undo and Mods leftovers.** Restore stock no longer asks a wrong "files changed" question or shows only "Something went wrong"
   after an undo list could not be written. Installs with every type ticked put back pictures the package writes over, such as
