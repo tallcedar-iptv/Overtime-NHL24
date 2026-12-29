@@ -324,6 +324,9 @@ binaries, `.cimspkg` payloads or game files included; the bundled scorebug style
 
 ## Suite
 
+When a replacement picture has a different shape from the texture, the Replacement card now says so before it is added and
+that it will be stretched to fit.
+
 The **Suite** tab (after Mods, Ctrl+7; non-team, no rail or Save bar) reimplements the Centre Ice Modding Suite formats
 for your own game folder: Gen4b textures (list, search, PNG preview/export, replacement pictures added to a mod list),
 scorebug settings (EA default plus ESPN+ 56 / NHL on Prime Video 52, `.nhl24bug` pack import/export, movie settings
