@@ -2,6 +2,13 @@
 
 ## 0.1.41
 
+### Franchise page
+- **Look at any Franchise.** In the Roster tab, switch to **Franchise** and Overtime opens your newest Franchise save
+  from a copy, never changing it. Pick a club to see its players, **Prospects** (drafted by the club, not on its
+  roster) and **Rights**, or search the whole league by name; **Export CSV...** writes every player to a CSV file.
+  While NHL 24 is running, a note says the view may be old. Values the game only hints at carry a quiet **?** saying
+  why they are likely.
+
 ### Franchise saves
 - **Overtime can read a Franchise save.** Open an NHL 24 Franchise copy and Overtime reads its season date, clubs and
   players — current club, age, contract, overall, draft and rights — without changing the file. This is the groundwork
