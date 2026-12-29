@@ -138,7 +138,7 @@ class Matcher:
             return None
         exact, full, first = birth == rb, f + l == rf + rl, same_first(f, rf)
         years = abs(int(birth[:4]) - int(rb[:4])) if len(rb) == 10 else 0
-        if w in self.dated and full and birth[5:] == rb[5:] and years <= DATED:
+        if w in self.dated and full and years <= DATED:
             years = 0
         last = l == rl or (len(l) > 5 and len(rl) > 5 and (l.startswith(rl) or rl.startswith(l)))
         if not ((full and years <= 1) or (exact and first and (last or l[:3] == rl[:3])) or (last and first and years <= 1)
