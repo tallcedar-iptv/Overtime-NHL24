@@ -1,6 +1,7 @@
 // The Roster tab's player list. It looks and sorts like ui.js's Table, but draws only the rows in view, so ten thousand
 // players scroll as a team does. Up / Down, Page Up / Down, Home and End move the pick; Enter goes to his card.
-import { html, cls, useState, useEffect, useLayoutEffect, useRef, useMemo } from '../lib.js';
+// VirtualTable is the same list with columns from its caller, used by the Franchise view too.
+import { html, cls, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from '../lib.js';
 import { sortRows, Empty } from '../ui.js';
 import { Code } from '../rail.js';
 
@@ -32,14 +33,14 @@ function columnsFor(width, withTeam, teams, edited, drafts) {
   return keys.map((k) => cols[k]);
 }
 
-// place: what the list shows (a team, a search): another one starts at the top. onEnter: to his card.
-export function Players({ rows, teams, sel, place, edited, drafts, withTeam, empty, onPick, onEnter, onTeams }) {
+// columns: as ui.js's Table; rows keyed by rowKey; sel/onPick/onEnter/place optional; teams/onTeams for team chips.
+export function VirtualTable({ columns, rows, rowKey = 'id', sel, onPick, onEnter, empty, place, label = 'List',
+                                teams, onTeams, className }) {
   const body = useRef(null);
   const [view, setView] = useState({ top: 0, height: 600, width: 900, row: 40 });
   const [sort, setSort] = useState(null);
-  const marks = useMemo(() => [new Set(edited), new Set(drafts)], [edited, drafts]);
-  const columns = useMemo(() => columnsFor(view.width, withTeam, teams, ...marks), [view.width, withTeam, teams, marks]);
-  const shown = useMemo(() => sortRows(rows, columns, sort), [rows, columns, sort]);
+  const cols = useMemo(() => (typeof columns === 'function' ? columns(view.width) : columns), [columns, view.width]);
+  const shown = useMemo(() => sortRows(rows, cols, sort), [rows, cols, sort]);
 
   useLayoutEffect(() => {
     const el = body.current;
@@ -57,7 +58,7 @@ export function Players({ rows, teams, sel, place, edited, drafts, withTeam, emp
     return () => watch.disconnect();
   }, [rows.length === 0]);
 
-  const at = useMemo(() => shown.findIndex((r) => r.id === sel), [shown, sel]);
+  const at = useMemo(() => shown.findIndex((r) => r[rowKey] === sel), [shown, sel, rowKey]);
   const intoView = (i) => {
     const el = body.current;
     if (i < 0 || !el.clientHeight) return;
@@ -73,13 +74,14 @@ export function Players({ rows, teams, sel, place, edited, drafts, withTeam, emp
 
   const key = (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Enter') { e.preventDefault(); if (onEnter) onEnter(); return; }
+    if (!onPick) return;
     const page = Math.max(1, Math.floor(view.height / view.row) - 1);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, PageDown: at + page, PageUp: at - page, Home: 0, End: shown.length - 1 }[e.key];
-    if (e.key === 'Enter') { e.preventDefault(); onEnter(); return; }
     if (to === undefined || !shown.length) return;
     e.preventDefault();
     const next = shown[Math.max(0, Math.min(shown.length - 1, to))];
-    if (next && next.id !== sel) onPick(next.id);
+    if (next && next[rowKey] !== sel) onPick(next[rowKey]);
   };
   const turn = (col) => setSort((s) => (s && s.key === col.key ? { key: col.key, dir: -s.dir } : { key: col.key, dir: col.num ? -1 : 1 }));
   const align = (c) => cls(c.align, c.num && 'n', c.bold && 'b');
@@ -88,30 +90,38 @@ export function Players({ rows, teams, sel, place, edited, drafts, withTeam, emp
   from -= from % 2;
   const drawn = shown.slice(from, Math.ceil((view.top + view.height) / view.row) + SPARE);
   // the chips of the teams in view, when they are not here yet
-  const missing = withTeam ? [...new Set(drawn.map((r) => r.team))].filter((n) => typeof teams[n] === 'string').join() : '';
+  const missing = onTeams && teams ? [...new Set(drawn.map((r) => r.team))].filter((n) => typeof teams[n] === 'string').join() : '';
   useEffect(() => {
     if (!missing) return undefined;
     const t = setTimeout(() => onTeams(missing.split(',').map(Number)), 40);
     return () => clearTimeout(t);
   }, [missing]);
-  return html`<div class="tbl" style=${{ '--cols': columns.map((c) => c.width).join(' ') }}>
+  return html`<div class=${cls('tbl', className)} style=${{ '--cols': cols.map((c) => c.width).join(' ') }}>
     <div class="tbl-head" role="row">
-      ${columns.map((c) => html`<div key=${c.key} role="columnheader" title=${c.title} tabindex="0"
+      ${cols.map((c) => html`<div key=${c.key} role="columnheader" title=${c.title} tabindex="0"
           aria-sort=${sort && sort.key === c.key ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none'}
           class=${cls('th', align(c), 'sortable', sort && sort.key === c.key && 'on')} onClick=${() => turn(c)}
           onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); turn(c); } }}
           >${c.label}${sort && sort.key === c.key && html`<i class="arrow">${sort.dir < 0 ? '▼' : '▲'}</i>`}</div>`)}
     </div>
-    <div class="tbl-body ro-rows" ref=${body} tabindex="0" role="grid" aria-label="Players" aria-rowcount=${shown.length} onKeyDown=${key}
+    <div class="tbl-body ro-rows" ref=${body} tabindex="0" role="grid" aria-label=${label} aria-rowcount=${shown.length} onKeyDown=${key}
         onScroll=${(e) => { const top = e.currentTarget.scrollTop; setView((v) => (v.top === top ? v : { ...v, top })); }}>
       ${shown.length === 0 && html`<${Empty} small>${empty}<//>`}
       ${shown.length > 0 && html`<div class="ro-all" style=${{ height: `${shown.length * view.row}px` }}>
         <div class="ro-seen" style=${{ transform: `translateY(${from * view.row}px)` }}>
-          ${drawn.map((r, i) => html`<div key=${r.id} role="row" aria-rowindex=${from + i + 1} aria-selected=${r.id === sel} data-id=${r.id}
-              class=${cls('tbl-row', r.id === sel && 'sel')} onClick=${() => onPick(r.id)} onDoubleClick=${onEnter}>
-            ${columns.map((c) => html`<div key=${c.key} role="gridcell" class=${cls('c', align(c))}>${c.cell ? c.cell(r) : r[c.key]}</div>`)}
+          ${drawn.map((r, i) => html`<div key=${r[rowKey]} role="row" aria-rowindex=${from + i + 1} aria-selected=${r[rowKey] === sel} data-id=${r[rowKey]}
+              class=${cls('tbl-row', r[rowKey] === sel && 'sel')} onClick=${() => onPick && onPick(r[rowKey])} onDoubleClick=${() => onEnter && onEnter()}>
+            ${cols.map((c) => html`<div key=${c.key} role="gridcell" class=${cls('c', align(c))}>${c.cell ? c.cell(r) : r[c.key]}</div>`)}
           </div>`)}
         </div></div>`}
     </div>
   </div>`;
+}
+
+// place: what the list shows (a team, a search): another one starts at the top. onEnter: to his card.
+export function Players({ rows, teams, sel, place, edited, drafts, withTeam, empty, onPick, onEnter, onTeams }) {
+  const marks = useMemo(() => [new Set(edited), new Set(drafts)], [edited, drafts]);
+  const columns = useCallback((width) => columnsFor(width, withTeam, teams, ...marks), [withTeam, teams, marks]);
+  return html`<${VirtualTable} columns=${columns} rows=${rows} sel=${sel} place=${place} empty=${empty}
+      onPick=${onPick} onEnter=${onEnter} teams=${teams} onTeams=${onTeams} label="Players"/>`;
 }

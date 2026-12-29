@@ -190,3 +190,50 @@
 .modal.ro-checks .m-body > * { flex: none; margin: 0; }
 .ro-checks .ro-ck-group p { margin: 2px 0 4px; }
 .modal.ro-path .field { width: 100%; }
+
+/* Franchise view under Roster (roster-franchise.js): follows the same cards, table and tokens */
+.tab-roster .ro-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.tab-roster .ro-modes { flex: none; display: flex; align-items: center; gap: 8px; }
+.tab-roster .ro-modes .seg button { padding: 4px 14px; font-size: 13px; }
+.tab-roster .ro-wrap > .ro-tab { flex: 1; min-height: 0; }
+.teamstage.fr-mode { grid-template-columns: minmax(0, 1fr); }
+.teamstage.fr-mode .rail, .teamstage.fr-mode .savebar { display: none; }
+.teamstage.fr-mode .tpanes { grid-column: 1; }
+.tab-roster .fr-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.tab-roster .fr-bar { flex: none; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; padding: 0 2px; }
+.tab-roster .fr-bar .labelled { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tab-roster .fr-save-pick select.field { min-width: 230px; }
+.tab-roster .fr-club-pick select.field { min-width: 210px; max-width: 300px; }
+.tab-roster .fr-export { height: 30px; }
+.tab-roster .fr-warn, .tab-roster .fr-problem { margin: 0; padding: 6px 10px; background: rgba(248, 191, 0, .08); }
+.tab-roster .fr-problem { background: rgba(255, 79, 123, .09); }
+.tab-roster .fr-players { flex: 1; min-height: 0; }
+.tab-roster .fr-find { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px 8px; }
+.tab-roster .fr-search { flex: 0 1 300px; min-width: 150px; height: 32px; padding-left: 32px; background-repeat: no-repeat;
+  background-position: 11px 50%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Ccircle cx='6' cy='6' r='4.4' fill='none' stroke='%23838E96' stroke-width='1.7'/%3E%3Cpath d='M9.3 9.3 13 13' stroke='%23838E96' stroke-width='1.7'/%3E%3C/svg%3E"); }
+.tab-roster .fr-scope { flex: none; }
+.tab-roster .fr-scope button { padding: 4px 12px; font-size: 12.5px; }
+.tab-roster .fr-table { padding: 0; }
+.tab-roster .fr-list .tbl-row { cursor: default; }
+.tab-roster .fr-nm { overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .fr-how { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; }
+.tab-roster .fr-val { overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .fr-likely { border-bottom: 1px dotted var(--text-3); }
+.tab-roster .fr-q { display: inline-flex; flex: none; }
+.tab-roster .fr-q .info-dot { width: 15px; height: 15px; font-size: 10.5px; opacity: .62; }
+.tab-roster .fr-q .info-dot:hover, .tab-roster .fr-q .info-dot.open { opacity: 1; }
+.tab-roster .fr-draft { display: inline-flex; align-items: baseline; overflow: hidden; }
+.tab-roster .fr-draft .fr-sub { overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-size: 12px; }
+.tab-roster .fr-count { white-space: nowrap; }
+.modal.fr-path .m-body { display: flex; flex-direction: column; gap: 8px; }
+.modal.fr-path .m-buttons { align-items: center; }
+@media (max-height: 720px) {
+  .tab-roster .fr-find { padding: 6px 10px 5px; }
+  .tab-roster .fr-search { height: 28px; }
+  .tab-roster .fr-bar .field { height: 28px; }
+}
+@media (max-width: 980px) {
+  .tab-roster .fr-save-pick select.field { min-width: 190px; }
+  .tab-roster .fr-club-pick select.field { min-width: 170px; }
+}

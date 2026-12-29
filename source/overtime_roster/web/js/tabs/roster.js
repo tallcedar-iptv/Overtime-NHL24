@@ -12,6 +12,7 @@ import { Players, toRow } from './roster-table.js';
 import { PlayerCard } from './roster-card.js';
 import { MoveWindow, ReleaseWindow, NewPlayerWindow } from './roster-dialogs.js';
 import { SheetsButtons, SheetsWindow, CheckWindow } from './roster-sheets.js';
+import Franchise from './roster-franchise.js';
 
 export const tip = 'Pick a player, change the card, then Apply. Ctrl+F finds a player.';
 
@@ -19,7 +20,7 @@ const now = { apply: null };            // the card's Apply while something is t
 export const enter = (s) => (s.card && s.drafts && s.drafts.includes(s.card.id) && !s.busy
   ? { label: 'Apply', run: () => now.apply && now.apply() } : null);
 
-const searchBox = () => document.querySelector('.tab-roster .ro-search');
+const searchBox = () => document.querySelector('.tab-roster .fr-search, .tab-roster .ro-search');
 const focusRows = () => { const el = document.querySelector('.tab-roster .ro-rows'); if (el) el.focus(); };
 const focusCard = () => { const el = document.querySelector('.tab-roster .ro-card input.field'); if (el) { el.focus(); el.select(); } };
 
@@ -100,8 +101,17 @@ function differing(card, typed) {
   return out;
 }
 
+function Modes({ f }) {
+  const value = f && f.view === 'franchise' ? 'franchise' : 'roster';
+  return html`<div class="ro-modes"><${Segmented} value=${value} options=${[
+      { value: 'roster', label: 'Roster', title: 'The open roster' },
+      { value: 'franchise', label: 'Franchise', title: 'Look at a Franchise save' },
+    ]} onChange=${(v) => call('franchise_view', v)}/></div>`;
+}
+
 export default function Roster({ go }) {
   const s = useSlice('roster');
+  const f = useSlice('franchise');
   const c = s && s.card && !s.card.why ? s.card : null;
   const [draft, setDraft] = useState({ id: null, reset: null, typed: {} });
   const [check, setCheck] = useState(null);             // {id, version, reply}: what Python said about the typed values
@@ -172,15 +182,19 @@ export default function Roster({ go }) {
   cardDraft.current = draftNow;
   now.apply = dirty ? apply : null;
 
+  if (f && f.view === 'franchise') {
+    return html`<div class="ro-wrap"><${Modes} f=${f}/><${Franchise}/></div>`;
+  }
   if (!s) return null;
   if (s.why) {
-    return html`<${Why} text=${s.why}>${!s.loaded && !s.busy && html`<${Button} kind="primary" onClick=${() => go('setup')}>Go to Setup<//>`}<//>`;
+    return html`<div class="ro-wrap"><${Modes} f=${f}/><${Why} text=${s.why}>${!s.loaded && !s.busy && html`<${Button} kind="primary" onClick=${() => go('setup')}>Go to Setup<//>`}<//></div>`;
   }
   const said = check && c && check.id === c.id && check.version === c.version && dirty ? check.reply
     : check && c && check.id === c.id && check.reply.problems.some((p) => p.key === '') ? check.reply : dirty && c ? c.check : null;
   const close = () => setShown(null);
   const open = (what) => setShown({ what, id: c && c.id });
-  return html`<div class=${cls('ro-tab', s.busy && 'busy')}>
+  return html`<div class="ro-wrap"><${Modes} f=${f}/>
+    <div class=${cls('ro-tab', s.busy && 'busy')}>
     <${List} s=${s} sel=${picked ?? s.selected} onPick=${pick} open=${open}/>
     <${PlayerCard} c=${s.card} why=${s.count ? 'Pick a player in the list to see the card.' : 'Nobody is picked.'} busy=${s.busy} working=${working}
       values=${c ? { ...c.values, ...typed } : {}} typed=${typed} check=${said} dirty=${dirty} set=${set}
@@ -190,5 +204,5 @@ export default function Roster({ go }) {
     ${shown && shown.what === 'new' && html`<${NewPlayerWindow} team=${s.team.id} onClose=${close}/>`}
     ${shown && shown.what === 'check' && html`<${CheckWindow} onClose=${close}/>`}
     <${SheetsWindow}/>
-  </div>`;
+  </div></div>`;
 }
