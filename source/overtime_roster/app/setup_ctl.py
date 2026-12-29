@@ -487,7 +487,10 @@ class SetupCtl(Part):
             build = self._now()
             changes = {ident: value}
             if ident == 'frame_gen':
-                frame_gen = emusettings.coerce(emusettings.field(build, ident), value)
+                cfg = emusettings.read(build)
+                f = (emusettings.CARD['frame_gen'] if value is False and emusettings.get_frame_gen(cfg)
+                     else emusettings.field(build, ident))
+                frame_gen = emusettings.coerce(f, value)
                 if frame_gen:
                     card = emusettings.card(build, None, self.gpu())
                     if card.get('error'):
@@ -496,7 +499,6 @@ class SetupCtl(Part):
                         raise configfile.SettingsError('Frame generation needs an RTX 40 or 50 card.')
                     if card['frame_gen_why']:
                         raise configfile.SettingsError(card['frame_gen_why'])
-                cfg = emusettings.read(build)
                 saved = self._frame_gen_saved(build.id)
                 before = emusettings.get(cfg, 'GPU', 'present_mode', 'Mailbox')
                 if frame_gen:

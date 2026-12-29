@@ -6,8 +6,9 @@ type. What a choice writes is what the build's own launcher writes for it (launc
 has the table. The defaults are the ones the builds ship (release/user/config.json), else the launcher's.
 
 The builds do not have the same options, judged from each one's source: NEEDS names what only some have. A field whose
-`need` the build lacks is neither shown nor accepted. Frame generation is shown only when the build's own
-nhl24.exe says 1.1.6 or newer, the card is an RTX 40 or 50 and NVIDIA's files are beside nhl24.exe.
+`need` the build lacks is neither shown nor accepted. Frame generation is shown when the build's own
+nhl24.exe says 1.1.6 or newer, the card is an RTX 40 or 50 and NVIDIA's files are beside nhl24.exe; while it is on in
+the file it stays shown so it can always be turned off.
 
 NHL 24 is always drawn at 1920x1080 (GPU.internal_screen_*); the window or screen size is what it is scaled to.
 """
@@ -402,7 +403,8 @@ def coerce(f, v):
 def change(build, cfg, changes):
     """A copy of `cfg` with {field id: value} set, as the build's launcher would write it."""
     out = copy.deepcopy(cfg)
-    todo = [(field(build, i), v) for i, v in (changes or {}).items()]
+    todo = [(CARD['frame_gen'] if i == 'frame_gen' and v is False and get_frame_gen(cfg) else field(build, i), v)
+            for i, v in (changes or {}).items()]
     order = {i: n for n, i in enumerate((*CARD, *BY_ID))}
     for f, v in sorted(todo, key=lambda x: order[x[0]['id']]):
         f['write'](out, coerce(f, v))
@@ -539,9 +541,10 @@ def card(build, screen=None, gpu=None):
     except ValueError as err:
         return {'rev': '', 'error': str(err)}
     present = get(cfg, 'GPU', 'present_mode', 'Mailbox')
+    on_frame_gen = get_frame_gen(cfg)
     out = {'rev': rev, 'error': '', 'size': size, 'sizes': _sizes(size, mode, screen), 'size_note': note, 'size_tone': tone,
            'mode': mode, 'modes': _opts(*MODES), 'vsync': present == 'Fifo', 'present': present, 'upscaler': up, 'sharp': None}
-    if gpu is None and ('dlss' in has or 'framegen' in has):
+    if gpu is None and ('dlss' in has or 'framegen' in has or on_frame_gen):
         gpu = gpuinfo.info()
     ups = _opts(*(u for u in UPSCALERS if u[0] != 'dlss' or 'dlss' in has))
     if 'dlss' in has:
@@ -551,13 +554,12 @@ def card(build, screen=None, gpu=None):
         ups[-1].update(disabled=bool(why), title=why or f"NVIDIA DLSS on your {gpu['name']}")
         out['dlss_why'] = why if up == 'dlss' else ''
     out['upscalers'] = ups
-    if 'framegen' in has and gpuinfo.can_frame_gen(gpu):
-        on = get_frame_gen(cfg)
+    if on_frame_gen or ('framegen' in has and gpuinfo.can_frame_gen(gpu)):
         missing = [n for n in FRAME_GEN_FILES if not os.path.isfile(os.path.join(build.root, n))]
         why = f"Missing beside nhl24.exe: {', '.join(missing)}" if missing else ''
         note = ('V-Sync goes off; it comes back as it was when you turn this off.'
-                if on else why)
-        out['frame_gen'], out['frame_gen_why'], out['frame_gen_note'] = on, why, note
+                if on_frame_gen else why)
+        out['frame_gen'], out['frame_gen_why'], out['frame_gen_note'] = on_frame_gen, why, note
     if up == 'fsr_sharp':       # the file's number is how much the sharpening holds back, so the slider turns it round
         soft = _number(get(cfg, 'GPU', 'rcas_attenuation', 250), 250)
         out['sharp'] = {'id': 'GPU.rcas_attenuation', 'value': max(0, min(1000, 1000 - soft)), 'flip': True, 'off': False}

@@ -71,12 +71,15 @@ launcher's controls and calls its `SaveConfig()` on copies of real files: `tests
 newer (the folder name is not enough), the card is an RTX 40 or 50 (`gpuinfo.can_frame_gen`), and the six files the
 emulator loads are beside `nhl24.exe` (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `nvngx_dlssg.dll`,
 `sl.reflex.dll`, `sl.pcl.dll`). With the build and card right but files missing, the row stays and one line names the
-missing files; the switch cannot be turned on. Another card, or 1.1.5, shows nothing. Turning it on sets
+missing files; the switch cannot be turned on. Another card, or 1.1.5, shows nothing while it is off. While
+`GPU.frame_gen` is `"dlss"` in the file the row always stays, even if the build, card or files no longer qualify, so Off
+is always possible. Turning it on sets
 `GPU.frame_gen` to `"dlss"` and `GPU.present_mode` to `"Mailbox"`, says V-Sync goes off, and remembers the present mode
 it had (`Fifo`, `Mailbox` or `Immediate`) under `setup.frame_gen_vsync.<build>` in Overtime's `settings.json`; turning it
 off puts that exact mode back and forgets it (a present mode picked in Game settings while frame generation is on is
 remembered as the one to put back). V-Sync's switch is disabled while frame generation is on and setting it on is refused,
-both on the card and in Game settings. A build without the setting refuses it (`does not have`). No environment variable is used: the emulator
+both on the card and in Game settings. A build without the setting refuses turning it on (`does not have`) but still
+accepts Off when the file says it is on. No environment variable is used: the emulator
 reads `user\config.json`; missing files or a card it cannot use make it log one `OVERTIME_FG:` line and stay plain.
 
 Where this app differs on purpose:

@@ -307,6 +307,42 @@ def test_frame_gen_on_turns_vsync_off_and_off_puts_it_back(app, monkeypatch):
         assert back['frame_gen'] is False and back['vsync'] is (before == 'Fifo')
 
 
+def test_frame_gen_that_is_on_stays_shown_with_off_possible_when_it_no_longer_qualifies(app, monkeypatch):
+    from overtime_roster.app import emusettings as E
+    ctl, api = app
+    root = ctl.roots[B.VRAM]
+    for name in FRAME_GEN_DLLS:
+        (root / name).write_bytes(b'MZ')
+    monkeypatch.setattr(ctl.parts['setup'], '_gpu', {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True})
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6' if path.startswith(str(root)) else '1.1.5')
+    ctl.builds.refresh()
+    build = ctl.builds.get(B.VRAM)
+    E.save(build, {'GPU.present_mode': 'Fifo'}, configfile.load(build.config)[1])
+    card = ctl.parts['setup'].view()['card']
+    assert api.setup_set('frame_gen', True, card['rev']) == {'ok': True}
+    # the build's own exe no longer says 1.1.6, yet the row stays with Off possible
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.5')
+    ctl.builds.refresh()
+    card = ctl.parts['setup'].view()['card']
+    assert ctl.builds.current.id == B.VRAM and card['frame_gen'] is True
+    assert api.setup_set('frame_gen', False, card['rev']) == {'ok': True}
+    cfg = E.read(ctl.builds.get(B.VRAM))
+    assert cfg['GPU']['frame_gen'] == 'off' and cfg['GPU']['present_mode'] == 'Fifo'
+    assert B.VRAM not in (ctl.prefs.get('setup', {}).get('frame_gen_vsync') or {})
+    # on again, then the card no longer qualifies and a file is missing: still shown, with Off possible
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6' if path.startswith(str(root)) else '1.1.5')
+    ctl.builds.refresh()
+    card = ctl.parts['setup'].view()['card']
+    assert api.setup_set('frame_gen', True, card['rev']) == {'ok': True}
+    monkeypatch.setattr(ctl.parts['setup'], '_gpu', {'name': 'NVIDIA GeForce RTX 3060', 'rtx': 30, 'dlss': True})
+    (root / 'sl.common.dll').unlink()
+    card = ctl.parts['setup'].view()['card']
+    assert card['frame_gen'] is True
+    assert api.setup_set('frame_gen', False, card['rev']) == {'ok': True}
+    cfg = E.read(ctl.builds.get(B.VRAM))
+    assert cfg['GPU']['frame_gen'] == 'off' and cfg['GPU']['present_mode'] == 'Fifo'
+
+
 def test_frame_gen_failed_write_or_stale_page_changes_nothing(app, monkeypatch):
     from overtime_roster.app import emusettings as E
     ctl, api = app
