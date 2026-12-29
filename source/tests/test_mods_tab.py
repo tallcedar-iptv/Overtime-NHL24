@@ -301,6 +301,7 @@ def test_mods_slice_can_flags_statuses(app, tmp_path):
     ctl, api, root, p = app['ctl'], app['api'], app['root'], app['p']
     s = view(ctl)
     assert set(s['can']) == {'pick', 'check', 'apply', 'revert', 'cancel', 'scan'}
+    assert s['even_portraits'] is False
     assert s['item']['status'] == 'no-package' and s['can']['pick'] and not s['can']['check']
     assert s['scan'] == {'ready': False, 'types': [], 'problem': '', 'all': False, 'expected': '', 'installed': False}
     assert s['can']['scan'] is False

@@ -324,7 +324,9 @@ everything unticked is read back from the disk and must equal the original. New 
 files unused. Databases: with rosters unticked, `art_db` starts from the stock database and copies only the ticked types'
 art (jersey list, team gear and colours, team and arena details, a goalie's mask and gear and missing portraits by name and
 birth year); ratings and Franchise settings in the teams table stay stock. With everything ticked, or without a scan, the
-install is the package as made. The Utah colours are applied over a package only when its installed types bring no team art (`mods_engine.sets_teams`); in an install by type Rosters alone brings none, because the team, jersey and arena tables stay original (`state.json` `split`).
+install is the package as made, except that originals a package writes over in place (`raw_refs`) are always copied aside
+and repointed, even when every type is ticked. The Utah colours are applied over a package only when its installed types bring no team art (`mods_engine.sets_teams`); in an install by type Rosters alone brings none, because the team, jersey and arena tables stay original (`state.json` `split`).
+**Even out player portraits** (`mods_even_portraits`, top-level `mods` slice field `even_portraits`, off by default and reset after a successful install) is an install option for ticked portraits: only textures whose first visible alpha row is above the 22-pixel top margin are shrunk around the bottom centre by `(height - 22) / (height - first_row)`; row 0 (cut off at the top) is never touched. The rewritten chunk and manifest bytes go through `mods_part._Plan` and `state.json`, so Revert stays exact.
 Every type is locked when the package deletes, shortens or replaces a whole `.cas`, or deletes a `.toc`. One type is locked for a
 changed `layout.toc`, a loose file the original does not have, or one that two index chunks list.
 **Overtime's own edits** (`mods_own.py`): Utah colours and Suite edits only append to `.cas` files and rewrite `.toc` files,
@@ -363,7 +365,7 @@ Undo last change, Restore stock and a Restore of the newest edit put the .toc fi
 were: "Nothing was changed". When that fails too, or after a .cas file was cut, or when the undo list cannot be written, the error's code is
 `half_undone`. Then every file is as it was either before or after that edit; `suite_engine.half_undone` sees it from the files and the undo
 list alone, so also after a restart, and Undo last change, Restore stock and a package's take-off go on from there. `mods_own.interrupted` counts it.
-Restore stock over several edits is finished by pressing it again (`half_stock`).
+Restore stock over several edits is finished by pressing it again (`half_stock`): files already matching the oldest snapshot or `matches_before` of the newest snapshot are accepted without a changed-files question, and an undo-list write error at the end is reported as `half_stock` rather than escaping.
 
 Large games are supported: the bundle index caps are 4,000,000 entries / 1.6 GB decompressed JSON / 192 MB gzip and
 500,000 texture rows; non-bundle TOCs such as `layout.toc` are skipped by bounds checking, index building is linear and

@@ -8,10 +8,11 @@ an unticked type stay in the files, but nothing points at them. docs/CONTRACT.md
 """
 import collections
 import hashlib
+import math
 import os
 import struct
 
-from . import durable, mods_scan, suite_common, suite_legacy
+from . import durable, mods_scan, suite_bc, suite_common, suite_legacy, suite_texture
 from . import suite_gen4b as g4
 from .mods_engine import BUFF, SAFETY, Cancelled, _free_space, _gb, _replace
 from .mods_pkg import ModsError
@@ -109,6 +110,7 @@ class _Plan:
         self.recs = {_norm(r['path']): r for r in state['entries']}
         self.tocs = {}                                   # rel -> bytearray
         self.adds = collections.defaultdict(list)        # cas -> [bytes or (cas, offset, size)]
+        self.pending = collections.defaultdict(list)     # cas -> [(offset, size, bytes)] planned bytes
         self.next = {}
         self.copies = {}
         self.handles = g4.CasHandles(self.root)
@@ -133,6 +135,8 @@ class _Plan:
         if self.next[cas] > suite_common.CAS_LIMIT:
             raise ModsError(f'{rec["path"]} would grow past 4 GB, so this choice cannot be installed.')
         self.adds[cas].append(what)
+        if isinstance(what, (bytes, bytearray)):
+            self.pending[cas].append((at, size, bytes(what)))
         return at
 
     def original(self, loc):
@@ -160,6 +164,11 @@ class _Plan:
         return self.copies[cas, was]
 
     def read(self, loc):
+        cas = self.cas(loc)
+        for start, size, data in reversed(self.pending.get(cas, ())):
+            if start <= loc[3] and loc[3] + loc[4] <= start + size:
+                at = loc[3] - start
+                return data[at:at + loc[4]]
         data = self.handles.read_path(g4._rel_abs(self.root, self.handles.resolve(*loc[:3])), loc[3], loc[4])
         if len(data) != loc[4]:
             raise ModsError(MSG_CHANGED)
@@ -188,7 +197,105 @@ def _databases(root, scan, chosen, oodle, plan, cancelled):
     return out
 
 
-def leave_out(root, state, save, data_path, scan, chosen, *, oodle=None, say=None, cancelled=None):
+PORTRAIT_TOP = 22
+PORTRAIT_FORMATS = ('bc3', 'bc7')
+
+
+def _first_visible_row(fmt, data, w, h):
+    """First row with any alpha above zero in a tiled BC mip; None when fully empty."""
+    block_bytes = suite_bc.BLOCK_BYTES[fmt]
+    bw, bh = max(1, (w + 3) // 4), max(1, (h + 3) // 4)
+    for by in range(bh):
+        best = None
+        for bx in range(bw):
+            if bx * 4 >= w:
+                break
+            off = suite_bc.tiled_block_offset(bx, by, w, h, block_bytes)
+            block = data[off:off + block_bytes]
+            if fmt == 'bc3':
+                alphas = suite_bc._decode_alpha_block(block[:8])
+            else:
+                px = suite_bc.decode_block(fmt, block)
+                alphas = [px[i * 4 + 3] for i in range(16)]
+            limit = min(4, w - bx * 4)
+            for py in range(4):
+                y = by * 4 + py
+                if y >= h:
+                    break
+                if any(alphas[py * 4 + px_i] > 0 for px_i in range(limit)):
+                    if best is None or y < best:
+                        best = y
+        if best is not None:
+            return best
+    return None
+
+
+def _scale_portrait_rgba(rgba, w, h, s):
+    """Scale around bottom centre by s with premultiplied-alpha bilinear sampling; outside is transparent."""
+    inv = 1.0 / s
+    cx = w / 2.0
+    xmap = []
+    for x in range(w):
+        fx = cx + (x + 0.5 - cx) * inv - 0.5
+        x0 = math.floor(fx)
+        xmap.append((x0, x0 + 1, fx - x0))
+    out = bytearray(w * h * 4)
+    for y in range(h):
+        fy = h + (y + 0.5 - h) * inv - 0.5
+        y0 = math.floor(fy)
+        wy = fy - y0
+        y1 = y0 + 1
+        for x, (x0, x1, wx) in enumerate(xmap):
+            rpre = gpre = bpre = apre = 0.0
+            for px, py, wt in ((x0, y0, (1.0 - wx) * (1.0 - wy)), (x1, y0, wx * (1.0 - wy)),
+                               (x0, y1, (1.0 - wx) * wy), (x1, y1, wx * wy)):
+                if wt <= 0.0 or px < 0 or px >= w or py < 0 or py >= h:
+                    continue
+                o = (py * w + px) * 4
+                a = rgba[o + 3]
+                if a:
+                    wa = a * wt
+                    rpre += rgba[o] * wa
+                    gpre += rgba[o + 1] * wa
+                    bpre += rgba[o + 2] * wa
+                    apre += wa
+            if apre > 0.0:
+                o = (y * w + x) * 4
+                out[o] = max(0, min(255, int(rpre / apre + 0.5)))
+                out[o + 1] = max(0, min(255, int(gpre / apre + 0.5)))
+                out[o + 2] = max(0, min(255, int(bpre / apre + 0.5)))
+                out[o + 3] = max(0, min(255, int(apre + 0.5)))
+    return bytes(out)
+
+
+def _even_portrait_payload(fmt, payload, res):
+    """New texture payload for an oversized uncut portrait, else None (cut-off or already fine)."""
+    if fmt not in PORTRAIT_FORMATS or res.slices != 1 or res.height <= PORTRAIT_TOP:
+        return None
+    w, h = res.width, res.height
+    if len(payload) != res.payload_size:
+        return None
+    first = _first_visible_row(fmt, payload[:res.mip_sizes[0]], w, h)
+    if first is None or first <= 0 or first >= PORTRAIT_TOP:
+        return None
+    s = (h - PORTRAIT_TOP) / float(h - first)
+    out, off = [], 0
+    try:
+        for i, size in enumerate(res.mip_sizes):
+            ww, hh = max(1, w >> i), max(1, h >> i)
+            data = payload[off:off + size]
+            off += size
+            if len(data) != size:
+                return None
+            rgba = suite_bc.decode_image(fmt, data, ww, hh)
+            scaled = _scale_portrait_rgba(rgba, ww, hh, s)
+            out.append(suite_bc.encode_image(fmt, scaled, ww, hh))
+    except SuiteError:
+        return None
+    return b''.join(out)
+
+
+def leave_out(root, state, save, data_path, scan, chosen, *, oodle=None, say=None, cancelled=None, even_portraits=False):
     """Runs inside the engine's install, before the backup is marked installed: any error puts the stock files back."""
     say = say or (lambda text, progress=None, amount='': None)
     cancelled = cancelled or (lambda: False)
@@ -200,17 +307,18 @@ def leave_out(root, state, save, data_path, scan, chosen, *, oodle=None, say=Non
         raise ModsError(MSG_CHANGED)
     plan = _Plan(root, state, data_path, scan['altered'])
     try:
-        _run(plan, state, save, scan, chosen, oodle, say, cancelled)
+        _run(plan, state, save, scan, chosen, oodle, say, cancelled, even_portraits)
     except SuiteError as err:
         raise ModsError(str(err)) from err
     finally:
         plan.handles.close()
 
 
-def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
+def _run(plan, state, save, scan, chosen, oodle, say, cancelled, even_portraits=False):
     root, tocs = plan.root, scan['tocs']
     say('Leaving out the unticked types...', -1)
-    wanted = _databases(root, scan, chosen, oodle, plan, cancelled)
+    whole = is_whole(scan, chosen)
+    wanted = {} if whole else _databases(root, scan, chosen, oodle, plan, cancelled)
     loose = suite_legacy.plan_legacy(root, {}, wanted, oodle=oodle, cancelled=cancelled) if wanted else None
     if loose:
         for rel, data in loose['toc_writes'].items():
@@ -248,8 +356,7 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
     # bundles that stayed in place while the package wrote over them: each entry points at a copy of the original
     groups = collections.defaultdict(list)
     for ref in scan['raw_refs']:
-        if ref[3] not in chosen:
-            groups[ref[0], ref[1]].append(ref)
+        groups[ref[0], ref[1]].append(ref)
     raws = []
     for (t, at), refs in sorted(groups.items()):
         toc = plan.toc(tocs[t])
@@ -262,17 +369,20 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
         raws.append((tocs[t], at, refs))
 
     # chunk tables: the location becomes the stock one again
+    raw_locs = {tuple(ref[4]) for ref in scan['raw_refs']}
+    def restore_table(kind, now, was):
+        return kind not in chosen or tuple(now) in raw_locs or tuple(was) in raw_locs
     tables = collections.defaultdict(dict)
     for t, pos, kind, now, was, sha in scan['table_refs']:
-        if kind not in chosen:
+        if restore_table(kind, now, was):
             tables[t][pos] = tuple(now), tuple(was), sha
     for t, spots in tables.items():
         toc = plan.toc(tocs[t])
         view = g4.TocFile(toc, tocs[t])
         entries = view.entries()
         uses = collections.Counter(e['loc_pos'] for e in entries)
-        listed = collections.Counter(p for t2, p, kind, *_r in scan['table_refs']
-                                     if t2 == t and kind not in chosen)
+        listed = collections.Counter(p for t2, p, kind, now, was, _sha in scan['table_refs']
+                                     if t2 == t and restore_table(kind, now, was))
         for pos, (now, was, _sha) in spots.items():
             if uses[pos] != listed[pos]:
                 raise ModsError(MSG_CHANGED)              # shared with something that must keep the package's bytes
@@ -282,12 +392,159 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled):
             spots[pos] = now, back, _sha
         toc[:] = view.data
 
-    _commit(plan, save, say, cancelled)
-    _prove(plan, proof, raws, tables, tocs, cancelled)
+    if even_portraits and 'portraits' in chosen:
+        _even_portraits(plan, scan, tocs, oodle, say, cancelled)
+
+    if plan.adds or plan.tocs:
+        _commit(plan, save, say, cancelled)
+        _prove(plan, proof, raws, tables, tocs, cancelled)
     if loose:
         loose['readback']()
     state['types'] = sorted(chosen)
-    state['split'] = True                                # the databases hold only the ticked types' art
+    if whole:
+        state.pop('split', None)
+    else:
+        state['split'] = True                            # the databases hold only the ticked types' art
+
+
+def _even_portraits(plan, scan, tocs, oodle, say, cancelled):
+    """Shrink oversized uncut portraits of the ticked type, repointing tables/manifests to planned CAS bytes."""
+    descs = scan.get('portrait_refs') or []
+    if not descs:
+        return
+    say('Evening out player portraits...', -1)
+    ops = []
+    for desc in descs:
+        if cancelled():
+            raise Cancelled('Cancelled.')
+        try:
+            res_bytes = g4.ChunkBlocks.decode_or_raw(plan.read(tuple(desc['res_loc'])), oodle)
+            res = suite_texture.TextureRes.parse(res_bytes[:132], slot=desc.get('name', ''))
+            fmt = suite_texture.format_of(res.format_byte, res.block_bytes)
+            if res.slices != 1 or fmt not in PORTRAIT_FORMATS:
+                continue
+            refs = [(ref, tuple(ref['loc'])) for ref in desc.get('refs') or ()]
+            if not refs:
+                continue
+            stored_by, raw_by = {}, {}
+            for _ref, loc in refs:
+                if loc in stored_by:
+                    continue
+                stored = plan.read(loc)
+                stored_by[loc] = stored
+                raw_by[loc] = g4.ChunkBlocks.decode_or_raw(stored, oodle)
+            raw = next((r for r in raw_by.values() if len(r) == res.payload_size), None)
+            if raw is None:
+                continue
+            new_raw = _even_portrait_payload(fmt, raw, res)
+            if new_raw is None or new_raw == raw:
+                continue
+            ops.append((refs, stored_by, raw_by, raw, new_raw, len(new_raw)))
+        except (SuiteError, OSError, ValueError, struct.error):
+            continue
+    if not ops:
+        return
+    views = {}
+
+    def view_for(t):
+        if t not in views:
+            toc = plan.toc(tocs[t])
+            views[t] = g4.TocFile(toc, tocs[t])
+        return views[t]
+
+    applied, loc_map = [], {}
+    for refs, stored_by, raw_by, raw, new_raw, raw_len in ops:
+        live = []
+        for ref, loc in refs:
+            try:
+                if ref['kind'] == 'table':
+                    view = view_for(ref['toc'])
+                    view.check_location(ref['pos'], *loc)
+                elif ref['kind'] == 'bundle':
+                    toc = plan.toc(tocs[ref['toc']])
+                    walk = g4.walk_bundle_record(toc, ref['at'])
+                    if _loc(walk[ref['n']]) != loc:
+                        continue
+                else:
+                    continue
+            except (SuiteError, IndexError):
+                continue
+            live.append((ref, loc))
+        if not live:
+            continue
+        new_locs, new_shas = {}, {}
+        for ref, loc in live:
+            if loc in new_locs or raw_by.get(loc) != raw:
+                continue
+            stored = stored_by[loc]
+            try:
+                if g4.ChunkBlocks.plausible_block_header(stored, 0):
+                    new_stored = g4.ChunkBlocks.reencode_like(stored, new_raw, oodle=oodle)
+                else:
+                    new_stored = new_raw
+            except SuiteError:
+                continue
+            sha = hashlib.sha1(new_stored).digest()
+            key = (loc, sha)
+            if key not in loc_map:
+                cas = plan.cas(loc)
+                off = plan.add(cas, new_stored, len(new_stored))
+                loc_map[key] = loc[:3] + (off, len(new_stored))
+            new_locs[loc] = loc_map[key]
+            new_shas[loc] = sha
+        for ref, loc in live:
+            if loc in new_locs:
+                applied.append((ref, loc, new_locs[loc], raw_len, new_shas[loc]))
+    if not applied:
+        return
+
+    touched = set()
+    for ref, loc, new_loc, _raw_len, _sha in applied:
+        if ref['kind'] != 'table':
+            continue
+        try:
+            view = view_for(ref['toc'])
+            view.check_location(ref['pos'], *loc)
+            view.repoint_to(ref['pos'], *new_loc)
+            touched.add(ref['toc'])
+        except SuiteError:
+            pass
+    for t in touched:
+        plan.toc(tocs[t])[:] = views[t].data
+
+    hosts = collections.defaultdict(list)
+    for ref, loc, new_loc, raw_len, sha in applied:
+        if ref['kind'] == 'bundle':
+            hosts[ref['toc'], ref['at']].append((ref['n'], loc, new_loc, raw_len, sha))
+    for (t, at), items in sorted(hosts.items()):
+        if cancelled():
+            raise Cancelled('Cancelled.')
+        toc = plan.toc(tocs[t])
+        walk = g4.walk_bundle_record(toc, at)
+        live_items = []
+        for n, loc, new_loc, raw_len, sha in items:
+            if n < len(walk) and _loc(walk[n]) == loc:
+                live_items.append((n, walk[n], new_loc, raw_len, sha))
+        if not live_items:
+            continue
+        man_loc = _loc(walk[0])
+        raw_man = bytearray(plan.read(man_loc))
+        man = g4.Manifest.parse(raw_man)
+        total = len(man.ebx) + len(man.res) + len(man.chunks)
+        tables_at = 36 + 20 * total
+        for n, _entry, _new_loc, raw_len, sha in live_items:
+            raw_man[36 + 20 * (n - 1):56 + 20 * (n - 1)] = sha
+            k = n - 1 - len(man.ebx) - len(man.res)
+            if 0 <= k < len(man.chunks):
+                at_off = tables_at + 8 * len(man.ebx) + 36 * len(man.res) + 24 * k + 16
+                struct.pack_into('<II', raw_man, at_off, man.chunks[k]['logical_offset'], raw_len)
+        new_man = bytes(raw_man)
+        g4.Manifest.parse(new_man)
+        cas = plan.cas(man_loc)
+        moff = plan.add(cas, new_man, len(new_man))
+        for _n, entry, new_loc, _raw_len, _sha in live_items:
+            struct.pack_into('>II', toc, entry['pair_pos'], new_loc[3], new_loc[4])
+        struct.pack_into('>II', toc, walk[0]['pair_pos'], moff, len(new_man))
 
 
 def _commit(plan, save, say, cancelled):

@@ -1492,12 +1492,16 @@ def restore_stock(root, backups_dir, *, override=False, facts_fn=None, build_roo
             raise SuiteError(MSG_SHORTER_CAS, 'cas_shorter')
 
     changed_list = []
+    already_back = matches_before(root, oldest)
     if entries:
         newest_entry = entries[-1]
+        newest_snap = entry_snaps[-1][1]
         ok, changed = matches_after(root, newest_entry)
         if not ok:
             changed_list = changed
-            if not override and not (half_undone(root, backups_dir, newest_entry) or half_stock(root, backups_dir, entries)):
+            if not override and not (already_back or matches_before(root, newest_snap)
+                                     or half_undone(root, backups_dir, newest_entry)
+                                     or half_stock(root, backups_dir, entries)):
                 raise _restore_conflict(changed_list)
     else:
         # Orphan-only C-M1 exact length guard.
@@ -1548,7 +1552,10 @@ def restore_stock(root, backups_dir, *, override=False, facts_fn=None, build_roo
             _remove_quiet(os.path.join(folder, PENDING_MARK))
         except OSError:
             pass
-    _save_undo_entries(root, backups_dir, [])
+    try:
+        _save_undo_entries(root, backups_dir, [])
+    except OSError as err:
+        raise SuiteError(MSG_HALF_STOCK.format(why=f' ({err.strerror or err})'), 'half_undone') from err
     return {'ok': True, 'tocs_restored': written_count, 'changed': changed_list,
             'message': f'Put the stock game files back ({written_count} TOC file(s) restored).'}
 

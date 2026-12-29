@@ -88,7 +88,7 @@ class ModsCtl(Part):
     SLICES = {'mods': 'view'}
     CALLS = {'mods_pick': 'pick', 'mods_import': 'import_path', 'mods_check': 'check', 'mods_apply': 'apply',
              'mods_revert': 'revert', 'mods_cancel': 'cancel', 'mods_open_backup': 'open_backup',
-             'mods_scan': 'scan', 'mods_choose': 'choose'}
+             'mods_scan': 'scan', 'mods_choose': 'choose', 'mods_even_portraits': 'even_portraits'}
     TAB = 'mods'
 
     def __init__(self, ctl):
@@ -110,6 +110,7 @@ class ModsCtl(Part):
         self._pending_revert = None
         self._scans = {}                    # package hash -> scan result, or None when there is none on disk
         self._ticked = {}                   # package hash -> the ticked types
+        self._even_portraits = False        # install option, off by default
 
     # --- start / show / build change ------------------------------------------------------------------------------------
     def started(self):
@@ -543,6 +544,7 @@ class ModsCtl(Part):
         return {
             'game': game, 'package': package, 'item': item, 'scan': self._scan_view(state), 'changes': changes, 'backup': backup,
             'busy': bool(self.ctl.busy), 'run': self.run or '', 'can': d['can'],
+            'even_portraits': bool(self._even_portraits),
             'check_needed': bool(d.get('check_needed')), 'check_confirmed': bool(d.get('check_confirmed')),
             'check_state': d.get('check_state', 'none'),
             'notes': list(data.get('notes') or []), 'message': self.problem or '',
@@ -691,6 +693,13 @@ class ModsCtl(Part):
             chosen.add(ident)
         else:
             chosen.discard(ident)
+        self.ctl.changed('mods')
+        return None
+
+    def even_portraits(self, on):
+        if self.ctl.busy:
+            return None
+        self._even_portraits = bool(on)
         self.ctl.changed('mods')
         return None
 
@@ -1036,14 +1045,14 @@ class ModsCtl(Part):
                                                   program_path=patch_ctl.program_path)
             report = lambda text, progress=None, amount='': c.say(text, 'info', progress, amount)  # noqa: E731
             some = {}
-            if scan is not None and not mods_part.is_whole(scan, chosen):
+            if scan is not None and scan['types']:
                 if not suite_oodle.available():
                     suite_oodle.discover()
-                some = {'skip': mods_part.skipped_files(scan, chosen),
+                skip = set() if mods_part.is_whole(scan, chosen) else mods_part.skipped_files(scan, chosen)
+                some = {'skip': skip,
                         'finish': lambda state, save, data: mods_part.leave_out(root, state, save, data, scan, chosen, say=report,
-                                                                          cancelled=self._stop.is_set)}
-            elif scan is not None and scan['types']:         # everything: still remembered, for the Utah colours
-                some = {'finish': lambda state, save, data: state.update(types=sorted(chosen))}
+                                                                          cancelled=self._stop.is_set,
+                                                                          even_portraits=bool(self._even_portraits))}
             plan = mods_engine.disk_plan(root, package['entries'], backups_dir)
             if not plan['ok']:
                 raise ModsError(plan['message'], code='disk')
@@ -1054,6 +1063,7 @@ class ModsCtl(Part):
             try:
                 result = mods_engine.apply(root, package, snapshot, backups_dir, report=report,
                                            cancelled=self._stop.is_set, game_problem=gp, **some)
+                self._even_portraits = False
                 result['root'] = root
                 mods_own.forget_unfinished(root, package['entries'])
             except ModsError as err:

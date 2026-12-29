@@ -159,6 +159,20 @@ def test_the_step_leaves_room_to_put_the_originals_back(tmp_path, monkeypatch):
     assert fake_mods.tree_hashes(game['root']) == before
 
 
+def test_every_type_ticked_still_restores_an_original_written_over_in_place(tmp_path):
+    game = custom(tmp_path, only_text(), over=[fm.PORTRAIT])
+    before = fake_mods.tree_hashes(game['root'])
+    package, scan = scan_of(game, tmp_path)
+    chosen = {t['id'] for t in scan['types']}
+    install(game, tmp_path, scan, package, chosen)
+    assert table_bytes(game['root'], fm.PORTRAIT) == game['stock'][fm.PORTRAIT]
+    assert all(data == fm.fg.stored_blocks(game['stock'][fm.PORTRAIT])
+               for data in in_bundles(game['root'], fm.G[fm.PORTRAIT]))
+    state = mods_engine.find_states(str(game['root']), str(tmp_path / 'backups'))['states'][0]
+    mods_engine.revert(str(game['root']), state, state['dir'], game_problem=lambda: '')
+    assert fake_mods.tree_hashes(game['root']) == before
+
+
 def test_a_damaged_package_is_refused_by_the_scan(tmp_path):
     game = custom(tmp_path)
     package = mods_pkg.read_package(str(game['p']))

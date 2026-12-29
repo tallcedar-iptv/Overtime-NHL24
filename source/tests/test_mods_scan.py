@@ -1,4 +1,5 @@
 """The package scan, the checklist and the install by type, on a tiny made-up game and package."""
+import gzip
 import json
 import os
 import pathlib
@@ -227,6 +228,29 @@ def test_types_that_share_one_place_are_locked(tmp_path):
     assert {t['id'] for t in scan['types'] if t['locked']} == {'portraits', 'jerseys'}
 
 
+def test_all_types_ticked_keeps_package_database_art(tmp_path):
+    game = fm.make(tmp_path)
+    package, scan = scan_of(game, tmp_path)
+    chosen = {t['id'] for t in scan['types']}
+    install(game, tmp_path, scan, package, chosen)
+    assert suite_legacy.read_legacy(str(game['root']), {}, fm.DB) == game['mod'][fm.DB]
+
+
+def test_tab_ignores_scan_cache_from_older_schema(app):
+    ctl, api = app['ctl'], app['api']
+    do_import(app)
+    run(ctl, api.mods_scan)
+    part = ctl.parts['mods']
+    from overtime_roster.app import paths
+    path = pathlib.Path(paths.app_path(paths.CACHE, part._scan_file(part.package['package']['manifest_sha256'])))
+    data = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
+    data['schema'] = 2
+    data.pop('portrait_refs', None)
+    path.write_bytes(gzip.compress(json.dumps(data).encode('utf-8')))
+    part._scans.clear()
+    assert not view(ctl)['scan']['ready']
+
+
 def test_loose_package_files_go_by_their_type(tmp_path):
     plain = [{'path': 'game\\Data\\readme.txt', 'action': 'add', 'mod_bytes': b'hello'}]
     game = fm.make(tmp_path, plain=plain)
@@ -297,6 +321,17 @@ def test_tab_scan_tick_install_and_revert(app):
     assert table_bytes(root, fm.JERSEY) == app['stock'][fm.JERSEY]
     do_revert(app)
     assert fake_mods.tree_hashes(root / 'game') == before and view(ctl)['item']['status'] == 'stock'
+
+
+def test_tab_even_portraits_option_is_off_by_default_and_toggles(app):
+    ctl, api = app['ctl'], app['api']
+    do_import(app)
+    run(ctl, api.mods_scan)
+    assert view(ctl)['even_portraits'] is False
+    api.mods_even_portraits(True)
+    assert view(ctl)['even_portraits'] is True
+    api.mods_even_portraits(False)
+    assert view(ctl)['even_portraits'] is False
 
 
 def test_tab_remembers_a_scan_and_ignores_a_broken_one(app, monkeypatch):
