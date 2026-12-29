@@ -198,7 +198,7 @@ def _databases(root, scan, chosen, oodle, plan, cancelled):
 
 
 PORTRAIT_TOP = 22
-PORTRAIT_FORMATS = ('bc1', 'bc3', 'bc5', 'bc7')
+PORTRAIT_FORMATS = ('bc3', 'bc7')
 
 
 def _first_visible_row(fmt, data, w, h):
@@ -270,7 +270,7 @@ def _scale_portrait_rgba(rgba, w, h, s):
 
 def _even_portrait_payload(fmt, payload, res):
     """New texture payload for an oversized uncut portrait, else None (cut-off or already fine)."""
-    if res.slices != 1 or res.height <= PORTRAIT_TOP:
+    if fmt not in PORTRAIT_FORMATS or res.slices != 1 or res.height <= PORTRAIT_TOP:
         return None
     w, h = res.width, res.height
     if len(payload) != res.payload_size:
@@ -317,7 +317,8 @@ def leave_out(root, state, save, data_path, scan, chosen, *, oodle=None, say=Non
 def _run(plan, state, save, scan, chosen, oodle, say, cancelled, even_portraits=False):
     root, tocs = plan.root, scan['tocs']
     say('Leaving out the unticked types...', -1)
-    wanted = _databases(root, scan, chosen, oodle, plan, cancelled)
+    whole = is_whole(scan, chosen)
+    wanted = {} if whole else _databases(root, scan, chosen, oodle, plan, cancelled)
     loose = suite_legacy.plan_legacy(root, {}, wanted, oodle=oodle, cancelled=cancelled) if wanted else None
     if loose:
         for rel, data in loose['toc_writes'].items():
@@ -400,7 +401,7 @@ def _run(plan, state, save, scan, chosen, oodle, say, cancelled, even_portraits=
     if loose:
         loose['readback']()
     state['types'] = sorted(chosen)
-    if is_whole(scan, chosen):
+    if whole:
         state.pop('split', None)
     else:
         state['split'] = True                            # the databases hold only the ticked types' art

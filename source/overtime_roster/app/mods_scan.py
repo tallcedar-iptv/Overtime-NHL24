@@ -599,7 +599,7 @@ def art_db(stock, mod, types):
 
 # ---------------------------------------------------------------- the scan
 
-SCHEMA = 2
+SCHEMA = 3
 
 
 def expected_seconds(package):

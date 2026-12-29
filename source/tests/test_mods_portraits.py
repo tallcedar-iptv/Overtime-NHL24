@@ -9,14 +9,29 @@ from test_mods_scan import bundle_bytes, install, scan_of, table_bytes
 W, H = 16, 340
 
 
-def portrait_payload(first_row):
-    """A simple BC3 portrait: transparent rows above `first_row`, then an opaque block of colour to the bottom."""
+def portrait_payload(first_row, fmt='bc3', colour=(180, 40, 50, 255)):
+    """A simple portrait: transparent rows above `first_row`, then an opaque block of colour to the bottom."""
     rgba = bytearray(W * H * 4)
     for y in range(int(first_row), H):
         for x in range(W):
             p = (y * W + x) * 4
-            rgba[p:p + 4] = bytes((180, 40, 50, 255))
-    return suite_bc.encode_image('bc3', bytes(rgba), W, H)
+            rgba[p:p + 4] = bytes(colour)
+    if fmt == 'bc3':
+        return suite_bc.encode_image('bc3', bytes(rgba), W, H)
+    # BC1 with truly transparent 4x4 blocks above the first visible row.
+    out = bytearray(suite_bc.mip_bytes(W, H, 8))
+    for by in range((H + 3) // 4):
+        for bx in range((W + 3) // 4):
+            off = suite_bc.tiled_block_offset(bx, by, W, H, 8)
+            if by * 4 + 3 < first_row:
+                out[off:off + 8] = b'\x00\x00\x00\x00\xff\xff\xff\xff'
+            else:
+                px = bytearray()
+                for py in range(4):
+                    for pxx in range(4):
+                        px.extend(colour)
+                out[off:off + 8] = suite_bc.encode_block('bc1', bytes(px))
+    return bytes(out)
 
 
 def first_visible_row(rgba):
@@ -27,19 +42,21 @@ def first_visible_row(rgba):
     return None
 
 
-def make_portrait_game(tmp, monkeypatch, first_row):
+def make_portrait_game(tmp, monkeypatch, first_row, fmt='bc3'):
     real_tex = fm.fg.texture_res
 
     def texture_res(*args, **kw):
         if kw.get('chunk_guid') == fm.G[fm.PORTRAIT]:
-            kw = {**kw, 'w': W, 'h': H, 'fmt_byte': 62, 'block_bytes': 16, 'mips': 1}
+            fmt_byte, block_bytes = (62, 16) if fmt == 'bc3' else (49, 8)
+            kw = {**kw, 'w': W, 'h': H, 'fmt_byte': fmt_byte, 'block_bytes': block_bytes, 'mips': 1}
         return real_tex(*args, **kw)
 
     monkeypatch.setattr(fm.fg, 'texture_res', texture_res)
     root = fake_mods.make_game(tmp / 'NHL24-PC-v1.0.2', update='01.60')
     stock, mod = fm.content(), fm.content(True)
-    stock[fm.PORTRAIT] = portrait_payload(8)
-    mod[fm.PORTRAIT] = portrait_payload(first_row)
+    stock_color = (40, 80, 180, 255)
+    stock[fm.PORTRAIT] = portrait_payload(8, fmt, stock_color)
+    mod[fm.PORTRAIT] = portrait_payload(first_row, fmt)
     old = fm.Build()
     toc = old.make(stock)
     new = fm.Build(bytes(old.cas[0]), b'', old.known, True)
@@ -99,5 +116,16 @@ def test_a_portrait_cut_off_at_the_top_is_never_touched(tmp_path, monkeypatch):
     state = install_even(game, tmp_path, scan, package, True)
     assert table_bytes(game['root'], fm.PORTRAIT) == game['mod'][fm.PORTRAIT]
     assert bundle_bytes(game['root'])['chunk', fm.G[fm.PORTRAIT]] == fm.fg.stored_blocks(game['mod'][fm.PORTRAIT])
+    mods_engine.revert(str(game['root']), state, state['dir'], game_problem=lambda: '')
+    assert fake_mods.tree_hashes(game['root']) == before
+
+
+def test_a_bc1_portrait_with_transparent_rows_is_left_alone(tmp_path, monkeypatch):
+    game = make_portrait_game(tmp_path, monkeypatch, first_row=8, fmt='bc1')
+    package, scan = scan_of(game, tmp_path)
+    assert 'portraits' in {t['id'] for t in scan['types']}
+    before = fake_mods.tree_hashes(game['root'])
+    state = install_even(game, tmp_path, scan, package, True)
+    assert table_bytes(game['root'], fm.PORTRAIT) == game['mod'][fm.PORTRAIT]
     mods_engine.revert(str(game['root']), state, state['dir'], game_problem=lambda: '')
     assert fake_mods.tree_hashes(game['root']) == before

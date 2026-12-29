@@ -80,7 +80,7 @@ function Contents({ u }) {
       ${t.locked && html`<div class="md-note">Cannot be left out: ${t.locked}.</div>`}
     </div>`)}</div>
     ${s.problem && html`<div class="md-problem" role="alert">${s.problem}</div>`}
-    ${!s.installed && s.types.some((t) => t.id === 'portraits') && html`<div class="md-type md-even">
+    ${!s.installed && s.types.some((t) => t.id === 'portraits' && t.on) && html`<div class="md-type md-even">
       <${Checkbox} on=${Boolean(u.even_portraits)} disabled=${u.busy} onChange=${(on) => call('mods_even_portraits', on)}
         title="Shrinks oversized portraits so the top of the head sits lower. Portraits cut off at the top stay as they are.">Even out player portraits<//>
     </div>`}
