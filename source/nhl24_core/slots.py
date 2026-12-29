@@ -445,6 +445,12 @@ def swap_folder(source, savedata, name, skip=()):
         return target
 
 
+def franchise_title(name):
+    """The Franchise save's name as NHL 24 writes it: Franchise Mode <n+1> for BeAGM<n>."""
+    m = FRANCHISE.fullmatch(name or '')
+    return f'Franchise Mode {int(m[0][5:]) + 1}' if m else str(name or '')
+
+
 def free_franchise(savedata):
     """The lowest free Franchise folder name (BeAGM0 to BeAGM15), or None when all are taken."""
     if not savedata or not os.path.isdir(savedata):

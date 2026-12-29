@@ -214,18 +214,51 @@ def make_db_for_test(*, corrupt_crc=False, include_roles=True, include_clubs=Tru
     return make_db(tables, corrupt_crc=corrupt_crc)
 
 
-def make_metadata(season=20240115):
-    return json.dumps({
+def _json_layout(values):
+    lines = ['{']
+    items = list(values.items())
+    for i, (key, value) in enumerate(items):
+        comma = ',' if i + 1 < len(items) else ''
+        lines.append(f'"{key}":{json.dumps(value, separators=(",", ":"))}{comma}')
+    lines.append('}')
+    return '\n'.join(lines).encode('utf-8')
+
+
+def make_metadata(season=20240115, *, is_backup=False, current_save_id=-1, pretty=False):
+    values = {
         'TeamFullName': 'Secret Club Name',
         'PlayerLastName': 'Secret Meta Person',
-        'CurrentSaveId': -1,
-        'IsBackup': False,
+        'CurrentSaveId': current_save_id,
+        'IsBackup': is_backup,
         'SeasonYear': season,
         'UserName': 'Secret User',
-    }, separators=(',', ':')).encode('utf-8')
+    }
+    if pretty:
+        return _json_layout(values)
+    return json.dumps(values, separators=(',', ':')).encode('utf-8')
 
 
-def build_save(folder, *, slot='BeAGM7', db=None, record_stream=None, metadata=None,
+def make_file_info(is_backup=False, *, pretty=False):
+    if pretty:
+        return _json_layout({'IsBackup': is_backup})
+    return json.dumps({'IsBackup': is_backup}, separators=(',', ':')).encode('utf-8')
+
+
+def make_sfo(slot, title=None):
+    title = title if title is not None else f'Franchise Mode {int(slot[5:]) + 1}'
+    keys = b'SAVEDATA_DIRECTORY\0MAINTITLE\0'
+    n = 2
+    keys_at = 20 + 16 * n
+    data_at = keys_at + len(keys)
+    entries = b''.join([
+        struct.pack('<HHIII', 0, 0x204, len(slot) + 1, 32, 0),
+        struct.pack('<HHIII', len(b'SAVEDATA_DIRECTORY\0'), 0x204, len(title) + 1, 128, 32),
+    ])
+    data = slot.encode().ljust(32, b'\0') + title.encode().ljust(128, b'\0')
+    return struct.pack('<4sIIII', b'\0PSF', 0x101, keys_at, data_at, n) + entries + keys + data
+
+
+def build_save(folder, *, slot='BeAGM7', db=None, record_stream=None, metadata=None, file_info=None,
                extra_entries=True, beagm_first=False, duplicate_db=False, duplicate_records=False,
                corrupt_outer=False, corrupt_index=False, include_db=True, include_records=True,
                include_metadata=True, gaps=True, junk_frames=True, bad_inner=False):
@@ -264,7 +297,8 @@ def build_save(folder, *, slot='BeAGM7', db=None, record_stream=None, metadata=N
     payload = b'\x01' + outer_raw + struct.pack('<I', len(outer_decoded))
     entries = []
     if extra_entries:
-        entries.append(codec.Entry('__SaveLoadFileInfo', bytes(4), b'fake1234', b'{"IsBackup":false}', bytes(16), 0))
+        raw_info = b'{"IsBackup":false}' if file_info is None else file_info
+        entries.append(codec.Entry('__SaveLoadFileInfo', bytes(4), b'fake1234', raw_info, bytes(16), 0))
         if include_metadata:
             entries.append(codec.Entry('__SaveLoadMetaData', bytes(4), b'fake1234', metadata, bytes(16), 10))
         entries.append(codec.Entry('__SaveloadVer', bytes(4), b'fake1234', b'\0' * 8 + b'9.99' + b'\0' * 60, bytes(16), 20))

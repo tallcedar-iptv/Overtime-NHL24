@@ -515,7 +515,7 @@ class FranchiseCtl(Part):
                         if slots.is_link(src):
                             raise franchise.FranchiseError('That Franchise save holds a link to another folder, so it was not copied.')
                         shutil.copyfile(src, os.path.join(target_dir, leaf))
-                index_bytes, data_bytes, report = franchise.pack_edits(fr, edits)
+                index_bytes, data_bytes, report = franchise.pack_edits(fr, edits, name)
                 for leaf, raw in (('DATA', data_bytes), ('INDEX', index_bytes), ('NAME', name.encode('ascii'))):
                     with open(os.path.join(stage, leaf), 'wb') as f:
                         f.write(raw)
@@ -525,7 +525,8 @@ class FranchiseCtl(Part):
                 try:
                     with open(sfo, 'rb') as f:
                         raw = f.read()
-                    patched = codec.patch_sfo(raw, {'SAVEDATA_DIRECTORY': name})
+                    patched = codec.patch_sfo(raw, {'SAVEDATA_DIRECTORY': name,
+                                                    'MAINTITLE': slots.franchise_title(name)})
                 except Exception as err:
                     raise franchise.FranchiseError(SAVE_BAD_SFO, detail=str(err)) from err
                 with open(sfo, 'wb') as f:

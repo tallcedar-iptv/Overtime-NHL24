@@ -1,4 +1,5 @@
 """Changing a Franchise copy from the app: staging, Save as a copy, refusals. Made-up saves only."""
+import json
 import os
 import pathlib
 import struct
@@ -7,26 +8,35 @@ import types
 import pytest
 
 import jobwait
-from nhl24_core import franchise, slots
+from nhl24_core import codec, franchise, slots
 from nhl24_core.errors import SaveError
 from overtime_roster.app import paths, procs
 from overtime_roster.window import main as app_main
+from tests.core24 import test_franchise as tf
 from tests.test_franchise_tab import App, PLAYERS, make_save, tree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WEB = ROOT / 'overtime_roster' / 'web'
 
 
-def make_sfo(slot):
-    keys = b'SAVEDATA_DIRECTORY\0'
-    raw = struct.pack('<4sIIII', b'\0PSF', 0x101, 36, 36 + len(keys), 1) \
-        + struct.pack('<HHIII', 0, 0x204, len(slot) + 1, 32, 0) + keys + slot.encode().ljust(32, b'\0')
-    return raw
+def make_sfo(slot, title=None):
+    return tf.make_sfo(slot, title)
 
 
-def add_extras(folder, slot):
+def sfo_texts(raw):
+    magic, _ver, keys, data, count = struct.unpack_from('<4sIIII', raw)
+    assert magic == b'\0PSF'
+    out = {}
+    for i in range(count):
+        ko, _fmt, _used, room, do = struct.unpack_from('<HHIII', raw, 20 + 16 * i)
+        key = raw[keys + ko:raw.index(b'\0', keys + ko)].decode('ascii')
+        out[key] = raw[data + do:data + do + room].split(b'\0')[0].decode('utf-8')
+    return out
+
+
+def add_extras(folder, slot, title=None):
     (folder / 'sce_sys').mkdir(exist_ok=True)
-    (folder / 'sce_sys' / 'param.sfo').write_bytes(make_sfo(slot))
+    (folder / 'sce_sys' / 'param.sfo').write_bytes(make_sfo(slot, title))
     (folder / 'sce_sys' / 'icon0.png').write_bytes(b'fake-png')
 
 
@@ -102,6 +112,45 @@ def test_change_stage_save_copy_names_new_slot_and_opens_changed_values(app):
     row = app.rows()[0]
     assert row['years']['value'] == 4 and row['amount']['value'] == 4_000_000
     assert row['rights']['name'] == 'Fake Club 1'
+
+
+@pytest.mark.parametrize('source_slot,is_backup,current_id,source_title', [
+    ('BeAGM2', False, -1, 'Franchise Mode 3'),
+    ('BeAGM15', True, 6, '(Franchise Mode 7 Backup) Franchise Mode 16'),
+])
+def test_copy_from_own_or_backup_has_all_five_own_values(app, source_slot, is_backup, current_id, source_title):
+    metadata = tf.make_metadata(20240115, is_backup=is_backup, current_save_id=current_id, pretty=True)
+    file_info = tf.make_file_info(is_backup, pretty=True)
+    folder = make_save(app.save_dir / source_slot, slot=source_slot, metadata=metadata, file_info=file_info)
+    add_extras(folder, source_slot, source_title)
+    before = tree(folder)
+    app.api.franchise_view('franchise')
+    app.settle()
+    assert app.view()['slot'] == source_slot
+    assert app.api.franchise_change(0, 4, 4_000_000, 2)['ok']
+    assert app.api.franchise_save_copy() == {'ok': True}
+    app.settle()
+    new = app.save_dir / 'BeAGM0'
+    assert app.view()['saved_slot'] == 'BeAGM0' and tree(folder) == before
+
+    entries = codec.parse((new / 'INDEX').read_bytes(), (new / 'DATA').read_bytes())
+    names = [e.name for e in entries]
+    assert 'BeAGM0' in names and source_slot not in names
+    info = next(e.payload for e in entries if e.name == '__SaveLoadFileInfo')
+    meta = next(e.payload for e in entries if e.name == '__SaveLoadMetaData')
+    assert info == b'{\n"IsBackup":false\n}'
+    expected_meta = metadata.decode().replace(f'"CurrentSaveId":{current_id}', '"CurrentSaveId":-1') \
+        .replace(f'"IsBackup":{"true" if is_backup else "false"}', '"IsBackup":false')
+    assert meta.decode() == expected_meta
+    values = json.loads(meta.decode())
+    assert list(values) == ['TeamFullName', 'PlayerLastName', 'CurrentSaveId', 'IsBackup', 'SeasonYear', 'UserName']
+    assert values['CurrentSaveId'] == -1 and values['IsBackup'] is False
+    texts = sfo_texts((new / 'sce_sys' / 'param.sfo').read_bytes())
+    assert texts['MAINTITLE'] == 'Franchise Mode 1' and texts['SAVEDATA_DIRECTORY'] == 'BeAGM0'
+    assert (new / 'NAME').read_bytes() == b'BeAGM0'
+    copy = franchise.open_folder(new)
+    assert copy.slot == 'BeAGM0'
+    assert next(p for p in copy.players if p.last_name == 'One').contract_years.value == 4
 
 
 def test_refusals_keep_changes_and_write_nothing(app, monkeypatch):

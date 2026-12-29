@@ -220,10 +220,11 @@ inside a build, and never touches a save; `franchise_change(index, years, amount
 dollars in $5,000 steps); `franchise_drop_change(index)` removes a staged change; staged changes count as typed work (`drafts()` says
 `N Franchise change(s) not saved yet.`), so closing and switching build ask first, and `franchise_open(slot)` asks before
 replacing them; `franchise_save_copy()` (a job) writes
-only a new copy: it stages the save folder under `paths.CACHE/franchise/copy-*`, packs with `franchise.pack_edits`, copies
-and patches `sce_sys/param.sfo` (`codec.patch_sfo({'SAVEDATA_DIRECTORY': name})`), writes `NAME`, then puts it into the
-lowest free `BeAGM<n>` (`slots.FRANCHISE_SLOTS`, 0..15) with `slots.put_franchise_copy` and `franchise.verify_copy` as its
-verify step; it refuses while NHL 24 runs, when the slots are full, when nothing is staged, and when a change or the round
+only a new copy: it stages the save folder under `paths.CACHE/franchise/copy-*`, packs with
+`franchise.pack_edits(fr, edits, name)`, patches `sce_sys/param.sfo` (`codec.patch_sfo({'SAVEDATA_DIRECTORY': name,
+'MAINTITLE': slots.franchise_title(name)})`), writes `NAME`, then puts it into the lowest free `BeAGM<n>`
+(`slots.FRANCHISE_SLOTS`, 0..15) with `slots.put_franchise_copy` and `franchise.verify_copy` as its verify step
+(checking the INDEX name, save-info JSON and `MAINTITLE`/`SAVEDATA_DIRECTORY` on disk); it refuses while NHL 24 runs, when the slots are full, when nothing is staged, and when a change or the round
 trip is not understood; failure keeps the staged changes and leaves the source untouched; success clears `changes`, sets
 `saved_slot`, refreshes `saves`, and says `Saved as <slot>.` The page's `Save as a copy` dialog says `This is new. Your own
 Franchise stays as it is.` Rows carry facts `{value, how}` / `{name, how}`; `sure` plain, `likely` a quiet dotted value with

@@ -129,11 +129,13 @@ def test_refuses_an_edit_with_the_same_values(tmp_path):
 def test_verify_copy_accepts_the_packed_result_and_rejects_an_extra_byte(tmp_path):
     folder, fr = make_fr(tmp_path)
     edit = edited_args()
-    packed = franchise.pack_edits(fr, [edit])
+    packed = franchise.pack_edits(fr, [edit], 'BeAGM4')
     out = tmp_path / 'copy'
     out.mkdir()
     (out / 'DATA').write_bytes(packed[1])
     (out / 'INDEX').write_bytes(packed[0])
+    (out / 'sce_sys').mkdir()
+    (out / 'sce_sys' / 'param.sfo').write_bytes(tf.make_sfo('BeAGM4'))
     report = franchise.verify_copy(out, fr, [edit], packed)
     assert report['edits'][0]['index'] == 0
 
@@ -143,9 +145,20 @@ def test_verify_copy_accepts_the_packed_result_and_rejects_an_extra_byte(tmp_pat
     data[-20] ^= 1
     (bad / 'DATA').write_bytes(bytes(data))
     (bad / 'INDEX').write_bytes(packed[0])
+    (bad / 'sce_sys').mkdir()
+    (bad / 'sce_sys' / 'param.sfo').write_bytes(tf.make_sfo('BeAGM4'))
     with pytest.raises(franchise.FranchiseError) as err:
         franchise.verify_copy(bad, fr, [edit], packed)
     assert str(err.value).endswith('.') and str(err.value).count('.') == 1
+
+    wrong_sfo = tmp_path / 'wrong-sfo'
+    wrong_sfo.mkdir()
+    (wrong_sfo / 'DATA').write_bytes(packed[1])
+    (wrong_sfo / 'INDEX').write_bytes(packed[0])
+    (wrong_sfo / 'sce_sys').mkdir()
+    (wrong_sfo / 'sce_sys' / 'param.sfo').write_bytes(tf.make_sfo('BeAGM4', 'Franchise Mode 9'))
+    with pytest.raises(franchise.FranchiseError):
+        franchise.verify_copy(wrong_sfo, fr, [edit], packed)
 
 
 def test_refuses_amount_the_game_does_not_use_and_bad_years_or_rights(tmp_path):
@@ -197,6 +210,33 @@ def test_refuses_when_round_trip_gate_is_not_exact(tmp_path):
         franchise.pack_edits(fr, [edited_args()])
     assert 'byte' in str(err.value).lower()
     assert ((folder / 'DATA').read_bytes(), (folder / 'INDEX').read_bytes()) == before
+
+
+@pytest.mark.parametrize('source_slot,is_backup,current_id', [('BeAGM2', False, -1), ('BeAGM15', True, 6)])
+def test_pack_edits_writes_own_save_of_new_slot_keeping_json_layout(tmp_path, source_slot, is_backup, current_id):
+    folder = tf.build_save(tmp_path / 'src', slot=source_slot,
+                           metadata=tf.make_metadata(is_backup=is_backup, current_save_id=current_id, pretty=True),
+                           file_info=tf.make_file_info(is_backup, pretty=True))
+    fr = franchise.open_folder(folder)
+    index, data, report = franchise.pack_edits(fr, [edited_args()], 'BeAGM4')
+    assert report['slot'] == 'BeAGM4'
+    out = tmp_path / 'copy'
+    out.mkdir()
+    (out / 'DATA').write_bytes(data)
+    (out / 'INDEX').write_bytes(index)
+    copy = franchise.open_folder(out)
+    assert copy.slot == 'BeAGM4'
+    entries = codec.parse(index, data)
+    names = [e.name for e in entries]
+    assert 'BeAGM4' in names and source_slot not in names
+    info = next(e.payload for e in entries if e.name == '__SaveLoadFileInfo')
+    meta = next(e.payload for e in entries if e.name == '__SaveLoadMetaData')
+    assert info == b'{\n"IsBackup":false\n}'
+    assert meta.decode() == (
+        '{\n"TeamFullName":"Secret Club Name",\n"PlayerLastName":"Secret Meta Person",\n'
+        '"CurrentSaveId":-1,\n"IsBackup":false,\n"SeasonYear":20240115,\n"UserName":"Secret User"\n}'
+    )
+    assert copy.players[0].contract_years == franchise.Fact(5, 'likely')
 
 
 def make_source(root, slot='BeAGM0'):

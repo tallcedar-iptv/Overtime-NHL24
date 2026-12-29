@@ -491,14 +491,18 @@ and rights club (`base + 336`, signed byte: club number 1..32 minus one, or -1 f
 `open_folder` keeps the copy's raw `(INDEX, DATA)` on `Franchise.raw`. `check_edit(fr, index, years, amount, rights)`
 validates one complete edit and returns `{index, name, old, new}`; it refuses a player whose record is not fully
 understood (no sure id, contract/rights bytes that do not match the read player, rights byte outside -1..31), a bad
-amount or years, or a rights club outside 1..32, each with one plain sentence. `pack_edits(fr, edits)` takes complete
+amount or years, or a rights club outside 1..32, each with one plain sentence. `pack_edits(fr, edits, slot=None)` takes complete
 edits (`[{index, years, amount, rights}]`), first proves `fr.pack()` equals `fr.raw` byte for byte, writes only the
-changed bytes on a copy of the record frame, reuses untouched 64-KiB blocks, re-encodes touched blocks and the outer
-frame with their LZ4 checksums, and decodes the result again: it raises unless only the wanted record bytes differ,
-all other inner streams and outer gaps are byte-identical, the DB checks are still right and the non-BeAGM INDEX
-records keep their bytes and places. It returns `(INDEX, DATA, report)`, leaving the source untouched, and refuses a
-save whose unchanged pack is not exact (`03` writes `blocked.md` if that ever happens). `verify_copy(folder, fr, edits,
-packed=None)` reads a beside copy back from disk and compares the raw pair and every player with the expected result.
+changed bytes on a copy of the record frame, writes the copy as an own save of `slot` (or the source slot when None):
+the BeAGM INDEX entry is renamed, `__SaveLoadFileInfo` and `__SaveLoadMetaData` say `"IsBackup":false` and
+`"CurrentSaveId":-1` in the JSON layout they already had, reuses untouched 64-KiB blocks, re-encodes touched blocks
+and the outer frame with their LZ4 checksums, and decodes the result again: it raises unless only the wanted record
+bytes, those save-info values and the checksums differ, all other inner streams and outer gaps are byte-identical,
+the DB checks are still right and the non-BeAGM INDEX records keep their bytes (their offsets may move with the save
+info). It returns `(INDEX, DATA, report)` with `report['slot']`, leaving the source untouched, and refuses a save whose
+unchanged pack is not exact (`03` writes `blocked.md` if that ever happens). `verify_copy(folder, fr, edits,
+packed=None)` reads a beside copy back from disk and compares the raw pair, every player and `sce_sys/param.sfo`'s
+`MAINTITLE`/`SAVEDATA_DIRECTORY` with the expected result.
 
 ## Known limits
 

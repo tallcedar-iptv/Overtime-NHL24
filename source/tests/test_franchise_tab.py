@@ -48,11 +48,13 @@ def make_db(rows):
     return tf.make_db(tables)
 
 
-def make_save(folder, players=None, rows=None, slot='BeAGM7', **kw):
+def make_save(folder, players=None, rows=None, slot='BeAGM7', metadata=None, **kw):
     players = PLAYERS if players is None else players
     rows = [(0, 5), (1, 0), (2, 5), (6, 0)] if rows is None else rows
+    if metadata is None:
+        metadata = tf.make_metadata(20240115)
     return tf.build_save(folder, slot=slot, db=make_db(rows), record_stream=tf.make_record_stream(players),
-                         metadata=tf.make_metadata(20240115), **kw)
+                         metadata=metadata, **kw)
 
 
 def stamp(folder, when):
