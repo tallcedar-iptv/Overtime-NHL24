@@ -62,3 +62,17 @@ def test_the_roster_tab_offers_it_and_undo_takes_it_back(app):
     assert app.bytes() == before and app.edits == 0
     js = (ROOT / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'roster.js').read_text(encoding='utf-8')
     assert "call('roster_utah_colours')" in js and 'Utah colours' in js
+
+
+@real
+def test_a_colour_conflict_on_the_roster_is_shown_plainly(app, monkeypatch):
+    from overtime_roster.app import utah_colours
+    from overtime_roster.app.suite_common import SuiteError
+    def conflict(_roster):
+        raise SuiteError('Utah team colours: row 22 has a value Overtime does not expect. Nothing was changed.',
+                         'utah_colours_conflict')
+    monkeypatch.setattr(utah_colours, 'apply_to_roster', conflict)
+    out = app.api.roster_utah_colours()
+    app.settle()
+    assert 'does not expect' in out['error'] and 'does not expect' in app.ctl.status['text']
+    assert app.edits == 0

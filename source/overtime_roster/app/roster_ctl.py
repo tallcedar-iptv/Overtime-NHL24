@@ -520,7 +520,12 @@ class RosterCtl(Part):
     def utah_colours(self):
         """Write the Utah Mammoth colours into the open roster as one undoable edit, never by itself."""
         from . import utah_colours
-        made = self.ctl.edit(lambda r: utah_colours.apply_to_roster(r), tab='roster')
+        from .suite_common import SuiteError
+        try:
+            made = self.ctl.edit(lambda r: utah_colours.apply_to_roster(r), tab='roster')
+        except SuiteError as err:
+            self.ctl.say(str(err), 'bad')
+            return {'error': str(err)}
         if 'error' in made:
             return {'error': made['error']}
         return {'changed': made['changed'], 'message': made['message']}
