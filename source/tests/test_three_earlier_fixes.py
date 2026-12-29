@@ -18,7 +18,7 @@ def test_older_scorebug_can_be_written_again(tmp_path, make_app):
     bundled = pathlib.Path(sb._bundled_movie_path('espn')).read_bytes()
     first, held, latest = hold.versions(bundled)
     text = sb.settings_string(sb.Settings('espn'))
-    old_movie = sb.write_settings(held, text)
+    old_movie = sb.write_settings(first, text)
     root = pathlib.Path(_legacy_root(tmp_path, 'older-bug', {GAME_A: old_movie, GAME_B: old_movie}))
     make_build_root(root)
     app = make_app(root)
@@ -28,7 +28,7 @@ def test_older_scorebug_can_be_written_again(tmp_path, make_app):
     settle(app['ctl'])
     v = view(app, 'suite_scorebug')
     assert v['in_game']['state'] == 'custom' and v['in_game']['style'] == 'espn'
-    assert v['can']['apply'] is True                     # an older Overtime wrote it: repairs can be written again
+    assert v['can']['apply'] is True and 'older Overtime' in v['write_note']   # repairs can be written again
     # the latest movie with the same settings really is already there: nothing to write
     latest_movie = sb.write_settings(latest, text)
     root2 = pathlib.Path(_legacy_root(tmp_path, 'latest-bug', {GAME_A: latest_movie, GAME_B: latest_movie}))
