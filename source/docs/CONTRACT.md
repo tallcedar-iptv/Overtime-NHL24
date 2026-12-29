@@ -201,22 +201,32 @@ saved the roster meanwhile, the player is asked; when NHL 24 runs, nothing is wr
 
 ## Franchise view under Roster (`franchise_ctl.py`, `roster-franchise.js`)
 
-Roster's top switch (`franchise_view('roster' | 'franchise')`) shows a read-only Franchise
-view in the same tab; `FranchiseCtl` has slice `franchise` and no `TAB`. Opening reads a copy of only `DATA` and `INDEX`
-from the newest complete `BeAGM<n>` folder of the current build, under `paths.CACHE/franchise`, with the core's
-`franchise.open_folder`; the save folder itself is never written, and the copy is removed on another open, a build change
-and `shutdown`. The slice: `view`, `saves`, `loaded`, `busy`, `slot`, `season`, `clubs` (`{number, name}` by name), `club`,
-`scope`, `scopes` (`club`, `prospects`, `rights`), `query`, `count`, `rows_key`, `warning`, `problem`; no app folder path is
-sent to the page. Pressing Franchise while another job runs waits for it, then opens the newest save (the slice says
-busy meanwhile); changing build drops the view back to Roster and removes the copy. Calls: `franchise_list`,
-`franchise_open(slot)` (a job; a failure keeps the old view and one sentence),
-`franchise_pick_club(number)` (clears the search, keeps the scope), `franchise_search(text, scope)` (every word in the
-player's name over all clubs, `roster_ctl.norm`), `franchise_rows()` -> `{key, rows}` for `rows_key`, and
-`franchise_export(folder=None)` -> opens the folder picker or takes a typed folder; writes every player to a UTF-8 CSV with
-`free_path`/`durable.replace`, refuses folders inside a build, and never touches a save. Rows carry facts
-`{value, how}` / `{name, how}`; `sure` plain, `likely` a quiet dotted value with `Info` (`?`), `unknown` shown `-`.
-While NHL 24 runs (or Windows will not say) `warning` says the view may be old. `.teamstage.fr-mode` hides the league
-rail and Save bar only while Roster shows the Franchise view; Lines and Strategy keep them.
+Roster's top switch (`franchise_view('roster' | 'franchise')`) shows the Franchise view in the same tab;
+`FranchiseCtl` has slice `franchise` and no `TAB`. Opening reads a copy of only `DATA` and `INDEX` from the newest complete
+`BeAGM<n>` folder of the current build, under `paths.CACHE/franchise`, with the core's `franchise.open_folder`; the save
+folder itself is never written, and the copy is removed on another open, a build change and `shutdown`. The slice: `view`,
+`saves`, `loaded`, `busy`, `slot`, `season`, `clubs` (`{number, name}` by name), `club`, `scope`, `scopes` (`club`,
+`prospects`, `rights`), `query`, `count`, `rows_key`, `warning`, `problem`, `changes` (`[{index, name, old, new, fields}]`
+staged in memory, never written to the source), `saving` (a save job runs), `saved_slot` (the new slot just written); no
+app folder path is sent to the page. Pressing Franchise while another job runs waits for it, then opens the newest save
+(the slice says busy meanwhile); changing build drops the view back to Roster and removes the copy. Calls:
+`franchise_list`, `franchise_open(slot)` (a job; a failure keeps the old view and one sentence), `franchise_pick_club(number)`
+(clears the search, keeps the scope), `franchise_search(text, scope)` (every word in the player's name over all clubs,
+`roster_ctl.norm`), `franchise_rows()` -> `{key, rows}` for `rows_key`, `franchise_export(folder=None)` -> opens the folder
+picker or takes a typed folder; writes every player to a UTF-8 CSV with `free_path`/`durable.replace`, refuses folders
+inside a build, and never touches a save; `franchise_change(index, years, amount, rights)` validates with
+`franchise.check_edit` and stages one complete change for that player (`rights` is a club number 1..32 or `None`, `amount`
+dollars in $5,000 steps); `franchise_drop_change(index)` removes a staged change; `franchise_save_copy()` (a job) writes
+only a new copy: it stages the save folder under `paths.CACHE/franchise/copy-*`, packs with `franchise.pack_edits`, copies
+and patches `sce_sys/param.sfo` (`codec.patch_sfo({'SAVEDATA_DIRECTORY': name})`), writes `NAME`, then puts it into the
+lowest free `BeAGM<n>` (`slots.FRANCHISE_SLOTS`, 0..15) with `slots.put_franchise_copy` and `franchise.verify_copy` as its
+verify step; it refuses while NHL 24 runs, when the slots are full, when nothing is staged, and when a change or the round
+trip is not understood; failure keeps the staged changes and leaves the source untouched; success clears `changes`, sets
+`saved_slot`, refreshes `saves`, and says `Saved as <slot>.` The page's `Save as a copy` dialog says `This is new. Your own
+Franchise stays as it is.` Rows carry facts `{value, how}` / `{name, how}`; `sure` plain, `likely` a quiet dotted value with
+`Info` (`?`), `unknown` shown `-`. While NHL 24 runs (or Windows will not say) `warning` says the view may be old.
+`.teamstage.fr-mode` hides the league rail and Save bar only while Roster shows the Franchise view; Lines and Strategy keep
+them.
 
 ## The rail
 

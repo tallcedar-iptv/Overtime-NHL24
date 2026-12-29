@@ -16,7 +16,7 @@ import json
 import re
 import struct
 from bisect import bisect_left
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +46,16 @@ E_TABLE = 'A Franchise table is damaged.'
 E_RECORDS_MISSING = 'The Franchise save has no player records.'
 E_RECORDS_DUPLICATE = 'The Franchise save has more than one player record stream.'
 E_RECORDS_BAD = 'The Franchise save player records are damaged.'
+E_EDIT_EMPTY = 'There is nothing to change.'
+E_EDIT_BAD = 'That change is not complete.'
+E_EDIT_DUPLICATE = 'That player is changed twice in the list.'
+E_EDIT_SAME = 'Those values are the same as the save.'
+E_EDIT_YEARS = 'The contract years must be a whole number from 0 to 255.'
+E_EDIT_AMOUNT = 'The amount must be a whole number of $5,000 steps, from $0 to $327,675,000.'
+E_EDIT_RIGHTS = 'The rights club must be one of the 32 clubs the game stores rights for, or no club.'
+E_EDIT_UNKNOWN = 'That player record is not fully understood, so it is left alone.'
+E_EDIT_ROUND_TRIP = 'This Franchise save cannot be packed byte for byte, so it is left alone.'
+E_EDIT_VERIFY = 'The new Franchise copy did not read back as it was written, so nothing was saved.'
 
 
 def _fail(message: str, detail: str = '') -> None:
@@ -483,6 +493,33 @@ def _encode_block_dense(data: bytes) -> bytes:
     return result
 
 
+def _raw_frame_blocks(frame: Frame) -> list[bytes]:
+    """The original block pieces (size field, payload, optional checksum) of an independent frame."""
+    if not frame.block_independent:
+        return []
+    pos = 4 + 2 + len(frame.header_extra) + 1
+    sizes = []
+    try:
+        while pos + 4 <= len(frame.raw):
+            raw_size = struct.unpack_from('<I', frame.raw, pos)[0]
+            if raw_size == 0:
+                break
+            size = raw_size & 0x7FFFFFFF
+            if size == 0 or pos + 4 + size > len(frame.raw):
+                return []
+            end = pos + 4 + size
+            if frame.block_checksum:
+                if end + 4 > len(frame.raw):
+                    return []
+                end += 4
+            sizes.append(frame.raw[pos:end])
+            pos = end
+    except struct.error:
+        return []
+    expected = (len(frame.original) + frame.block_size - 1) // frame.block_size if frame.original else 0
+    return sizes if len(sizes) == expected else []
+
+
 def _encode_frame_like(frame: Frame, content: bytes) -> bytes:
     if not frame.block_independent:
         raise _Lz4Error('cannot rebuild a dependent LZ4 frame')
@@ -494,20 +531,22 @@ def _encode_frame_like(frame: Frame, content: bytes) -> bytes:
     header = _LZ4_MAGIC + descriptor + extra
     header += bytes(((xxh32(descriptor + extra) >> 8) & 0xFF,))
     output = bytearray(header)
-    blocks = []
-    for start in range(0, len(content), frame.block_size):
+    reusable = _raw_frame_blocks(frame)
+    for block_index, start in enumerate(range(0, len(content), frame.block_size)):
         raw = content[start:start + frame.block_size]
+        old_start = block_index * frame.block_size
+        old = frame.original[old_start:old_start + frame.block_size]
+        if block_index < len(reusable) and len(old) == len(raw) and old == raw:
+            output.extend(reusable[block_index])
+            continue
         encoded = _encode_block_dense(raw) if raw else b''
         if len(encoded) < len(raw):
-            stored = False
             payload = encoded
             output.extend(struct.pack('<I', len(encoded)))
         else:
-            stored = True
             payload = raw
             output.extend(struct.pack('<I', len(raw) | 0x80000000))
         output.extend(payload)
-        blocks.append(payload)
         if frame.block_checksum:
             output.extend(struct.pack('<I', xxh32(payload)))
     output.extend(b'\0\0\0\0')
@@ -837,6 +876,7 @@ class Franchise:
     players: tuple[Player, ...]
     packed: Packed
     roles: dict[str, Any] = field(default_factory=dict)
+    raw: tuple[bytes, bytes] | None = field(default=None, repr=False, compare=False)
 
     @property
     def date(self) -> datetime.date:
@@ -908,6 +948,235 @@ def _read_folder(packed: Packed) -> Franchise:
     return Franchise(packed._entries[packed.beagm].name, season_date, clubs, players, packed, roles)
 
 
+YEARS_OFFSET = 238
+AMOUNT_OFFSET = 87
+RIGHTS_OFFSET = 336
+AMOUNT_STEP = 5000
+AMOUNT_MAX = 65535 * AMOUNT_STEP
+YEARS_MAX = 255
+RIGHTS_CLUBS = 32
+
+
+def _edit_position(fr: Franchise, index: int):
+    """Check that one player's record is fully understood and return (player, base, old years, units, rights)."""
+    if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(fr.players):
+        _fail(E_EDIT_UNKNOWN)
+    player = fr.players[index]
+    if player.index != index or player.id.how != 'sure' or player.id.value is None:
+        _fail(E_EDIT_UNKNOWN)
+    rec_index = fr.roles.get('records')
+    if not isinstance(rec_index, int) or not 0 <= rec_index < len(fr.packed.inner):
+        _fail(E_EDIT_UNKNOWN)
+    stream = fr.packed.inner[rec_index].decoded
+    positions = _record_positions(stream)
+    if len(positions) != len(fr.players):
+        _fail(E_EDIT_UNKNOWN)
+    p = positions[index]
+    base = p + 0x41
+    next_p = positions[index + 1] if index + 1 < len(positions) else len(stream)
+    if base < p or base + RIGHTS_OFFSET >= next_p or base + RIGHTS_OFFSET >= len(stream) \
+            or base + AMOUNT_OFFSET + 2 > next_p or base + YEARS_OFFSET >= next_p:
+        _fail(E_EDIT_UNKNOWN)
+    old_years = stream[base + YEARS_OFFSET]
+    old_units = struct.unpack_from('<H', stream, base + AMOUNT_OFFSET)[0]
+    old_rights = struct.unpack_from('<b', stream, base + RIGHTS_OFFSET)[0]
+    if player.contract_years.value != old_years or player.contract_amount.value != old_units * AMOUNT_STEP:
+        _fail(E_EDIT_UNKNOWN)
+    if not -1 <= old_rights < RIGHTS_CLUBS or old_rights >= len(fr.clubs):
+        _fail(E_EDIT_UNKNOWN)
+    right_club = fr.clubs[old_rights] if old_rights >= 0 else None
+    if player.rights.value != right_club:
+        _fail(E_EDIT_UNKNOWN)
+    return player, base, old_years, old_units, old_rights
+
+
+def _checked_edit(fr: Franchise, index, years, amount, rights):
+    if not isinstance(years, int) or isinstance(years, bool) or not 0 <= years <= YEARS_MAX:
+        _fail(E_EDIT_YEARS)
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0 \
+            or amount > AMOUNT_MAX or amount % AMOUNT_STEP:
+        _fail(E_EDIT_AMOUNT)
+    if rights is not None:
+        if not isinstance(rights, int) or isinstance(rights, bool) or not 1 <= rights <= RIGHTS_CLUBS \
+                or rights > len(fr.clubs):
+            _fail(E_EDIT_RIGHTS)
+    player, base, old_years, old_units, old_rights = _edit_position(fr, index)
+    old_rights_club = old_rights + 1 if old_rights >= 0 else None
+    new = {'years': years, 'amount': amount, 'rights': rights}
+    old = {'years': old_years, 'amount': old_units * AMOUNT_STEP, 'rights': old_rights_club}
+    if old == new:
+        _fail(E_EDIT_SAME)
+    return player, base, old_years, old_units, old_rights, old, new
+
+
+def check_edit(fr: Franchise, index, years, amount, rights):
+    """Validate one complete edit against a loaded Franchise and return its old and new values."""
+    if not isinstance(fr, Franchise):
+        _fail(E_EDIT_BAD)
+    player, _base, _oy, _ou, _or, old, new = _checked_edit(fr, index, years, amount, rights)
+    return {'index': index, 'name': f'{player.first_name} {player.last_name}', 'old': old, 'new': new}
+
+
+def _outer_gaps(decoded: bytes, frames: list[Frame]) -> list[bytes]:
+    gaps, cursor = [], 0
+    for frame in sorted(frames, key=lambda f: f.offset):
+        gaps.append(decoded[cursor:frame.offset])
+        cursor = frame.end
+    gaps.append(decoded[cursor:])
+    return gaps
+
+
+def _compare_readback(fr: Franchise, new_fr: Franchise, reports: list[dict]) -> None:
+    if new_fr.season_date != fr.season_date or new_fr.slot != fr.slot \
+            or len(new_fr.players) != len(fr.players) or len(new_fr.clubs) != len(fr.clubs):
+        _fail(E_EDIT_VERIFY)
+    edits = {r['index']: r for r in reports}
+    for old_p, new_p in zip(fr.players, new_fr.players):
+        if old_p.index != new_p.index:
+            _fail(E_EDIT_VERIFY)
+        if old_p.index not in edits:
+            if new_p != old_p:
+                _fail(E_EDIT_VERIFY)
+            continue
+        wanted = edits[old_p.index]['new']
+        if new_p.contract_years.value != wanted['years'] or new_p.contract_amount.value != wanted['amount']:
+            _fail(E_EDIT_VERIFY)
+        right = new_p.rights.value.number if new_p.rights.value is not None else None
+        if right != wanted['rights']:
+            _fail(E_EDIT_VERIFY)
+        for field in ('first_name', 'last_name', 'name', 'club', 'age', 'overall',
+                      'draft_year', 'draft_round', 'draft_pick', 'draft_club', 'id'):
+            if getattr(new_p, field) != getattr(old_p, field):
+                _fail(E_EDIT_VERIFY)
+
+
+def pack_edits(fr: Franchise, edits) -> tuple[bytes, bytes, dict]:
+    """Pack a copy with the changed years/amount/rights of the named players; nothing is written.
+
+    Returns (INDEX, DATA, report).  The source Franchise is not changed.  Refuses unless the unchanged
+    save packs byte for byte, a record is fully understood, values fit the stored form, and the result
+    differs only at the wanted record bytes (and the LZ4 frame checksums around them).
+    """
+    if not isinstance(fr, Franchise) or fr.raw is None:
+        _fail(E_EDIT_ROUND_TRIP)
+    try:
+        now = pack(fr.packed)
+    except Exception as exc:
+        raise FranchiseError(E_EDIT_ROUND_TRIP, detail=str(exc)) from None
+    if now != fr.raw:
+        _fail(E_EDIT_ROUND_TRIP)
+    if not isinstance(edits, (list, tuple)) or not edits:
+        _fail(E_EDIT_EMPTY)
+    rec_index = fr.roles.get('records')
+    if not isinstance(rec_index, int) or not 0 <= rec_index < len(fr.packed.inner):
+        _fail(E_EDIT_UNKNOWN)
+    old_stream = fr.packed.inner[rec_index].decoded
+    changed = bytearray(old_stream)
+    diffs: dict[int, tuple[int, int]] = {}
+    reports = []
+    seen = set()
+    for edit in edits:
+        if not isinstance(edit, dict) or 'index' not in edit or 'years' not in edit \
+                or 'amount' not in edit or 'rights' not in edit:
+            _fail(E_EDIT_BAD)
+        index = edit['index']
+        if index in seen:
+            _fail(E_EDIT_DUPLICATE)
+        seen.add(index)
+        player, base, old_years, old_units, old_rights, old, new = _checked_edit(
+            fr, index, edit['years'], edit['amount'], edit['rights'])
+        new_units = new['amount'] // AMOUNT_STEP
+        new_rights = new['rights'] - 1 if new['rights'] is not None else -1
+        fields = []
+        if new['years'] != old_years:
+            changed[base + YEARS_OFFSET] = new['years']
+            diffs[base + YEARS_OFFSET] = (old_years, new['years'])
+            fields.append('years')
+        if new_units != old_units:
+            struct.pack_into('<H', changed, base + AMOUNT_OFFSET, new_units)
+            for i in (0, 1):
+                at = base + AMOUNT_OFFSET + i
+                if old_stream[at] != changed[at]:
+                    diffs[at] = (old_stream[at], changed[at])
+            fields.append('amount')
+        if new_rights != old_rights:
+            struct.pack_into('<b', changed, base + RIGHTS_OFFSET, new_rights)
+            diffs[base + RIGHTS_OFFSET] = (old_rights & 0xFF, new_rights & 0xFF)
+            fields.append('rights')
+        reports.append({'index': index, 'name': f'{player.first_name} {player.last_name}',
+                        'old': old, 'new': new, 'fields': fields})
+    if not diffs:
+        _fail(E_EDIT_SAME)
+    new_packed = replace(fr.packed, inner=[
+        replace(frame, decoded=bytes(changed)) if i == rec_index else frame
+        for i, frame in enumerate(fr.packed.inner)])
+    try:
+        new_index, new_data = pack(new_packed)
+        rebuilt = unpack(new_data, new_index)
+        new_fr = _read_folder(rebuilt)
+    except Exception as exc:
+        raise FranchiseError(E_EDIT_VERIFY, detail=str(exc)) from None
+    old_frames = sorted(fr.packed.inner, key=lambda f: f.offset)
+    new_frames = sorted(rebuilt.inner, key=lambda f: f.offset)
+    if len(old_frames) != len(new_frames):
+        _fail(E_EDIT_VERIFY)
+    rec_pos = next((i for i, f in enumerate(old_frames) if f is fr.packed.inner[rec_index]), None)
+    if rec_pos is None or len(old_stream) != len(new_frames[rec_pos].decoded):
+        _fail(E_EDIT_VERIFY)
+    for i, (old_f, new_f) in enumerate(zip(old_frames, new_frames)):
+        if (old_f.flg, old_f.bd, old_f.block_size) != (new_f.flg, new_f.bd, new_f.block_size):
+            _fail(E_EDIT_VERIFY)
+        if i == rec_pos:
+            if new_f.decoded != bytes(changed):
+                _fail(E_EDIT_VERIFY)
+            actual = {j: (old_f.decoded[j], new_f.decoded[j])
+                      for j in range(len(old_f.decoded)) if old_f.decoded[j] != new_f.decoded[j]}
+            if actual != diffs:
+                _fail(E_EDIT_VERIFY)
+        else:
+            if new_f.decoded != old_f.decoded or new_f.raw != old_f.raw:
+                _fail(E_EDIT_VERIFY)
+        if new_f.decoded.startswith(b'DB\0\x08') and codec.bad_crcs(new_f.decoded):
+            _fail(E_EDIT_VERIFY)
+    if _outer_gaps(fr.packed.outer.decoded, fr.packed.inner) != \
+            _outer_gaps(rebuilt.outer.decoded, rebuilt.inner):
+        _fail(E_EDIT_VERIFY)
+    old_entries, new_entries = fr.packed._entries, rebuilt._entries
+    if len(old_entries) != len(new_entries):
+        _fail(E_EDIT_VERIFY)
+    for i, (old_e, new_e) in enumerate(zip(old_entries, new_entries)):
+        if (old_e.name, old_e.extra, old_e.stamp, old_e.unset) != \
+                (new_e.name, new_e.extra, new_e.stamp, new_e.unset):
+            _fail(E_EDIT_VERIFY)
+        if i != fr.packed.beagm and (new_e.payload != old_e.payload or new_e.start != old_e.start):
+            _fail(E_EDIT_VERIFY)
+    _compare_readback(fr, new_fr, reports)
+    return new_index, new_data, {'edits': reports, 'bytes': len(diffs), 'record_frame': rec_index}
+
+
+def verify_copy(folder, fr: Franchise, edits, packed=None) -> dict:
+    """Read the beside copy back from disk and compare it with the packed result and the wanted fields."""
+    if packed is None:
+        packed = pack_edits(fr, edits)
+    expected_index, expected_data, report = packed
+    folder = Path(folder)
+    try:
+        data = (folder / 'DATA').read_bytes()
+        index = (folder / 'INDEX').read_bytes()
+    except (OSError, TypeError) as exc:
+        raise FranchiseError(E_EDIT_VERIFY, detail=str(exc)) from None
+    if index != expected_index or data != expected_data:
+        _fail(E_EDIT_VERIFY)
+    try:
+        got = open_folder(folder)
+    except FranchiseError as exc:
+        raise FranchiseError(E_EDIT_VERIFY, detail=str(exc)) from None
+    if got.raw != (expected_index, expected_data):
+        _fail(E_EDIT_VERIFY)
+    _compare_readback(fr, got, report['edits'])
+    return report
+
+
 def open_folder(path) -> Franchise:
     """Read a Franchise folder (DATA and INDEX) and return its clubs, players and season date."""
     folder = Path(path)
@@ -918,7 +1187,9 @@ def open_folder(path) -> Franchise:
         raise FranchiseError(E_FOLDER, detail=str(exc)) from exc
     try:
         packed = unpack(data, index)
-        return _read_folder(packed)
+        franchise = _read_folder(packed)
+        franchise.raw = (index, data)
+        return franchise
     except FranchiseError:
         raise
     except Exception as exc:

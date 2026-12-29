@@ -1,5 +1,6 @@
 // The Franchise view under Roster: read a copy of a Franchise save, show clubs/players/prospects/rights, search all
-// clubs and export CSV. Python holds the loaded save (app/franchise_ctl.py, slice `franchise`); read only.
+// clubs, export CSV, and change a player's contract years/amount/rights in a new copy. Python holds the loaded save
+// (app/franchise_ctl.py, slice `franchise`); the original Franchise save is never written.
 import { html, cls, useState, useEffect, useRef, useMemo, useCallback } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
@@ -21,6 +22,19 @@ const REASON = {
 export function usd(dollars) {
   if (dollars == null) return DASH;
   return `$${(Number(dollars) / 1000000).toFixed(3)}M`;
+}
+
+export function changeSummary(c, clubs) {
+  const name = (n) => {
+    if (n == null) return 'No club';
+    const club = (clubs || []).find((x) => x.number === n);
+    return club ? club.name : `Club ${n}`;
+  };
+  const bits = [];
+  if (c.fields.includes('years')) bits.push(`Years ${c.old.years} → ${c.new.years}`);
+  if (c.fields.includes('amount')) bits.push(`Contract ${usd(c.old.amount)} → ${usd(c.new.amount)}`);
+  if (c.fields.includes('rights')) bits.push(`Rights ${name(c.old.rights)} → ${name(c.new.rights)}`);
+  return bits.join(' · ');
 }
 
 function WithHow({ fact, text, field, value }) {
@@ -74,8 +88,58 @@ function Search({ s }) {
 const SCOPES = [['club', 'Club', "This club's current players"], ['prospects', 'Prospects', "Drafted by this club, not on its roster"],
                 ['rights', 'Rights', 'Players whose rights this club holds']];
 
+const parseNum = (text) => {
+  const clean = String(text || '').replace(/\$/g, '').replace(/,/g, '').replace(/\s/g, '');
+  return clean === '' ? null : Number(clean);
+};
+const commas = (value) => (value == null ? '' : Number(value).toLocaleString('en-US'));
+
+function EditModal({ s, row, onClose }) {
+  const existing = (s.changes || []).find((c) => c.index === row.i);
+  const startRights = existing ? existing.new.rights
+    : (row.rights.name ? ((s.clubs || []).find((c) => c.name === row.rights.name) || {}).number ?? 0 : 0);
+  const [years, setYears] = useState(existing ? String(existing.new.years) : row.years.value == null ? '' : String(row.years.value));
+  const [amount, setAmount] = useState(existing ? commas(existing.new.amount) : commas(row.amount.value));
+  const [rights, setRights] = useState(startRights);
+  const [problem, setProblem] = useState('');
+  const [working, setWorking] = useState(false);
+  const options = useMemo(() => [
+    { value: 0, label: 'No club' },
+    ...(s.clubs || []).filter((c) => c.number <= 32).map((c) => ({ value: c.number, label: c.name })),
+  ], [s.clubs]);
+  const submit = () => {
+    if (working) return;
+    const y = parseNum(years), a = parseNum(amount);
+    setWorking(true);
+    call('franchise_change', row.i, y, a, rights || null).then((r) => {
+      setWorking(false);
+      if (r && (r.refused || r.error)) { setProblem(r.refused || r.error); return; }
+      onClose();
+    });
+  };
+  return html`<${Modal} className="fr-edit" title="Change player" onClose=${onClose} buttons=${html`
+      <${Button} kind="primary" disabled=${working} onClick=${submit}>Save change<//>
+      <${Button} disabled=${working} onClick=${onClose}>Cancel<//>`}>
+    <div class="fr-edit-who"><strong>${row.name}</strong></div>
+    <div class="fr-edit-fields">
+      <${Field} label="Contract years" hint="0 to 255">
+        <input class="field fr-edit-in" value=${years} autoFocus inputmode="numeric" spellcheck="false"
+          onInput=${(e) => setYears(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') submit(); }}/><//>
+      <${Field} label="Contract amount ($)" hint="Whole steps of $5,000">
+        <input class="field fr-edit-in" value=${amount} inputmode="numeric" spellcheck="false"
+          onInput=${(e) => setAmount(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') submit(); }}/><//>
+      <${Field} label="Rights club">
+        <${Select} className="fr-edit-sel" value=${rights} options=${options} onChange=${setRights}/></${Field}>
+    </div>
+    <div class="note info fr-edit-note">Only these three values change, and only in a new copy. Your Franchise save stays as it is.</div>
+    ${problem && html`<div class="note bad" role="alert">${problem}</div>`}
+  <//>`;
+}
+
 function List({ s }) {
   const [list, setList] = useState({ key: null, rows: [] });
+  const [sel, setSel] = useState(null);
+  const [editing, setEditing] = useState(null);
   useEffect(() => {
     let live = true;
     call('franchise_rows').then((r) => {
@@ -83,6 +147,7 @@ function List({ s }) {
     });
     return () => { live = false; };
   }, [s.rows_key]);
+  useEffect(() => { setSel(null); setEditing(null); }, [s.rows_key]);
   const draft = s.scope === 'prospects' || s.scope === 'rights';
   const columns = useMemo(() => [
     { key: 'name', label: 'Player', width: 'minmax(130px, 2fr)', bold: true,
@@ -112,8 +177,12 @@ function List({ s }) {
     : s.scope === 'rights' ? "Nobody's rights are held by this club." : 'Nobody plays for this club.';
   const count = `${s.count.toLocaleString('en-US')} ${s.query ? 'found in all clubs' : s.count === 1 ? 'player' : 'players'}`;
   const title = s.query ? 'Search all clubs' : s.scope === 'club' ? 'Players' : SCOPES.find(([v]) => v === s.scope)[1];
+  const busy = !!s.busy || !!s.saving;
+  const chosen = list.rows.find((r) => r.i === sel);
   return html`<${Card} title=${title} className="fr-players"
-      aside=${html`<span class="fr-count">${count}</span>`}>
+      aside=${html`<span class="fr-aside"><span class="fr-count">${count}</span><${Button} small className="fr-change-open"
+          disabled=${busy || !chosen} onClick=${() => chosen && setEditing(sel)}
+          title="Change this player's contract years, amount or rights in a new copy">Change...<//></span>`}>
     <div class="fr-find">
       <${Search} s=${s}/>
       ${!s.query && html`<${Segmented} className="fr-scope" value=${s.scope}
@@ -122,8 +191,11 @@ function List({ s }) {
     </div>
     <div class="card-body fill fr-table">
       <${VirtualTable} columns=${columns} rows=${list.rows} rowKey="i" place=${`${s.slot}|${s.scope}|${s.club}|${s.query}`}
+        sel=${sel} onPick=${setSel} onEnter=${() => chosen && setEditing(sel)}
         empty=${empty} label="Franchise players" className="fr-list"/>
     </div>
+    ${editing != null && list.rows.some((r) => r.i === editing) && html`<${EditModal} s=${s}
+      row=${list.rows.find((r) => r.i === editing)} onClose=${() => setEditing(null)}/>`}
   <//>`;
 }
 
@@ -147,12 +219,45 @@ function PathModal({ onClose }) {
   <//>`;
 }
 
+const NEW_SENTENCE = 'This is new. Your own Franchise stays as it is.';
+
+function SaveModal({ s, onClose }) {
+  const [problem, setProblem] = useState('');
+  const busy = !!s.busy || !!s.saving;
+  const close = () => { if (!busy) onClose(); };
+  useEffect(() => { if (!busy && !(s.changes || []).length && s.saved_slot) onClose(); }, [busy, (s.changes || []).length, s.saved_slot]);
+  const run = () => {
+    if (busy) return;
+    setProblem('');
+    call('franchise_save_copy').then((r) => {
+      if (r && (r.refused || r.error)) setProblem(r.refused || r.error);
+      else if (r && r.busy) setProblem('Wait for the current action to finish, then try again.');
+    });
+  };
+  const shown = problem || s.problem;
+  return html`<${Modal} className="fr-save" title="Save as a copy" onClose=${close} buttons=${html`
+      <${Button} kind="primary" disabled=${busy || !(s.changes || []).length} onClick=${run}>${busy ? 'Saving...' : 'Save as a copy'}<//>
+      <${Button} disabled=${busy} onClick=${close}>Cancel<//>`}>
+    <p class="fr-new">${NEW_SENTENCE}</p>
+    <p class="fr-save-copy">The changed player${(s.changes || []).length === 1 ? '' : 's'} will be written into a new
+      Franchise save in the first free place (BeAGM0 to BeAGM15). Nothing is replaced.</p>
+    <div class="fr-save-list" role="list">
+      ${(s.changes || []).map((c) => html`<div class="fr-save-row" role="listitem" key=${c.index}>
+        <span class="fr-change-name">${c.name}</span>
+        <span class="fr-change-what">${changeSummary(c, s.clubs)}</span>
+      </div>`)}
+    </div>
+    ${shown && html`<div class="note bad" role="alert">${shown}</div>`}
+  <//>`;
+}
+
 export default function Franchise() {
   const s = useSlice('franchise');
   const [asking, setAsking] = useState(false);
+  const [savingCopy, setSavingCopy] = useState(false);
   useEffect(() => { call('franchise_list'); }, []);
   if (!s) return null;
-  const busy = !!s.busy;
+  const busy = !!s.busy || !!s.saving;
   const loaded = !!(s.loaded && s.slot);
   const exportCsv = () => call('franchise_export').then((r) => {
     if (r && r.type) setAsking(true);
@@ -171,8 +276,24 @@ export default function Franchise() {
     </div>`}
     ${s.warning && html`<div class="note caution fr-warn" role="status">${s.warning}</div>`}
     ${loaded && s.problem && html`<div class="note bad fr-problem" role="alert">${s.problem}</div>`}
+    ${loaded && (s.changes || []).length > 0 && html`<div class="fr-changes" role="region" aria-label="Changes not saved yet">
+      <div class="fr-changes-head"><span class="fr-changes-title">Changes not saved yet</span><span class="fr-count">${s.changes.length}</span>
+        <span class="sp"></span>
+        <${Button} small kind="primary" className="fr-save-as" disabled=${busy}
+          onClick=${() => setSavingCopy(true)}
+          title="Save these changes into a new Franchise save">Save as a copy...<//>
+      </div>
+      ${s.changes.map((c) => html`<div class="fr-change" key=${c.index}>
+        <span class="fr-change-name">${c.name}</span>
+        <span class="fr-change-what" title=${changeSummary(c, s.clubs)}>${changeSummary(c, s.clubs)}</span>
+        <${Button} small kind="ghost" className="fr-change-drop" disabled=${busy}
+          onClick=${() => call('franchise_drop_change', c.index)}>Undo<//>
+      </div>`)}
+    </div>`}
+    ${loaded && s.saved_slot && !s.problem && html`<div class="note good fr-saved" role="status">Saved as ${s.saved_slot}. Your own Franchise stays as it is.</div>`}
     ${!loaded && html`<${Why} text=${s.problem || 'Reading the Franchise...'} busy=${busy && !s.problem}/>`}
     ${loaded && html`<${List} s=${s}/>`}
     ${asking && html`<${PathModal} onClose=${() => setAsking(false)}/>`}
+    ${savingCopy && html`<${SaveModal} s=${s} onClose=${() => setSavingCopy(false)}/>`}
   </div>`;
 }

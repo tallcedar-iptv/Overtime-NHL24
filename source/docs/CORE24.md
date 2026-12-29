@@ -442,7 +442,11 @@ If the power fails between the two renames, the next `list_slots`, `open_slot` o
 `slots.swap_folder(source, savedata, name, skip=())` puts a raw save folder (not a roster database), such as a Franchise
 `BeAGM<n>`, in for `savedata/name` with the same lock, refusal while `nhl24.exe` runs, temporary folder beside it, read-back
 comparison and two renames. `skip` names files not copied (a backup's own note). `tidy` recovers a `BeAGM<n>` folder left
-between the renames the same way as a roster slot.
+between the renames the same way as a roster slot. `slots.FRANCHISE_SLOTS` is 16 (`BeAGM0` to `BeAGM15`);
+`slots.free_franchise(savedata)` returns the lowest free name or `None`; `slots.put_franchise_copy(source, savedata, name,
+verify=None)` writes only into a free name: it locks, refuses while playing or when the name is taken, copies beside,
+compares every file, calls `verify(temp folder)` before the swap and removes only its own temp folder on failure. It never
+replaces an existing save.
 
 ## Franchise saves
 
@@ -475,6 +479,26 @@ also available as `Franchise.date`.
 
 `source/tools/franchise_outline.py folder` prints a names-free outline (season date, inner frame sizes and roles,
 table/CRC/club/record counts, how many facts are sure/likely/unknown); a damaged save prints one sentence and exits 1.
+
+### Changing a copy
+
+`nhl24_core.franchise` can change exactly three fields of a player's record inside a **copy**: contract years
+(`base + 238`, one byte, 0..255), contract amount (`base + 87`, u16 little-endian in steps of $5,000, $0..$327,675,000)
+and rights club (`base + 336`, signed byte: club number 1..32 minus one, or -1 for none), with
+`base = record_start + 0x41`. These are the fixed fields from `_shared/facts/franchise-save.md`; `01` shows them as
+`likely` Facts because the game does not name them, and every other field stays read only.
+
+`open_folder` keeps the copy's raw `(INDEX, DATA)` on `Franchise.raw`. `check_edit(fr, index, years, amount, rights)`
+validates one complete edit and returns `{index, name, old, new}`; it refuses a player whose record is not fully
+understood (no sure id, contract/rights bytes that do not match the read player, rights byte outside -1..31), a bad
+amount or years, or a rights club outside 1..32, each with one plain sentence. `pack_edits(fr, edits)` takes complete
+edits (`[{index, years, amount, rights}]`), first proves `fr.pack()` equals `fr.raw` byte for byte, writes only the
+changed bytes on a copy of the record frame, reuses untouched 64-KiB blocks, re-encodes touched blocks and the outer
+frame with their LZ4 checksums, and decodes the result again: it raises unless only the wanted record bytes differ,
+all other inner streams and outer gaps are byte-identical, the DB checks are still right and the non-BeAGM INDEX
+records keep their bytes and places. It returns `(INDEX, DATA, report)`, leaving the source untouched, and refuses a
+save whose unchanged pack is not exact (`03` writes `blocked.md` if that ever happens). `verify_copy(folder, fr, edits,
+packed=None)` reads a beside copy back from disk and compares the raw pair and every player with the expected result.
 
 ## Known limits
 

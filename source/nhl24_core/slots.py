@@ -18,6 +18,7 @@ from .errors import GameRunningError, SaveError, SlotError
 SLOTS = 15              # NHL 19 lists RosterCustom0-14; NHL 24 is taken to do the same
 NAME = re.compile(r'RosterCustom(\d+)')
 FRANCHISE = re.compile(r'BeAGM\d+')
+FRANCHISE_SLOTS = 16        # BeAGM0 to BeAGM15, as high as the known saves go
 GAME = 'nhl24.exe'
 NEW, OLD = '.overtime-new-', '.overtime-old-'
 INTENT = '.overtime-saving-'        # says which old folder belongs to a slot while it is being swapped
@@ -441,6 +442,85 @@ def swap_folder(source, savedata, name, skip=()):
                     os.remove(note)
             _remove_own(new)
         _remove_own(old)
+        return target
+
+
+def free_franchise(savedata):
+    """The lowest free Franchise folder name (BeAGM0 to BeAGM15), or None when all are taken."""
+    if not savedata or not os.path.isdir(savedata):
+        return None
+    for i in range(FRANCHISE_SLOTS):
+        name = f'BeAGM{i}'
+        if not os.path.lexists(os.path.join(savedata, name)):
+            return name
+    return None
+
+
+def put_franchise_copy(source, savedata, name, verify=None, skip=()):
+    """Put a new Franchise folder into a free `savedata/name` without replacing anything.
+
+    Locks the save folder, refuses while NHL 24 runs, refuses an occupied name, copies beside it,
+    compares every file, calls `verify(temp folder)` before the swap, rechecks that the game is not
+    running and the name is still free, then renames the new folder in.  Any failure removes only
+    its own temporary folder.
+    """
+    if not name or not FRANCHISE.fullmatch(name) or int(name[5:]) >= FRANCHISE_SLOTS or name != f'BeAGM{int(name[5:])}':
+        raise SaveError(f'{name!r} is not a free Franchise slot name (BeAGM0 to BeAGM{FRANCHISE_SLOTS - 1}).', 'slot')
+    source = os.path.join(source)
+    if not os.path.isdir(source) or is_link(source):
+        raise SaveError('The new Franchise folder is not there, so nothing was written.', 'missing')
+    if not (os.path.isfile(os.path.join(source, 'DATA')) and os.path.isfile(os.path.join(source, 'INDEX'))):
+        raise SaveError('The new Franchise folder is not complete, so nothing was written.', 'missing')
+    refuse_while_playing()
+    if not os.path.isdir(savedata):
+        raise SaveError('The save folder is not there any more.')
+    if free_franchise(savedata) is None:
+        raise SaveError('No free Franchise slot is left. Delete one in NHL 24 first.', 'full')
+    with locked(savedata):
+        _tidy(savedata)
+        target = os.path.join(savedata, name)
+        if os.path.lexists(target):
+            raise SaveError(f'{name} already exists, so nothing was written.', 'exists')
+        tag = uuid.uuid4().hex[:8]
+        new = os.path.join(savedata, f'{NEW}{name}-{tag}')
+        made = False
+
+        def files(top):
+            out = {}
+            for d, _s, ns in os.walk(top):
+                for n in ns:
+                    p = os.path.join(d, n)
+                    rel = os.path.relpath(p, top)
+                    if rel.replace(os.sep, '/') in skip or rel in skip:
+                        continue
+                    out[rel] = p
+            return out
+        try:
+            shutil.copytree(source, new, ignore=shutil.ignore_patterns(*skip))
+            fa, fb = files(source), files(new)
+            if set(fa) != set(fb):
+                raise SaveError('The new folder does not read back as it was copied, so nothing was written.')
+            for key in fa:
+                with open(fa[key], 'rb') as x, open(fb[key], 'rb') as y:
+                    if x.read() != y.read():
+                        raise SaveError('The new folder does not read back as it was copied, so nothing was written.')
+            for top, _dirs, names in os.walk(new):
+                for leaf in names:
+                    _writable(os.path.join(top, leaf))
+                    with open(os.path.join(top, leaf), 'rb+') as f:
+                        os.fsync(f.fileno())
+            if verify is not None:
+                verify(new)
+            refuse_while_playing()
+            if os.path.lexists(target):
+                raise SaveError(f'{name} already exists, so nothing was written.', 'exists')
+            os.rename(new, target)
+            made = True
+        except (SaveError, OSError, shutil.Error):
+            raise
+        finally:
+            if not made:
+                _remove_own(new)
         return target
 
 
