@@ -11,6 +11,10 @@ the game closes or crashes, with its usual message. A switch in Setup's Boost pe
 - **Update files on Patch.** After a Check, **Save this update as a file** writes an `.otroster` file; later, on another
   roster or PC and also without internet, **Use an update file** shows the same changes and Apply works as always.
   **Check for today's update** goes back to live data.
+- **Three Suite safety fixes.** A scorebug an older Overtime wrote can be written again (**Write it again** when that is
+  really what is in the game). Rolling back the US 1.60 update refuses while one of your Suite edits in it would be lost,
+  and stops with a sentence if its edit list cannot be read. Saving team colours waits until unsaved Database edits of
+  `nhl_game` are saved first.
 
 ## 0.1.39
 
