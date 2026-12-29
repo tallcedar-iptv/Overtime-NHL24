@@ -37,6 +37,7 @@ SAVE_NO_SFO = 'This Franchise save has no sce_sys/param.sfo, so a copy cannot be
 SAVE_BAD_SFO = "The save's param.sfo could not be read, so a copy cannot be named."
 SAVE_NO_SLOT = 'No free Franchise slot is left. Delete one in NHL 24 first.'
 SAVE_BUSY = 'Wait for the current action to finish, then try again.'
+SAVE_CHANGED = 'This Franchise was played since you opened it. Open it again first.'
 CSV_HEADERS = ['id', 'first', 'last', 'club', 'age', 'overall', 'contract_years', 'contract_amount',
                'draft_year', 'draft_round', 'draft_pick', 'draft_club', 'rights']
 
@@ -528,6 +529,15 @@ class FranchiseCtl(Part):
             slots.refuse_while_playing()
         except slots.SaveError as err:
             return self._refuse(str(err), 'bad')
+        try:
+            with open(os.path.join(savedata, slot, 'INDEX'), 'rb') as f:
+                now_index = f.read()
+            with open(os.path.join(savedata, slot, 'DATA'), 'rb') as f:
+                now_data = f.read()
+        except OSError:
+            return self._refuse(NO_SLOT, 'bad')
+        if fr.raw is None or fr.raw != (now_index, now_data):
+            return self._refuse(SAVE_CHANGED, 'bad')
         name = slots.free_franchise(savedata)
         if name is None:
             return self._refuse(SAVE_NO_SLOT, 'bad')

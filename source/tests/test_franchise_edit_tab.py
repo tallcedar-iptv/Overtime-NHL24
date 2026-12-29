@@ -153,6 +153,24 @@ def test_copy_from_own_or_backup_has_all_five_own_values(app, source_slot, is_ba
     assert next(p for p in copy.players if p.last_name == 'One').contract_years.value == 4
 
 
+def test_copy_refuses_when_source_was_played_since_it_was_opened(app):
+    folder = make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
+    add_extras(folder, 'BeAGM7')
+    app.open_newest()
+    assert app.api.franchise_change(0, 4, 4_000_000, 2)['ok']
+    make_save(folder, slot='BeAGM7', players=[dict(PLAYERS[0], first='Newer')], rows=[(0, 0)])
+    add_extras(folder, 'BeAGM7')
+    changed = tree(folder)
+    refused = app.api.franchise_save_copy()
+    message = 'This Franchise was played since you opened it. Open it again first.'
+    assert refused == {'refused': message}
+    view = app.view()
+    assert view['problem'] == message and len(view['changes']) == 1 and view['saved_slot'] == ''
+    assert app.ctl.status['tone'] == 'bad'
+    assert tree(folder) == changed
+    assert sorted(p.name for p in app.save_dir.iterdir()) == ['BeAGM7']
+
+
 def test_refusals_keep_changes_and_write_nothing(app, monkeypatch):
     folder = make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
     add_extras(folder, 'BeAGM7')
