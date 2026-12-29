@@ -170,6 +170,7 @@ def test_refuses_amount_the_game_does_not_use_and_bad_years_or_rights(tmp_path):
         dict(edited_args(), amount=-5000),
         dict(edited_args(), amount=65536 * 5000),
         dict(edited_args(), years=-1),
+        dict(edited_args(), years=9),
         dict(edited_args(), years=256),
         dict(edited_args(), rights=0),
         dict(edited_args(), rights=33),
@@ -183,6 +184,11 @@ def test_refuses_amount_the_game_does_not_use_and_bad_years_or_rights(tmp_path):
     assert {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()} == before
     assert franchise.pack_edits(fr, [dict(edited_args(), years=0, amount=0, rights=None)])[2]['edits'][0]['new'] == \
         {'years': 0, 'amount': 0, 'rights': None}
+    assert franchise.YEARS_MAX == 8
+    assert franchise.pack_edits(fr, [dict(edited_args(), years=8)])[2]['edits'][0]['new']['years'] == 8
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise.pack_edits(fr, [dict(edited_args(), years=9)])
+    assert str(err.value) == 'The contract years must be a whole number from 0 to 8.'
 
 
 def test_refuses_player_whose_record_is_not_fully_understood(tmp_path):

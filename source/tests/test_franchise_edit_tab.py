@@ -246,6 +246,7 @@ def test_page_shows_change_and_first_time_sentence():
     for call_name in ('franchise_change', 'franchise_drop_change', 'franchise_save_copy'):
         assert call_name in js
     assert 'Save as a copy' in js and 'Change' in js
+    assert 'hint="0 to 8"' in js and '0 to 255' not in js
     assert '.fr-change' in css
 
 

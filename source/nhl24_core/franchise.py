@@ -52,7 +52,7 @@ E_EDIT_EMPTY = 'There is nothing to change.'
 E_EDIT_BAD = 'That change is not complete.'
 E_EDIT_DUPLICATE = 'That player is changed twice in the list.'
 E_EDIT_SAME = 'Those values are the same as the save.'
-E_EDIT_YEARS = 'The contract years must be a whole number from 0 to 255.'
+E_EDIT_YEARS = 'The contract years must be a whole number from 0 to 8.'
 E_EDIT_AMOUNT = 'The amount must be a whole number of $5,000 steps, from $0 to $327,675,000.'
 E_EDIT_RIGHTS = 'The rights club must be one of the 32 clubs the game stores rights for, or no club.'
 E_EDIT_UNKNOWN = 'That player record is not fully understood, so it is left alone.'
@@ -966,7 +966,7 @@ AMOUNT_OFFSET = 87
 RIGHTS_OFFSET = 336
 AMOUNT_STEP = 5000
 AMOUNT_MAX = 65535 * AMOUNT_STEP
-YEARS_MAX = 255
+YEARS_MAX = 8
 RIGHTS_CLUBS = 32
 
 

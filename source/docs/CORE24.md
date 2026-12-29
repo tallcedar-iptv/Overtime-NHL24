@@ -484,7 +484,7 @@ table/CRC/club/record counts, how many facts are sure/likely/unknown); a damaged
 ### Changing a copy
 
 `nhl24_core.franchise` can change exactly three fields of a player's record inside a **copy**: contract years
-(`base + 238`, one byte, 0..255), contract amount (`base + 87`, u16 little-endian in steps of $5,000, $0..$327,675,000)
+(`base + 238`, one byte, 0..8), contract amount (`base + 87`, u16 little-endian in steps of $5,000, $0..$327,675,000)
 and rights club (`base + 336`, signed byte: club number 1..32 minus one, or -1 for none), with
 `base = record_start + 0x41`. These are the fixed fields from `_shared/facts/franchise-save.md`; `01` shows them as
 `likely` Facts because the game does not name them, and every other field stays read only.
