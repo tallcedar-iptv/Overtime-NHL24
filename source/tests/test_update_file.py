@@ -396,3 +396,30 @@ def test_prospects_check_uses_the_file_part_or_says_it_is_missing(tmp_path, app,
     settle(ctl)
     assert seen and seen[-1] == (False, ru.file['folder'])
     assert pp.view()['file']['when'] == '28 December 2026'
+
+
+def test_a_failed_live_download_keeps_the_opened_update_file_and_its_folder(tmp_path, app, web, monkeypatch):
+    ctl, api, _fake = app
+    ru = ctl.parts['rosterupdate']
+    ru.pages = {(URL_ANA, ''): rec(URL_ANA, '', roster_body())}
+    ru.checked_date = '2026-12-27'
+    out = tmp_path / 'out'
+    out.mkdir()
+    api.rosterupdate_save_file(str(out))
+    settle(ctl)
+    path = next(out.glob('*.otroster'))
+    api.rosterupdate_use_file(str(path))
+    settle(ctl)
+    folder = ru.file['folder']
+    real = Roster.preview_update
+    monkeypatch.setattr(Roster, 'preview_update', lambda *a, **k: (_ for _ in ()).throw(core.SyncError('offline')))
+    api.rosterupdate_check()
+    settle(ctl)
+    assert ru.file and ru.file['folder'] == folder and pathlib.Path(folder).is_dir()
+    api.rosterupdate_run()
+    settle(ctl)
+    assert ru.file and ru.file['folder'] == folder and pathlib.Path(folder).is_dir()
+    monkeypatch.setattr(Roster, 'preview_update', real)
+    api.rosterupdate_check()
+    settle(ctl)
+    assert ru.file is None and not pathlib.Path(folder).exists()

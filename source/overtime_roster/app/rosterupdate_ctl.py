@@ -460,10 +460,10 @@ class RosterUpdateCtl(Part):
             try:
                 sources = None
                 if fresh:
-                    self._clear_file()
-                    self.checked_date = datetime.date.today().isoformat()
                     sources = core.open_folder(folder).preview_update(
                         options, refresh=True, progress=progress, bases=bases, used=pages)['sources']
+                    self.checked_date = datetime.date.today().isoformat()
+                    self._clear_file()
                     self.pages = dict(pages)
                     c.say('Comparing the roster...', 'info', DOWNLOAD)
                 with c.lock:
@@ -682,10 +682,6 @@ class RosterUpdateCtl(Part):
                 return self._refuse('Pick a roster in Setup first.')
             options = self.options()
             bases = self._bases(session)
-            if self.file:
-                self._clear_file()
-                self.checked_date = datetime.date.today().isoformat()
-                bases = self._bases(session)
         if not any(options.values()):
             return self._refuse('Switch on at least one part of the update first.')
 
@@ -699,6 +695,8 @@ class RosterUpdateCtl(Part):
                 pages = {}
                 sources = core.open_folder(session.folder).preview_update(
                     options, refresh=True, progress=progress, bases=bases, used=pages)['sources']
+                self.checked_date = datetime.date.today().isoformat()
+                self._clear_file()
                 self.pages = dict(pages)
                 c.say('Comparing the roster...', 'info', DOWNLOAD)
                 with c.lock:
