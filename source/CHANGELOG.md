@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.41
+
+### Franchise saves
+- **Overtime can read a Franchise save.** Open an NHL 24 Franchise copy and Overtime reads its season date, clubs and
+  players — current club, age, contract, overall, draft and rights — without changing the file. This is the groundwork
+  for the Franchise page.
+
 ## 0.1.40
 
 ### Setup
