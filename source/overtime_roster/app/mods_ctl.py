@@ -113,12 +113,45 @@ class ModsCtl(Part):
         self._even_portraits = False        # install option, off by default
 
     # --- start / show / build change ------------------------------------------------------------------------------------
+    @staticmethod
+    def _other_overtime_folder(path):
+        """The Overtime folder this package file is inside when it is not this one, or ''."""
+        from . import builds as builds_mod
+        try:
+            current = os.path.normcase(os.path.abspath(builds_mod.app_folder() or ''))
+            folder = os.path.dirname(os.path.abspath(path))
+        except (OSError, ValueError):
+            return ''
+        markers = ('OvertimeNHL24.exe', os.path.join('emulator', 'dist', 'nhl24.exe'),
+                   os.path.join('source', 'overtime_roster'))
+        while True:
+            try:
+                marked = any(os.path.exists(os.path.join(folder, m)) for m in markers)
+            except OSError:
+                marked = False
+            if marked:
+                return '' if os.path.normcase(folder) == current else folder
+            parent = os.path.dirname(folder)
+            if parent == folder:
+                return ''
+            folder = parent
+
+    @classmethod
+    def _remembered_package_ok(cls, path):
+        if not path:
+            return False
+        try:
+            full = os.path.abspath(path)
+        except (OSError, ValueError):
+            return False
+        return os.path.isfile(full) and not cls._other_overtime_folder(full)
+
     def started(self):
         try:
             c = self.ctl
             self._pref_path = str((c.prefs.get('mods') or {}).get('package') or '')
             pkg = None
-            if self._pref_path:
+            if self._remembered_package_ok(self._pref_path):
                 folder = paths.app_path('mods', 'imports')
                 files = []
                 try:
@@ -147,6 +180,8 @@ class ModsCtl(Part):
                             pkg = snap
                             self._imported_at = mtime
                             break
+            if pkg is None:
+                self._pref_path = ''
             self.package = pkg
             if pkg is None:
                 self.package_problem = ''
@@ -360,7 +395,11 @@ class ModsCtl(Part):
         check = self.check_result if check_ok else None
         outdated = bool(snap and state and self._package_differs(state, snap))
         if snap is None:
-            status = 'no-package'
+            if state and not unreadable:
+                status = ('partial' if state.get('status') == 'installing'
+                          else 'installed' if state.get('status') == 'installed' else 'blocked')
+            else:
+                status = 'no-package'
         elif unreadable:
             status = 'blocked'
         elif gate['gate'] == 'refuse' and gate['code'] not in ('installed', 'installing'):
@@ -471,22 +510,24 @@ class ModsCtl(Part):
         unreadable = d['unreadable']
         check = d['check']
         status = d['status']
+        installed_name = state.get('name') or '' if state else ''
+        installed_version = state.get('version') or '' if state else ''
         package = {
-            'path': snap['package']['path'] if snap else self._pref_path,
-            'name': snap['name'] if snap else '',
-            'version': snap['version'] if snap else '',
+            'path': snap['package']['path'] if snap else '',
+            'name': snap['name'] if snap else installed_name,
+            'version': snap['version'] if snap else installed_version,
             'requires': snap['requires'] if snap else '',
             'created': snap['created'] if snap else '',
             'notes': snap['notes'] if snap else '',
-            'file_count': len(snap['entries']) if snap else 0,
+            'file_count': len(snap['entries']) if snap else len((state or {}).get('entries') or []),
             'size': snap['package']['size'] if snap else 0,
             'imported_at': float(self._imported_at or 0.0),
             'sha256_manifest': snap['package']['manifest_sha256'] if snap else '',
             'problem': self.package_problem or '',
         }
-        name = snap['name'] if snap else ''
-        version = snap['version'] if snap else ''
-        item_id = re.sub(r'\s+', '-', f'{name} {version}'.lower()).strip('-') if snap else ''
+        name = snap['name'] if snap else installed_name
+        version = snap['version'] if snap else installed_version
+        item_id = re.sub(r'\s+', '-', f'{name} {version}'.lower()).strip('-') if (snap or state) else ''
         item = {'id': item_id, 'name': name, 'version': version, 'status': status,
                 'types': list((state or {}).get('types') or [])}
         game = {'root': root, 'game_dir': os.path.join(root, 'game') if root else '',

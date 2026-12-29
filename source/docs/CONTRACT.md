@@ -355,7 +355,11 @@ jerseys is the Suite's Jerseys page.
 
 ## Mods
 
-Settings key `mods`: `{package: '<abs path to .cimspkg>'}` (path only; no package content or hashes).
+Settings key `mods`: `{package: '<abs path to .cimspkg>'}` (path only; no package content or hashes). A remembered path is
+used only while that file still exists and is not inside another Overtime folder (`OvertimeNHL24.exe`, `emulator/dist/nhl24.exe`
+or `source/overtime_roster` above it); otherwise the tab starts empty with Choose a mod package. The full path is only the
+hover title, never the visible text. The package's own name appears only after the player chose it or while its install
+record exists (installed or part installed); a gone package file still lets that install be reverted, named from the record.
 Folders: `backups/mods` (Overtime's own mod backups), `mods/imports` (validated manifest snapshots), `cache/mods` (hash-check cache,
 and `scan-<package hash>.json.gz`, the last 8 scans).
 Overtime never reads, modifies or deletes Centre Ice's `user\cims_mod_backup` (its presence only blocks Apply with a note).

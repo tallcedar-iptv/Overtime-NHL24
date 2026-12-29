@@ -782,3 +782,62 @@ def test_mods_apply_revert_notifies_suite_and_check_flags(app, monkeypatch):
     target.write_bytes(target.read_bytes() + b'X')
     s = view(ctl)
     assert s['check_confirmed'] is False and s['check_needed'] is True and s['can']['check'] is True
+
+
+def test_mods_starts_empty_when_the_remembered_package_file_is_gone(tmp_path, monkeypatch):
+    root, p, pkg, snap = setup_env(tmp_path, monkeypatch)
+    host, ctl, api = app_main.build(reopen=False)
+    a = {'root': root, 'p': p, 'pkg': pkg, 'snap': snap, 'host': host, 'ctl': ctl, 'api': api, 'tmp': tmp_path}
+    assert do_import(a)['name'] == snap['name']
+    p.unlink()
+    host2, ctl2, api2 = app_main.build(reopen=False)
+    s = view(ctl2)
+    assert s['package']['path'] == '' and s['package']['name'] == ''
+    assert s['item']['status'] == 'no-package' and s['item']['name'] == ''
+    assert s['can']['apply'] is False and s['can']['revert'] is False
+
+
+def test_mods_starts_empty_when_the_remembered_package_is_in_another_overtime_folder(tmp_path, monkeypatch):
+    other = tmp_path / 'Old Overtime'
+    other.mkdir()
+    (other / 'OvertimeNHL24.exe').write_bytes(b'MZ')
+    root, p, pkg, snap = setup_env(tmp_path, monkeypatch, package_name='Old Overtime/m.cimspkg')
+    host, ctl, api = app_main.build(reopen=False)
+    a = {'root': root, 'p': p, 'pkg': pkg, 'snap': snap, 'host': host, 'ctl': ctl, 'api': api, 'tmp': tmp_path}
+    assert do_import(a)['name'] == snap['name']
+    assert view(ctl)['package']['name'] == snap['name']
+    host2, ctl2, api2 = app_main.build(reopen=False)
+    s = view(ctl2)
+    assert s['package']['path'] == '' and s['package']['name'] == ''
+    assert s['item']['status'] == 'no-package' and s['item']['name'] == ''
+
+
+def test_mods_revert_works_with_the_package_file_gone_and_keeps_the_installed_name(tmp_path, monkeypatch):
+    root, p, pkg, snap = setup_env(tmp_path, monkeypatch)
+    host, ctl, api = app_main.build(reopen=False)
+    a = {'root': root, 'p': p, 'pkg': pkg, 'snap': snap, 'host': host, 'ctl': ctl, 'api': api, 'tmp': tmp_path}
+    before = fake_mods.tree_hashes(root)
+    assert do_import(a)['name'] == snap['name']
+    do_check(a)
+    assert do_apply(a) == 'installed'
+    p.unlink()
+    host2, ctl2, api2 = app_main.build(reopen=False)
+    s = view(ctl2)
+    assert s['item']['status'] == 'installed'
+    assert s['item']['name'] == snap['name'] and s['item']['version'] == snap['version']
+    assert s['package']['name'] == snap['name'] and s['package']['path'] == ''
+    assert s['can']['revert'] is True
+    reply = api2.mods_revert()
+    assert 'asked' in reply, reply
+    api2.answer(reply['asked'], 'revert')
+    settle(ctl2)
+    assert fake_mods.tree_hashes(root) == before
+    s2 = view(ctl2)
+    assert s2['item']['status'] == 'no-package' and s2['package']['name'] == ''
+
+
+def test_mods_page_shows_the_path_only_on_hover_and_names_only_the_chosen_package():
+    js = (pathlib.Path(__file__).resolve().parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'mods.js').read_text(encoding='utf-8')
+    assert 'PathText path=${p.path}' not in js
+    assert 'title=${p.path}' in js
+    assert 'Choose a mod package' in js
