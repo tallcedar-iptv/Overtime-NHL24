@@ -12,7 +12,7 @@ version (`LICENSE`). Parts keep their own licences, whose notices are kept in th
 |---|---|---|---|
 | [Overtime](https://github.com/MatusRiedl/nhl19-pc-online-overtime) | MatusRiedl / Iksperial | MIT (`source/LICENSES/Overtime-MIT.txt`) | The app this is a fork of: the window, the look, the shared code and the app icon |
 | [NHL 24 Roster Tool](https://github.com/hilals/nhl24-roster-tool) | hilals | no licence file in its repository | The roster save code in `source/nhl24_core/vendor/rostertool` (commit 7310d0e55ea1, recorded in `source/nhl24_core/vendor/SOURCE.json`) |
-| nhl27-save-editor | Bobic1983 | MIT (`source/LICENSES/nhl27-save-editor-MIT.txt`) | LZ4 frame reading/encoding ideas and the padded-name record scan ported into `source/nhl24_core/franchise.py` for reading NHL 24 Franchise saves; no game data or editor UI |
+| nhl27-save-editor | Bobic1983 | MIT (`source/LICENSES/nhl27-save-editor-MIT.txt`) | LZ4 frame reading/encoding ideas and the padded-name record scan ported into `source/nhl24_core/franchise.py` for reading NHL 24 Franchise saves and writing changed copies into a new folder; no game data or editor UI |
 | [NHL24 PC](https://github.com/hilals/nhl24pc) | hilals | GPL-2.0-or-later | The DLSS/FPS/PS4 Pro features and Utah Mammoth work merged into the Tallcedar-native build in `emulator\dist` (v1.0.2); the app can also download its releases and start them |
 | [NHL24 PC](https://github.com/HajDEO/nhl24pc) | HajDEO | GPL-2.0-or-later | The base of the Tallcedar-native build in `emulator\dist` (v0.9.5, commit 035d65c9) |
 | [shadPS4](https://github.com/shadps4-emu/shadPS4) | the shadPS4 team | GPL-2.0-or-later | The emulator all the builds are made from |

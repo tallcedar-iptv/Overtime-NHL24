@@ -89,6 +89,10 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 - **New player...**, **Move / trade...** and **Release...** change who is on which club.
 - **Export to spreadsheet** and **Import spreadsheet** edit many players at once. **Check roster...** lists problems.
 - **Make Franchise-ready** (in **Check roster...**) fixes players whose overall would change in Franchise, as one Undo step.
+- **Franchise.** At the top of Roster, switch to **Franchise** to open a copy of your newest Franchise save: pick a club
+  to see its players, **Prospects** and **Rights**, search every club by name, and press **Export CSV...** to write the
+  list. Select a player and press **Change...** to change his contract years, contract amount or rights club;
+  **Save as a copy...** writes a new Franchise save in a free place without changing your own.
 - **Utah colours** writes Utah's colours into this custom roster as one undoable edit; Save keeps it.
 - Press **Apply** on the card, then save with the Save bar.
 
@@ -252,8 +256,15 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 
 ## What's new in 0.1.41
 
-- **Franchise saves can be read:** Overtime reads the season date, clubs and players of an NHL 24 Franchise copy
-  without changing it; the Franchise page comes next.
+- **See inside a Franchise:** in Roster, switch to **Franchise** to open a copy of your newest Franchise save, pick a
+  club and see its players, **Prospects** and **Rights**, search every club by name, and **Export CSV...** the list.
+  Values the game only hints at carry a quiet **?** saying why they are likely.
+- **Change a player in a new Franchise copy:** select a player and press **Change...** to change his contract years,
+  contract amount or rights club, then **Save as a copy...** to write the changes into a new Franchise save in a free
+  place. The dialog says "This is new. Your own Franchise stays as it is."; your own Franchise is never changed.
+
+Not checked in the game yet: whether NHL 24 lists the new Franchise save and opens it with the changed values; the
+Franchise page and the copy were tested on copies and made-up saves.
 
 ## What's new in 0.1.40
 
@@ -399,7 +410,7 @@ copy the log and paste it into the issue.
 - **Network use.** Nothing is fetched at startup. Only buttons such as Check, Fetch and Check for updates use the
   internet.
 - **What it writes.** `%LOCALAPPDATA%\OvertimeNHL24` (settings, logs, cache, roster backups), a roster slot when you press
-  Save, and each build's own `user\` folder. Suite, Mods and the Utah colours write to `game-UPDATE` and keep backups in
+  Save, a new Franchise save when you press **Save as a copy**, and each build's own `user\` folder. Suite, Mods and the Utah colours write to `game-UPDATE` and keep backups in
   `game-UPDATE.ot24-backup-*`. Nothing is written into `game\`.
 - **Folder layout.** `OvertimeNHL24.exe`, `source\` (the app), `emulator\` (the included build and its source patches),
   `game\` (yours), `docs\screenshots\` (the pictures above).

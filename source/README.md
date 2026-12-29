@@ -71,7 +71,7 @@ The two scorebug style movies and the Ruffle previewer are credited in `..\NOTIC
 ## Documentation
 
 - `docs\CONTRACT.md`: how the app is put together.
-- `docs\CORE24.md`: the roster engine.
+- `docs\CORE24.md`: the roster engine, Franchise save reading and changing a Franchise copy.
 - `docs\STRATEGY24.md`: the evidence behind each strategy field.
 - `docs\SETUP.md`: the Setup tab.
 - `docs\PROSPECTS.md`: the prospects seed, model and game-apply engine.
