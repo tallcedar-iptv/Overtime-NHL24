@@ -423,3 +423,31 @@ def test_a_failed_live_download_keeps_the_opened_update_file_and_its_folder(tmp_
     api.rosterupdate_check()
     settle(ctl)
     assert ru.file is None and not pathlib.Path(folder).exists()
+
+
+def test_a_live_check_from_saved_pages_keeps_the_opened_update_file(tmp_path, app, monkeypatch):
+    ctl, api, _fake = app
+    ru = ctl.parts['rosterupdate']
+    ru.pages = {(URL_ANA, ''): rec(URL_ANA, '', roster_body())}
+    ru.checked_date = '2026-12-27'
+    out = tmp_path / 'out'
+    out.mkdir()
+    api.rosterupdate_save_file(str(out))
+    settle(ctl)
+    path = next(out.glob('*.otroster'))
+    api.rosterupdate_use_file(str(path))
+    settle(ctl)
+    folder = ru.file['folder']
+    saved = {'sources': [{'key': 'nhl', 'name': 'NHL.com rosters', 'as_of': '2026-12-27', 'saved': True,
+                          'problem': 'NHL.com did not answer.'}]}
+    monkeypatch.setattr(Roster, 'preview_update', lambda *a, **k: saved)
+    api.rosterupdate_check()
+    settle(ctl)
+    assert ru.file and ru.file['folder'] == folder and pathlib.Path(folder).is_dir()
+    assert ru.problem == ('NHL.com could not be reached. The opened update file was kept. Check the internet connection, '
+                          'then try again.')
+    api.rosterupdate_run()
+    settle(ctl)
+    assert ru.file and ru.file['folder'] == folder and pathlib.Path(folder).is_dir()
+    assert ru.problem == ('NHL.com could not be reached. The opened update file was kept. Check the internet connection, '
+                          'then try again.')

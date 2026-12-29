@@ -32,6 +32,8 @@ WORDS = {'moves': 'on the move', 'create': 'new', 'releases': 'leaving', 'number
 
 PLAIN = {'network': "Today's NHL rosters could not be downloaded. Check the internet connection, then try again. Nothing was "
                     'changed.',
+         'saved': 'NHL.com could not be reached. The opened update file was kept. Check the internet connection, then try '
+                  'again.',
          'format': "NHL.com changed its pages, so this version of the app cannot read today's rosters. Nothing was changed."}
 
 
@@ -436,6 +438,10 @@ class RosterUpdateCtl(Part):
         c.job('Reading the update file...', work, done, failed, expected=(update_file.UpdateFileError,))
         return None
 
+    @staticmethod
+    def _only_saved_nhl(sources):
+        return any(isinstance(x, dict) and x.get('key') == 'nhl' and x.get('saved') for x in (sources or ()))
+
     def _look(self, fresh):
         c = self.ctl
         with c.lock:
@@ -462,6 +468,8 @@ class RosterUpdateCtl(Part):
                 if fresh:
                     sources = core.open_folder(folder).preview_update(
                         options, refresh=True, progress=progress, bases=bases, used=pages)['sources']
+                    if self.file and self._only_saved_nhl(sources):
+                        raise core.SyncError(PLAIN['saved'], 'saved')
                     self.checked_date = datetime.date.today().isoformat()
                     self._clear_file()
                     self.pages = dict(pages)
@@ -695,6 +703,8 @@ class RosterUpdateCtl(Part):
                 pages = {}
                 sources = core.open_folder(session.folder).preview_update(
                     options, refresh=True, progress=progress, bases=bases, used=pages)['sources']
+                if self.file and self._only_saved_nhl(sources):
+                    raise core.SyncError(PLAIN['saved'], 'saved')
                 self.checked_date = datetime.date.today().isoformat()
                 self._clear_file()
                 self.pages = dict(pages)
