@@ -1,4 +1,5 @@
 """Changing a Franchise copy from the app: staging, Save as a copy, refusals. Made-up saves only."""
+import os
 import pathlib
 import struct
 import types
@@ -9,6 +10,7 @@ import jobwait
 from nhl24_core import franchise, slots
 from nhl24_core.errors import SaveError
 from overtime_roster.app import paths, procs
+from overtime_roster.window import main as app_main
 from tests.test_franchise_tab import App, PLAYERS, make_save, tree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -178,3 +180,75 @@ def test_page_shows_change_and_first_time_sentence():
         assert call_name in js
     assert 'Save as a copy' in js and 'Change' in js
     assert '.fr-change' in css
+
+
+def test_staged_changes_are_unsaved_work_and_asked_about(app):
+    make_save(app.save_dir / 'BeAGM3', slot='BeAGM3', players=[dict(PLAYERS[0], first='Older')], rows=[(0, 5)])
+    make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
+    stamp_behind = 1_700_000_000
+    for name in ('DATA', 'INDEX'):
+        os.utime(app.save_dir / 'BeAGM3' / name, (stamp_behind, stamp_behind))
+        os.utime(app.save_dir / 'BeAGM7' / name, (stamp_behind + 100, stamp_behind + 100))
+    app.open_newest()
+    assert app.view()['slot'] == 'BeAGM7'
+    part = app.ctl.parts['franchise']
+    assert part.drafts() == ''
+    assert app.api.franchise_change(0, 4, 4_000_000, 5)['ok']
+    assert part.drafts() == '1 Franchise change not saved yet.'
+    assert app_main.unsaved_edits(app.ctl) == 1
+
+    # Closing the window asks before dropping staged changes.
+    closing = app_main.closing_guard(app.ctl, lambda: None)
+    assert closing() is False
+    q = app.ctl.shell.question()
+    assert q and q['title'] == 'Your changes are not applied'
+    assert '1 Franchise change not saved yet.' in q['lines']
+    assert app.view()['slot'] == 'BeAGM7' and len(app.view()['changes']) == 1
+    app.api.answer(q['id'], 'cancel')
+    assert app.ctl.shell.question() is None
+
+    # Switching build asks too and keeps the changes when told to go back.
+    other = next(b.id for b in app.ctl.builds.all() if b.id != app.ctl.builds.current.id)
+    asked = app.api.setup_build(other)
+    q = app.ctl.shell.question()
+    assert asked == {'asked': q['id']}
+    assert '1 Franchise change not saved yet.' in q['lines']
+    app.api.answer(q['id'], 'cancel')
+    assert app.ctl.shell.question() is None
+    assert app.view()['slot'] == 'BeAGM7' and len(app.view()['changes']) == 1
+
+    # Picking another Franchise save asks before replacing the staged changes.
+    asked = app.api.franchise_open('BeAGM3')
+    q = app.ctl.shell.question()
+    assert asked == {'asked': q['id']} and q['title'] == 'Your changes are not applied'
+    assert '1 Franchise change not saved yet.' in q['lines']
+    assert app.view()['slot'] == 'BeAGM7' and len(app.view()['changes']) == 1
+    app.api.answer(q['id'], 'cancel')
+    assert app.view()['slot'] == 'BeAGM7' and len(app.view()['changes']) == 1
+    asked = app.api.franchise_open('BeAGM3')
+    q = app.ctl.shell.question()
+    app.api.answer(q['id'], 'lose')
+    app.settle()
+    assert app.view()['slot'] == 'BeAGM3' and app.view()['changes'] == []
+
+
+def test_stale_view_and_copy_folders_are_cleaned_on_open_and_close(app):
+    root = pathlib.Path(paths.app_dir(paths.CACHE, 'franchise'))
+    stale_view = root / 'view-stale'
+    stale_copy = root / 'copy-stale'
+    for folder in (stale_view, stale_copy):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'DATA').write_bytes(b'stale')
+    other = root / 'keep-me.txt'
+    other.write_text('keep', encoding='utf-8')
+    make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
+    app.open_newest()
+    assert not stale_view.exists() and not stale_copy.exists() and other.read_text(encoding='utf-8') == 'keep'
+    current = [p.name for p in root.iterdir() if p.name.startswith('view-')]
+    assert len(current) == 1
+    # A folder left by a killed save-copy job is cleaned too (not the live view while the app runs).
+    stale_during = root / 'copy-left'
+    stale_during.mkdir()
+    app.close()
+    assert not any(p.name.startswith(('view-', 'copy-')) for p in root.iterdir())
+    assert other.read_text(encoding='utf-8') == 'keep'

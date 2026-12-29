@@ -138,6 +138,27 @@ class FranchiseCtl(Part):
         if self.fr is None and not self.saves:
             self.problem = NO_BUILD if build is None else NO_SAVES.format(label=build.label)
 
+    def started(self):
+        self._clean_cache()
+
+    def _clean_cache(self, keep=()):
+        """Remove view-* and copy-* folders left by a killed run (the live view is kept)."""
+        root = paths.app_path(paths.CACHE, 'franchise')
+        try:
+            names = os.listdir(root)
+        except OSError:
+            return
+        for name in names:
+            if name in keep or not name.startswith(('view-', 'copy-')):
+                continue
+            path = os.path.join(root, name)
+            try:
+                if slots.is_link(path) or not os.path.isdir(path):
+                    continue
+            except OSError:
+                continue
+            shutil.rmtree(path, ignore_errors=True)
+
     # --- the view ---------------------------------------------------------------------------------------------------
     def set_view(self, which='roster'):
         c = self.ctl
@@ -235,7 +256,7 @@ class FranchiseCtl(Part):
         self.ctl.changed('franchise')
         return {'refused': text}
 
-    def open(self, slot=None):
+    def open(self, slot=None, _skip_ask=False):
         c = self.ctl
         build = c.builds.current
         if build is None:
@@ -259,10 +280,14 @@ class FranchiseCtl(Part):
             else:
                 text, tone = '', 'caution'
                 self.problem = ''
+            ask = bool(self.changes and self.fr is not None and slot is not None and not _skip_ask)
         c.changed('franchise')
         if chosen is None:
             c.say(text, tone)
             return {'refused': text}
+        if ask:
+            return c.shell.ask_unsaved('open another Franchise save',
+                                       go=lambda: self.open(slot, _skip_ask=True))
         if c.busy:
             with c.lock:
                 self._pending_open = chosen
@@ -270,10 +295,13 @@ class FranchiseCtl(Part):
             return {'waiting': True}
 
         data, index = os.path.join(build.save_dir, chosen, 'DATA'), os.path.join(build.save_dir, chosen, 'INDEX')
+        with c.lock:
+            keep = os.path.basename(self.copy_dir) if self.copy_dir else None
 
         def work():
             dest = None
             try:
+                self._clean_cache((keep,) if keep else ())
                 root = paths.app_dir(paths.CACHE, 'franchise')
                 dest = tempfile.mkdtemp(prefix='view-', dir=root)
                 if slots.is_link(os.path.dirname(data)):
@@ -365,6 +393,14 @@ class FranchiseCtl(Part):
             self._pending_open = None
         if old:
             shutil.rmtree(old, ignore_errors=True)
+        self._clean_cache()
+
+    def drafts(self):
+        with self.ctl.lock:
+            n = len(self.changes)
+        if not n:
+            return ''
+        return '1 Franchise change not saved yet.' if n == 1 else f'{n} Franchise changes not saved yet.'
 
     # --- picks and search --------------------------------------------------------------------------------------------
     def pick_club(self, number):

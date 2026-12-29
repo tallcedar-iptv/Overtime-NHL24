@@ -204,7 +204,8 @@ saved the roster meanwhile, the player is asked; when NHL 24 runs, nothing is wr
 Roster's top switch (`franchise_view('roster' | 'franchise')`) shows the Franchise view in the same tab;
 `FranchiseCtl` has slice `franchise` and no `TAB`. Opening reads a copy of only `DATA` and `INDEX` from the newest complete
 `BeAGM<n>` folder of the current build, under `paths.CACHE/franchise`, with the core's `franchise.open_folder`; the save
-folder itself is never written, and the copy is removed on another open, a build change and `shutdown`. The slice: `view`,
+folder itself is never written, and the copy is removed on another open, a build change and `shutdown`. Leftover `view-*` and
+`copy-*` folders from a killed run are cleaned at startup, before each open and on shutdown. The slice: `view`,
 `saves`, `loaded`, `busy`, `slot`, `season`, `clubs` (`{number, name}` by name), `club`, `scope`, `scopes` (`club`,
 `prospects`, `rights`), `query`, `count`, `rows_key`, `warning`, `problem`, `changes` (`[{index, name, old, new, fields}]`
 staged in memory, never written to the source), `saving` (a save job runs), `saved_slot` (the new slot just written); no
@@ -216,7 +217,9 @@ app folder path is sent to the page. Pressing Franchise while another job runs w
 picker or takes a typed folder; writes every player to a UTF-8 CSV with `free_path`/`durable.replace`, refuses folders
 inside a build, and never touches a save; `franchise_change(index, years, amount, rights)` validates with
 `franchise.check_edit` and stages one complete change for that player (`rights` is a club number 1..32 or `None`, `amount`
-dollars in $5,000 steps); `franchise_drop_change(index)` removes a staged change; `franchise_save_copy()` (a job) writes
+dollars in $5,000 steps); `franchise_drop_change(index)` removes a staged change; staged changes count as typed work (`drafts()` says
+`N Franchise change(s) not saved yet.`), so closing and switching build ask first, and `franchise_open(slot)` asks before
+replacing them; `franchise_save_copy()` (a job) writes
 only a new copy: it stages the save folder under `paths.CACHE/franchise/copy-*`, packs with `franchise.pack_edits`, copies
 and patches `sce_sys/param.sfo` (`codec.patch_sfo({'SAVEDATA_DIRECTORY': name})`), writes `NAME`, then puts it into the
 lowest free `BeAGM<n>` (`slots.FRANCHISE_SLOTS`, 0..15) with `slots.put_franchise_copy` and `franchise.verify_copy` as its
