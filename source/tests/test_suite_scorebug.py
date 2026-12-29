@@ -523,7 +523,7 @@ def test_apply_read_game_states_and_rollback(tmp_path, monkeypatch):
     state = sb.read_game(root, fresh, ['espn', 'prime'], str(style_dir))
     assert state == {
         'state': 'custom', 'style': 'espn', 'changed': 2, 'settings': sb.settings_string(settings),
-        'text': 'In the game now: ESPN+, 2 changed setting(s).',
+        'text': 'In the game now: ESPN+, 2 changed setting(s).', 'current': True,
     }
     other_dir = tmp_path / 'styles2'
     other_dir.mkdir()

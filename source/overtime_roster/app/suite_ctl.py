@@ -3017,7 +3017,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         with self.ctl.lock:
             self.in_game = {'state': state, 'style': style or '', 'changed': int(changed or 0),
                             'settings': settings or '', 'text': text or '', 'problem': '',
-                            'checked': time.time()}
+                            'checked': time.time(), 'current': True}          # this Overtime wrote it: the newest movie
 
     def forget_in_game(self):
         """A scorebug came out of the game files: which one is there now is not known until the page reads it."""
@@ -3029,6 +3029,8 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         if suite_scorebug.is_default_style(style):
             return (in_game or {}).get('state') == 'stock'
         if (in_game or {}).get('state') != 'custom' or (in_game or {}).get('style') != style:
+            return False
+        if (in_game or {}).get('current') is False:      # an older Overtime's movie: writing it again is a real change
             return False
         return suite_scorebug.settings_equal(style, settings, (in_game or {}).get('settings', ''))
 
@@ -3078,6 +3080,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                     'text': res.get('text', '') or '',
                     'problem': '',
                     'checked': time.time(),
+                    'current': res.get('current', True) is not False,
                 }
             text = res.get('text') or 'Read the scorebug in the game files.'
             c.say(text, 'info')
@@ -3130,6 +3133,9 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         if already:
             write_note = ('EA default is already in the game.' if is_default
                           else 'Current selection is already in the game (most recent write to the game).')
+        elif (not is_default and (in_game or {}).get('current') is False and (in_game or {}).get('style') == style
+              and suite_scorebug.settings_equal(style, settings, (in_game or {}).get('settings', ''))):
+            write_note = suite_scorebug.MSG_IN_GAME_OLDER
         can = {
             'apply': bool(shape_ok and not busy and not write_problem and not already
                           and (is_default or template.get('ok') or template.get('exists'))),
