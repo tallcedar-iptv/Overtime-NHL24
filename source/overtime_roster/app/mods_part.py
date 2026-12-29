@@ -198,6 +198,7 @@ def _databases(root, scan, chosen, oodle, plan, cancelled):
 
 
 PORTRAIT_TOP = 22
+PORTRAIT_OVERSIZE_MAX = 9          # owner: rows 1 to 9 are the oversized ones; 10 or more is normal framing
 PORTRAIT_FORMATS = ('bc3', 'bc7')
 
 
@@ -276,7 +277,7 @@ def _even_portrait_payload(fmt, payload, res):
     if len(payload) != res.payload_size:
         return None
     first = _first_visible_row(fmt, payload[:res.mip_sizes[0]], w, h)
-    if first is None or first <= 0 or first >= PORTRAIT_TOP:
+    if first is None or first <= 0 or first > PORTRAIT_OVERSIZE_MAX:
         return None
     s = (h - PORTRAIT_TOP) / float(h - first)
     out, off = [], 0

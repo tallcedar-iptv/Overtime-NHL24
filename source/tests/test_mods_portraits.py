@@ -129,3 +129,22 @@ def test_a_bc1_portrait_with_transparent_rows_is_left_alone(tmp_path, monkeypatc
     assert table_bytes(game['root'], fm.PORTRAIT) == game['mod'][fm.PORTRAIT]
     mods_engine.revert(str(game['root']), state, state['dir'], game_problem=lambda: '')
     assert fake_mods.tree_hashes(game['root']) == before
+
+
+import pytest
+
+
+@pytest.mark.parametrize('first_row, changed', [(0, False), (5, True), (10, False), (18, False)])
+def test_only_portraits_starting_at_rows_one_to_nine_are_evened(tmp_path, monkeypatch, first_row, changed):
+    game = make_portrait_game(tmp_path, monkeypatch, first_row=first_row)
+    package, scan = scan_of(game, tmp_path)
+    before = fake_mods.tree_hashes(game['root'])
+    state = install_even(game, tmp_path, scan, package, True)
+    got = table_bytes(game['root'], fm.PORTRAIT)
+    if not changed:
+        assert got == game['mod'][fm.PORTRAIT]
+    else:
+        assert got != game['mod'][fm.PORTRAIT]
+        assert first_visible_row(suite_bc.decode_image('bc3', got, W, H)) == 22
+    mods_engine.revert(str(game['root']), state, state['dir'], game_problem=lambda: '')
+    assert fake_mods.tree_hashes(game['root']) == before
