@@ -204,7 +204,7 @@
 .tab-roster .fr-bar .labelled { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .tab-roster .fr-save-pick select.field { min-width: 230px; }
 .tab-roster .fr-club-pick select.field { min-width: 210px; max-width: 300px; }
-.tab-roster .fr-export, .tab-roster .fr-save-as { height: 30px; }
+.tab-roster .fr-export { height: 30px; }
 .tab-roster .fr-warn, .tab-roster .fr-problem { margin: 0; padding: 6px 10px; background: rgba(248, 191, 0, .08); }
 .tab-roster .fr-problem { background: rgba(255, 79, 123, .09); }
 .tab-roster .fr-players { flex: 1; min-height: 0; }
@@ -230,6 +230,8 @@
   padding: 7px 10px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); }
 .tab-roster .fr-changes-head { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-2); }
 .tab-roster .fr-changes-title { text-transform: uppercase; letter-spacing: .08em; }
+.tab-roster .fr-changes-head .fr-count { padding: 1px 6px; background: var(--tile-hi); border-radius: 9px; color: var(--text); font-size: 11.5px; }
+.tab-roster .fr-changes-head .fr-save-as { height: 26px; padding: 0 10px; font-size: 12px; }
 .tab-roster .fr-change { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 2.2fr) auto; align-items: center; gap: 10px; }
 .tab-roster .fr-change-name, .tab-roster .fr-save-row .fr-change-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-roster .fr-change-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-2); }
@@ -239,13 +241,14 @@
 .modal.fr-edit .fr-edit-who strong { font-size: 15.5px; color: var(--text); }
 .modal.fr-edit .fr-edit-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .modal.fr-edit .fr-edit-fields .labelled { min-width: 0; }
-.modal.fr-edit .fr-edit-in, .modal.fr-edit .fr-edit-sel { width: 100%; min-width: 0; box-sizing: border-box; }
+.modal.fr-edit .fr-edit-in, .modal.fr-edit .fr-edit-sel { flex: none; width: 100%; min-width: 0; height: 34px; min-height: 34px; padding: 0 10px; box-sizing: border-box; }
+.modal.fr-edit .hint { color: var(--text-2); }
 .modal.fr-edit .fr-edit-note { margin: 0; }
-.modal.fr-save .fr-new { margin: 0; padding: 8px 10px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line);
+.modal.fr-save .fr-new { margin: 0; padding: 8px 10px; background: rgba(76, 217, 123, .10); box-shadow: inset 3px 0 0 var(--good);
   color: var(--text); font-weight: 600; }
 .modal.fr-save .fr-save-copy { margin: 0; font-size: 13.5px; color: var(--text-2); }
 .modal.fr-save .fr-save-list { display: flex; flex-direction: column; gap: 5px; max-height: 190px; overflow: auto; }
-.modal.fr-save .fr-save-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2.2fr); gap: 10px; align-items: baseline;
+.modal.fr-save .fr-save-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-items: baseline;
   padding: 5px 0; border-bottom: 1px solid var(--line); }
 .modal.fr-save .fr-save-row:last-child { border-bottom: none; }
 .modal.fr-save .fr-save-row .fr-change-what { font-size: 12.5px; color: var(--text-2); white-space: normal; overflow: visible; }

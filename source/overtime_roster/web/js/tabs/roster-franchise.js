@@ -88,12 +88,18 @@ function Search({ s }) {
 const SCOPES = [['club', 'Club', "This club's current players"], ['prospects', 'Prospects', "Drafted by this club, not on its roster"],
                 ['rights', 'Rights', 'Players whose rights this club holds']];
 
+const parseNum = (text) => {
+  const clean = String(text || '').replace(/[,$\s]/g, '');
+  return clean === '' ? null : Number(clean);
+};
+const commas = (value) => (value == null ? '' : Number(value).toLocaleString('en-US'));
+
 function EditModal({ s, row, onClose }) {
   const existing = (s.changes || []).find((c) => c.index === row.i);
   const startRights = existing ? existing.new.rights
     : (row.rights.name ? ((s.clubs || []).find((c) => c.name === row.rights.name) || {}).number ?? 0 : 0);
   const [years, setYears] = useState(existing ? String(existing.new.years) : row.years.value == null ? '' : String(row.years.value));
-  const [amount, setAmount] = useState(existing ? String(existing.new.amount) : row.amount.value == null ? '' : String(row.amount.value));
+  const [amount, setAmount] = useState(existing ? commas(existing.new.amount) : commas(row.amount.value));
   const [rights, setRights] = useState(startRights);
   const [problem, setProblem] = useState('');
   const [working, setWorking] = useState(false);
@@ -103,9 +109,7 @@ function EditModal({ s, row, onClose }) {
   ], [s.clubs]);
   const submit = () => {
     if (working) return;
-    const yText = years.trim(), aText = amount.trim();
-    const y = yText === '' ? null : Number(yText);
-    const a = aText === '' ? null : Number(aText);
+    const y = parseNum(years), a = parseNum(amount);
     setWorking(true);
     call('franchise_change', row.i, y, a, rights || null).then((r) => {
       setWorking(false);
@@ -236,7 +240,7 @@ function SaveModal({ s, onClose }) {
       <${Button} disabled=${busy} onClick=${close}>Cancel<//>`}>
     <p class="fr-new">${NEW_SENTENCE}</p>
     <p class="fr-save-copy">The changed player${(s.changes || []).length === 1 ? '' : 's'} will be written into a new
-      Franchise save in the first free place. Nothing is replaced.</p>
+      Franchise save in the first free place (BeAGM0 to BeAGM15). Nothing is replaced.</p>
     <div class="fr-save-list" role="list">
       ${(s.changes || []).map((c) => html`<div class="fr-save-row" role="listitem" key=${c.index}>
         <span class="fr-change-name">${c.name}</span>
@@ -267,19 +271,21 @@ export default function Franchise() {
         <${Select} value=${s.club ?? ''} options=${s.clubs.map((c) => ({ value: c.number, label: c.name }))}
           disabled=${busy} onChange=${(n) => call('franchise_pick_club', n)}/></${Field}>`}
       <span class="sp"></span>
-      ${loaded && html`<${Button} small kind="primary" className="fr-save-as" disabled=${busy || !(s.changes || []).length}
-        onClick=${() => setSavingCopy(true)}
-        title=${(s.changes || []).length ? 'Save these changes into a new Franchise save' : 'Change a player first'}>Save as a copy...<//>`}
       ${loaded && html`<${Button} small className="fr-export" disabled=${busy} onClick=${exportCsv}
         title="Write every player of this Franchise to a CSV file in a folder you pick">Export CSV...<//>`}
     </div>`}
     ${s.warning && html`<div class="note caution fr-warn" role="status">${s.warning}</div>`}
     ${loaded && s.problem && html`<div class="note bad fr-problem" role="alert">${s.problem}</div>`}
     ${loaded && (s.changes || []).length > 0 && html`<div class="fr-changes" role="region" aria-label="Changes not saved yet">
-      <div class="fr-changes-head"><span class="fr-changes-title">Changes not saved yet</span><span class="fr-count">${s.changes.length}</span></div>
+      <div class="fr-changes-head"><span class="fr-changes-title">Changes not saved yet</span><span class="fr-count">${s.changes.length}</span>
+        <span class="sp"></span>
+        <${Button} small kind="primary" className="fr-save-as" disabled=${busy}
+          onClick=${() => setSavingCopy(true)}
+          title="Save these changes into a new Franchise save">Save as a copy...<//>
+      </div>
       ${s.changes.map((c) => html`<div class="fr-change" key=${c.index}>
         <span class="fr-change-name">${c.name}</span>
-        <span class="fr-change-what">${changeSummary(c, s.clubs)}</span>
+        <span class="fr-change-what" title=${changeSummary(c, s.clubs)}>${changeSummary(c, s.clubs)}</span>
         <${Button} small kind="ghost" className="fr-change-drop" disabled=${busy}
           onClick=${() => call('franchise_drop_change', c.index)}>Undo<//>
       </div>`)}
