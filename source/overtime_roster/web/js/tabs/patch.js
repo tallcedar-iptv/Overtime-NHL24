@@ -310,6 +310,7 @@ function ProspectsCard({ u }) {
   const counts = u.counts || {};
   const todo = (counts.add || 0) + (counts.update || 0);
   const applied = u.checked && !todo && counts.same > 0;
+  const allIn = applied && Boolean(u.all_in);
   return html`<${Card} title="Prospects update (experimental)" className="gp-prospects">
     <div class="card-body gp-layers">
       <${Note} off=${applied}>Adds real draft prospects for a new Franchise.<//>
@@ -320,7 +321,7 @@ function ProspectsCard({ u }) {
         ${u.roster && html`<span class="small-note">Roster: <b>${u.roster}</b></span>`}
       </div>
       ${u.enabled && html`
-        ${applied && html`<div class="gp-now-state good" role="status"><span class="gp-dot good"></span><span>Already applied: every prospect is in this roster. No need to run it again.</span></div>`}
+        ${allIn && html`<div class="gp-now-state good" role="status"><span class="gp-dot good"></span><span>Already applied: every prospect is in this roster. No need to run it again.</span></div>`}
         <div class="gp-buttons">
           <${Button} kind=${applied ? 'ghost' : 'featured'} disabled=${!u.can.check} onClick=${() => call('prospectupdate_check')}>${u.checked ? 'Check again' : 'Check prospects'}<//>
           <${Button} kind="primary" disabled=${!u.can.apply} onClick=${() => call('prospectupdate_apply')}>

@@ -393,6 +393,7 @@ class ProspectUpdateCtl(Part):
                 'csv_folder': self.csv_folder(), 'board': self.board(),
                 'file': {'date': self.from_file, 'when': update_file.date_text(self.from_file)} if self.from_file else None,
                 'busy': busy, 'running': running, 'problem': problem, 'checked': plan is not None,
+                'all_in': bool(plan and counts.get('same', 0) > 0 and not any(counts.get(k, 0) for k in ('add', 'update', 'skip'))),
                 'counts': counts, 'changes': changes, 'skipped': skipped,
                 'classes': (plan or {}).get('classes') or [],
                 'can': {'check': bool(enabled and roster_open and not busy),
