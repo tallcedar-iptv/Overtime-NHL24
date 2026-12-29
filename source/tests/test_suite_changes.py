@@ -367,7 +367,7 @@ def test_utah_colours_taken_out_stay_out(app, monkeypatch):
     restore(app, 1)
     assert (number(app, 0), number(app, 1)) == ('1', '8')
     kept = app['ctl'].prefs['setup']
-    assert kept['utah_restored'] and not kept.get('utah_colours')
+    assert not kept.get('utah_colours') and 'utah_restored' not in kept
 
 
 def test_a_database_opened_before_a_restore_is_not_written_over_it(app):
@@ -439,7 +439,7 @@ def test_a_package_over_colours_that_were_taken_out_already(utah):
     assert mods_own.names(entries) == ['a centre ice logo']
     install(utah)
     kept = utah['ctl'].prefs['setup']
-    assert not kept.get('utah_off') and kept['utah_restored']
+    assert not kept.get('utah_off') and 'utah_restored' not in kept
 
 
 def test_a_package_when_nothing_of_the_edits_is_in_the_game(utah):

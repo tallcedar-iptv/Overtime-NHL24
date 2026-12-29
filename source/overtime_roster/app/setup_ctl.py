@@ -3,12 +3,12 @@ windows, copying a roster to another build, and the Play button's call. The list
 Setup's builder owns this module, with builds.py, configfile.py, emusettings.py, emuinput.py, launch.py, pcinfo.py and
 rostercopy.py. docs/SETUP.md.
 
-Looking writes nothing, with one exception: the once-per-session automatic Utah update (_auto_utah) copies the bundled
-Utah textures (assets/utah, no network) into the Tallcedar-native build and applies the Utah colours to the game it plays
-(decision D8). It never touches hilals or HajDEO; they get the Utah update only when the player presses Apply Utah update
-to all builds (install_utah), which may also replace hilals' nhl24.exe with the pinned rebuilt hilals 1.0.2 (keeping the
-stock file as a backup). Every other build file changes only through the calls that say so, each after a press of the
-player's. No roster save is ever written by the Utah update.
+Looking writes nothing. Nothing applies the Utah update or its colours by itself: only the player's press of Apply Utah
+update to all builds (install_utah) copies the bundled Utah textures (assets/utah, no network) into hilals, HajDEO and
+Tallcedar-native and applies the Utah colours to the games they play; it may also replace hilals' nhl24.exe with the
+pinned rebuilt hilals 1.0.2 (keeping the stock file as a backup). The old setup.utah_restored setting is left unread.
+Every build file changes only through the calls that say so, each after a press of the player's. No roster save is ever
+written by the Utah update.
 """
 import re
 import os
@@ -94,16 +94,12 @@ class SetupCtl(Part):
         self._gpu = None
         self._looked = None
         self._light = threading.Lock()  # one write of the controller light's colours at a time: each takes the newest
-        self._utah_auto_tried = False
-        self._utah_bundle_problem = ''  # why the bundled textures cannot be used, told once
-        self._utah_colours_tried = ''  # game root the automatic colour step already tried this session
         self._digests = {}             # nhl24.exe path -> ((mtime_ns, size), sha256)
         self._versions = {}            # eboot path -> (signature, effective APP_VER)
-        self._utah_need_cache = None   # (signature, need or None)
 
     def _auto_targets(self):
-        """The builds the automatic Utah update may touch: only the Tallcedar-native build (decision D8). Hilals and HajDEO
-        get the update only when the player presses Apply Utah update to all builds."""
+        """The Tallcedar-native build: the one whose game folder the Utah colour record follows. Nothing updates it
+        without the player pressing Apply Utah update to all builds."""
         return [b for b in self.ctl.builds.all() if b.id == builds.VRAM]
 
     def _button_targets(self):
@@ -111,13 +107,9 @@ class SetupCtl(Part):
         return [b for b in self.ctl.builds.all() if b.id in builds.IDS]
 
     def _auto_root(self):
-        """The game folder the automatic colour step uses: the one the Tallcedar-native build plays."""
+        """The game folder the Tallcedar-native build plays (used only for the colour record)."""
         auto = self._auto_targets()
         return self._utah_game_root(auto[0]) if auto else ''
-
-    def _utah_restored(self):
-        """True after the player pressed Restore: no automatic path writes Utah files until Apply Utah update."""
-        return bool((getattr(self.ctl, 'prefs', None) or {}).get('setup', {}).get('utah_restored'))
 
     def _set_setup(self, **changes):
         """Change keys of prefs['setup'] (None removes a key) without replacing a newer copy."""
@@ -134,16 +126,10 @@ class SetupCtl(Part):
     def _clear_utah_caches(self):
         self._digests.clear()
         self._versions.clear()
-        self._utah_need_cache = None
 
     def ready(self):
-        # Apply deferred Utah colours on startup if textures are already in place (the earlier auto run may have
-        # happened before game_path.txt pointed at the game). While the last roster opens this does nothing, and
-        # look() does it a few seconds later.
-        try:
-            self._retry_utah_colours()
-        except Exception:  # noqa: BLE001 (startup must never fail on this)
-            pass
+        """Startup hook: nothing is applied to any build by itself; the player presses Apply Utah update."""
+        return None
 
     def shown(self):
         self.look()
@@ -188,7 +174,17 @@ class SetupCtl(Part):
         utah = setup_prefs.get('utah') or {}
         colours = setup_prefs.get('utah_colours') or {}
         hilals = c.builds.get('hilals')
+        in_builds, out_builds = [], []
+        if targets:
+            try:
+                for b in targets:
+                    folder = os.path.join(b.user_dir, 'texture_override')
+                    ok = os.path.isdir(b.user_dir) and utah_bundle.quick_status(folder)['complete']
+                    (in_builds if ok else out_builds).append(b.name)
+            except utah_bundle.BundleError:
+                in_builds, out_builds = [], [b.name for b in targets]
         out['utah'] = {'have': bool(targets), 'builds': [b.name for b in targets],
+                       'in_builds': in_builds, 'out_builds': out_builds,
                        'installed': bool(utah), 'tag': utah.get('tag', ''), 'when': utah.get('when', ''),
                        'textures': utah.get('textures', 0), 'where': list(utah.get('builds') or []),
                        'colours': {'applied': bool(colours.get('applied')), 'root': colours.get('root', ''),
@@ -237,37 +233,9 @@ class SetupCtl(Part):
             c.changed('app', 'setup', 'rosters')
         elif was != seen:
             c.changed('setup', *(('app',) if was[1] != seen[1] else ()))
-        self._auto_utah(running)
-        self._retry_utah_colours()
-
-    def _auto_utah(self, running):
-        """The Tallcedar-native build gets the Utah update on its own, once per session: when it is missing any bundled .dds
-        texture, or when the game it plays can take the Utah colours and does not have them yet. Textures are copied from
-        Overtime's bundled assets (no network). Hilals and HajDEO are never touched here, and neither is hilals' nhl24.exe:
-        that is the button's job. Does nothing when the game is running or the app is busy, and the check is not used up
-        then."""
-        c = self.ctl
-        if self._utah_auto_tried or c.busy or running or configfile.blocked() or self._utah_restored():
-            return
-        need = self._utah_need()
-        if need is None:
-            problem = getattr(self, '_utah_bundle_problem', '')
-            if problem and problem != getattr(self, '_utah_bundle_told', ''):
-                self._utah_bundle_told = problem        # once: a look comes every few seconds
-                c.say(f'The Utah Mammoth textures were not installed. {problem}', 'bad')
-            return
-        root = self._auto_root() if need.get('colours') else ''
-        if root and getattr(self, '_utah_colours_tried', '') == root and not (need.get('textures') or need.get('exe')):
-            return
-        reply = self.install_utah(auto=True)
-        if isinstance(reply, dict) and reply.get('error'):
-            return                      # refused before any job started: try again on a later look
-        self._utah_auto_tried = True
-        if root:
-            self._utah_colours_tried = root
 
     def _forget_colour_problem(self):
-        """Check (and a changed build) clears a stored colour problem, so the next automatic attempt can run once."""
+        """Check (and a changed build) clears a stored colour problem so the card is not stale."""
         state = (self.ctl.prefs.get('setup') or {}).get('utah_colours') or {}
         if state.get('state') != 'problem':
             return
@@ -285,14 +253,11 @@ class SetupCtl(Part):
         self.ctl.remember_update('setup', merge)
 
     def build_changed(self):
-        self._utah_auto_tried = False
         self._clear_utah_caches()
 
     # --- the build and its folders -------------------------------------------------------------------------------------
     def refresh(self):
         """Look for the builds again. The open roster stays as it is, also when its build is gone."""
-        self._utah_auto_tried = False
-        self._utah_colours_tried = ''
         self._forget_colour_problem()
         self._clear_utah_caches()
         self.ctl.builds.refresh()
@@ -401,26 +366,7 @@ class SetupCtl(Part):
         c.builds.refresh()
         c.builds_changed()
         c.say(f'All builds play the game in {folder}.', 'good')
-        self._retry_utah_colours()
         return None
-
-    def _retry_utah_colours(self):
-        """After the game is pointed at, apply Utah colours if textures are already in place."""
-        c = self.ctl
-        if c.busy or configfile.blocked() or self._utah_restored() or self.game.running(fresh=True):
-            return
-        try:
-            need = self._utah_need()
-        except Exception:  # noqa: BLE001
-            return
-        if need and need.get('colours') and not need.get('textures') and not need.get('exe'):
-            root = self._auto_root()
-            if getattr(self, '_utah_colours_tried', '') == root:
-                return                  # one automatic attempt per game per session
-            self._utah_colours_tried = root
-            reply = self.install_utah(auto=True)
-            if not (isinstance(reply, dict) and reply.get('error')):
-                self._utah_auto_tried = True
 
     @staticmethod
     def _write_game(build, data):
@@ -796,60 +742,6 @@ class SetupCtl(Part):
         return {'build': hilals.name, 'state': state, 'version': version,
                 'needs': state == 'stock' and version == '01.00'}
 
-    def _utah_signature(self, targets):
-        sig = []
-        for b in targets:
-            tex = os.path.join(b.user_dir, 'texture_override')
-            try:
-                listing = tuple(sorted((n, s.st_size, s.st_mtime_ns) for n, s in
-                                       ((n, os.stat(os.path.join(tex, n))) for n in os.listdir(tex)
-                                        if n.lower().endswith('.dds'))))
-            except OSError:
-                listing = ()
-            sig.append((b.id, b.root, b.exe, _stat_sig(b.exe), os.path.isdir(b.user_dir),
-                        _stat_sig(tex), listing))
-            eboot = b.eboot
-            sig.append(('eboot', b.id, eboot, _stat_sig(eboot) if eboot else None))
-            if eboot:
-                folder = os.path.dirname(eboot)
-                sig.append((_stat_sig(os.path.join(folder, 'sce_sys', 'param.sfo')),
-                            _stat_sig(os.path.join(folder + '-UPDATE', 'sce_sys', 'param.sfo')),
-                            _stat_sig(os.path.join(folder + '-patch', 'sce_sys', 'param.sfo'))))
-        return tuple(sig)
-
-    def _utah_need(self):
-        """What the automatic Utah update would do now, or None when there is nothing to do: {'textures': bool,
-        'exe': False, 'colours': bool}. Only the Tallcedar-native build is looked at (decision D8): hilals and HajDEO
-        are never part of the automatic update, so a hilals exe is never 'needed' here. None unless that build is
-        here with its user folder. Cached by a cheap stat signature (param.sfo, texture_override)."""
-        c = self.ctl
-        if self._utah_restored():
-            return None
-        targets = self._auto_targets()
-        if not targets or any(not os.path.isdir(b.user_dir) for b in targets):
-            return None
-        sig = self._utah_signature(targets)
-        cached = self._utah_need_cache
-        if cached is not None and cached[0] == sig:
-            return cached[1]
-        textures = False
-        try:
-            for b in targets:
-                folder = os.path.join(b.user_dir, 'texture_override')
-                if not utah_bundle.quick_status(folder)['complete']:
-                    textures = True
-                    break
-        except utah_bundle.BundleError as err:
-            self._utah_bundle_problem = str(err)
-            need = None
-            self._utah_need_cache = (sig, need)
-            return need
-        exe = False                     # hilals' exe is swapped only by the button
-        colours = self._utah_colours_need()
-        need = {'textures': textures, 'exe': exe, 'colours': colours} if (textures or exe or colours) else None
-        self._utah_need_cache = (sig, need)
-        return need
-
     def _install_hilals_utah_exe(self, build):
         """Replace the hilals build's shipped v1.0.2 nhl24.exe with the pinned rebuilt file (Utah rename on APP_VER
         01.00 and 01.60). Only called when its hash is gh.HILALS_102 and the game's effective APP_VER is 01.00.
@@ -962,7 +854,6 @@ class SetupCtl(Part):
             if folder:
                 shutil.rmtree(folder, ignore_errors=True)
             self._digests.clear()
-            self._utah_need_cache = None
 
     def _update_hilals_exe_safe(self, build):
         """The hilals exe half of the Utah update; never raises. Result: {'state': 'updated'|'already'|'kept'|'failed',
@@ -993,39 +884,31 @@ class SetupCtl(Part):
         except Exception as err:        # never raise from here: textures are already applied
             return {'state': 'failed', 'version': version, 'why': str(err) or type(err).__name__}
 
-    def install_utah(self, auto=False):
-        """Apply the Utah Mammoth update. The button (auto=False) works on every hilals, HajDEO and Tallcedar-native build
-        found: it copies Overtime's bundled Utah jersey/logo/UI textures (assets/utah, no network) into each build's
-        user\texture_override (with that build's own backups), applies the Utah team colours to the game each build plays
-        (once per game folder) and, for the hilals build only, replaces hilals' shipped v1.0.2 nhl24.exe with the pinned
-        rebuilt hilals 1.0.2 when the game's effective APP_VER is 01.00 and the exe is the shipped file. A build with no user
-        folder, no game, a game that is not laid out right or has no 01.60 update gets its own plain line; the other builds
-        are still done. The automatic call (auto=True, decision D8) does the textures and colours of the Tallcedar-native
-        build only. Roster saves are never touched. The Tallcedar-native nhl24.exe is never touched. A failure updating the
-        exe never undoes the textures: it is reported with tone 'caution'."""
+    def install_utah(self):
+        """Apply the Utah Mammoth update to every hilals, HajDEO and Tallcedar-native build found. Only this player's
+        press writes Utah textures or colours: it copies Overtime's bundled Utah jersey/logo/UI textures (assets/utah, no
+        network) into each build's user\texture_override (with that build's own backups), applies the Utah team colours to
+        the game each build plays (once per game folder) and, for the hilals build only, replaces hilals' shipped v1.0.2
+        nhl24.exe with the pinned rebuilt hilals 1.0.2 when the game's effective APP_VER is 01.00 and the exe is the
+        shipped file. A build with no user folder, no game, a game that is not laid out right or has no 01.60 update gets
+        its own plain line; the other builds are still done. Roster saves are never touched. The Tallcedar-native
+        nhl24.exe is never touched. A failure updating the exe never undoes the textures: it is reported with tone
+        'caution'."""
         c = self.ctl
-        if auto and self._utah_restored():
-            return {'error': 'The Utah files were restored by you; press Apply Utah update to all builds to put them back.'}
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
-        targets = self._auto_targets() if auto else self._button_targets()
+        targets = self._button_targets()
         if not targets:
             return self._refuse('No hilals, HajDEO or Tallcedar-native build is here yet. Get one first, then apply the Utah update.')
         ready = [b for b in targets if os.path.isdir(b.user_dir)]
         missing = [b for b in targets if b not in ready]
-        if not ready or (auto and missing):
+        if not ready:
             return self._refuse(f'{missing[0].name} has no user folder yet. Start it once, press Check again, then try.')
         if configfile.blocked():
             return self._refuse('NHL 24 is running. Close it first, then apply the Utah update.')
         title = 'Utah Mammoth textures'
-        hilals = next((b for b in ready if b.id == 'hilals'), None)     # the exe swap is the button's alone
-        if auto:
-            hilals = None
-        else:
-            self._utah_colours_tried = ''
-            self._forget_colour_problem()
-            if self._utah_restored():
-                self._set_setup(utah_restored=None)
+        hilals = next((b for b in ready if b.id == 'hilals'), None)
+        self._forget_colour_problem()
         lines = [f'{b.name} has no user folder yet, so it was left out. Start it once, press Check again, then press '
                  'Apply Utah update again.' for b in targets if b not in ready]
 
@@ -1055,7 +938,7 @@ class SetupCtl(Part):
             # the colours live in the game's files: once per game folder, named after the builds that play it
             runs, nogame = [], []
             for b in ready:
-                root = self._auto_root() if auto else self._utah_game_root(b)
+                root = self._utah_game_root(b)
                 if not root:
                     nogame.append(b.name)
                     continue
@@ -1160,21 +1043,11 @@ class SetupCtl(Part):
                 setup_new['utah_colours'] = cpref
             c.remember(setup=setup_new)
             self._digests.clear()
-            self._utah_need_cache = None
             c.changed('setup')
             c.say(text, tone)
             c.host.log(text)
-            # If colours were skipped because the game was not pointed at yet, try now that
-            # textures are in place and the build/game paths are known.
-            if (result.get('colours') or {}).get('state') == 'skipped':
-                try:
-                    self._retry_utah_colours()
-                except Exception:  # noqa: BLE001
-                    pass
 
         def failed(message):
-            if auto:
-                self._record_colour_problem(message)
             c.changed('setup')
             c.say(message, 'bad')
         c.job(f'Applying {title}...', work, done, failed, expected=(gh.ReleaseError,))
@@ -1193,24 +1066,6 @@ class SetupCtl(Part):
         return bool(now and other) and (os.path.normcase(os.path.abspath(str(other)))
                                         == os.path.normcase(os.path.abspath(now)))
 
-    def _record_colour_problem(self, message):
-        """The automatic step failed: keep a plain problem for this game, so no later look starts it again."""
-        try:
-            root = self._auto_root()
-            if not root:
-                return
-            problem = str(message) or 'The Utah update could not be applied.'
-
-            def merge(old):
-                new = dict(old or {})
-                col = dict(new.get('utah_colours') or {})
-                col.update({'state': 'problem', 'problem_root': root, 'last_problem': problem})
-                new['utah_colours'] = col
-                return new
-            self.ctl.remember_update('setup', merge)
-        except Exception as err:  # noqa: BLE001
-            self.ctl.host.log(f'Utah colours: the problem could not be recorded: {err}')
-
     def _utah_game_root(self, build=None):
         """The game folder (the one that holds game\\ and game-UPDATE\\) the given build plays, or the current build's."""
         c = self.ctl
@@ -1228,11 +1083,9 @@ class SetupCtl(Part):
         return suite_engine._map_root(folder)
 
     def _utah_colours_need(self, root=None):
-        """True when the pointed game supports the colour patch and it has not been applied for this root yet.
-        An old 'skipped' pref (empty root, from before the game-root fix) or a problem recorded for another root
-        is not 'applied for this root', so it retries."""
+        """True when the pointed game supports the colour patch and it has not been applied for this root yet."""
         root = self._auto_root() if root is None else root
-        if not root or self._utah_restored():
+        if not root:
             return False
         state = (self.ctl.prefs.get('setup') or {}).get('utah_colours') or {}
         if (state.get('applied') and state.get('root')
@@ -1434,10 +1287,10 @@ class SetupCtl(Part):
         self.forget_colour_look()
 
     def colours_restored(self, root):
-        """The player took the colours out of this game folder alone (Suite, Mods & restore): as after Restore stock Utah files,
-        nothing puts them on again by itself."""
+        """The player took the colours out of this game folder alone (Suite, Mods & restore): nothing puts them on again
+        by itself; only Apply Utah update to all builds does."""
         self.colours_taken_off(root)
-        self._set_setup(utah_restored=True, utah_off=None)
+        self._set_setup(utah_off=None)
 
     def put_colours_back(self, root):
         """The player put the colours back after the Mods tab took them off: apply them and record the folder again."""
@@ -1464,8 +1317,7 @@ class SetupCtl(Part):
         return not any(r and self._same_path(r, root) for r in roots)
 
     def forget_colour_look(self):
-        """The game files were changed by the Mods tab: look again whether the colours are missing."""
-        self._utah_colours_tried = ''
+        """The game files were changed by the Mods tab: clear the cached look at them."""
         self._clear_utah_caches()
 
     def _run_utah_restore(self):
@@ -1533,9 +1385,8 @@ class SetupCtl(Part):
             # a colour change that could not be undone stays recorded, so pressing Restore again can finish it; the
             # game folders that are undone are dropped, so a later press does not report them and the card does not
             # say "applied" for them
-            self._set_setup(utah=None, utah_colours=self._colours_still_held(col), utah_restored=True)
+            self._set_setup(utah=None, utah_colours=self._colours_still_held(col))
             self._digests.clear()
-            self._utah_need_cache = None
             parts = [f"Utah textures removed: {len(tex['removed'])}; previous files put back: {len(tex['restored'])}."]
             if col['done']:
                 parts.append(f"Stock game colours restored: {col['done']} Utah colour "
