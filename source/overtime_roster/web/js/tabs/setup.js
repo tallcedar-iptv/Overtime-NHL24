@@ -96,7 +96,7 @@ function WhereCard({ s }) {
             ? `Utah textures are in: ${s.utah.in_builds.join(', ')}; not in: ${s.utah.out_builds.join(', ')}.`
             : `Utah textures are in: ${s.utah.in_builds.join(', ')}.`)
           : 'Utah textures are not in yet.'}</span>
-        ${s.utah.installed && html`<span class="small-note">Applied${s.utah.tag && s.utah.tag !== 'local' ? ` ${s.utah.tag}` : ''}${s.utah.when ? ` (${s.utah.when})` : ''}: ${s.utah.textures} textures${s.utah.where && s.utah.where.length ? ` to ${s.utah.where.join(', ')}` : ''}.`}</span>`}
+        ${s.utah.installed && html`<span class="small-note">Applied${s.utah.tag && s.utah.tag !== 'local' ? ` ${s.utah.tag}` : ''}${s.utah.when ? ` (${s.utah.when})` : ''}: ${s.utah.textures} textures${s.utah.where && s.utah.where.length ? ` to ${s.utah.where.join(', ')}` : ''}.</span>`}
         ${s.utah.colours && s.utah.colours.applied && html`<span class="small-note">Utah team colours: applied${s.utah.colours.when ? ` (${s.utah.colours.when})` : ''}. Restore stock Utah files reverses this.</span>`}
         ${s.utah.colours && s.utah.colours.problem && html`<span class="small-note caution-text">Utah team colours were not changed: ${s.utah.colours.problem}</span>`}
         ${s.utah.exe && utahExeNote(s.utah.exe) && html`<span class="small-note">${utahExeNote(s.utah.exe)}</span>`}
