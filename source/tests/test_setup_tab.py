@@ -254,7 +254,8 @@ def test_frame_gen_switch_only_on_the_1_1_6_exe_and_rtx_40_or_50(app, monkeypatc
     ctl.builds.refresh()
     card = ctl.parts['setup'].view()['card']
     assert ctl.builds.current.id == B.VRAM
-    assert card['frame_gen'] is False and card['frame_gen_why'] == '' and card['frame_gen_note'] == ''
+    assert card['frame_gen'] is False and card['frame_gen_why'] == ''
+    assert 'Experimental' in card['frame_gen_note'] and 'six files do not come with Overtime' in card['frame_gen_note']
     # old build's own nhl24.exe stays hidden even with a newer one beside it
     api.setup_build('hajdeo')
     assert 'frame_gen' not in ctl.parts['setup'].view()['card']

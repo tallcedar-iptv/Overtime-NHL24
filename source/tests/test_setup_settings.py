@@ -272,12 +272,15 @@ def test_frame_gen_card_only_for_a_1_1_6_exe_and_rtx_40_or_50(tmp_path, monkeypa
     for rtx, name in ((40, 'NVIDIA GeForce RTX 4070'), (50, 'NVIDIA GeForce RTX 5080')):
         c = E.card(newer, None, {'name': name, 'rtx': rtx, 'dlss': True})
         assert c['frame_gen'] is False and c['frame_gen_why'].startswith('Missing beside nhl24.exe:')
-        assert all(n in c['frame_gen_why'] for n in FRAME_GEN_DLLS) and c['frame_gen_note'] == c['frame_gen_why']
+        assert all(n in c['frame_gen_why'] for n in FRAME_GEN_DLLS)
+        assert c['frame_gen_why'] in c['frame_gen_note'] and 'Experimental' in c['frame_gen_note']
+        assert 'six files do not come with Overtime' in c['frame_gen_note']
     for name in FRAME_GEN_DLLS:
         with open(os.path.join(newer.root, name), 'wb') as f:
             f.write(b'MZ')
     ready = E.card(newer, None, right)
-    assert ready['frame_gen'] is False and ready['frame_gen_why'] == '' and ready['frame_gen_note'] == ''
+    assert ready['frame_gen'] is False and ready['frame_gen_why'] == ''
+    assert 'Experimental' in ready['frame_gen_note'] and 'six files do not come with Overtime' in ready['frame_gen_note']
     os.remove(os.path.join(newer.root, 'sl.common.dll'))
     one = E.card(newer, None, right)
     assert one['frame_gen_why'] == 'Missing beside nhl24.exe: sl.common.dll'
@@ -302,3 +305,28 @@ def test_frame_gen_note_names_missing_files_while_it_is_on(tmp_path, monkeypatch
     on = E.card(newer, None, right)
     assert on['frame_gen'] is True and on['frame_gen_why'] == 'Missing beside nhl24.exe: sl.pcl.dll'
     assert on['frame_gen_why'] in on['frame_gen_note'] and 'V-Sync goes off' in on['frame_gen_note']
+
+
+def test_frame_generation_is_called_experimental_and_its_files_do_not_come_with_overtime(tmp_path, monkeypatch):
+    import pathlib
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6')
+    newer = build(tmp_path / 'newer', 'hilals')
+    right = {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True}
+    for name in FRAME_GEN_DLLS:
+        with open(os.path.join(newer.root, name), 'wb') as f:
+            f.write(b'MZ')
+    ready = E.card(newer, None, right)
+    assert 'Experimental: nobody has seen a generated frame in NHL 24 yet' in ready['frame_gen_note']
+    assert "NVIDIA's six files do not come with Overtime" in ready['frame_gen_note']
+    E.save(newer, {'frame_gen': True}, rev(newer))
+    on = E.card(newer, None, right)
+    assert 'Experimental: nobody has seen a generated frame in NHL 24 yet' in on['frame_gen_note']
+    assert "NVIDIA's six files do not come with Overtime" in on['frame_gen_note']
+    os.remove(os.path.join(newer.root, 'sl.common.dll'))
+    missing = E.card(newer, None, right)
+    assert 'Missing beside nhl24.exe: sl.common.dll' in missing['frame_gen_note']
+    assert 'Experimental: nobody has seen a generated frame in NHL 24 yet' in missing['frame_gen_note']
+    js = (pathlib.Path(E.__file__).parents[1] / 'web' / 'js' / 'tabs' / 'setup.js').read_text(encoding='utf-8')
+    assert 'label="Experimental frame generation"' in js
+    assert "head: 'Experimental frame generation'" in js
+    assert 'six files do not come with Overtime' in js
