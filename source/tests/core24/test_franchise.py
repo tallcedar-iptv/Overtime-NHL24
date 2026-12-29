@@ -9,6 +9,7 @@ import json
 import pathlib
 import struct
 import sys
+import types
 
 import pytest
 import xxhash
@@ -34,6 +35,37 @@ def stored_frame(data, block_size=65536):
         out += struct.pack('<I', len(block) | 0x80000000) + block
     out += b'\0\0\0\0' + struct.pack('<I', xxhash.xxh32(data).intdigest())
     return bytes(out)
+
+
+
+
+def lz4_header(flg, bd, extra=b''):
+    """A standard LZ4 frame header with the header checksum over descriptor plus extra."""
+    descriptor = bytes((flg, bd))
+    checksum = (xxhash.xxh32(descriptor + extra).intdigest() >> 8) & 0xFF
+    return LZ4_MAGIC + descriptor + extra + bytes((checksum,))
+
+
+def lz4_stored_frame(data, flg=0x64, bd=0x40, block_checksum=False, content_checksum=True):
+    """A stored-block frame with selectable flags for the decoder/encoder edge paths."""
+    descriptor = bytes((flg, bd))
+    out = bytearray(LZ4_MAGIC + descriptor +
+                    bytes(((xxhash.xxh32(descriptor).intdigest() >> 8) & 0xFF,)))
+    for start in range(0, len(data), 65536):
+        block = data[start:start + 65536]
+        out += struct.pack('<I', len(block) | 0x80000000) + block
+        if block_checksum:
+            out += struct.pack('<I', xxhash.xxh32(block).intdigest())
+    out += b'\0\0\0\0'
+    if content_checksum:
+        out += struct.pack('<I', xxhash.xxh32(data).intdigest())
+    return bytes(out)
+
+
+def make_payload(payload, slot='BeAGM7'):
+    entries = [codec.Entry('__SaveLoadFileInfo', bytes(4), b'fake1234', b'{}', bytes(16), 0),
+               codec.Entry(slot, bytes(4), b'fake1234', payload, bytes(16), 10)]
+    return codec.build(entries)
 
 
 def _text(value, size):
@@ -576,3 +608,281 @@ def test_codec_field_count_uses_only_the_low_byte_and_next_table_crc_slot(tmp_pa
         t = base + offset
         assert tabs[_tag.decode()].end == end
         assert struct.unpack_from('<I', stream, end)[0] == codec.crc(stream[t + 40:end])
+
+
+# --- edge and damaged-input coverage ----------------------------------------------------------------
+def test_fact_validation_and_short_digest():
+    with pytest.raises(ValueError):
+        franchise.Fact(1, 'maybe')
+    with pytest.raises(ValueError):
+        franchise.Fact(1, 'unknown')
+    assert franchise.xxh32(b'abc') == xxhash.xxh32(b'abc').intdigest()
+    assert franchise.xxh32(b'') == xxhash.xxh32(b'').intdigest()
+
+
+def test_packed_entries_hide_metadata_payload(tmp_path):
+    fr = franchise.open_folder(build_save(tmp_path / 'save'))
+    public = {entry.name: entry for entry in fr.packed.entries}
+    assert public['__SaveLoadMetaData'].payload == b''
+    assert public['__SaveloadVer'].payload != b''
+    private = {entry.name: entry for entry in fr.packed._entries}
+    assert b'Secret User' in private['__SaveLoadMetaData'].payload
+    assert public['__SaveLoadMetaData'].extra == private['__SaveLoadMetaData'].extra
+
+
+def test_decode_block_rejects_bad_blocks_and_uses_dictionary():
+    cases = [
+        (b'\xf0', 'truncated extended length'),
+        (b'\x20', 'literal run exceeds block'),
+        (b'\x00\x01', 'truncated match offset'),
+        (b'\x00\x00\x00', 'invalid match offset'),
+    ]
+    for block, message in cases:
+        with pytest.raises(franchise._Lz4Error, match=message):
+            franchise._decode_block(block)
+    assert franchise._decode_block(b'\x00\x01\x00', b'abc') == b'cccc'
+
+
+def test_decode_frame_rejects_bad_headers_and_blocks():
+    with pytest.raises(franchise._Lz4Error, match='magic'):
+        franchise._decode_frame(b'NOPE')
+    with pytest.raises(franchise._Lz4Error, match='truncated frame header'):
+        franchise._decode_frame(LZ4_MAGIC + b'\x60')
+    with pytest.raises(franchise._Lz4Error, match='reserved FLG'):
+        franchise._decode_frame(LZ4_MAGIC + b'\x62\x40\x00')
+    with pytest.raises(franchise._Lz4Error, match='invalid block descriptor'):
+        franchise._decode_frame(LZ4_MAGIC + b'\x60\x00\x00')
+    with pytest.raises(franchise._Lz4Error, match='truncated content size'):
+        franchise._decode_frame(LZ4_MAGIC + b'\x68\x40\x00')
+    with pytest.raises(franchise._Lz4Error, match='truncated dictionary id'):
+        franchise._decode_frame(LZ4_MAGIC + b'\x61\x40\x00')
+    with pytest.raises(franchise._Lz4Error, match='invalid frame header checksum'):
+        franchise._decode_frame(LZ4_MAGIC + b'\x60\x40\x00')
+    with pytest.raises(franchise._Lz4Error, match='truncated block size'):
+        franchise._decode_frame(lz4_header(0x60, 0x40))
+    with pytest.raises(franchise._Lz4Error, match='invalid or truncated block'):
+        franchise._decode_frame(lz4_header(0x60, 0x40) + struct.pack('<I', 1))
+    with pytest.raises(franchise._Lz4Error, match='truncated block checksum'):
+        franchise._decode_frame(lz4_header(0x70, 0x40) + struct.pack('<I', 3 | 0x80000000) + b'abc')
+    with pytest.raises(franchise._Lz4Error, match='invalid block checksum'):
+        franchise._decode_frame(lz4_header(0x70, 0x40) + struct.pack('<I', 3 | 0x80000000) + b'abc' + bytes(4))
+    with pytest.raises(franchise._Lz4Error, match='truncated content checksum'):
+        franchise._decode_frame(lz4_header(0x64, 0x40) + struct.pack('<I', 3 | 0x80000000) + b'abc' + bytes(4))
+    with pytest.raises(franchise._Lz4Error, match='invalid content checksum'):
+        franchise._decode_frame(lz4_header(0x64, 0x40) + struct.pack('<I', 3 | 0x80000000) + b'abc' +
+                               bytes(4) + bytes(4))
+    extra = struct.pack('<Q', 4)
+    with pytest.raises(franchise._Lz4Error, match='decoded size mismatch'):
+        franchise._decode_frame(lz4_header(0x68, 0x40, extra) + struct.pack('<I', 3 | 0x80000000) + b'abc' +
+                               bytes(4))
+
+
+def test_decode_frame_reads_compressed_and_optional_fields():
+    # A literal-only compressed block.
+    literal_block = b'\x30abc'
+    frame = lz4_header(0x60, 0x40) + struct.pack('<I', len(literal_block)) + literal_block + bytes(4)
+    decoded = franchise._decode_frame(frame)
+    assert decoded.decoded == b'abc'
+    assert decoded.flg == 0x60 and decoded.bd == 0x40
+    # Content size and dictionary id fields in the header.
+    extra = struct.pack('<Q', 3)
+    frame = lz4_header(0x68, 0x40, extra) + struct.pack('<I', 3 | 0x80000000) + b'abc' + bytes(4)
+    decoded = franchise._decode_frame(frame)
+    assert decoded.decoded == b'abc' and decoded.header_extra == extra
+    dict_id = b'\x01\x02\x03\x04'
+    frame = lz4_header(0x61, 0x40, dict_id) + struct.pack('<I', 3 | 0x80000000) + b'abc' + bytes(4)
+    decoded = franchise._decode_frame(frame)
+    assert decoded.decoded == b'abc' and decoded.header_extra == dict_id
+    # Block checksum and content checksum valid paths.
+    frame = lz4_stored_frame(b'abc', flg=0x74, block_checksum=True, content_checksum=True)
+    decoded = franchise._decode_frame(frame)
+    assert decoded.decoded == b'abc' and decoded.block_checksum and decoded.content_checksum
+
+
+def test_encoder_helpers_and_cache_paths(monkeypatch):
+    assert franchise._previous_matches(b'') == []
+    assert franchise._decode_block(franchise._encode_last_literals(b'x' * 15)) == b'x' * 15
+    assert franchise._decode_block(franchise._encode_sequence(b'y' * 20, 3, 20), b'zzz') == b'y' * 40
+    assert franchise._encode_block_dense(b'') == b''
+    with pytest.raises(franchise._Lz4Error, match='limited to 64 KiB'):
+        franchise._encode_block_dense(bytes(65537))
+    data = b'cache-hit-made-up-bytes'
+    franchise._DENSE_CACHE.pop(data, None)
+    first = franchise._encode_block_dense(data)
+    assert data in franchise._DENSE_CACHE
+    assert franchise._encode_block_dense(data) == first
+    franchise._DENSE_CACHE.pop(data, None)
+    # Cache eviction at the limit.
+    full = {bytes((i,)): b'' for i in range(franchise._DENSE_CACHE_LIMIT)}
+    monkeypatch.setattr(franchise, '_DENSE_CACHE', full)
+    key = b'evict-make-believe'
+    franchise._encode_block_dense(key)
+    assert key in full and len(full) <= franchise._DENSE_CACHE_LIMIT
+    # Verification failure branch.
+    monkeypatch.setattr(franchise, '_DENSE_CACHE', {})
+    monkeypatch.setattr(franchise, '_decode_block', lambda data, dictionary=b'': b'wrong')
+    with pytest.raises(franchise._Lz4Error, match='failed verification'):
+        franchise._encode_block_dense(b'verify-me')
+
+
+def test_encode_frame_like_rebuilds_flags_and_refuses_dependent_frames():
+    frame = franchise._decode_frame(stored_frame(b'old'))
+    with pytest.raises(franchise._Lz4Error, match='dependent'):
+        franchise._encode_frame_like(types.SimpleNamespace(block_independent=False), b'abc')
+    # Stored block chosen because incompressible unique bytes are larger than their literal encoding.
+    unique = bytes(range(256))
+    encoded = franchise._encode_frame_like(frame, unique)
+    assert franchise._decode_frame(encoded).decoded == unique
+    # Content-size field updated and block checksum emitted.
+    extra = struct.pack('<Q', 3)
+    sized = franchise._decode_frame(lz4_header(0x68, 0x40, extra) +
+                                    struct.pack('<I', 3 | 0x80000000) + b'abc' + bytes(4))
+    rebuilt = franchise._encode_frame_like(sized, b'changed content')
+    decoded = franchise._decode_frame(rebuilt)
+    assert decoded.decoded == b'changed content'
+    assert decoded.header_extra == struct.pack('<Q', len(b'changed content'))
+    checked = franchise._decode_frame(lz4_stored_frame(b'old', flg=0x74, block_checksum=True))
+    rebuilt = franchise._encode_frame_like(checked, b'new made-up bytes')
+    assert franchise._decode_frame(rebuilt).decoded == b'new made-up bytes'
+
+
+def test_unpack_and_pack_reject_damaged_containers(monkeypatch, tmp_path):
+    outer = stored_frame(b'inner')
+    good = b'\x01' + outer + struct.pack('<I', 6)
+    for payload in (b'', b'\x01' + outer[:4], b'\x00' + outer + struct.pack('<I', 6),
+                    b'\x01' + outer + bytes(4) + struct.pack('<I', 6),
+                    b'\x01' + outer + struct.pack('<I', 999)):
+        index, data = make_payload(payload)
+        with pytest.raises(franchise.FranchiseError) as err:
+            franchise.unpack(data, index)
+        assert_one_sentence(err.value)
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise.pack(object())
+    assert_one_sentence(err.value)
+    folder = build_save(tmp_path / 'save')
+    index, data = (folder / 'INDEX').read_bytes(), (folder / 'DATA').read_bytes()
+    packed = franchise.unpack(data, index)
+    packed.inner[0].offset = len(packed.outer.original) + 1
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise.pack(packed)
+    assert_one_sentence(err.value)
+    # Unexpected encoder failure is wrapped in one sentence.
+    packed = franchise.unpack(data, index)
+    rec = next(f for f in packed.inner if b'Alpha' in f.decoded)
+    rec.decoded = rec.decoded.replace(b'Alpha', b'Omega')
+    monkeypatch.setattr(franchise, '_encode_frame_like',
+                        lambda frame, content: (_ for _ in ()).throw(RuntimeError('boom')))
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise.pack(packed)
+    assert_one_sentence(err.value)
+
+
+def test_helper_validation_errors():
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._fail('no full stop')
+    assert str(err.value) == 'no full stop.' and err.value.code == 'franchise'
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._check_record_header(b'\0\0\0\0', [])
+    assert_one_sentence(err.value)
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._read_text(b'', types.SimpleNamespace(rows=0, row_size=8), 0, {'x': (3, 0, 64)}, 'x')
+    assert_one_sentence(err.value)
+    for db, fields in ((b'ABCDEFGH', {'x': (0, 0, 64)}), (b'A\0BCDEFG', {'x': (0, 0, 64)}),
+                       (b'\0' + bytes(7), {'x': (0, 0, 64)}), (b'\xff\0' + bytes(6), {'x': (0, 0, 64)}),
+                       (b'\x01\0' + bytes(6), {'x': (0, 0, 64)}), (b'A\0' + bytes(6), {'x': (0, 2, 64)})):
+        with pytest.raises(franchise.FranchiseError) as err:
+            franchise._read_text(db, types.SimpleNamespace(rows=0, row_size=8), 0, fields, 'x')
+        assert_one_sentence(err.value)
+    assert franchise._read_text(b'A\0' + bytes(6), types.SimpleNamespace(rows=0, row_size=8), 0,
+                               {'x': (0, 0, 64)}, 'x') == 'A'
+    for fields, db in (({'x': (1, 0, 8)}, b'\x05'), ({'x': (3, 0, 0)}, b'\x05'),
+                       ({'x': (3, 0, 16)}, b'\x05')):
+        with pytest.raises(franchise.FranchiseError) as err:
+            franchise._read_int(db, types.SimpleNamespace(rows=0, row_size=1), 0, fields, 'x')
+        assert_one_sentence(err.value)
+    assert franchise._read_int(b'\x05', types.SimpleNamespace(rows=0, row_size=1), 0,
+                               {'x': (3, 0, 8)}, 'x') == 5
+    bad_bit = bytearray(16)
+    struct.pack_into('<I', bad_bit, 12, 32)
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._row_deleted(bytes(bad_bit), types.SimpleNamespace(start=0, rows=1, row_size=4, count=1), 0)
+    assert_one_sentence(err.value)
+    short = bytearray(16)
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._row_deleted(bytes(short), types.SimpleNamespace(start=0, rows=20, row_size=10, count=1), 0)
+    assert_one_sentence(err.value)
+    empty_club = make_db({'ZZZZ': (4, 2, [struct.pack('<I', 7)], [('vfEq', 3, 0, 8), ('othr', 3, 8, 8)], 16, True)})
+    table = codec.tables(empty_club)['ZZZZ']
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._clubs(empty_club, table)
+    assert_one_sentence(err.value)
+    club_fields = make_club_table()[3]
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._clubs(b'', types.SimpleNamespace(fields=club_fields, row_size=499, count=128))
+    assert_one_sentence(err.value)
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._roster_rows(empty_club, table, {}, 1)
+    assert_one_sentence(err.value)
+    roster_fields = make_roster_table([(0, 0)])[3]
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._roster_rows(b'', types.SimpleNamespace(fields=roster_fields, row_size=19, count=1), {}, 1)
+    assert_one_sentence(err.value)
+    stream = bytearray(make_record_stream(PLAYERS[:1]))
+    stream[8 + 0x28:8 + 0x41] = bytes(25)
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise._build_player(bytes(stream), 8, 0, datetime.date(2024, 1, 15), {}, {})
+    assert_one_sentence(err.value)
+
+
+def _club_table_with(vf_eq=None, delete_row=None):
+    row_size, cap, rows, fields, pad, high = make_club_table()
+    rows = [bytearray(row) for row in rows]
+    if vf_eq is not None:
+        row, value = vf_eq
+        rows[row][320:328] = struct.pack('<Q', value << 8)
+    if delete_row is not None:
+        rows[delete_row][499] |= 0x80
+    return (row_size, cap, [bytes(row) for row in rows], fields, pad, high)
+
+
+def test_club_table_validation_damaged_saves(tmp_path):
+    base = {'ZZZZ': (4, 2, [struct.pack('<I', 7)], [('vfEq', 3, 0, 8), ('othr', 3, 8, 8)], 16, True),
+            'ROWS': make_roster_table([(0, 5), (1, 0)])}
+    for club in (_club_table_with(vf_eq=(1, 0)), _club_table_with(vf_eq=(1, 128)),
+                 _club_table_with(delete_row=0)):
+        db = make_db({**base, 'CLUB': club})
+        with pytest.raises(franchise.FranchiseError) as err:
+            franchise.open_folder(build_save(tmp_path / 'save', db=db))
+        assert_one_sentence(err.value)
+    # Field kind and text padding errors in a made-up club row.
+    row_size, cap, rows, fields, pad, high = make_club_table()
+    bad_fields = [(name, 3 if name == 'bhQD' else kind, bit, bits) for name, kind, bit, bits in fields]
+    db = make_db({**base, 'CLUB': (row_size, cap, rows, bad_fields, pad, high)})
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise.open_folder(build_save(tmp_path / 'save', db=db))
+    assert_one_sentence(err.value)
+    rows = [bytearray(row) for row in rows]
+    rows[0][0:40] = b'X' * 40
+    db = make_db({**base, 'CLUB': (row_size, cap, [bytes(r) for r in rows], fields, pad, high)})
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise.open_folder(build_save(tmp_path / 'save', db=db))
+    assert_one_sentence(err.value)
+
+
+def test_roster_table_validation_damaged_saves(tmp_path):
+    base = {'ZZZZ': (4, 2, [struct.pack('<I', 7)], [('vfEq', 3, 0, 8), ('othr', 3, 8, 8)], 16, True),
+            'CLUB': make_club_table()}
+    for rows in ([(0, 5), (0, 0)], [(99, 5), (1, 0)], [(0, 200), (1, 0)]):
+        db = make_db({**base, 'ROWS': make_roster_table(rows)})
+        with pytest.raises(franchise.FranchiseError) as err:
+            franchise.open_folder(build_save(tmp_path / 'save', db=db))
+        assert_one_sentence(err.value)
+
+
+def test_open_folder_wraps_unexpected_errors(monkeypatch, tmp_path):
+    folder = build_save(tmp_path / 'save')
+    monkeypatch.setattr(franchise, '_read_folder',
+                        lambda packed: (_ for _ in ()).throw(RuntimeError('boom')))
+    with pytest.raises(franchise.FranchiseError) as err:
+        franchise.open_folder(folder)
+    assert_one_sentence(err.value)

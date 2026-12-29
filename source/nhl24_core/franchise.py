@@ -573,7 +573,7 @@ def pack(packed: Packed) -> tuple[bytes, bytes]:
         parts = []
         cursor = 0
         for frame in frames:
-            if frame.offset < cursor or frame.end > len(base):
+            if frame.offset < cursor or frame.offset > len(base) or frame.end > len(base):
                 _fail(E_DAMAGED)
             parts.append(base[cursor:frame.offset])
             if frame.decoded == frame.original:
