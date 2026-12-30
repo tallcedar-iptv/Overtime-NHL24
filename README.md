@@ -261,7 +261,7 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 
 ## What's new in 0.1.42
 
-- **Fewer crashes:** the next emulator build (1.1.6) leaves patches it cannot read one way alone, meant to stop a crash
+- **Fewer crashes:** the new emulator (1.1.6) leaves patches it cannot read one way alone, meant to stop a crash
   at the start of some matches; not checked in the game yet. A missing patch signature no longer crashes, and a signature
   found twice changes nothing.
 - **Experimental frame generation:** on the new 1.1.6 emulator, an RTX 40 or 50 card and with NVIDIA's six frame generation
@@ -271,8 +271,8 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
   Game settings refuses V-Sync while it is on and remembers a Present mode picked there. It does not speed up the game or
   lower memory use.
 
-The emulator file in this ZIP stays 1.1.5 until the 1.1.6 emulator is built separately.
-Not checked in the game yet: the crash fix, generated frames, the frame-rate gain and V-Sync with frame generation on.
+This ZIP holds the new emulator 1.1.6. The update button in the app does not replace the emulator, so use the whole ZIP.
+Not checked in the game yet: anything in 0.1.41, the crash fix, generated frames, the frame-rate gain and V-Sync with frame generation on.
 
 ## What's new in 0.1.41
 

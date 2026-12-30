@@ -7,27 +7,28 @@
   i.e. Address = 0x400000 + file/image offset.
 -->
 <Patch>
-  <Metadata Name="Synchronous replay compression (fixes black ice / frozen gameplay)" isEnabled="true" AppVer="01.00" AppElf="eboot.bin" Author="nhlport">
-    <PatchList>
-      <!--
-        eboot+0x64acb6b: cmp qword ptr [rdi+8], 0 ; je +0x48      (ring->jobSystem == nullptr ?)
-        The "rplyCompress" ring enqueue function schedules one compression job per 128 KB block
-        through a job queue that the emulated job workers never drain; after 64 blocks the ring
-        wraps, waits for the first job forever, the game thread Job3 spins, GameSimulationLoop
-        stalls and only the HUD keeps rendering. Turning the conditional jump into an unconditional
-        one makes the game take its own synchronous path (compress inline, no job, no wait).
-      -->
-      <Line Type="byte" Address="0x068ACB70" Value="0xEB"/>
-    </PatchList>
-  </Metadata>
   <!--
-    Same patch for the 1.60 update (APP_VER 01.60). The instruction moved: in the 1.60 eboot.bin the
-    "cmp qword ptr [rdi+8], 0 ; je +0x48" is at eboot+0x64e076b, so the je opcode byte is at
-    0x68E0770 (checked against the installed 1.60 eboot.bin; the 1.00 entry above is unchanged).
+    Synchronous replay compression, 01.00 and 01.60, CUSA37933 and CUSA37934.
+    The "rplyCompress" ring enqueue function starts with
+        cmp qword ptr [rdi+8], 0 ; je +0x48        48 83 7F 08 00 74 48   (ring->jobSystem == nullptr ?)
+    It schedules one compression job per 128 KB block through a job queue that the emulated job
+    workers never drain; after 64 blocks the ring wraps, waits for the first job forever, the game
+    thread Job3 spins, GameSimulationLoop stalls and only the HUD keeps rendering: the freeze at the
+    first face-off. Turning the je (Offset 5, the 0x74; Offset 6 is its displacement and makes the
+    function loop) into a jmp makes the game take its own synchronous path (compress inline, no job,
+    no wait).
+    The patch used to sit at fixed addresses (0x068ACB70 for 01.00, 0x068E0770 for 01.60). Those
+    hold only in the dumps they were made from: in another dump (HajDEO/nhl24pc PR #47 found the je
+    at 0x068D8F70 in a CUSA37933 01.00 eboot), in CUSA37934 (never checked) or with a 01.60 eboot
+    behind a 01.00 param.sfo, the 0xEB went into some other instruction and the replay je stayed,
+    so the game froze at the first face-off or earlier. The signature is found wherever it is; it is
+    in the 01.60 eboot exactly once (HajDEO docs/DEVLOG.sk.md, v0.9.0). A mask line is used whatever
+    AppVer says. The emulator logs the address it patched. A signature in more than one place is
+    not applied: nothing is written.
   -->
-  <Metadata Name="Synchronous replay compression (fixes black ice / frozen gameplay)" isEnabled="true" AppVer="01.60" AppElf="eboot.bin" Author="nhlport">
+  <Metadata Name="Synchronous replay compression (fixes black ice / frozen gameplay)" isEnabled="true" AppVer="01.00 / 01.60" AppElf="eboot.bin" Author="nhlport">
     <PatchList>
-      <Line Type="byte" Address="0x068E0770" Value="0xEB"/>
+      <Line Type="mask" Address="48 83 7F 08 00 74 48" Offset="5" Value="EB"/>
     </PatchList>
   </Metadata>
   <!--

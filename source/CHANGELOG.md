@@ -10,7 +10,7 @@
   turn it off; Game settings refuses V-Sync while it is on and remembers a Present mode picked there.
 
 ### Emulator
-- **Fewer crashes.** The next emulator build (1.1.6) leaves patches it cannot read one way alone, meant to stop a crash at
+- **Fewer crashes.** The new emulator (1.1.6) leaves patches it cannot read one way alone, meant to stop a crash at
   the start of some matches; not checked in the game yet. A missing patch signature no longer crashes, and a signature
   found twice changes nothing.
 - **Experimental generated frames.** With NVIDIA's six frame generation files beside `nhl24.exe`, a supported RTX 40 or
@@ -18,8 +18,8 @@
   frame in NHL 24 yet, and NVIDIA's six files do not come with Overtime. It does not speed up the game or lower memory use;
   with the switch off, the files missing or a card it cannot use, it logs one `OVERTIME_FG:` line and runs as before.
 
-The emulator in this ZIP stays 1.1.5 until the 1.1.6 emulator is built separately.
-Not checked in the game yet: the crash fix, Experimental frame generation and its generated frames, the frame-rate gain
+This ZIP holds the new emulator 1.1.6. The update button in the app does not replace the emulator, so use the whole ZIP.
+Not checked in the game yet: anything in 0.1.41, the crash fix, Experimental frame generation and its generated frames, the frame-rate gain
 and V-Sync with frame generation on.
 
 ## 0.1.41
