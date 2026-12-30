@@ -279,9 +279,15 @@ Not checked in the game yet: the crash fix, generated frames, the frame-rate gai
 - **Change a player in a new Franchise copy:** select a player and press **Change...** to change his contract years,
   contract amount or rights club, then **Save as a copy...** to write the changes into a new Franchise save in a free
   place. The dialog says "This is new. Your own Franchise stays as it is."; your own Franchise is never changed.
+- **Your own saves first:** the Franchise list shows your saves, then the game's automatic backups, and a copy never goes
+  where NHL 24 keeps its backups.
+- **Utah only when you ask:** Utah's textures and colours are written only when you press **Apply Utah update to all builds**.
+- **Mods starts empty:** it no longer fills in a package from another Overtime folder or one that is gone.
+- **More Tuner settings:** about 670 more, including **Computer's effort when guarding you**, now part of The Ice House's preset.
+- **Prime power play:** the label and time are drawn again when the power play shows without a turn, such as after a goal.
 
-Not checked in the game yet: whether NHL 24 lists the new Franchise save and opens it with the changed values; the
-Franchise page and the copy were tested on copies and made-up saves.
+Not checked in the game yet: whether NHL 24 lists the new Franchise save and opens it with the changed values (tested on
+copies of real saves), and where the Prime power play label stands after a goal or a warning.
 
 ## What's new in 0.1.40
 

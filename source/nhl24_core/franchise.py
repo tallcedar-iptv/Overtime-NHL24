@@ -1030,6 +1030,15 @@ def check_edit(fr: Franchise, index, years, amount, rights):
     return {'index': index, 'name': f'{player.first_name} {player.last_name}', 'old': old, 'new': new}
 
 
+def _contents(index: bytes, data: bytes) -> list:
+    """Every file of a save byte for byte, in INDEX order, without where DATA keeps it.
+
+    When NHL 24 saves over a save it can leave a gap, old bytes at the end or a file in two pieces.  The copy
+    is written without them, as rosters are, so the layout does not count but every file must match exactly.
+    """
+    return [(e.name, e.extra, e.stamp, e.unset, e.payload) for e in codec.parse(index, data)]
+
+
 def _outer_gaps(decoded: bytes, frames: list[Frame]) -> list[bytes]:
     gaps, cursor = [], 0
     for frame in sorted(frames, key=lambda f: f.offset):
@@ -1150,7 +1159,7 @@ def pack_edits(fr: Franchise, edits, slot=None) -> tuple[bytes, bytes, dict]:
     Returns (INDEX, DATA, report).  The source Franchise is not changed.  The copy is written as an own
     save of `slot` (the source slot when None): its BeAGM name is `slot`, and the save information
     says it is not a backup (IsBackup false, CurrentSaveId -1), keeping the JSON layout it had.
-    Refuses unless the unchanged save packs byte for byte, a record is fully understood, values fit the
+    Refuses unless every file of the unchanged save packs byte for byte (gaps in DATA are not kept), a record is fully understood, values fit the
     stored form, and the result differs only at the wanted record bytes, the save information and the
     LZ4 frame checksums around them.
     """
@@ -1161,10 +1170,10 @@ def pack_edits(fr: Franchise, edits, slot=None) -> tuple[bytes, bytes, dict]:
             or slot != f'BeAGM{int(slot[5:])}' or int(slot[5:]) >= slots.FRANCHISE_SLOTS:
         _fail(E_EDIT_SLOT)
     try:
-        now = pack(fr.packed)
+        same = _contents(*pack(fr.packed)) == _contents(*fr.raw)
     except Exception as exc:
         raise FranchiseError(E_EDIT_ROUND_TRIP, detail=str(exc)) from None
-    if now != fr.raw:
+    if not same:
         _fail(E_EDIT_ROUND_TRIP)
     if not isinstance(edits, (list, tuple)) or not edits:
         _fail(E_EDIT_EMPTY)
@@ -1342,17 +1351,11 @@ def save_info(path) -> dict:
     is_backup = info.get('IsBackup')
     if not isinstance(is_backup, bool) or file_info['IsBackup'] != is_backup:
         _fail(E_SAVE_INFO)
-    current = info.get('CurrentSaveId')
-    if not isinstance(current, int) or isinstance(current, bool):
-        _fail(E_SAVE_INFO)
-    if is_backup:
-        if not 0 <= current < slots.FRANCHISE_SLOTS:
+    backup_of = None
+    if is_backup:            # an own save has -1 when it is new, then the slot it was loaded from: nothing to check
+        backup_of = info.get('CurrentSaveId')
+        if not isinstance(backup_of, int) or isinstance(backup_of, bool) or not 0 <= backup_of < slots.FRANCHISE_SLOTS:
             _fail(E_SAVE_INFO)
-        backup_of = current
-    else:
-        if current != -1:
-            _fail(E_SAVE_INFO)
-        backup_of = None
     club = info.get('TeamFullName')
     if not isinstance(club, str):
         _fail(E_SAVE_INFO)

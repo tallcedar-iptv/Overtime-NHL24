@@ -23,6 +23,7 @@ PAGE = 0x4000
 WINDOW = 330           # the code of one record is shorter than this
 AROUND = (-40, 300)    # the other two texts are stored this close: up to 40 bytes after, 300 before
 NAME_NEAR = (7, 300)   # the description (or the name again) is stored this close before the kind
+NAME_FIRST = (7, 60)   # as far as 0.1.40 looked
 F32_MAX = 3.4028234663852886e38
 
 
@@ -135,8 +136,8 @@ def _pointer(image, code, at, where, near):
     return None
 
 
-def _name(image, code, at, record):
-    return _pointer(image, code, at, record + 0x18, NAME_NEAR)
+def _name(image, code, at, record, near=NAME_NEAR):
+    return _pointer(image, code, at, record + 0x18, near)
 
 
 def _register(code, at):
@@ -244,6 +245,16 @@ def _read(image, code, at, record, kind):
     return None
 
 
+def _read_first(image, code, at, record, kind):
+    """Whether 0.1.40 could read this setting too: its name close by, its value in one of the first forms."""
+    if not _name(image, code, at, record, NAME_FIRST):
+        return False
+    begin, end = at + 10, min(at + WINDOW, len(code))
+    if kind == FLOAT:
+        return _loaded(image, code, begin, end, record + 0x38) is not None
+    return kind != INT or _imm(code, begin, end, record + 0x38, b'\x48\xc7\x05', 4) is not None
+
+
 def scan(data, progress=None):
     """Every setting whose value, range and place are certain. The others are left out, not guessed."""
     image = Image(data)
@@ -251,7 +262,7 @@ def scan(data, progress=None):
     if start:
         raise TunerError('This eboot.bin has a layout Overtime does not know.')
     code = data[off:off + size]
-    found, seen, used = [], set(), {}
+    found, first, seen = [], [], set()
     for m in _KIND.finditer(code):
         at = m.start()
         record = _target(code, at, 6) + 4 - 0x20
@@ -269,12 +280,18 @@ def scan(data, progress=None):
         value, lo, hi, place, old = row
         if not all(math.isfinite(x) for x in (value, lo, hi)) or not lo <= value <= hi or lo == hi:
             continue
-        used[name] = used.get(name, 0) + 1
-        key = name if used[name] == 1 else f'{name} #{used[name]}'
         path = _pointer(image, code, at, record + 0x08, AROUND)
-        found.append(Setting(key, name, KINDS[kind], value, lo, hi, place, bytes(old), '' if inner in (None, name) else inner, path or ''))
+        first.append(_read_first(image, code, at, record, kind))
+        found.append(Setting(name, name, KINDS[kind], value, lo, hi, place, bytes(old), '' if inner in (None, name) else inner, path or ''))
         if progress and not len(found) % 2000:
             progress(at / size)
+    # Saved changes and tuning files hold the key, so settings read since 0.1.41 are numbered after the ones read before.
+    used = {}
+    for i in sorted(range(len(found)), key=lambda i: not first[i]):
+        s = found[i]
+        used[s.name] = used.get(s.name, 0) + 1
+        if used[s.name] > 1:
+            found[i] = dataclasses.replace(s, key=f'{s.name} #{used[s.name]}')
     places = {}
     for s in found:
         places[s.at] = places.get(s.at, 0) + 1
