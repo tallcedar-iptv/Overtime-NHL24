@@ -327,12 +327,12 @@ index 1c8516a7..00000000
 -} // namespace Example
 -```
 diff --git a/README.md b/README.md
-index 5541a0a8..eb88a17b 100644
+index 5541a0a8..d7f7835b 100644
 --- a/README.md
 +++ b/README.md
-@@ -1,411 +1,86 @@
+@@ -1,411 +1,109 @@
 -# NHL24 PC
-+# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.5)
++# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.7)
  
 -**NHL 24 (PS4, CUSA37933 / CUSA37934) running natively on Windows and Linux x86-64** – a single-game fork of the
 -[shadPS4](https://github.com/shadps4-emu/shadPS4) emulator, tuned and fixed for one title, with a launcher
@@ -583,7 +583,11 @@ index 5541a0a8..eb88a17b 100644
 +| **VRAM reclaim memory fix** | stops VRAM creeping over 2–3 full-game sessions |
 +| **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
 +
-+**Current build:** `NHL24 PC v1.1.5`, included with Overtime NHL 24 from `v0.1.36`. The emulator has its own version series, separate from the Overtime app versions.
++**Current build:** `NHL24 PC v1.1.7`, included with Overtime NHL 24 from `v0.1.43`. The emulator has its own version series, separate from the Overtime app versions.
++
++**New in v1.1.7:** when video memory is full, game buffers go to system memory (slower) instead of ending the game. The game closes with a reason in the log when the graphics card finishes nothing for 30 seconds, and after a fatal error the program ends within 5 seconds. `NHLPORT_RENDER_RES` draws the game at another size (experimental). Ideas and parts of the code come from NHL24PC V3.2 by LEVASTAK. Every change has a switch, see "New in 1.1.7". None of this has been checked in the game yet.
++
++**New in v1.1.6:** some code patches could overlap and crash the game at the start of a match; patches that cannot be read one way are now left alone. The replay-compression patch is found by its signature, so it also works in other dumps of the game, and a signature that is missing or found twice changes nothing. Experimental: frames made by NVIDIA DLSS Frame Generation on RTX 40 and 50 cards, off by default (`frame_gen` in `user\config.json`). It needs six NVIDIA files that are not included. None of this has been checked in the game yet.
 +
 +**New in v1.1.5:** a repeated image lookup reuses its last result, which saves work in every frame, and vertical stripes after cutscenes are fixed: both by HajDEO (PR #57 of their repository). Slow memory binds are written to `nhl24_diag.log`, to find the cause of the freeze at some faceoffs. Not measured in the game yet.
 +
@@ -599,7 +603,7 @@ index 5541a0a8..eb88a17b 100644
 +
 +The `release\` folder contains the Windows build for download:
 +
-+- `nhl24.exe` — **NHL24 PC v1.1.5**, 61,091,328 bytes, SHA-256 `61b1d927e61e1d113ca8ab9cb6ab15cb82bc2a5cfb23089d2fa54db620739560` (FileVersion 1.1.5.0)
++- `nhl24.exe` — **NHL24 PC v1.1.7**, 61,306,880 bytes, SHA-256 `3e9d5cf419f326d879c999293f9304928efd0103d813ff839962735382369b69` (FileVersion 1.1.7.0)
 +- `launcher.exe`, `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
 +- `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
 +- `LICENSE`, `LICENSES\`, `README.md`, `README.txt`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`
@@ -627,6 +631,25 @@ index 5541a0a8..eb88a17b 100644
 +`NHLPORT_GC_FRAMES` (default `30`; `0` off): NHL 24 reports a finished frame to the collector only about every 240 frames. While video memory is nearly full (about 80% of the budget), the collector also runs every this many frames, without the write-backs that wait for the GPU.
 +
 +Diagnostics: run with `NHLPORT_DIAG=1` for the memory-detail line in the overlay (F1).
++
++## New in 1.1.7
++
++None of this has been seen working in the game yet. Each change has its own switch (an environment variable), and with all of them off the emulator takes the same path as 1.1.6. Ideas and parts of the code come from **NHL24PC V3.2 by LEVASTAK** (same HajDEO base, GPL-2.0).
++
++| Switch | Default | What it does |
++|---|---|---|
++| `NHLPORT_ARENA_FALLBACK=0` | on | When video memory is full, game buffers go to system memory (slower) instead of ending the game |
++| `NHLPORT_VRAM_PAGING=0` | on where the card can | The driver may move video memory to system memory by itself |
++| `NHLPORT_IMAGE_OVER_BUDGET=0` | on | A picture over the video memory budget is tried once more without the budget |
++| `NHLPORT_CMASK_LIMIT=0` | on | A colour mask fill stops at the end of its own picture's mask |
++| `NHLPORT_GPU_HANG_S=0` | 30 | Seconds in which the card finishes nothing before the game is closed with a reason in the log |
++| `NHLPORT_CLOSE_AFTER_ERROR=0` | on | After a fatal error the program ends within 5 seconds, also when closing hangs |
++| `NHLPORT_AJM_FAIL_RESULT=0` | on | The game is told when a sound it asked for cannot come |
++| `NHLPORT_RENDER_RES=1280x720` | not set | Draws the game at `1280x720`, `1920x1080`, `2560x1440` or `3840x2160` (experimental). Changed in memory only, never in `eboot.bin`; the start of the log says what was changed |
++
++The overlay's descriptor pool is also locked now, so two threads cannot use it at once (no switch).
++
++**To test low memory on a bigger card:** `NHLPORT_VRAM_BUDGET_MB=4096` imitates a 4 GB card, `NHLPORT_ARENA_VRAM_LIMIT_MB=256` sends most game buffers to system memory.
 +
 +## Running
 +
@@ -14110,6 +14133,64 @@ index 4f1f77ae..2499a36b 100644
          }
      }
  }
+diff --git a/src/common/assert.cpp b/src/common/assert.cpp
+index a2b941a8..d9a9cb2f 100644
+--- a/src/common/assert.cpp
++++ b/src/common/assert.cpp
+@@ -1,6 +1,19 @@
+ // SPDX-FileCopyrightText: Copyright 2021 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <atomic>
++#include <cstdlib>
++
++#ifdef _WIN32
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#endif
++
+ #include "common/arch.h"
+ #include "common/assert.h"
+ #include "core/signals.h"
+@@ -14,7 +27,33 @@
+ #error "Missing Crash() implementation for target CPU architecture."
+ #endif
+ 
++#ifdef _WIN32
++// nhlport: Shutdown() can wait forever for a graphics card that stopped answering, and the game
++// stayed on the screen instead of closing. End the process a few seconds later in any case.
++// NHLPORT_CLOSE_AFTER_ERROR=0 turns it off.
++static void EndProcessSoon() {
++    static std::atomic<bool> started{false};
++    const char* env = std::getenv("NHLPORT_CLOSE_AFTER_ERROR");
++    if ((env && env[0] == '0') || started.exchange(true)) {
++        return;
++    }
++    if (HANDLE thread = CreateThread(
++            nullptr, 0,
++            [](LPVOID) -> DWORD {
++                Sleep(5000);
++                TerminateProcess(GetCurrentProcess(), 0xDEAD);
++                return 0;
++            },
++            nullptr, 0, nullptr)) {
++        CloseHandle(thread);
++    }
++}
++#else
++static void EndProcessSoon() {}
++#endif
++
+ void assert_fail_impl() {
++    EndProcessSoon();
+     Core::Signals::Instance()->RemoveHandlers();
+     Common::Singleton<Core::Emulator>::Instance()->Shutdown();
+     Crash();
 diff --git a/src/common/diag_log.cpp b/src/common/diag_log.cpp
 index fc05b391..947b0c91 100644
 --- a/src/common/diag_log.cpp
@@ -14372,7 +14453,7 @@ index c0fecbac..97820092 100644
          while (it) {
              if (static_cast<s64>(tick) - static_cast<s64>(it->tick) < 0) {
 diff --git a/src/common/memory_patcher.cpp b/src/common/memory_patcher.cpp
-index ec0b346d..3c49341a 100644
+index ec0b346d..78fed308 100644
 --- a/src/common/memory_patcher.cpp
 +++ b/src/common/memory_patcher.cpp
 @@ -2,10 +2,17 @@
@@ -14393,10 +14474,11 @@ index ec0b346d..3c49341a 100644
  #include <nlohmann/json.hpp>
  #include <pugixml.hpp>
  #include "common/elf_info.h"
-@@ -14,6 +21,27 @@
+@@ -14,6 +21,28 @@
  #include "core/emulator_state.h"
  #include "core/file_format/psf.h"
  #include "memory_patcher.h"
++#include "nhl_limits.h"
 +#include "common/pattern_match.h"
 +#include "common/types.h"
 +#include "common/utah_branding.h"
@@ -14421,7 +14503,7 @@ index ec0b346d..3c49341a 100644
  
  namespace MemoryPatcher {
  
-@@ -220,6 +248,467 @@ void ApplyPatchesFromXML(std::filesystem::path path) {
+@@ -220,6 +249,499 @@ void ApplyPatchesFromXML(std::filesystem::path path) {
      }
  }
  
@@ -14886,13 +14968,46 @@ index ec0b346d..3c49341a 100644
 +    }).detach();
 +}
 +
++// nhlport: the size the game draws at. It is a Frostbite settings block in the game's data, 1.0f 1.0f
++// 0 0 | width height | 0 0 | 3840 2160, found once in 01.00 and once in 01.60 (signature: NHL24PC V3.2
++// by LEVASTAK, GPL-2.0). Only the copy in memory is changed, never eboot.bin.
++// NHLPORT_RENDER_RES=1280x720, 1920x1080, 2560x1440 or 3840x2160; not set: nothing is touched.
++static void ApplyRenderResolution() {
++    const char* env = std::getenv("NHLPORT_RENDER_RES");
++    if (env == nullptr || *env == '\0') {
++        return;
++    }
++    const auto size = NhlLimits::ParseRenderResolution(env);
++    if (!size) {
++        LOG_ERROR(Loader, "NHLPORT_RENDER_RES={} is not a known size, nothing changed", env);
++        return;
++    }
++    static const std::string signature =
++        "00 00 80 3F 00 00 80 3F 00 00 00 00 00 00 00 00 ?? ?? ?? ?? ?? ?? ?? ?? "
++        "00 00 00 00 00 00 00 00 00 0F 00 00 70 08 00 00";
++    u32 matches = 0;
++    const uintptr_t match = PatternScan(signature, &matches);
++    if (ClassifyPatternMatch(match, matches) != PatternMatchResult::Unique) {
++        LOG_ERROR(Loader, "Render resolution not changed: its place was found {} times in {}",
++                  matches, g_eboot_name);
++        return;
++    }
++    u32 old[2];
++    std::memcpy(old, reinterpret_cast<const void*>(match + 16), sizeof(old));
++    const u32 now[2] = {size->width, size->height};
++    std::memcpy(reinterpret_cast<void*>(match + 16), now, sizeof(now));
++    LOG_INFO(Loader, "Render resolution {}x{} (was {}x{}), Address {:#x}", now[0], now[1], old[0],
++             old[1], match + 16 - g_eboot_address + 0x400000);
++}
++
  void OnGameLoaded() {
      std::filesystem::path patch_dir = Common::FS::GetUserPath(Common::FS::PathType::PatchesDir);
      if (!patch_file.empty()) {
-@@ -273,6 +762,10 @@ void OnGameLoaded() {
+@@ -273,6 +795,11 @@ void OnGameLoaded() {
          }
      }
      ApplyPendingPatches();
++    ApplyRenderResolution();
 +    ApplyOvertimePatches(patch_dir / "nhl24.overtime.xml");
 +    InstallUtahBrandingHook();
 +    ScanAndPatchUtahUniforms();
@@ -14900,7 +15015,7 @@ index ec0b346d..3c49341a 100644
  }
  
  void AddPatchToQueue(const patchInfo& patchToAdd) {
-@@ -312,7 +805,24 @@ void PatchMemory(const patchInfo& patch) {
+@@ -312,7 +839,24 @@ void PatchMemory(const patchInfo& patch) {
      }
  
      if (patch.patchMask == PatchMask::Mask) {
@@ -14926,7 +15041,7 @@ index ec0b346d..3c49341a 100644
      }
  
      if (patch.patchMask == PatchMask::Mask_Jump32) {
-@@ -328,25 +838,38 @@ void PatchMemory(const patchInfo& patch) {
+@@ -328,25 +872,38 @@ void PatchMemory(const patchInfo& patch) {
              return;
          }
  
@@ -14976,7 +15091,7 @@ index ec0b346d..3c49341a 100644
  
          // Converts the Value attribute to a byte array (payload)
          std::vector<u8> payload;
-@@ -363,6 +886,12 @@ void PatchMemory(const patchInfo& patch) {
+@@ -363,6 +920,12 @@ void PatchMemory(const patchInfo& patch) {
              payload.push_back(static_cast<u8>(byteVal));
          }
  
@@ -14989,7 +15104,7 @@ index ec0b346d..3c49341a 100644
          // Calculates the end of the code cave (where the return jump will be inserted)
          uintptr_t code_cave_end = jump_target + payload.size();
  
-@@ -413,8 +942,10 @@ void PatchMemory(const patchInfo& patch) {
+@@ -413,8 +976,10 @@ void PatchMemory(const patchInfo& patch) {
  
      std::memcpy(cheatAddress, bytePatch.data(), bytePatch.size());
  
@@ -15002,7 +15117,7 @@ index ec0b346d..3c49341a 100644
  }
  
  static std::vector<int32_t> PatternToByte(const std::string& pattern) {
-@@ -436,30 +967,89 @@ static std::vector<int32_t> PatternToByte(const std::string& pattern) {
+@@ -436,30 +1001,89 @@ static std::vector<int32_t> PatternToByte(const std::string& pattern) {
      return bytes;
  }
  
@@ -15123,6 +15238,83 @@ index 4d15840b..04e19c8c 100644
  
  } // namespace MemoryPatcher
 \ No newline at end of file
+diff --git a/src/common/nhl_limits.h b/src/common/nhl_limits.h
+new file mode 100644
+index 00000000..b8876d7c
+--- /dev/null
++++ b/src/common/nhl_limits.h
+@@ -0,0 +1,71 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <optional>
++#include <string_view>
++
++// nhlport: small decisions without Vulkan or game memory, so tests/test_patch_safety.cpp can check them.
++namespace NhlLimits {
++
++/// Upper bound of the CMASK bytes of an image: 4 bits per 8x8 tile, pitch and height padded to 1024
++/// pixels, every layer 4 KB aligned. 0 when the size is unknown: no limit. (From NHL24PC V3.2.)
++[[nodiscard]] constexpr uint64_t CmaskBytes(uint32_t width, uint32_t height, uint32_t layers) {
++    if (width == 0 || height == 0) {
++        return 0;
++    }
++    const uint64_t tiles_x = ((uint64_t{width} + 1023) & ~uint64_t{1023}) / 8;
++    const uint64_t tiles_y = ((uint64_t{height} + 1023) & ~uint64_t{1023}) / 8;
++    return ((tiles_x * tiles_y / 2 + 4095) & ~uint64_t{4095}) * std::max<uint64_t>(layers, 1);
++}
++
++/// Tells a hung GPU from a slow one. Only time counts in which the awaited work was handed to the
++/// GPU and the GPU finished nothing at all: compiling shaders, a paused game and a long queue that
++/// still moves are not a hang.
++class HangWatch {
++public:
++    explicit constexpr HangWatch(uint64_t gpu_tick) : last_tick{gpu_tick} {}
++
++    /// After each wait of `seconds` that ran out. True when it is a hang. limit 0: never.
++    constexpr bool Add(uint32_t seconds, bool submitted, uint64_t gpu_tick, uint32_t limit) {
++        if (!submitted || gpu_tick != last_tick) {
++            last_tick = gpu_tick;
++            stalled = 0;
++            return false;
++        }
++        stalled += seconds;
++        return limit != 0 && stalled >= limit;
++    }
++
++private:
++    uint64_t last_tick;
++    uint32_t stalled = 0;
++};
++
++struct Resolution {
++    uint32_t width;
++    uint32_t height;
++    bool operator==(const Resolution&) const = default;
++};
++
++/// NHLPORT_RENDER_RES: one of the four sizes the game may be drawn at, or nothing.
++[[nodiscard]] constexpr std::optional<Resolution> ParseRenderResolution(std::string_view text) {
++    if (text == "1280x720") {
++        return Resolution{1280, 720};
++    }
++    if (text == "1920x1080") {
++        return Resolution{1920, 1080};
++    }
++    if (text == "2560x1440") {
++        return Resolution{2560, 1440};
++    }
++    if (text == "3840x2160") {
++        return Resolution{3840, 2160};
++    }
++    return std::nullopt;
++}
++
++} // namespace NhlLimits
 diff --git a/src/common/pattern_match.h b/src/common/pattern_match.h
 new file mode 100644
 index 00000000..138aee29
@@ -15154,7 +15346,7 @@ index 00000000..138aee29
 +
 +} // namespace MemoryPatcher
 diff --git a/src/common/port_version.h b/src/common/port_version.h
-index 2980f003..c7e01662 100644
+index 2980f003..7cf0b987 100644
 --- a/src/common/port_version.h
 +++ b/src/common/port_version.h
 @@ -4,8 +4,10 @@
@@ -15169,8 +15361,8 @@ index 2980f003..c7e01662 100644
 +// Must stay numeric X.Y.Z[a-z]* (CMakeLists.txt regex parses this line for the version resource).
 +#define NHLPORT_VERSION_MAJOR 1
 +#define NHLPORT_VERSION_MINOR 1
-+#define NHLPORT_VERSION_PATCH 6
-+#define NHLPORT_VERSION "1.1.6"
++#define NHLPORT_VERSION_PATCH 7
++#define NHLPORT_VERSION "1.1.7"
  #define NHLPORT_TITLE "NHL24 PC v" NHLPORT_VERSION
 diff --git a/src/common/process_exit.cpp b/src/common/process_exit.cpp
 new file mode 100644
@@ -16403,6 +16595,47 @@ index 00000000..c9b6bb1f
 +}
 +
 +} // namespace Core
+diff --git a/src/core/libraries/ajm/ajm_context.cpp b/src/core/libraries/ajm/ajm_context.cpp
+index 12e25ca2..c7f4a40c 100644
+--- a/src/core/libraries/ajm/ajm_context.cpp
++++ b/src/core/libraries/ajm/ajm_context.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <cstdlib>
+ #include "common/assert.h"
+ #include "common/logging/log.h"
+ #include "common/thread.h"
+@@ -10,6 +11,7 @@
+ #include "core/libraries/ajm/ajm_error.h"
+ #include "core/libraries/ajm/ajm_instance.h"
+ #include "core/libraries/ajm/ajm_instance_statistics.h"
++#include "core/libraries/ajm/ajm_result.h"
+ #include "core/libraries/ajm/ajm_mp3.h"
+ #include "core/libraries/error_codes.h"
+ 
+@@ -92,6 +94,20 @@ void AjmContext::ProcessBatch(u32 id, std::span<AjmJob> jobs) {
+                     // taking the whole emulator down.
+                     LOG_WARNING(Lib_Ajm, "Batch {} references destroyed instance {}, job skipped",
+                                 id, job.instance_id);
++                    // Tell the game that the job failed. Untouched results read as "nothing yet",
++                    // and it can wait forever for that sound. NHLPORT_AJM_FAIL_RESULT=0: as before.
++                    static const bool report = [] {
++                        const char* env = std::getenv("NHLPORT_AJM_FAIL_RESULT");
++                        return !(env && env[0] == '0');
++                    }();
++                    if (report && job.output.p_result) {
++                        job.output.p_result->result = ORBIS_AJM_RESULT_FATAL;
++                        job.output.p_result->internal_result = 0;
++                    }
++                    if (report && job.output.p_stream) {
++                        job.output.p_stream->input_consumed = 0;
++                        job.output.p_stream->output_written = 0;
++                    }
+                     continue;
+                 }
+                 instance = *p_instance;
 diff --git a/src/core/libraries/font/fontft_internal.h b/src/core/libraries/font/fontft_internal.h
 index c9f788c1..34dd4974 100644
 --- a/src/core/libraries/font/fontft_internal.h
@@ -17046,6 +17279,41 @@ index f824b277..aa63405c 100644
  }
  
  void Emulator::UpdatePlayTime(const std::string_view serial) {
+diff --git a/src/imgui/renderer/imgui_impl_vulkan.cpp b/src/imgui/renderer/imgui_impl_vulkan.cpp
+index d8a8fc29..6138a273 100644
+--- a/src/imgui/renderer/imgui_impl_vulkan.cpp
++++ b/src/imgui/renderer/imgui_impl_vulkan.cpp
+@@ -274,6 +274,10 @@ void UploadTextureData::Destroy() {
+     image_memory = VK_NULL_HANDLE;
+ }
+ 
++// nhlport: the GPU thread and the present thread both add and remove textures, and one descriptor
++// pool must not be used by two threads at once.
++static std::mutex descriptor_pool_mutex;
++
+ // Register a texture
+ ImTextureID AddTexture(vk::ImageView image_view, vk::ImageLayout image_layout,
+                        vk::Sampler sampler) {
+@@ -292,6 +296,7 @@ ImTextureID AddTexture(vk::ImageView image_view, vk::ImageLayout image_layout,
+             .descriptorSetCount = 1,
+             .pSetLayouts = &bd->descriptor_set_layout,
+         };
++        std::scoped_lock pool_lock{descriptor_pool_mutex};
+         descriptor_set = CheckVkResult(v.device.allocateDescriptorSets(alloc_info)).front();
+     }
+ 
+@@ -481,7 +486,10 @@ void RemoveTexture(ImTextureID texture) {
+     IM_ASSERT(texture != nullptr);
+     VkData* bd = GetBackendData();
+     const InitInfo& v = bd->init_info;
+-    CheckVkErr(v.device.freeDescriptorSets(bd->descriptor_pool, {texture->descriptor_set}));
++    {
++        std::scoped_lock pool_lock{descriptor_pool_mutex};
++        CheckVkErr(v.device.freeDescriptorSets(bd->descriptor_pool, {texture->descriptor_set}));
++    }
+     delete texture;
+ }
+ 
 diff --git a/src/input/controller.cpp b/src/input/controller.cpp
 index f68b7250..712d7fc9 100644
 --- a/src/input/controller.cpp
@@ -17979,7 +18247,7 @@ index a951a10f..1e280fe5 100644
  
          Platform::IrqC::Instance()->Signal(Platform::InterruptId::GpuIdle);
 diff --git a/src/video_core/buffer_cache/buffer_cache.cpp b/src/video_core/buffer_cache/buffer_cache.cpp
-index a626dab0..1ba0de79 100644
+index a626dab0..436098f5 100644
 --- a/src/video_core/buffer_cache/buffer_cache.cpp
 +++ b/src/video_core/buffer_cache/buffer_cache.cpp
 @@ -2,6 +2,7 @@
@@ -17998,7 +18266,7 @@ index a626dab0..1ba0de79 100644
  
  #include <vk_mem_alloc.h>
  
-@@ -111,6 +113,8 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
+@@ -111,10 +113,32 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
      block_shift = std::bit_width(block_size) - 1;
      blocks_per_arena_page = ARENA_PAGE_SIZE / block_size;
      blocks_per_arena_page_shift = ARENA_PAGE_BITS - block_shift;
@@ -18007,7 +18275,31 @@ index a626dab0..1ba0de79 100644
      arena_memory_type_index =
          FindMemoryType(instance.GetMemoryProperties(), vk::MemoryPropertyFlagBits::eDeviceLocal,
                         reqs.memoryTypeBits)
-@@ -131,6 +135,101 @@ void BufferCache::TickFrame() {
+             .value();
++    // nhlport: the memory types to take when that one is full, the other video memory first.
++    const char* fallback = std::getenv("NHLPORT_ARENA_FALLBACK");
++    if (!(fallback && fallback[0] == '0')) {
++        const auto& props = instance.GetMemoryProperties();
++        for (const bool want_local : {true, false}) {
++            for (u32 i = 0; i < props.memoryTypeCount; ++i) {
++                const bool local = static_cast<bool>(props.memoryTypes[i].propertyFlags &
++                                                     vk::MemoryPropertyFlagBits::eDeviceLocal);
++                if (i != arena_memory_type_index && ((reqs.memoryTypeBits >> i) & 1) != 0 &&
++                    local == want_local) {
++                    arena_fallback_types.push_back(i);
++                }
++            }
++        }
++        if (const char* env = std::getenv("NHLPORT_ARENA_VRAM_LIMIT_MB")) {
++            arena_device_limit = std::strtoull(env, nullptr, 10) * 1_MB;
++        }
++        LOG_INFO(Render, "buffer arena: memory type {}, {} types to fall back to, limit {} MB",
++                 arena_memory_type_index, arena_fallback_types.size(), arena_device_limit / 1_MB);
++    }
+ 
+     const u64 bda_pagetable_size =
+         (blocks_per_arena_page * NUM_ARENA_PAGES) * sizeof(vk::DeviceAddress);
+@@ -131,6 +155,102 @@ void BufferCache::TickFrame() {
      if (std::exchange(fault_process_pending, false)) {
          fault_manager->ProcessFaultBuffer();
      }
@@ -18088,6 +18380,7 @@ index a626dab0..1ba0de79 100644
 +        scheduler.DeferOperation([device = instance.GetDevice(), memory = allocation.memory] {
 +            device.freeMemory(memory);
 +        });
++        (allocation.device_local ? arena_device_bytes : arena_host_bytes) -= allocation.size;
 +        VramReclaim::arena_freed_bytes.fetch_add(allocation.size, std::memory_order_relaxed);
 +        VramReclaim::arena_bytes.fetch_sub(allocation.size, std::memory_order_relaxed);
 +        VramReclaim::arena_allocations.fetch_sub(1, std::memory_order_relaxed);
@@ -18109,7 +18402,7 @@ index a626dab0..1ba0de79 100644
  }
  
  void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_locks) {
-@@ -145,6 +244,11 @@ void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_lock
+@@ -145,6 +265,11 @@ void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_lock
      });
  }
  
@@ -18121,7 +18414,7 @@ index a626dab0..1ba0de79 100644
  void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool assume_locks) {
      // nhlport: which guest regions force GPU->CPU readbacks (first 40, then every 1000th)
      {
-@@ -183,6 +287,57 @@ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool as
+@@ -183,6 +308,57 @@ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool as
      }
  }
  
@@ -18179,7 +18472,7 @@ index a626dab0..1ba0de79 100644
  bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
      if (address % 4 != 0 || num_bytes % 4 != 0 || num_bytes == 0 || num_bytes > 65536) {
          return false;
-@@ -221,6 +376,7 @@ bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
+@@ -221,6 +397,7 @@ bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
          return true;
      }
      const auto* arena = GetArena(first_block, last_block);
@@ -18187,7 +18480,7 @@ index a626dab0..1ba0de79 100644
      runtime.InlineData(arena, arena->Offset(address), data, num_bytes);
      if (VideoCore::Perf::draw_trace.load(std::memory_order_relaxed)) {
          VideoCore::Perf::DrawLog(fmt::format("inline f{} addr {:#x} size {} gpu-patched",
-@@ -409,6 +565,9 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
+@@ -409,6 +586,9 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
      const u64 last_block = (device_addr + size - 1) >> block_shift;
      const auto* arena = GetArena(first_block, last_block);
      EnsureResident(arena, first_block, last_block);
@@ -18197,7 +18490,7 @@ index a626dab0..1ba0de79 100644
      SynchronizeMemory(arena, device_addr, size, is_written, is_texel_buffer);
      if (is_written) {
          gpu_modified_ranges.Add(device_addr, size);
-@@ -437,6 +596,7 @@ bool BufferCache::IsRegionGpuModified(VAddr addr, size_t size) {
+@@ -437,6 +617,7 @@ bool BufferCache::IsRegionGpuModified(VAddr addr, size_t size) {
  }
  
  void BufferCache::SynchronizeDmaBuffers() {
@@ -18205,7 +18498,7 @@ index a626dab0..1ba0de79 100644
      fault_process_pending = true;
      for (const auto& range : resident_ranges) {
          const u64 page = range.start >> (ARENA_PAGE_BITS - block_shift);
-@@ -500,7 +660,33 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
+@@ -500,7 +681,33 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
      return new_arena;
  }
  
@@ -18239,29 +18532,138 @@ index a626dab0..1ba0de79 100644
      u32 resident_blocks{};
      IntervalList bind_ranges;
      resident_ranges.ForEachGap(first_block, last_block + 1, [&](u64 start, u64 end) {
-@@ -520,7 +706,21 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
-         .allocationSize = resident_blocks << block_shift,
-         .memoryTypeIndex = arena_memory_type_index,
-     };
+@@ -512,15 +719,23 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
+         return;
+     }
+ 
+-    const vk::MemoryAllocateFlagsInfo alloc_flags = {
+-        .flags = vk::MemoryAllocateFlagBits::eDeviceAddress,
+-    };
+-    const vk::MemoryAllocateInfo alloc_info = {
+-        .pNext = &alloc_flags,
+-        .allocationSize = resident_blocks << block_shift,
+-        .memoryTypeIndex = arena_memory_type_index,
+-    };
+-    const auto device_memory = Vulkan::Check(instance.GetDevice().allocateMemory(alloc_info));
++    const u64 alloc_size = u64{resident_blocks} << block_shift;
++    bool device_local = true;
 +    const auto alloc_start = std::chrono::steady_clock::now();
-     const auto device_memory = Vulkan::Check(instance.GetDevice().allocateMemory(alloc_info));
++    const auto device_memory = AllocateArenaMemory(alloc_size, device_local);
 +    bind_stats.alloc_ms += MsSince(alloc_start);
-+    bind_stats.bytes += alloc_info.allocationSize;
++    bind_stats.bytes += alloc_size;
 +    ++bind_stats.allocations;
 +    if (VramReclaim::Enabled(VramReclaim::Arena)) {
 +        auto& allocation =
 +            arena_allocations.emplace_back(
-+                ArenaAllocation{device_memory, alloc_info.allocationSize, {}});
++                ArenaAllocation{device_memory, alloc_size, device_local, {}});
 +        for (const auto& range : bind_ranges) {
 +            allocation.ranges.push_back(range);
 +        }
-+        VramReclaim::arena_bytes.fetch_add(alloc_info.allocationSize, std::memory_order_relaxed);
++        VramReclaim::arena_bytes.fetch_add(alloc_size, std::memory_order_relaxed);
 +        VramReclaim::arena_allocations.fetch_add(1, std::memory_order_relaxed);
 +    }
  
      boost::container::small_vector<vk::BufferCopy, 8> copies;
      const auto staging =
-@@ -630,10 +830,19 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
+@@ -560,6 +775,71 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
+     runtime.CopyBuffer(staging.buffer, bda_pagetable_buffer.get(), copies);
+ }
+ 
++vk::DeviceMemory BufferCache::AllocateArenaMemory(u64 size, bool& device_local) {
++    const vk::MemoryAllocateFlagsInfo alloc_flags = {
++        .flags = vk::MemoryAllocateFlagBits::eDeviceAddress,
++    };
++    vk::MemoryAllocateInfo alloc_info = {
++        .pNext = &alloc_flags,
++        .allocationSize = size,
++        .memoryTypeIndex = arena_memory_type_index,
++    };
++    const auto device = instance.GetDevice();
++    device_local = true;
++    if (arena_fallback_types.empty()) {
++        const auto memory = Vulkan::Check(device.allocateMemory(alloc_info));
++        arena_device_bytes += size;
++        return memory;
++    }
++    // Once video memory is full, only every 32nd request tries it again: a request that fails can
++    // be slow while the driver looks for memory to give up. Nothing is freed here: an image that
++    // the draw being prepared uses could be among it. The texture cache frees by itself.
++    const bool over_limit =
++        arena_device_limit != 0 && arena_device_bytes + size > arena_device_limit;
++    const bool try_device = !over_limit && (arena_device_skips == 0 || --arena_device_skips == 0);
++    vk::Result last_result = vk::Result::eErrorOutOfDeviceMemory;
++    if (try_device) {
++        const auto [result, memory] = device.allocateMemory(alloc_info);
++        if (result == vk::Result::eSuccess) {
++            arena_device_bytes += size;
++            return memory;
++        }
++        last_result = result;
++        arena_device_skips = 32;
++    }
++    for (const u32 type : arena_fallback_types) {
++        const bool local =
++            static_cast<bool>(instance.GetMemoryProperties().memoryTypes[type].propertyFlags &
++                              vk::MemoryPropertyFlagBits::eDeviceLocal);
++        if (local && !try_device) {
++            continue;
++        }
++        alloc_info.memoryTypeIndex = type;
++        const auto [result, memory] = device.allocateMemory(alloc_info);
++        if (result != vk::Result::eSuccess) {
++            last_result = result;
++            continue;
++        }
++        u64& bytes = local ? arena_device_bytes : arena_host_bytes;
++        const bool crossed = bytes == 0 || (bytes >> 28) != ((bytes + size) >> 28);
++        bytes += size;
++        if (crossed) { // the first time, then every 256 MB
++            LOG_WARNING(Render,
++                        "buffer arena: video memory is full, {} KB placed in memory type {} ({} MB "
++                        "on the card, {} MB in system memory)",
++                        size >> 10, type, arena_device_bytes >> 20, arena_host_bytes >> 20);
++        }
++        device_local = local;
++        return memory;
++    }
++    ASSERT_MSG(false,
++               "Out of memory for game buffers: {} ({} MB on the card, {} MB in system memory, "
++               "request {} KB)",
++               vk::to_string(last_result), arena_device_bytes >> 20, arena_host_bytes >> 20,
++               size >> 10);
++    return {};
++}
++
+ bool BufferCache::SynchronizeMemory(const Buffer* arena, VAddr device_addr, u32 size,
+                                     bool is_written, bool is_texel_buffer) {
+     boost::container::small_vector<vk::BufferCopy, 4> copies;
+@@ -608,13 +888,22 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
+             // of the HTile case above.
+             const bool cleared = texture_cache.IsMetaCleared(device_addr, 0);
+             const u32 cmask_fill = cleared ? 0u : 0xffffffffu;
+-            runtime.FillBuffer(arena, arena->Offset(device_addr), size, cmask_fill);
++            // The shader's buffer can reach past the CMASK of a small target; filling all of it
++            // wrote over other GPU data behind it. NHLPORT_CMASK_LIMIT=0: fill all, as before.
++            static const bool limit_fill = [] {
++                const char* env = std::getenv("NHLPORT_CMASK_LIMIT");
++                return !(env && env[0] == '0');
++            }();
++            const u64 bound = limit_fill ? texture_cache.CmaskUpperBound(device_addr) : 0;
++            const u32 fill_size =
++                bound != 0 ? static_cast<u32>(std::min<u64>(size, bound)) : size;
++            runtime.FillBuffer(arena, arena->Offset(device_addr), fill_size, cmask_fill);
+             // The game then treats every 4x4 block of the target as drawn (NHL 24 UI coverage
+             // mask); remembered for the diagnostic log.
+             if (!texture_cache.IsMetaShaderRead(device_addr)) {
+                 texture_cache.MarkMetaShaderRead(device_addr);
+-                LOG_INFO(Render_Vulkan, "CMASK {:#x} ({}) is read by a shader", device_addr,
+-                         texture_cache.DescribeMeta(device_addr));
++                LOG_INFO(Render_Vulkan, "CMASK {:#x} ({}) is read by a shader: {} of {} bytes filled",
++                         device_addr, texture_cache.DescribeMeta(device_addr), fill_size, size);
+             }
+             return true;
+         } else {
+@@ -630,10 +919,19 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
      const VAddr image_end = image_addr + image.info.guest_size;
      // The image lookup works in 256-byte buckets, so a neighbouring texel buffer can hit an
      // image it does not touch. A view starting inside the image tiles the whole image in place.
@@ -18281,7 +18683,7 @@ index a626dab0..1ba0de79 100644
          if (!arena->IsInBounds(image_addr, image.info.guest_size)) {
              return false;
          }
-@@ -672,6 +881,7 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
+@@ -672,6 +970,7 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
  }
  
  void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
@@ -18289,7 +18691,7 @@ index a626dab0..1ba0de79 100644
      if (pending_binds.empty()) {
          return;
      }
-@@ -690,13 +900,25 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
+@@ -690,13 +989,25 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
      const u64 signal_tick = memory_semaphore.NextTick();
      const auto signal_sema = memory_semaphore.Handle();
  
@@ -18315,7 +18717,7 @@ index a626dab0..1ba0de79 100644
          .bufferBindCount = static_cast<u32>(buffer_binds.size()),
          .pBufferBinds = buffer_binds.data(),
          .signalSemaphoreCount = 1u,
-@@ -704,8 +926,16 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
+@@ -704,8 +1015,16 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
      };
  
      info.AddWait(signal_sema, signal_tick);
@@ -18333,7 +18735,7 @@ index a626dab0..1ba0de79 100644
      pending_binds.clear();
  }
 diff --git a/src/video_core/buffer_cache/buffer_cache.h b/src/video_core/buffer_cache/buffer_cache.h
-index d641230b..ace09b58 100644
+index d641230b..a4edbaea 100644
 --- a/src/video_core/buffer_cache/buffer_cache.h
 +++ b/src/video_core/buffer_cache/buffer_cache.h
 @@ -3,6 +3,8 @@
@@ -18399,7 +18801,7 @@ index d641230b..ace09b58 100644
  
      struct Backing : public Interval {
          vk::DeviceMemory memory;
-@@ -174,6 +200,22 @@ private:
+@@ -174,7 +200,33 @@ private:
      };
      IntervalList<Backing> resident_ranges;
  
@@ -18408,6 +18810,7 @@ index d641230b..ace09b58 100644
 +    struct ArenaAllocation {
 +        vk::DeviceMemory memory;
 +        u64 size;
++        bool device_local;
 +        boost::container::small_vector<Interval, 2> ranges; ///< in blocks
 +    };
 +    static constexpr u64 USE_WINDOW_BITS = 21;
@@ -18419,9 +18822,19 @@ index d641230b..ace09b58 100644
 +    bool dma_used{}; ///< shaders read the arenas by raw address: usage is unknown, never reclaim
 +    std::atomic<bool> arena_unbind_queued{}; ///< reclaim queued an unbind: order bind batches after it
 +
++    /// nhlport: allocates backing memory for the arenas. When video memory is full it takes system
++    /// memory instead of ending the game (NHLPORT_ARENA_FALLBACK=0: end it, as before 1.1.7).
++    vk::DeviceMemory AllocateArenaMemory(u64 size, bool& device_local);
++
      u32 arena_memory_type_index{};
++    boost::container::small_vector<u32, 8> arena_fallback_types; ///< empty: no fallback
++    u64 arena_device_bytes{};
++    u64 arena_host_bytes{};
++    u64 arena_device_limit{}; ///< NHLPORT_ARENA_VRAM_LIMIT_MB, to test the fallback
++    u32 arena_device_skips{}; ///< requests left that do not try video memory after it ran out
      u32 block_size{};
      u32 block_shift{};
+     u32 blocks_per_arena_page{};
 diff --git a/src/video_core/cache_storage.cpp b/src/video_core/cache_storage.cpp
 index 1493af9a..03788053 100644
 --- a/src/video_core/cache_storage.cpp
@@ -22539,7 +22952,7 @@ index 00000000..c37bda31
 +
 +} // namespace Vulkan::HostPasses
 diff --git a/src/video_core/renderer_vulkan/vk_instance.cpp b/src/video_core/renderer_vulkan/vk_instance.cpp
-index ce1c05b6..62c0b3d9 100644
+index ce1c05b6..e43fbb9b 100644
 --- a/src/video_core/renderer_vulkan/vk_instance.cpp
 +++ b/src/video_core/renderer_vulkan/vk_instance.cpp
 @@ -14,7 +14,9 @@
@@ -22569,7 +22982,34 @@ index ce1c05b6..62c0b3d9 100644
      if (physical_device_index < 0) {
          std::vector<
              std::tuple<size_t, vk::PhysicalDeviceProperties2, vk::PhysicalDeviceMemoryProperties>>
-@@ -233,7 +235,7 @@ bool Instance::CreateDevice() {
+@@ -205,6 +207,15 @@ std::string Instance::GetDriverVersionName() {
+     return GetReadableVersion(version);
+ }
+ 
++// nhlport: VK_EXT_pageable_device_local_memory is on (see CreateDevice)
++static bool vram_paging = false;
++
++/// nhlport: NHLPORT_VRAM_BUDGET_MB in bytes, 0 when it is not set.
++static u64 PretendedVideoMemory() {
++    const char* env = std::getenv("NHLPORT_VRAM_BUDGET_MB");
++    return env ? std::strtoull(env, nullptr, 10) * 1_MB : 0;
++}
++
+ bool Instance::CreateDevice() {
+     const vk::StructureChain feature_chain = physical_device.getFeatures2<
+         vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features,
+@@ -214,7 +225,9 @@ bool Instance::CreateDevice() {
+         vk::PhysicalDevicePrimitiveTopologyListRestartFeaturesEXT,
+         vk::PhysicalDeviceShaderAtomicFloat2FeaturesEXT,
+         vk::PhysicalDeviceWorkgroupMemoryExplicitLayoutFeaturesKHR,
+-        vk::PhysicalDeviceImage2DViewOf3DFeaturesEXT, vk::PhysicalDeviceShaderClockFeaturesKHR>();
++        vk::PhysicalDeviceImage2DViewOf3DFeaturesEXT, vk::PhysicalDeviceShaderClockFeaturesKHR,
++        vk::PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT,
++        vk::PhysicalDeviceMemoryPriorityFeaturesEXT>();
+     features = feature_chain.get().features;
+ 
+     const vk::StructureChain properties_chain = physical_device.getProperties2<
+@@ -233,7 +246,7 @@ bool Instance::CreateDevice() {
          return false;
      }
  
@@ -22578,7 +23018,7 @@ index ce1c05b6..62c0b3d9 100644
      const auto add_extension = [&](std::string_view extension) -> bool {
          const auto result =
              std::find_if(available_extensions.begin(), available_extensions.end(),
-@@ -241,7 +243,7 @@ bool Instance::CreateDevice() {
+@@ -241,7 +254,7 @@ bool Instance::CreateDevice() {
  
          if (result != available_extensions.end()) {
              LOG_INFO(Render_Vulkan, "Enabling extension: {}", extension);
@@ -22587,7 +23027,7 @@ index ce1c05b6..62c0b3d9 100644
              return true;
          }
  
-@@ -249,6 +251,15 @@ bool Instance::CreateDevice() {
+@@ -249,6 +262,15 @@ bool Instance::CreateDevice() {
          return false;
      };
  
@@ -22603,7 +23043,7 @@ index ce1c05b6..62c0b3d9 100644
      // Required
      ASSERT_MSG(add_extension(VK_KHR_SWAPCHAIN_EXTENSION_NAME),
                 "Required Vulkan extension unavailable: {}", VK_KHR_SWAPCHAIN_EXTENSION_NAME);
-@@ -311,6 +322,18 @@ bool Instance::CreateDevice() {
+@@ -311,6 +333,18 @@ bool Instance::CreateDevice() {
              add_extension(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
      }
      provoking_vertex = add_extension(VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME);
@@ -22622,7 +23062,28 @@ index ce1c05b6..62c0b3d9 100644
      shader_stencil_export = add_extension(VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME);
      image_load_store_lod = add_extension(VK_AMD_SHADER_IMAGE_LOAD_STORE_LOD_EXTENSION_NAME);
      amd_gcn_shader = add_extension(VK_AMD_GCN_SHADER_EXTENSION_NAME);
-@@ -427,6 +450,7 @@ bool Instance::CreateDevice() {
+@@ -352,6 +386,20 @@ bool Instance::CreateDevice() {
+     }
+     image_view_min_lod = add_extension(VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME);
+     supports_memory_budget = add_extension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
++    // nhlport: when video memory runs out, the driver may move allocations to system memory
++    // (slower) instead of refusing new ones. NHLPORT_VRAM_PAGING=0 turns it off.
++    {
++        const char* env = std::getenv("NHLPORT_VRAM_PAGING");
++        const bool supported =
++            feature_chain.get<vk::PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT>()
++                .pageableDeviceLocalMemory &&
++            feature_chain.get<vk::PhysicalDeviceMemoryPriorityFeaturesEXT>().memoryPriority;
++        vram_paging = supported && !(env && env[0] == '0') &&
++                      add_extension(VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME) &&
++                      add_extension(VK_EXT_PAGEABLE_DEVICE_LOCAL_MEMORY_EXTENSION_NAME);
++        LOG_INFO(Render_Vulkan, "Pageable video memory: {}",
++                 vram_paging ? "on" : (supported ? "off" : "not supported"));
++    }
+     shader_clock = add_extension(VK_KHR_SHADER_CLOCK_EXTENSION_NAME);
+     if (shader_clock) {
+         shader_clock_features = feature_chain.get<vk::PhysicalDeviceShaderClockFeaturesKHR>();
+@@ -427,6 +475,7 @@ bool Instance::CreateDevice() {
      const auto vk11_features = feature_chain.get<vk::PhysicalDeviceVulkan11Features>();
      vk12_features = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
      vk13_features = feature_chain.get<vk::PhysicalDeviceVulkan13Features>();
@@ -22630,7 +23091,7 @@ index ce1c05b6..62c0b3d9 100644
      vk::StructureChain device_chain = {
          vk::DeviceCreateInfo{
              .queueCreateInfoCount = num_queue_infos,
-@@ -529,6 +553,9 @@ bool Instance::CreateDevice() {
+@@ -529,6 +578,9 @@ bool Instance::CreateDevice() {
          vk::PhysicalDeviceProvokingVertexFeaturesEXT{
              .provokingVertexLast = true,
          },
@@ -22640,7 +23101,20 @@ index ce1c05b6..62c0b3d9 100644
          vk::PhysicalDeviceVertexAttributeDivisorFeatures{
              .vertexAttributeInstanceRateDivisor = true,
          },
-@@ -598,6 +625,9 @@ bool Instance::CreateDevice() {
+@@ -569,6 +621,12 @@ bool Instance::CreateDevice() {
+         vk::PhysicalDeviceShaderClockFeaturesKHR{
+             .shaderSubgroupClock = shader_clock_features.shaderSubgroupClock,
+         },
++        vk::PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT{
++            .pageableDeviceLocalMemory = true,
++        },
++        vk::PhysicalDeviceMemoryPriorityFeaturesEXT{
++            .memoryPriority = true,
++        },
+     };
+ 
+     if (!custom_border_color) {
+@@ -598,6 +656,9 @@ bool Instance::CreateDevice() {
      if (!maintenance_5) {
          device_chain.unlink<vk::PhysicalDeviceMaintenance5FeaturesKHR>();
      }
@@ -22650,15 +23124,19 @@ index ce1c05b6..62c0b3d9 100644
      if (!maintenance_8) {
          device_chain.unlink<vk::PhysicalDeviceMaintenance8FeaturesKHR>();
      }
-@@ -621,6 +651,7 @@ bool Instance::CreateDevice() {
+@@ -620,6 +681,11 @@ bool Instance::CreateDevice() {
+     if (!shader_clock) {
          device_chain.unlink<vk::PhysicalDeviceShaderClockFeaturesKHR>();
      }
- 
++    if (!vram_paging) {
++        device_chain.unlink<vk::PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT>();
++        device_chain.unlink<vk::PhysicalDeviceMemoryPriorityFeaturesEXT>();
++    }
 +
+ 
      auto [device_result, dev] = physical_device.createDeviceUnique(device_chain.get());
      if (device_result != vk::Result::eSuccess) {
-         LOG_CRITICAL(Render_Vulkan, "Failed to create device: {}", vk::to_string(device_result));
-@@ -629,6 +660,7 @@ bool Instance::CreateDevice() {
+@@ -629,6 +695,7 @@ bool Instance::CreateDevice() {
      device = std::move(dev);
  
      VULKAN_HPP_DEFAULT_DISPATCHER.init(*device);
@@ -22666,6 +23144,45 @@ index ce1c05b6..62c0b3d9 100644
  
      graphics_queue = device->getQueue(queue_family_index, 0);
      present_queue = device->getQueue(queue_family_index, 0);
+@@ -687,10 +754,27 @@ void Instance::CreateAllocator() {
+         .vkGetDeviceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr,
+     };
+ 
++    // nhlport: imitates a card with less video memory, to test low memory on a bigger card.
++    const u64 pretend = PretendedVideoMemory();
++    std::array<VkDeviceSize, VK_MAX_MEMORY_HEAPS> heap_limits;
++    heap_limits.fill(VK_WHOLE_SIZE);
++    if (pretend != 0) {
++        const auto props = physical_device.getMemoryProperties();
++        for (u32 i = 0; i < props.memoryHeapCount; ++i) {
++            if (props.memoryHeaps[i].flags & vk::MemoryHeapFlagBits::eDeviceLocal) {
++                heap_limits[i] = std::min<VkDeviceSize>(props.memoryHeaps[i].size, pretend);
++            }
++        }
++        LOG_WARNING(Render_Vulkan, "Video memory limited to {} MB (NHLPORT_VRAM_BUDGET_MB)",
++                    pretend / 1_MB);
++    }
++
+     const VmaAllocatorCreateInfo allocator_info = {
+-        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
++        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT |
++                 (vram_paging ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT : 0u),
+         .physicalDevice = physical_device,
+         .device = *device,
++        .pHeapSizeLimit = pretend != 0 ? heap_limits.data() : nullptr,
+         .pVulkanFunctions = &functions,
+         .instance = *instance,
+         .vulkanApiVersion = TargetVulkanApiVersion,
+@@ -781,6 +865,9 @@ void Instance::CollectPhysicalMemoryInfo() {
+     }
+     if (!IsIntegrated()) {
+         // We reserve some memory for the system.
++        if (const u64 pretend = PretendedVideoMemory(); pretend != 0) {
++            total_memory_budget = std::min(total_memory_budget, pretend);
++        }
+         const u64 system_memory = std::min<u64>(total_memory_budget / 8, 1_GB);
+         total_memory_budget -= system_memory;
+         return;
 diff --git a/src/video_core/renderer_vulkan/vk_instance.h b/src/video_core/renderer_vulkan/vk_instance.h
 index 2ed7d79f..c833c109 100644
 --- a/src/video_core/renderer_vulkan/vk_instance.h
@@ -24026,6 +24543,51 @@ index be02acde..bba2b803 100644
      bool is_rendering = false;
      tracy::VkCtxScope* profiler_scope{};
  };
+diff --git a/src/video_core/renderer_vulkan/vk_semaphore.cpp b/src/video_core/renderer_vulkan/vk_semaphore.cpp
+index f71d74a3..321fae26 100644
+--- a/src/video_core/renderer_vulkan/vk_semaphore.cpp
++++ b/src/video_core/renderer_vulkan/vk_semaphore.cpp
+@@ -1,12 +1,14 @@
+ // SPDX-FileCopyrightText: Copyright 2020 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <cstdlib>
+ #include <limits>
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_semaphore.h"
+ 
+ #include "common/assert.h"
+ #include "common/diag_log.h"
++#include "common/nhl_limits.h"
+ #include "common/logging/log.h"
+ #include "common/thread.h"
+ 
+@@ -72,6 +74,14 @@ void Semaphore::Wait(u64 tick) {
+     // freezing silently; a lost device is a hard error rather than an endless loop.
+     constexpr u64 SliceNs = 2000000000ULL;
+     u32 waited_s = 0;
++    // nhlport: a GPU that finishes nothing for this long will not come back, and Windows does not
++    // always reset it: the picture stood still until the player ended the game by hand.
++    // NHLPORT_GPU_HANG_S: seconds, 0 = wait forever, as before 1.1.7.
++    static const u32 hang_limit = [] {
++        const char* env = std::getenv("NHLPORT_GPU_HANG_S");
++        return env && *env ? static_cast<u32>(std::strtoul(env, nullptr, 10)) : 30u;
++    }();
++    NhlLimits::HangWatch watch{KnownGpuTick()};
+     while (true) {
+         const auto result = instance.GetDevice().waitSemaphores(&wait_info, SliceNs);
+         if (result == vk::Result::eSuccess) {
+@@ -83,6 +93,10 @@ void Semaphore::Wait(u64 tick) {
+         Refresh();
+         LOG_WARNING(Render_Vulkan, "timeline wait {}s: tick {} known {} current {} thread {}",
+                     waited_s, tick, KnownGpuTick(), CurrentTick(), Common::GetCurrentThreadName());
++        ASSERT_MSG(!watch.Add(2, tick < CurrentTick(), KnownGpuTick(), hang_limit),
++                   "The graphics card stopped answering: no work finished for {} seconds (waiting "
++                   "for {}, last finished {}). The game was closed.",
++                   hang_limit, tick, KnownGpuTick());
+     }
+     Refresh();
+ }
 diff --git a/src/video_core/renderer_vulkan/vk_shader_util.cpp b/src/video_core/renderer_vulkan/vk_shader_util.cpp
 index b272941e..4f9d54f1 100644
 --- a/src/video_core/renderer_vulkan/vk_shader_util.cpp
@@ -24397,10 +24959,41 @@ index 00000000..16af8823
 +}
 +#endif
 diff --git a/src/video_core/texture_cache/image.cpp b/src/video_core/texture_cache/image.cpp
-index 38f76d7f..c9c6cb29 100644
+index 38f76d7f..722283fb 100644
 --- a/src/video_core/texture_cache/image.cpp
 +++ b/src/video_core/texture_cache/image.cpp
-@@ -121,6 +121,9 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
+@@ -1,6 +1,8 @@
+ // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <atomic>
++#include <cstdlib>
+ #include <memory>
+ #include "common/assert.h"
+ #include "video_core/renderer_vulkan/liverpool_to_vk.h"
+@@ -117,10 +119,31 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
+     VmaAllocationInfo alloc_info{};
+     VkResult result = vmaCreateImage(allocator, &image_ci_unsafe, &alloc_ci, &unsafe_image,
+                                      &allocation, &alloc_info);
++    // nhlport: over the video memory budget. Try once more without the budget limit, so the driver
++    // can place the image somewhere slower. NHLPORT_IMAGE_OVER_BUDGET=0: end the game, as before.
++    static const bool over_budget = [] {
++        const char* env = std::getenv("NHLPORT_IMAGE_OVER_BUDGET");
++        return !(env && env[0] == '0');
++    }();
++    if (result != VK_SUCCESS && over_budget) {
++        VmaAllocationCreateInfo relaxed = alloc_ci;
++        relaxed.flags = 0;
++        result = vmaCreateImage(allocator, &image_ci_unsafe, &relaxed, &unsafe_image, &allocation,
++                                &alloc_info);
++        static std::atomic<u32> warned{0};
++        if (warned.fetch_add(1) < 5) {
++            LOG_WARNING(Render_Vulkan, "image {}x{} is over the video memory budget, retried: {}",
++                        image_ci.extent.width, image_ci.extent.height,
++                        vk::to_string(vk::Result{result}));
++        }
++    }
+     ASSERT_MSG(result == VK_SUCCESS, "Failed allocating image with error {}",
                 vk::to_string(vk::Result{result}));
      image = vk::Image{unsafe_image};
      size_bytes = alloc_info.size;
@@ -24410,7 +25003,7 @@ index 38f76d7f..c9c6cb29 100644
  }
  
  Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
-@@ -219,12 +222,33 @@ ImageView& Image::FindView(const ImageViewInfo& view_info, bool ensure_guest_sam
+@@ -219,12 +242,33 @@ ImageView& Image::FindView(const ImageViewInfo& view_info, bool ensure_guest_sam
      return (*slot_image_views)[view_id];
  }
  
@@ -24444,7 +25037,7 @@ index 38f76d7f..c9c6cb29 100644
      const bool needs_partial_transition =
          subres_range &&
          (subres_range->base != SubresourceBase{} || subres_range->extent != info.resources);
-@@ -262,7 +286,7 @@ void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::Acce
+@@ -262,7 +306,7 @@ void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::Acce
                  if (state.layout != dst_layout || state.access_mask != dst_mask || is_write) {
                      barriers.emplace_back(vk::ImageMemoryBarrier2{
                          .srcStageMask = state.pl_stage,
@@ -24453,7 +25046,7 @@ index 38f76d7f..c9c6cb29 100644
                          .dstStageMask = dst_stage,
                          .dstAccessMask = dst_mask,
                          .oldLayout = state.layout,
-@@ -298,7 +322,7 @@ void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::Acce
+@@ -298,7 +342,7 @@ void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::Acce
          }
          barriers.emplace_back(vk::ImageMemoryBarrier2{
              .srcStageMask = last_state.pl_stage,
@@ -24824,7 +25417,7 @@ index 442fe29c..de91a040 100644
          .maxAnisotropy = max_anisotropy,
          // GCN compares per instruction; a plain read of a compare sampler is undefined in Vulkan.
 diff --git a/src/video_core/texture_cache/texture_cache.cpp b/src/video_core/texture_cache/texture_cache.cpp
-index c080b714..0caae13d 100644
+index c080b714..4b8c3f03 100644
 --- a/src/video_core/texture_cache/texture_cache.cpp
 +++ b/src/video_core/texture_cache/texture_cache.cpp
 @@ -1,20 +1,24 @@
@@ -27245,20 +27838,24 @@ index c080b714..0caae13d 100644
      if (new_link) {
          // Counted through image.meta_links rather than info.meta_info: the latter already holds
          // the address for images created from the colour / depth buffer registers, which left
-@@ -1470,7 +3496,7 @@ void TextureCache::LinkMeta(Image& image, MetaType type, VAddr address, s32 init
+@@ -1470,8 +3496,11 @@ void TextureCache::LinkMeta(Image& image, MetaType type, VAddr address, s32 init
          link = address;
          ++it->second.refs;
      }
 -    if (inserted || new_link) {
 +    if (inserted || new_link || retyped) {
          const auto& i = image.info;
++        it->second.width = i.size.width;
++        it->second.height = i.size.height;
++        it->second.layers = i.resources.layers;
          it->second.owner = fmt::format("{}x{} {} mips {} layers {} @ {:#x}{}", i.size.width,
                                         i.size.height, vk::to_string(i.pixel_format),
+                                        i.resources.levels, i.resources.layers, i.guest_address,
 diff --git a/src/video_core/texture_cache/texture_cache.h b/src/video_core/texture_cache/texture_cache.h
-index 8d326b0b..dd0ea8c8 100644
+index 8d326b0b..0d08735b 100644
 --- a/src/video_core/texture_cache/texture_cache.h
 +++ b/src/video_core/texture_cache/texture_cache.h
-@@ -3,6 +3,8 @@
+@@ -3,9 +3,12 @@
  
  #pragma once
  
@@ -27267,7 +27864,11 @@ index 8d326b0b..dd0ea8c8 100644
  #include <mutex>
  #include <vector>
  #include <absl/container/flat_hash_map.h>
-@@ -68,6 +70,14 @@ class TextureCache {
++#include "common/nhl_limits.h"
+ #include <absl/container/flat_hash_set.h>
+ 
+ #include "common/lru_cache.h"
+@@ -68,6 +71,14 @@ class TextureCache {
      using PageTable = Common::MultiLevelPageTable<Traits>;
  
  public:
@@ -27282,7 +27883,7 @@ index 8d326b0b..dd0ea8c8 100644
      enum class BindingType : u32 {
          Texture,
          Storage,
-@@ -76,6 +86,13 @@ public:
+@@ -76,6 +87,13 @@ public:
          VideoOut,
      };
  
@@ -27296,7 +27897,7 @@ index 8d326b0b..dd0ea8c8 100644
      struct ImageDesc {
          ImageInfo info;
          ImageViewInfo view_info;
-@@ -121,6 +138,9 @@ public:
+@@ -121,6 +139,9 @@ public:
      /// Marks an image as dirty if it exists at the provided address.
      void InvalidateMemoryFromGPU(VAddr address, size_t max_size);
  
@@ -27306,7 +27907,7 @@ index 8d326b0b..dd0ea8c8 100644
      /// Evicts any images that overlap the unmapped range.
      void UnmapMemory(VAddr cpu_addr, size_t size);
  
-@@ -171,6 +191,9 @@ public:
+@@ -171,6 +192,9 @@ public:
                                                                 ImageId merged_image_id);
  
      /// Resolves depth overlap and either re-creates the image or returns existing one
@@ -27316,7 +27917,7 @@ index 8d326b0b..dd0ea8c8 100644
      [[nodiscard]] ImageId ResolveDepthOverlap(const ImageInfo& requested_info, BindingType binding,
                                                ImageId cache_img_id);
  
-@@ -185,6 +208,11 @@ public:
+@@ -185,6 +209,11 @@ public:
                                           AmdGpu::BorderColorBuffer border_color_base,
                                           bool is_depth);
  
@@ -27328,7 +27929,22 @@ index 8d326b0b..dd0ea8c8 100644
      /// Retrieves the image with the specified id.
      [[nodiscard]] Image& GetImage(ImageId id) {
          auto& image = slot_images[id];
-@@ -292,8 +320,12 @@ public:
+@@ -229,6 +258,14 @@ public:
+         return std::nullopt;
+     }
+ 
++    /// nhlport: the most CMASK bytes that belong to the image of this surface; 0 if it is unknown.
++    u64 CmaskUpperBound(VAddr address) const {
++        const auto it = surface_metas.find(address);
++        return it == surface_metas.end()
++                   ? 0
++                   : NhlLimits::CmaskBytes(it->second.width, it->second.height, it->second.layers);
++    }
++
+     /// nhlport: human-readable description of a metadata surface for the diagnostic log.
+     std::string DescribeMeta(VAddr address) const {
+         const auto it = surface_metas.find(address);
+@@ -292,8 +329,12 @@ public:
          return false;
      }
  
@@ -27343,7 +27959,7 @@ index 8d326b0b..dd0ea8c8 100644
  
      template <typename Func>
      void ForEachImageInRegion(VAddr cpu_addr, size_t size, Func&& func) {
-@@ -364,7 +396,17 @@ private:
+@@ -364,7 +405,17 @@ private:
      }
  
      /// Copies image memory back to CPU.
@@ -27362,7 +27978,7 @@ index 8d326b0b..dd0ea8c8 100644
  
      /// Register image in the page table
      void RegisterImage(ImageId image);
-@@ -382,6 +424,9 @@ private:
+@@ -382,6 +433,9 @@ private:
  
      void MarkAsMaybeDirty(ImageId image_id, Image& image);
  
@@ -27372,7 +27988,7 @@ index 8d326b0b..dd0ea8c8 100644
      /// Removes the image and any views/surface metas that reference it.
      void DeleteImage(ImageId image_id);
  
-@@ -400,9 +445,17 @@ private:
+@@ -400,9 +454,17 @@ private:
          DeleteImage(image_id);
      }
  
@@ -27391,7 +28007,7 @@ index 8d326b0b..dd0ea8c8 100644
      /// Remembers an image left alive beside a newer image at the same address.
      void NoteStaleAlias(ImageId image_id);
  
-@@ -418,6 +471,20 @@ private:
+@@ -418,6 +480,20 @@ private:
      PageManager& tracker;
      PageTable page_table;
      Common::SlotVector<Image> slot_images;
@@ -27412,7 +28028,17 @@ index 8d326b0b..dd0ea8c8 100644
      Common::SlotVector<ImageView> slot_image_views;
      Common::SlotVector<Sampler> slot_samplers;
      BlitHelper blit_helper;
-@@ -479,5 +546,6 @@ private:
+@@ -445,6 +521,9 @@ private:
+         u32 refs = 0; ///< nhlport: images linked to this metadata surface
+         bool shader_read = false; ///< nhlport: a shader reads this surface (coverage masks)
+         std::string owner;        ///< nhlport: last image linked (diagnostics)
++        u32 width = 0;            ///< nhlport: size of that image, see CmaskUpperBound
++        u32 height = 0;
++        u32 layers = 1;
+     };
+ 
+     /// nhlport: link an image to a metadata surface. The entry is created on first use (all
+@@ -479,5 +558,6 @@ private:
      void RememberMips(const ImageInfo& info);
      void ApplyRememberedMips(ImageInfo& info) const;
  };
@@ -28003,16 +28629,17 @@ index 00000000..97ff76f4
 +}
 diff --git a/tests/test_patch_safety.cpp b/tests/test_patch_safety.cpp
 new file mode 100644
-index 00000000..411245ab
+index 00000000..9e460c1c
 --- /dev/null
 +++ b/tests/test_patch_safety.cpp
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,122 @@
 +// SPDX-FileCopyrightText: Copyright 2026 nhlport
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include <array>
 +#include <gtest/gtest.h>
 +
++#include "common/nhl_limits.h"
 +#include "common/pattern_match.h"
 +#include "core/instruction_overlap.h"
 +
@@ -28070,6 +28697,64 @@ index 00000000..411245ab
 +
 +} // namespace
 +} // namespace Core
++
++namespace NhlLimits {
++namespace {
++
++TEST(CmaskLimit, UnknownSizeIsNoLimit) {
++    EXPECT_EQ(CmaskBytes(0, 1080, 1), 0u);
++    EXPECT_EQ(CmaskBytes(1920, 0, 1), 0u);
++}
++
++TEST(CmaskLimit, CoversTheWholePicture) {
++    // 1920x1080: 2048x2048 padded, 256x256 tiles of half a byte
++    EXPECT_EQ(CmaskBytes(1920, 1080, 1), 32768u);
++    EXPECT_EQ(CmaskBytes(832, 112, 1), 8192u);
++    EXPECT_EQ(CmaskBytes(832, 112, 6), 6u * 8192u);
++    EXPECT_EQ(CmaskBytes(832, 112, 0), 8192u);
++}
++
++TEST(HangWatch, StandingStillForTheLimitIsAHang) {
++    HangWatch w{10};
++    for (int i = 0; i < 14; ++i) {
++        EXPECT_FALSE(w.Add(2, true, 10, 30));
++    }
++    EXPECT_TRUE(w.Add(2, true, 10, 30));
++}
++
++TEST(HangWatch, AnyProgressStartsAgain) {
++    HangWatch w{10};
++    for (int i = 0; i < 100; ++i) {
++        EXPECT_FALSE(w.Add(2, true, 10 + i / 10, 30));
++    }
++}
++
++TEST(HangWatch, WorkNotHandedOverYetIsNoHang) {
++    HangWatch w{10};
++    for (int i = 0; i < 100; ++i) {
++        EXPECT_FALSE(w.Add(2, false, 10, 30)); // the game is paused or compiles shaders
++    }
++}
++
++TEST(HangWatch, ZeroWaitsForever) {
++    HangWatch w{10};
++    for (int i = 0; i < 1000; ++i) {
++        EXPECT_FALSE(w.Add(2, true, 10, 0));
++    }
++}
++
++TEST(RenderResolution, OnlyTheFourSizes) {
++    EXPECT_EQ(ParseRenderResolution("1280x720"), (Resolution{1280, 720}));
++    EXPECT_EQ(ParseRenderResolution("1920x1080"), (Resolution{1920, 1080}));
++    EXPECT_EQ(ParseRenderResolution("2560x1440"), (Resolution{2560, 1440}));
++    EXPECT_EQ(ParseRenderResolution("3840x2160"), (Resolution{3840, 2160}));
++    for (const auto* bad : {"", "0x0", "1600x900", "1920x1080 ", "1920X1080", "99999x99999"}) {
++        EXPECT_FALSE(ParseRenderResolution(bad)) << bad;
++    }
++}
++
++} // namespace
++} // namespace NhlLimits
 diff --git a/tools/build-here.cmd b/tools/build-here.cmd
 new file mode 100644
 index 00000000..f576e3b2

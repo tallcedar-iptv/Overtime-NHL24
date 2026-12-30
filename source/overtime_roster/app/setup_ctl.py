@@ -19,7 +19,7 @@ import time
 
 import nhl24_core as core
 
-from . import builds, configfile, durable, emuinput, emusettings, franchise_backup, ghrelease as gh, gpuinfo, launch, padbattery, patch_ctl, paths, pcinfo, rostercopy, utah_bundle
+from . import builds, configfile, durable, emuinput, emusettings, franchise_backup, ghrelease as gh, gpuinfo, launch, padbattery, patch_ctl, paths, pcinfo, render, rostercopy, utah_bundle
 from .registry import Part
 from .suite_common import SuiteError
 
@@ -81,6 +81,7 @@ class SetupCtl(Part):
              'setup_settings_save': 'settings_save', 'setup_input': 'input', 'setup_input_save': 'input_save',
              'setup_pads': 'pads', 'setup_pad_colour': 'pad_colour',
              'setup_perf': 'set_perf', 'setup_vram_gc': 'set_vram_gc', 'setup_hide_play': 'set_hide_play',
+             'setup_render': 'set_render', 'setup_weaker': 'weaker', 'setup_weaker_undo': 'weaker_undo',
              'setup_vram': 'setup_vram',
              'setup_download': 'download', 'setup_utah': 'install_utah', 'setup_utah_restore': 'restore_utah',
              'setup_utah_check': 'check_utah',
@@ -92,6 +93,7 @@ class SetupCtl(Part):
         super().__init__(ctl)
         self.game = launch.Game(ctl)
         self._gpu = None
+        self._vram_gb = None
         self._looked = None
         self._light = threading.Lock()  # one write of the controller light's colours at a time: each takes the newest
         self._digests = {}             # nhl24.exe path -> ((mtime_ns, size), sha256)
@@ -140,6 +142,11 @@ class SetupCtl(Part):
             self._gpu = gpuinfo.info()
         return self._gpu
 
+    def vram_gb(self):
+        if self._vram_gb is None:
+            self._vram_gb = gpuinfo.game_vram()
+        return self._vram_gb
+
     def view(self):
         c = self.ctl
         now, mem = c.builds.current, pcinfo.memory()
@@ -152,7 +159,7 @@ class SetupCtl(Part):
                'hide_play': {'on': launch.hide_while_playing(c.prefs), 'shown': bool(getattr(c, 'windowed', False))},
                'pad_colours': pad_colours(c.prefs), 'pad_defaults': padbattery.COLOURS, 'pad_low': padbattery.LOW,
                'perf_env': [f'{k}={v}' for k, v in launch.perf.launch_env({'fps': True}).items()],
-               'build': None, 'card': None, 'problems': [], 'vram': None, 'franchise': {'rows': []},
+               'build': None, 'card': None, 'render': render.view(now, c.prefs, self.vram_gb()) if render.available(now) else None, 'problems': [], 'vram': None, 'franchise': {'rows': []},
                'get': [{'id': ident, 'name': builds.LABELS[ident], 'about': builds.ABOUT[ident],
                         'have': c.builds.get(ident) is not None} for ident in ('hilals', 'hajdeo')]}
         if now is None:
@@ -550,6 +557,97 @@ class SetupCtl(Part):
     def set_vram_gc(self, on):
         self.ctl.remember(setup={**(self.ctl.prefs.get('setup') or {}), 'vram_gc': bool(on)})
         self.ctl.changed('setup')
+
+    def set_render(self, value):
+        """The size the game draws at: Overtime's own setting, handed to the emulator at the next start."""
+        if value != render.AUTO and value not in dict(render.SIZES) or not render.available(self.ctl.builds.current):
+            return self._refuse('This build does not have this setting.')
+        self._set_setup(render_res=value)
+        self._saved(self.ctl.builds.current, f'render resolution = {value}')
+        self.ctl.say('Saved. NHL 24 uses it from its next start.', 'good')
+        return None
+
+    # --- Settings for a weaker PC ---
+    def _keep_weaker(self, ident, value):
+        kept = dict(render.weaker_all(self.ctl.prefs))
+        if value is None:
+            kept.pop(ident, None)
+        else:
+            kept[ident] = value
+        self._set_setup(weaker=kept or None)
+
+    def _weaker_ready(self):
+        build = self._now()
+        if not render.available(build):
+            raise configfile.SettingsError(f'{build.name} does not have this setting.')
+        if configfile.blocked():
+            raise configfile.SettingsError('NHL 24 is running. Close it first.')
+        return build
+
+    def weaker(self):
+        """Show what "Settings for a weaker PC" changes; the change itself comes after the player's yes."""
+        c = self.ctl
+        try:
+            build = self._weaker_ready()
+            if build.id in render.weaker_all(c.prefs):
+                raise configfile.SettingsError('The settings for a weaker PC are on already.')
+            lines, _before = render.weaker_plan(build, c.prefs, self.vram_gb())
+        except ValueError as err:
+            return self._refuse(err)
+        if not lines:
+            c.say('This PC has the settings for a weaker PC already.', 'good')
+            return None
+        c.shell.ask('Settings for a weaker PC', [*lines, 'One press takes it all back.'],
+                    [('Change them', 'go', 'primary'), ('Cancel', 'cancel', 'plain')], {'go': self._weaker_go})
+        return None
+
+    def _weaker_go(self):
+        c = self.ctl
+        try:
+            build = self._weaker_ready()
+            if build.id in render.weaker_all(c.prefs):
+                return None
+            rev = render.rev(build)
+            _lines, before = render.weaker_plan(build, c.prefs, self.vram_gb())
+            kept = {**before, 'render_res': (c.prefs.get('setup') or {}).get('render_res')}
+            changes = {'General.neo_mode': False} if 'General.neo_mode' in before else {}
+            if 'GPU.frame_gen' in before:
+                vsync = self._frame_gen_saved(build.id)
+                kept['vsync'] = vsync
+                kept['present'] = emusettings.get(emusettings.read(build), 'GPU', 'present_mode', 'Mailbox')
+                changes.update({'frame_gen': False, **({'GPU.present_mode': vsync} if vsync else {})})
+            emusettings.save(build, changes, rev)
+        except ValueError as err:
+            c.changed('setup')
+            return self._refuse(err)
+        if 'GPU.frame_gen' in before:
+            self._frame_gen_remember(build.id, None)
+        self._keep_weaker(build.id, kept)
+        self._set_setup(render_res=render.LOW)
+        self._saved(build, 'settings for a weaker PC')
+        c.say('Saved. NHL 24 uses it from its next start.', 'good')
+        return None
+
+    def weaker_undo(self):
+        """Everything the button changed, as it was. A setting the player changed since stays theirs."""
+        c = self.ctl
+        try:
+            build = self._weaker_ready()
+            kept = render.weaker_all(c.prefs).get(build.id)
+            if kept is None:
+                return None
+            frame_gen = render.weaker_put_back(build, kept)
+        except ValueError as err:
+            c.changed('setup')
+            return self._refuse(err)
+        if frame_gen and kept.get('vsync'):
+            self._frame_gen_remember(build.id, kept['vsync'])
+        if render.picked(c.prefs) == render.LOW:
+            self._set_setup(render_res=kept.get('render_res'))
+        self._keep_weaker(build.id, None)
+        self._saved(build, 'settings for a weaker PC taken back')
+        c.say('Your settings are as they were before.', 'good')
+        return None
 
     def set_hide_play(self, on):
         """Hide Overtime's window while the game runs: on for everybody unless the player turned it off."""
@@ -1497,13 +1595,29 @@ class SetupCtl(Part):
     def _memory_first(self):
         text, low = launch.memory_note(pcinfo.memory())
         if not low:
-            return self._go()
+            return self._overlay_first()
         top = [f'{name} ({pcinfo.gb(used)})' for name, used in pcinfo.top_memory(4)]
         lines = [text] + ([f"Using the most now: {', '.join(top)}."] if top else [])
         lines.append('Closing what you do not need helps. This app closes nothing.')
         self.ctl.shell.ask('Little memory is free', lines, [('Play anyway', 'play', 'primary'), ('Look again', 'again', 'plain'),
                                                             ('Cancel', 'cancel', 'plain')],
-                           {'play': self._go, 'again': self._memory_first}, tone='caution')
+                           {'play': self._overlay_first, 'again': self._memory_first}, tone='caution')
+        return None
+
+    def _overlay_first(self):
+        """One word about a program that draws over the game or records it, once for each program. Never a block."""
+        c = self.ctl
+        told = (c.prefs.get('setup') or {}).get('overlays_told')
+        told = told if isinstance(told, list) else []
+        new = [name for name in pcinfo.overlays() if name not in told]
+        if not new:
+            return self._go()
+        self._set_setup(overlays_told=[*told, *new])
+        c.shell.ask(f"{' and '.join(new)} {'is' if len(new) == 1 else 'are'} running",
+                    ['It can draw over NHL 24 or record it, and that can make the game stutter or close.' if len(new) == 1 else
+                     'They can draw over NHL 24 or record it, and that can make the game stutter or close.',
+                     'If the game has trouble, try once without. You will not be asked about this again.'],
+                    [('Play', 'play', 'primary'), ('Cancel', 'cancel', 'plain')], {'play': self._go})
         return None
 
     def _go(self):

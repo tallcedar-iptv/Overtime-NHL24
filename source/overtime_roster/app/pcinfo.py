@@ -75,6 +75,20 @@ def top_memory(count=3):
     return [(names[k], v) for k, v in sorted(sums.items(), key=lambda kv: -kv[1])[:count]]
 
 
+# Programs that draw over other programs or record them: {process name: what the player calls it}
+OVERLAYS = {'rtss.exe': 'RivaTuner Statistics Server', 'msiafterburner.exe': 'MSI Afterburner', 'obs64.exe': 'OBS', 'obs32.exe': 'OBS',
+            'overwolf.exe': 'Overwolf', 'fraps.exe': 'Fraps', 'bdcam.exe': 'Bandicam'}
+
+
+def overlays():
+    """The known overlay and recording programs that run now, each once."""
+    try:
+        running = procs.processes()
+    except OSError:
+        return []
+    return sorted({OVERLAYS[name.lower()] for _pid, name in running if name.lower() in OVERLAYS})
+
+
 def gb(n):
     return f'{n / GB:.1f} GB'
 

@@ -28,6 +28,14 @@ def own_app_folder(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_overlay_programs(monkeypatch, request):
+    """A recorder or overlay open on this PC must not put its question in front of a test's Play."""
+    if request.module.__name__ != 'test_render_res':
+        from overtime_roster.app import pcinfo
+        monkeypatch.setattr(pcinfo, 'OVERLAYS', {})
+
+
+@pytest.fixture(autouse=True)
 def record_job_threads(monkeypatch):
     """Every thread jobs.run starts is recorded, so a test's settle() waits for done() as well, not only for `busy`."""
     from overtime_roster.app import jobs

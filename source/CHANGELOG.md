@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.43
+
+### Setup
+- **Render resolution.** The Boost performance card has a new row for the Tallcedar-native build: 720p, 1080p, and 1440p
+  or 4K when the card has the memory for it. **Automatic** picks 720p for a card with 4 GB or less and 1080p for the
+  rest. The emulator changes the size in memory; no game file is touched. Experimental: not seen in the game yet.
+- **Settings for a weaker PC.** One button sets 720p and switches PS4 Pro mode and frame generation off. It shows what
+  will change first, and **Put my settings back** undoes it.
+- **A word about overlays.** When MSI Afterburner or RivaTuner, OBS, Overwolf, Fraps or Bandicam runs, Play says once
+  for each program that it can make the game stutter or close. Play still starts the game.
+
+### Emulator
+- **Meant for cards with little memory.** When graphics memory is full, the new emulator (1.1.7) puts game data in the
+  PC's own memory, which is slower, instead of closing the game.
+- **Says why it stops.** When the graphics card does nothing for 30 seconds, the game closes with the reason in its log
+  instead of hanging, and after a fatal error it no longer stays open. The game is told when a sound cannot come.
+- Ideas and parts of the code come from NHL24PC V3.2 by LEVASTAK.
+
+This ZIP holds the new emulator 1.1.7. The update button in the app does not replace the emulator, so use the whole ZIP.
+Nothing in this version has been checked in the game yet.
+
 ## 0.1.42
 
 ### Setup
