@@ -10,7 +10,8 @@ The builds do not have the same options, judged from each one's source: NEEDS na
 nhl24.exe says 1.1.6 or newer, the card is an RTX 40 or 50 and NVIDIA's files are beside nhl24.exe; while it is on in
 the file it stays shown so it can always be turned off. It is Experimental: nobody has seen a generated frame in NHL 24.
 
-NHL 24 is always drawn at 1920x1080 (GPU.internal_screen_*); the window or screen size is what it is scaled to.
+NHL 24 is drawn at 1920x1080 (GPU.internal_screen_*) unless app/render.py asks the emulator for another size; the window or
+screen size is what it is scaled to.
 """
 import copy
 import glob
@@ -28,6 +29,7 @@ from .configfile import SettingsError
 _FULL = frozenset(('dlss', 'stretch', 'textures', 'fps', 'pro'))
 NEEDS = {'hilals': _FULL, 'hajdeo': frozenset(), builds.VRAM: _FULL}
 FRAME_GEN_FROM = (1, 1, 6)         # the nhl24.exe version that has GPU.frame_gen
+RENDER_FROM = (1, 1, 7)            # the nhl24.exe version that reads NHLPORT_RENDER_RES
 FRAME_GEN_FILES = ('sl.interposer.dll', 'sl.common.dll', 'sl.dlss_g.dll', 'nvngx_dlssg.dll', 'sl.reflex.dll',
                    'sl.pcl.dll')
 SIZES = ((1280, 720, '720p'), (1600, 900, '900p'), (1920, 1080, '1080p'), (2560, 1440, '1440p'), (3440, 1440, 'Ultrawide'),
@@ -45,8 +47,12 @@ OWN_FILE = 'custom_configs'     # user\\custom_configs\\<title>.json goes over c
 
 def needs(build):
     out = set(NEEDS.get(build.id, frozenset()))
-    if build.id == builds.VRAM and build.version_from == 'exe' and builds.version_key(build.version) >= FRAME_GEN_FROM:
-        out.add('framegen')
+    if build.id == builds.VRAM and build.version_from == 'exe':
+        version = builds.version_key(build.version)
+        if version >= FRAME_GEN_FROM:
+            out.add('framegen')
+        if version >= RENDER_FROM:
+            out.add('render')
     return frozenset(out)
 
 
@@ -264,13 +270,13 @@ FIELDS = (
        'console, which is less work for the graphics card in cutscenes.'),
     _f('Graphics', 'Video', 'GPU.hdr_allowed', 'HDR', 'check', False, 'HDR output, on an HDR monitor with HDR on in Windows.'),
     _f('Graphics', 'Upscaling', 'upscaler', 'Upscaler', 'select', 'fsr',
-       'What scales the 1920 x 1080 picture up to your window or screen. FSR runs on any card.', get_upscaler, set_upscaler,
+       'What scales the game\'s picture up to your window or screen. FSR runs on any card.', get_upscaler, set_upscaler,
        options=_opts(*UPSCALERS[:3])),
     _f('Graphics', 'Upscaling', 'GPU.rcas_attenuation', 'FSR sharpening softness', 'slider', 867,
        "How much FSR's sharpening holds back: 0 is the sharpest, higher is softer. The build's own launcher calls this number "
        'Sharpness.', min=0, max=1000, scale=1000, digits=2, show_if={'upscaler': 'fsr_sharp'}),
     _f('Graphics', 'Upscaling', 'GPU.dlss_quality', 'DLSS quality', 'select', 1,
-       'The mode DLSS is told to work in. The game draws at 1920 x 1080 in every mode.', options=_opts(*QUALITIES), need='dlss',
+       'The mode DLSS is told to work in. It does not change the size the game draws at.', options=_opts(*QUALITIES), need='dlss',
        show_if={'upscaler': 'dlss'}),
     _f('Graphics', 'Upscaling', 'Launcher.sharpen_mode', 'DLSS sharpening by', 'select', 0,
        'The build itself, or ReShade with your own effects (it must be installed). With the built-in one, ReShade is kept out of '

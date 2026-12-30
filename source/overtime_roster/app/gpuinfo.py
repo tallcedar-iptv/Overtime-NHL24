@@ -53,6 +53,51 @@ def adapter_names(winreg=None):
     return names
 
 
+def adapter_memory(winreg=None):
+    """[(card, bytes of its own memory)] from the display drivers' registry keys; 0 where the driver does not say."""
+    if sys.platform != 'win32' and winreg is None:
+        return []
+    if winreg is None:
+        import winreg
+    out = []
+    try:
+        root = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, CLASS_KEY)
+    except OSError:
+        return []
+    with root:
+        for i in range(64):
+            try:
+                sub = winreg.EnumKey(root, i)
+            except OSError:
+                break
+            if not sub.isdigit():
+                continue
+            try:
+                with winreg.OpenKey(root, sub) as key:
+                    name = winreg.QueryValueEx(key, 'DriverDesc')[0]
+                    try:
+                        size = winreg.QueryValueEx(key, 'HardwareInformation.qwMemorySize')[0]
+                    except OSError:
+                        size = 0
+            except OSError:
+                continue
+            if isinstance(size, (bytes, bytearray)):
+                size = int.from_bytes(size[:8], 'little')
+            if isinstance(name, str) and name.strip():
+                out.append((name.strip(), size if isinstance(size, int) and size > 0 else 0))
+    return out
+
+
+def game_vram(cards=None):
+    """Whole GB of memory on the card the game uses, 0 when it is not known. Of several cards: the newest RTX one, then one
+    that is not Intel's (those sit in the processor), then the one with the most memory."""
+    cards = adapter_memory() if cards is None else cards
+    if not cards:
+        return 0
+    name, size = max(cards, key=lambda c: (rtx_generation(c[0]), 'intel' not in c[0].lower(), c[1]))
+    return round(size / (1 << 30))
+
+
 def screen_height():
     """The primary screen's height in pixels on Windows (GetDeviceCaps DESKTOPVERTRES: real pixels, also at 125 % or
     150 % scaling); None on other systems or when it does not read."""

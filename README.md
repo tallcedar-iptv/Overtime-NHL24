@@ -11,7 +11,7 @@ You supply your own NHL 24 game files. The repository holds none.
 |---|---|---|
 | ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
 
-Current version: **0.1.42**. Every version is on the
+Current version: **0.1.43**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
 
 ## Getting started
@@ -258,6 +258,20 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.1.43
+
+- **Render resolution:** Setup's Boost performance card can draw the game at 720p, 1080p, 1440p or 4K on the
+  Tallcedar-native build. **Automatic** picks 720p for a card with 4 GB or less and 1080p for the rest.
+- **Settings for a weaker PC:** one button for 720p without PS4 Pro mode and frame generation, and one to put your settings back.
+- **Meant for cards with little memory:** when graphics memory is full, the new emulator (1.1.7) uses the PC's own memory,
+  which is slower, instead of closing the game.
+- **Says why it stops:** a graphics card that does nothing for 30 seconds closes the game with the reason in its log.
+- **Overlay programs:** Play says once for each known one that it can make the game stutter or close.
+
+Ideas and parts of the emulator's code come from NHL24PC V3.2 by LEVASTAK. This ZIP holds the new emulator 1.1.7. The
+update button in the app does not replace the emulator, so use the whole ZIP. Nothing in this version has been checked in the
+game yet.
 
 ## What's new in 0.1.42
 

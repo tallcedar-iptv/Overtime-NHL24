@@ -119,11 +119,13 @@ const BOOST_INFO = [
   { head: 'Build', items: ["Both builds are shadPS4, changed for NHL 24. Each has its own settings, rosters and saves.",
     'HajDEO: the steadier one. FSR, 60 FPS.', 'hilals: based on it, with DLSS, frame rates above 60, PS4 Pro mode and texture options.',
     { vram: 'Tallcedar-native build: HajDEO 0.9.5 with hilals 1.0.2 (DLSS, up to 144 FPS, PS4 Pro, Utah Mammoth, texture overrides) and our memory fix that gives graphics memory back in long sessions.' }] },
-  { head: 'Output size', items: ['NHL 24 always draws at 1920 x 1080, as on the PS4. The output size is the size that picture is scaled to, not how finely the game draws.',
+  { head: 'Output size', items: ['The size the picture is scaled to, not how finely the game draws. By itself NHL 24 draws at 1920 x 1080, as on the PS4.',
     'A larger size costs a little for the scaling only.'] },
-  { head: 'Upscaler', items: ['How the 1920 x 1080 picture is scaled up. Off: plain scaling. FSR: sharper edges, on any card.',
-    { dlss: "DLSS: NVIDIA's, on RTX cards. The quality mode only tells DLSS how to work; the game draws at 1920 x 1080 in each one. DLAA is meant for an output of 1920 x 1080." },
+  { head: 'Upscaler', items: ['How the game\'s picture is scaled up. Off: plain scaling. FSR: sharper edges, on any card.',
+    { dlss: "DLSS: NVIDIA's, on RTX cards. The quality mode only tells DLSS how to work, not the size the game draws at. DLAA is meant for an output of 1920 x 1080." },
     'Sharpness: to the right is sharper. Too much gives bright edges.'] },
+  { render: true, head: 'Render resolution', items: ['How finely the game draws. 720p is the lightest on the graphics card, 1080p is the game\'s own size.',
+    'Automatic picks 720p for a card with 4 GB or less and 1080p for the rest. Nothing in the game folder is changed.'] },
   { need: 'fps', head: 'Frame rate', items: ['The most frames a second. Above 60 needs a fast processor. With uneven frames, try 60 or 90.'] },
   { head: 'V-Sync', items: ['On: no tearing, a little more delay. Off: the newest finished frame is shown, with little delay.'] },
   { need: 'frame_gen', head: 'Experimental frame generation', items: [
@@ -138,7 +140,7 @@ const BOOST_INFO = [
 function boostInfo(s) {
   const c = s.card || {};
   const has = { vram: s.builds.some((b) => b.value === 'hajdeo-vram'), dlss: c.upscalers && c.upscalers.some((u) => u.value === 'dlss') };
-  return BOOST_INFO.filter((x) => !x.need || x.need in c).map((x) => ({ head: x.head,
+  return BOOST_INFO.filter((x) => (!x.need || x.need in c) && (!x.render || s.render)).map((x) => ({ head: x.head,
     items: x.items.map((t) => (typeof t === 'string' ? t : Object.entries(t).map(([k, v]) => has[k] && v)[0])).filter(Boolean) }));
 }
 
@@ -158,10 +160,18 @@ function Row({ label, title, note, tone, wide, children }) {
     ${note && html`<div class=${cls('su-news', tone)}>${note}</div>`}`;
 }
 
-function Choices({ c, off }) {
+function RenderRow({ r, off }) {
+  return html`<${Row} label="Render resolution" note=${r.note}>
+      <${Segmented} options=${r.options} value=${r.value} disabled=${off} onChange=${(v) => call('setup_render', v)}/><//>
+    <${Row} label="Weaker PC">
+      ${r.weaker ? html`<${Button} small disabled=${off} onClick=${() => call('setup_weaker_undo')}>Put my settings back<//>`
+        : html`<${Button} small disabled=${off} onClick=${() => call('setup_weaker')}>Settings for a weaker PC<//>`}<//>`;
+}
+
+function Choices({ c, r, off }) {
   const set = (id, v) => call('setup_set', id, v, c.rev);
   return html`
-    <${Row} label="Output size" note=${html`The game draws at 1920 x 1080 and is scaled to ${c.mode === 'window' ? `this size (${c.size.replace('x', ' x ')})` : 'your screen'}.${c.size_note && html` <span class=${c.size_tone}>${c.size_note}</span>`}`}>
+    <${Row} label="Output size" note=${html`The game draws at ${r ? r.drawn : '1920 x 1080'} and is scaled to ${c.mode === 'window' ? `this size (${c.size.replace('x', ' x ')})` : 'your screen'}.${c.size_note && html` <span class=${c.size_tone}>${c.size_note}</span>`}`}>
       <${Segmented} options=${c.sizes} value=${c.size} disabled=${off} onChange=${(v) => set('size', v)}/><//>
     <${Row} label="Display">
       <${Segmented} options=${c.modes} value=${c.mode} disabled=${off} onChange=${(v) => set('mode', v)}/>
@@ -265,7 +275,8 @@ function BoostCard({ s }) {
       ${c && c.error && html`<div class="su-state bad"><span class="su-st">${c.error}</span></div>`}
       ${v && html`<${Row} label="Memory fix" note="On passes NHLPORT_VRAM_GC=1 to the Tallcedar-native build; Off passes 0 to compare without it (superseded-image reclaim and the backported tiled-image download-back GC are turned off; other fork features still run).">
         <${Switch} on=${v.gc} disabled=${off} onChange=${(on) => call('setup_vram_gc', on)}>Give graphics memory back<//><//>`}
-      ${!none && html`<${Choices} c=${c} off=${off}/>`}
+      ${!none && html`<${Choices} c=${c} r=${s.render} off=${off}/>`}
+      ${!none && s.render && html`<${RenderRow} r=${s.render} off=${off}/>`}
       <${OverlayRow} s=${s}/>
       ${s.hide_play && s.hide_play.shown && html`<${Row} label="Overtime window" note="It comes back when the game closes.">
         <${Switch} on=${s.hide_play.on} onChange=${(on) => call('setup_hide_play', on)}>Hide Overtime while you play<//><//>`}

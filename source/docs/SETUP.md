@@ -80,6 +80,14 @@ both on the card and in Game settings. A build without the setting refuses turni
 accepts Off when the file says it is on. No environment variable is used: the emulator reads `user\config.json`; missing
 files or a card it cannot use make it log one `OVERTIME_FG:` line and stay plain.
 
+**Render resolution** (`app/render.py`) is kept in Overtime's `settings.json` as `setup.render_res` (`auto` or a size) and handed
+to the emulator at the start as `NHLPORT_RENDER_RES`; at 1920x1080 nothing is handed over. The emulator changes the size in
+memory, so no game file and no setting of the build is written. The row is shown when the build's own `nhl24.exe` says 1.1.7 or
+newer. Automatic reads the card's memory from the registry (`gpuinfo.game_vram`): 4 GB or less 720p, more or not known 1080p.
+1440p is offered from 8 GB, 4K from 12 GB. **Settings for a weaker PC** sets 720p, `General.neo_mode` off and `GPU.frame_gen` off, and
+keeps what it changed under `setup.weaker.<build>`; **Put my settings back** restores exactly that, except what the player changed
+since. Before Play, `pcinfo.overlays` names a running overlay or recording program once (`setup.overlays_told`).
+
 Where this app differs on purpose:
 
 - A launcher writes all its choices at every save. This app writes the changed one only.

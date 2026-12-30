@@ -8,6 +8,8 @@ CREDITS = (
      'url': 'https://github.com/hilals/nhl24pc'},
     {'id': 'hajdeo', 'name': 'NHL24 PC, by HajDEO', 'licence': 'GPL-2.0-or-later',
      'text': 'The original NHL 24 port to PC.', 'url': 'https://github.com/HajDEO/nhl24pc'},
+    {'id': 'nhl24pc_v32', 'name': 'NHL24PC V3.2, by LEVASTAK', 'licence': 'GPL-2.0-or-later',
+     'text': 'Ideas and parts of the code that help the emulator on cards with little memory, and the render resolution.', 'url': ''},
     {'id': 'rostertool', 'name': 'NHL 24 Roster Tool, by hilals', 'licence': 'no licence file',
      'text': "How NHL 24's roster saves are read and written.", 'url': 'https://github.com/hilals/nhl24-roster-tool'},
     {'id': 'shadps4', 'name': 'shadPS4', 'licence': 'GPL-2.0-or-later',

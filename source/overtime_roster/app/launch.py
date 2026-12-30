@@ -12,7 +12,7 @@ import threading
 import time
 
 from .. import hud, perf
-from . import builds, emusettings, franchise_backup, pcinfo, procs
+from . import builds, emusettings, franchise_backup, pcinfo, procs, render
 
 TEXT = 'Play NHL 24'
 EARLY = 20              # seconds: a game that closes sooner did not get to its first picture
@@ -56,6 +56,7 @@ def build_env(build, cfg, prefs):
         out['NHLPORT_LOD_BIAS'] = f'{emusettings.get_lod(cfg):.2f}'
     if build.id == builds.VRAM:
         out['NHLPORT_VRAM_GC'] = '1' if vram_gc(prefs) else '0'
+    out.update(render.env(build, prefs))
     settings = perf_settings(prefs)
     if settings['on']:
         out.update(perf.launch_env(settings))
