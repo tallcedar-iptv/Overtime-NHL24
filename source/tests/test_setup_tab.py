@@ -308,6 +308,37 @@ def test_frame_gen_on_turns_vsync_off_and_off_puts_it_back(app, monkeypatch):
         assert back['frame_gen'] is False and back['vsync'] is (before == 'Fifo')
 
 
+def test_frame_gen_off_to_on_always_remembers_the_present_mode_now(app, monkeypatch):
+    from overtime_roster.app import emusettings as E
+    ctl, api = app
+    root = ctl.roots[B.VRAM]
+    for name in FRAME_GEN_DLLS:
+        (root / name).write_bytes(b'MZ')
+    monkeypatch.setattr(ctl.parts['setup'], '_gpu', {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True})
+    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6' if path.startswith(str(root)) else '1.1.5')
+    ctl.builds.refresh()
+    build = ctl.builds.get(B.VRAM)
+    E.save(build, {'GPU.present_mode': 'Fifo'}, configfile.load(build.config)[1])
+    card = ctl.parts['setup'].view()['card']
+    assert api.setup_set('frame_gen', True, card['rev']) == {'ok': True}
+    assert ctl.prefs['setup']['frame_gen_vsync'][B.VRAM] == 'Fifo'
+    # turned off directly in config.json, leaving Mailbox; then Mailbox picked while off; then on again
+    cfg = E.read(build)
+    cfg['GPU']['frame_gen'] = 'off'
+    configfile.write(build, build.config, E.dump(cfg), configfile.load(build.config)[1])
+    assert E.read(build)['GPU']['present_mode'] == 'Mailbox'
+    rev = api.setup_settings()['rev']
+    reply = api.setup_settings_save({'GPU.present_mode': 'Mailbox'}, rev)
+    assert 'error' not in reply
+    card = ctl.parts['setup'].view()['card']
+    assert api.setup_set('frame_gen', True, card['rev']) == {'ok': True}
+    assert ctl.prefs['setup']['frame_gen_vsync'][B.VRAM] == 'Mailbox'
+    card = ctl.parts['setup'].view()['card']
+    assert api.setup_set('frame_gen', False, card['rev']) == {'ok': True}
+    assert E.read(build)['GPU']['present_mode'] == 'Mailbox'
+    assert B.VRAM not in (ctl.prefs.get('setup', {}).get('frame_gen_vsync') or {})
+
+
 def test_frame_gen_that_is_on_stays_shown_with_off_possible_when_it_no_longer_qualifies(app, monkeypatch):
     from overtime_roster.app import emusettings as E
     ctl, api = app

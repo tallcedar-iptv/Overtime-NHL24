@@ -3,22 +3,24 @@
 ## 0.1.42
 
 ### Setup
-- **Frame generation.** On the new 1.1.6 emulator, an RTX 40 or 50 card and with NVIDIA's frame generation files beside
-  `nhl24.exe`, Setup's Boost performance card shows a **Frame generation** switch. If the files are missing, one line
-  names what is missing. Turning it on tells you V-Sync goes off and puts V-Sync back as it was when you turn it off; Game
-  settings refuses V-Sync while it is on and remembers a Present mode picked there.
+- **Experimental frame generation.** On the new 1.1.6 emulator, an RTX 40 or 50 card and with NVIDIA's six frame
+  generation files beside `nhl24.exe`, Setup's Boost performance card shows an **Experimental frame generation** switch.
+  Nobody has seen a generated frame in NHL 24 yet, and NVIDIA's six files do not come with Overtime. If the files are
+  missing, one line names what is missing. Turning it on tells you V-Sync goes off and puts V-Sync back as it was when you
+  turn it off; Game settings refuses V-Sync while it is on and remembers a Present mode picked there.
 
 ### Emulator
-- **Fewer crashes.** The next emulator build (1.1.6) leaves patches it cannot read one way alone, so some matches that
-  crashed at the start no longer do. A missing patch signature no longer crashes, and a signature found twice changes
-  nothing.
-- **Generated frames.** With NVIDIA's frame generation files beside `nhl24.exe`, a supported RTX 40 or 50 card and
-  hardware GPU scheduling, the 1.1.6 emulator adds frames between the game's own. It does not speed up the game or lower
-  memory use; with the switch off, the files missing or a card it cannot use, it logs one `OVERTIME_FG:` line and runs as
-  before.
+- **Fewer crashes.** The next emulator build (1.1.6) leaves patches it cannot read one way alone, meant to stop a crash at
+  the start of some matches; not checked in the game yet. A missing patch signature no longer crashes, and a signature
+  found twice changes nothing.
+- **Experimental generated frames.** With NVIDIA's six frame generation files beside `nhl24.exe`, a supported RTX 40 or
+  50 card and hardware GPU scheduling, the 1.1.6 emulator adds frames between the game's own. Nobody has seen a generated
+  frame in NHL 24 yet, and NVIDIA's six files do not come with Overtime. It does not speed up the game or lower memory use;
+  with the switch off, the files missing or a card it cannot use, it logs one `OVERTIME_FG:` line and runs as before.
 
 The emulator in this ZIP stays 1.1.5 until the 1.1.6 emulator is built separately.
-Not checked in the game yet: the crash fix, generated frames, the frame-rate gain and V-Sync with frame generation on.
+Not checked in the game yet: the crash fix, Experimental frame generation and its generated frames, the frame-rate gain
+and V-Sync with frame generation on.
 
 ## 0.1.41
 

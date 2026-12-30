@@ -45,7 +45,7 @@ OWN_FILE = 'custom_configs'     # user\\custom_configs\\<title>.json goes over c
 
 def needs(build):
     out = set(NEEDS.get(build.id, frozenset()))
-    if build.version_from == 'exe' and builds.version_key(build.version) >= FRAME_GEN_FROM:
+    if build.id == builds.VRAM and build.version_from == 'exe' and builds.version_key(build.version) >= FRAME_GEN_FROM:
         out.add('framegen')
     return frozenset(out)
 

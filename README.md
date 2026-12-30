@@ -57,8 +57,9 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 
 - Pick the game folder, the build and the roster you work on.
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
-- **Frame generation** (on a 1.1.6 or newer build, an RTX 40 or 50 card and with NVIDIA's files beside `nhl24.exe`)
-  adds frames between the game's own; turning it on turns V-Sync off and turning it off puts V-Sync back as it was.
+- **Experimental frame generation** (on a 1.1.6 or newer Tallcedar-native build, an RTX 40 or 50 card and with NVIDIA's
+  six files beside `nhl24.exe`; those files do not come with Overtime). Nobody has seen a generated frame in NHL 24 yet.
+  Turning it on turns V-Sync off and turning it off puts V-Sync back as it was.
 - **Hide Overtime while you play** (on by default, in Boost performance) steps the app aside once NHL 24's window is there and
   brings it back when the game closes.
 - **Franchise copies** lists changed `BeAGM` Franchise saves copied before Play, with **Put back**.
@@ -162,8 +163,9 @@ The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center
 ## Features
 
 **Play and emulator settings.** Starts NHL 24 on Tallcedar-native, hilals or HajDEO builds. Sets output size, display,
-frame rate, V-Sync, upscaler and (with a 1.1.6 build and NVIDIA's files) frame generation, and shows a warning when a DLL
-is missing. Each build keeps its own saves, settings and shader cache.
+frame rate, V-Sync, upscaler and (with a 1.1.6 or newer Tallcedar-native build and NVIDIA's six files) **Experimental
+frame generation**; nobody has seen a generated frame in NHL 24 yet, and NVIDIA's six files do not come with Overtime.
+Shows a warning when a DLL is missing. Each build keeps its own saves, settings and shader cache.
 
 **Editing rosters, lines and strategy.** Edits attributes, bio, role and potential, creates players, trades, releases,
 sets all lines and strategies, with undo and a backup before every save. Never saves while NHL 24 is running.
@@ -259,14 +261,15 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 
 ## What's new in 0.1.42
 
-- **Fewer crashes:** the next emulator build (1.1.6) leaves patches it cannot read one way alone, so some matches that
-  crashed at the start no longer do. A missing patch signature no longer crashes, and a signature found twice changes
-  nothing.
-- **Frame generation:** on the new 1.1.6 emulator, an RTX 40 or 50 card and with NVIDIA's frame generation files beside
-  `nhl24.exe`, Setup's Boost performance card shows a **Frame generation** switch. If the files are missing, one line names
-  what is missing. Turning it on tells you V-Sync goes off and puts V-Sync back as it was when you turn it off; Game
-  settings refuses V-Sync while it is on and remembers a Present mode picked there. It does not speed up the game or lower
-  memory use.
+- **Fewer crashes:** the next emulator build (1.1.6) leaves patches it cannot read one way alone, meant to stop a crash
+  at the start of some matches; not checked in the game yet. A missing patch signature no longer crashes, and a signature
+  found twice changes nothing.
+- **Experimental frame generation:** on the new 1.1.6 emulator, an RTX 40 or 50 card and with NVIDIA's six frame generation
+  files beside `nhl24.exe`, Setup's Boost performance card shows an **Experimental frame generation** switch. Nobody has
+  seen a generated frame in NHL 24 yet, and NVIDIA's six files do not come with Overtime. If the files are missing, one
+  line names what is missing. Turning it on tells you V-Sync goes off and puts V-Sync back as it was when you turn it off;
+  Game settings refuses V-Sync while it is on and remembers a Present mode picked there. It does not speed up the game or
+  lower memory use.
 
 The emulator file in this ZIP stays 1.1.5 until the 1.1.6 emulator is built separately.
 Not checked in the game yet: the crash fix, generated frames, the frame-rate gain and V-Sync with frame generation on.

@@ -264,7 +264,7 @@ def test_frame_gen_card_only_for_a_1_1_6_exe_and_rtx_40_or_50(tmp_path, monkeypa
     with pytest.raises(E.SettingsError, match='does not have'):
         E.save(old, {'frame_gen': True}, rev(old))
     monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6')
-    newer = build(tmp_path / 'new', 'hilals')
+    newer = build(tmp_path / 'new', B.VRAM)
     assert newer.version == '1.1.6' and newer.version_from == 'exe' and 'framegen' in E.needs(newer)
     for card in ({'name': 'AMD Radeon RX 7900', 'rtx': 0, 'dlss': False},
                  {'name': 'NVIDIA GeForce RTX 3060', 'rtx': 30, 'dlss': True}):
@@ -293,9 +293,32 @@ def test_frame_gen_card_only_for_a_1_1_6_exe_and_rtx_40_or_50(tmp_path, monkeypa
     assert E.card(newer, None, right)['frame_gen'] is False
 
 
+@pytest.mark.parametrize('ident', ('hilals', 'hajdeo'))
+@pytest.mark.parametrize('version', ('1.1.6', '9.0'))
+def test_frame_gen_is_refused_on_other_builds_but_off_stays_possible(tmp_path, monkeypatch, ident, version):
+    monkeypatch.setattr(B, '_file_version', lambda path: version)
+    b = build(tmp_path / f'{ident}-{version}', ident)
+    right = {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True}
+    assert b.version_from == 'exe' and b.version == version
+    assert 'framegen' not in E.needs(b)
+    assert 'frame_gen' not in E.card(b, None, right)
+    with pytest.raises(E.SettingsError, match='does not have'):
+        E.save(b, {'frame_gen': True}, rev(b))
+    # when an older/copied file says dlss, the row stays only so Off can be chosen
+    cfg = E.read(b)
+    cfg.setdefault('GPU', {})['frame_gen'] = 'dlss'
+    configfile.write(b, b.config, E.dump(cfg), rev(b))
+    card = E.card(b, None, right)
+    assert card['frame_gen'] is True and 'V-Sync goes off' in card['frame_gen_note']
+    with pytest.raises(E.SettingsError, match='does not have'):
+        E.save(b, {'frame_gen': True}, rev(b))
+    E.save(b, {'frame_gen': False}, rev(b))
+    assert E.get(E.read(b), 'GPU', 'frame_gen', '') == 'off'
+
+
 def test_frame_gen_note_names_missing_files_while_it_is_on(tmp_path, monkeypatch):
     monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6')
-    newer = build(tmp_path / 'newer', 'hilals')
+    newer = build(tmp_path / 'newer', B.VRAM)
     right = {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True}
     for name in FRAME_GEN_DLLS:
         with open(os.path.join(newer.root, name), 'wb') as f:
@@ -310,7 +333,7 @@ def test_frame_gen_note_names_missing_files_while_it_is_on(tmp_path, monkeypatch
 def test_frame_generation_is_called_experimental_and_its_files_do_not_come_with_overtime(tmp_path, monkeypatch):
     import pathlib
     monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6')
-    newer = build(tmp_path / 'newer', 'hilals')
+    newer = build(tmp_path / 'newer', B.VRAM)
     right = {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True}
     for name in FRAME_GEN_DLLS:
         with open(os.path.join(newer.root, name), 'wb') as f:

@@ -428,13 +428,14 @@ class SetupCtl(Part):
 
     def set_one(self, ident, value, rev):
         """One choice on the Boost performance card, written at once. `rev`: the card's."""
-        frame_gen, saved = False, ''
+        frame_gen, saved, was_on = False, '', False
         try:
             build = self._now()
             changes = {ident: value}
             if ident == 'frame_gen':
                 cfg = emusettings.read(build)
-                f = (emusettings.CARD['frame_gen'] if value is False and emusettings.get_frame_gen(cfg)
+                was_on = emusettings.get_frame_gen(cfg)
+                f = (emusettings.CARD['frame_gen'] if value is False and was_on
                      else emusettings.field(build, ident))
                 frame_gen = emusettings.coerce(f, value)
                 if frame_gen:
@@ -461,7 +462,7 @@ class SetupCtl(Part):
             return self._refuse(err)
         if ident == 'frame_gen':
             if frame_gen:
-                if not saved:
+                if not was_on:
                     self._frame_gen_remember(build.id, before if before in ('Mailbox', 'Fifo', 'Immediate') else 'Mailbox')
             elif saved:
                 self._frame_gen_remember(build.id, None)
