@@ -78,6 +78,6 @@ Press **Check for updates** in the app. This replaces the app only. When a relea
 
 ## Credits
 
-Built on Overtime by MatusRiedl (Iksperial), hilals' NHL 24 Roster Tool, the NHL 24 PC builds by hilals and HajDEO, and shadPS4. The Suite uses formats from Centre Ice Mods. The 3D jersey view and Tuner follow the work of Sonku and nkerling10 in [Hockey Modding Suite](https://github.com/sonkumodz/hockeymoddingsuite) and The Ice House's realism list. Emulator ideas and code also come from NHL24PC V3.2 by LEVASTAK. Full list: [NOTICE.md](NOTICE.md). Would not have been possible without the work of Iksperial, the Ice House, and the PuckPedia teams.
+Built on Overtime by MatusRiedl (Iksperial), hilals' NHL 24 Roster Tool, the NHL 24 PC builds by hilals and HajDEO, and shadPS4. The Suite uses formats from Centre Ice Mods. The 3D jersey view and Tuner follow the work of Sonku and nkerling10 in [Hockey Modding Suite](https://github.com/sonkumodz/hockeymoddingsuite) and The Ice House's realism list. Emulator ideas and code also come from NHL24PC V3.2 by LEVASTAK. Full list: [NOTICE.md](NOTICE.md). Would not have been possible without the work of Iksperial, as well as the Ice House and the PuckPedia teams.
 
 Licensed under [GPL-2.0-or-later](LICENSE). Developers: see [source/README.md](source/README.md).
