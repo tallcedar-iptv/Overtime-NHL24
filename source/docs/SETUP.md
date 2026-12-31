@@ -64,7 +64,7 @@ launcher's controls and calls its `SaveConfig()` on copies of real files: `tests
 | PS4 Pro mode | `General.neo_mode` | hilals, Tallcedar-native |
 | Every controller is player 1 | `Input.merge_controllers` | all |
 
-**Frame generation** is **Experimental**: nobody has seen a generated frame in NHL 24 yet, and NVIDIA's six files do not
+**Frame generation** is **Experimental** and works the card much harder (12 GB of graphics memory or more is advised), and NVIDIA's six files do not
 come with Overtime. The row is shown on Setup's Boost performance card when the build's `nhl24.exe` itself says 1.1.6 or
 newer (the folder name is not enough), the card is an RTX 40 or 50 (`gpuinfo.can_frame_gen`), and the six files the
 emulator loads are beside `nhl24.exe` (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `nvngx_dlssg.dll`,

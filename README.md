@@ -58,8 +58,8 @@ Save bar sits above the Help bar. **My edits** lists every change and can undo i
 - Pick the game folder, the build and the roster you work on.
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
 - **Experimental frame generation** (on a 1.1.6 or newer Tallcedar-native build, an RTX 40 or 50 card and with NVIDIA's
-  six files beside `nhl24.exe`; those files do not come with Overtime). Nobody has seen a generated frame in NHL 24 yet.
-  Turning it on turns V-Sync off and turning it off puts V-Sync back as it was.
+  six files beside `nhl24.exe`; those files do not come with Overtime). It works the card much harder:
+  use it with 12 GB or more of graphics memory. Turning it on turns V-Sync off and turning it off puts V-Sync back as it was.
 - **Hide Overtime while you play** (on by default, in Boost performance) steps the app aside once NHL 24's window is there and
   brings it back when the game closes.
 - **Franchise copies** lists changed `BeAGM` Franchise saves copied before Play, with **Put back**.
@@ -164,7 +164,7 @@ The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center
 
 **Play and emulator settings.** Starts NHL 24 on Tallcedar-native, hilals or HajDEO builds. Sets output size, display,
 frame rate, V-Sync, upscaler and (with a 1.1.6 or newer Tallcedar-native build and NVIDIA's six files) **Experimental
-frame generation**; nobody has seen a generated frame in NHL 24 yet, and NVIDIA's six files do not come with Overtime.
+frame generation**, for cards with 12 GB or more of graphics memory; NVIDIA's six files do not come with Overtime.
 Shows a warning when a DLL is missing. Each build keeps its own saves, settings and shader cache.
 
 **Editing rosters, lines and strategy.** Edits attributes, bio, role and potential, creates players, trades, releases,

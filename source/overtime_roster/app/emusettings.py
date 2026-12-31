@@ -8,7 +8,7 @@ has the table. The defaults are the ones the builds ship (release/user/config.js
 The builds do not have the same options, judged from each one's source: NEEDS names what only some have. A field whose
 `need` the build lacks is neither shown nor accepted. Frame generation is shown when the build's own
 nhl24.exe says 1.1.6 or newer, the card is an RTX 40 or 50 and NVIDIA's files are beside nhl24.exe; while it is on in
-the file it stays shown so it can always be turned off. It is Experimental: nobody has seen a generated frame in NHL 24.
+the file it stays shown so it can always be turned off. Its note says how much the card must have to spare.
 
 NHL 24 is drawn at 1920x1080 (GPU.internal_screen_*) unless app/render.py asks the emulator for another size; the window or
 screen size is what it is scaled to.
@@ -563,7 +563,8 @@ def card(build, screen=None, gpu=None):
     if on_frame_gen or ('framegen' in has and gpuinfo.can_frame_gen(gpu)):
         missing = [n for n in FRAME_GEN_FILES if not os.path.isfile(os.path.join(build.root, n))]
         why = f"Missing beside nhl24.exe: {', '.join(missing)}" if missing else ''
-        note = "Experimental: nobody has seen a generated frame in NHL 24 yet. NVIDIA's six files do not come with Overtime."
+        note = ('It works the graphics card much harder: an RTX 5050 laptop with 8 GB went to 99%. Use it with 12 GB or more of '
+                "graphics memory, and leave it off if the game already runs well. NVIDIA's six files do not come with Overtime.")
         if why:
             note += f' {why}.'
         if on_frame_gen:

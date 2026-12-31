@@ -273,14 +273,14 @@ def test_frame_gen_card_only_for_a_1_1_6_exe_and_rtx_40_or_50(tmp_path, monkeypa
         c = E.card(newer, None, {'name': name, 'rtx': rtx, 'dlss': True})
         assert c['frame_gen'] is False and c['frame_gen_why'].startswith('Missing beside nhl24.exe:')
         assert all(n in c['frame_gen_why'] for n in FRAME_GEN_DLLS)
-        assert c['frame_gen_why'] in c['frame_gen_note'] and 'Experimental' in c['frame_gen_note']
+        assert c['frame_gen_why'] in c['frame_gen_note'] and '12 GB' in c['frame_gen_note']
         assert 'six files do not come with Overtime' in c['frame_gen_note']
     for name in FRAME_GEN_DLLS:
         with open(os.path.join(newer.root, name), 'wb') as f:
             f.write(b'MZ')
     ready = E.card(newer, None, right)
     assert ready['frame_gen'] is False and ready['frame_gen_why'] == ''
-    assert 'Experimental' in ready['frame_gen_note'] and 'six files do not come with Overtime' in ready['frame_gen_note']
+    assert '12 GB' in ready['frame_gen_note'] and 'six files do not come with Overtime' in ready['frame_gen_note']
     os.remove(os.path.join(newer.root, 'sl.common.dll'))
     one = E.card(newer, None, right)
     assert one['frame_gen_why'] == 'Missing beside nhl24.exe: sl.common.dll'
@@ -339,16 +339,16 @@ def test_frame_generation_is_called_experimental_and_its_files_do_not_come_with_
         with open(os.path.join(newer.root, name), 'wb') as f:
             f.write(b'MZ')
     ready = E.card(newer, None, right)
-    assert 'Experimental: nobody has seen a generated frame in NHL 24 yet' in ready['frame_gen_note']
+    assert 'Use it with 12 GB or more of graphics memory' in ready['frame_gen_note']
     assert "NVIDIA's six files do not come with Overtime" in ready['frame_gen_note']
     E.save(newer, {'frame_gen': True}, rev(newer))
     on = E.card(newer, None, right)
-    assert 'Experimental: nobody has seen a generated frame in NHL 24 yet' in on['frame_gen_note']
+    assert 'Use it with 12 GB or more of graphics memory' in on['frame_gen_note']
     assert "NVIDIA's six files do not come with Overtime" in on['frame_gen_note']
     os.remove(os.path.join(newer.root, 'sl.common.dll'))
     missing = E.card(newer, None, right)
     assert 'Missing beside nhl24.exe: sl.common.dll' in missing['frame_gen_note']
-    assert 'Experimental: nobody has seen a generated frame in NHL 24 yet' in missing['frame_gen_note']
+    assert 'Use it with 12 GB or more of graphics memory' in missing['frame_gen_note']
     js = (pathlib.Path(E.__file__).parents[1] / 'web' / 'js' / 'tabs' / 'setup.js').read_text(encoding='utf-8')
     assert 'label="Experimental frame generation"' in js
     assert "head: 'Experimental frame generation'" in js

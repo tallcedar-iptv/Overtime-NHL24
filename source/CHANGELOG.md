@@ -10,6 +10,7 @@
   will change first, and **Put my settings back** undoes it.
 - **A word about overlays.** When MSI Afterburner or RivaTuner, OBS, Overwolf, Fraps or Bandicam runs, Play says once
   for each program that it can make the game stutter or close. Play still starts the game.
+- **Frame generation says what it needs:** 12 GB or more of graphics memory. On an RTX 5050 laptop with 8 GB it pushed the card to 99%.
 
 ### Emulator
 - **Meant for cards with little memory.** When graphics memory is full, the new emulator (1.1.7) puts game data in the
@@ -19,7 +20,7 @@
 - Ideas and parts of the code come from NHL24PC V3.2 by LEVASTAK.
 
 This ZIP holds the new emulator 1.1.7. The update button in the app does not replace the emulator, so use the whole ZIP.
-Nothing in this version has been checked in the game yet.
+The new things in this version have not been checked in the game yet.
 
 ## 0.1.42
 

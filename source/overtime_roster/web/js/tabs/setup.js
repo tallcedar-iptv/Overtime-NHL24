@@ -129,7 +129,7 @@ const BOOST_INFO = [
   { need: 'fps', head: 'Frame rate', items: ['The most frames a second. Above 60 needs a fast processor. With uneven frames, try 60 or 90.'] },
   { head: 'V-Sync', items: ['On: no tearing, a little more delay. Off: the newest finished frame is shown, with little delay.'] },
   { need: 'frame_gen', head: 'Experimental frame generation', items: [
-    "Experimental: nobody has seen a generated frame in NHL 24 yet. NVIDIA frame generation adds frames between the game's own. It needs an RTX 40 or 50 card and NVIDIA's six files beside nhl24.exe; those six files do not come with Overtime.",
+    "It works the graphics card much harder: an RTX 5050 laptop with 8 GB went to 99%. Use it with 12 GB or more of graphics memory, and leave it off if the game already runs well. NVIDIA frame generation adds frames between the game's own. It needs an RTX 40 or 50 card and NVIDIA's six files beside nhl24.exe; those six files do not come with Overtime.",
     'V-Sync goes off while it is on. It comes back as it was when you turn it off.'] },
   { need: 'pro', head: 'PS4 Pro mode', items: ['The game runs as on a PS4 Pro, with finer shadows and reflections. Experimental, and it needs plenty of graphics memory: leave it off on a card with 8 GB or less if the game slows down.'] },
   { need: 'lod', head: 'Textures', items: ['Subtle and Sharp show more detail on jerseys and ice. Sharp can shimmer.', '16x filtering keeps ice and boards sharp at an angle.'] },
