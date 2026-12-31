@@ -29,7 +29,7 @@ function columnsFor(width, withTeam, teams, edited, drafts) {
     type: { key: 'type', label: 'Type', width: '50px', align: 'm', title: 'Player type', cell: (r) => html`<span title=${r.typeName}>${r.type}</span>` },
     ovr: { key: 'ovr', label: 'OVR', width: '48px', align: 'r', num: true, title: 'Overall', cell: (r) => html`<span class="ovr">${r.ovr}</span>` },
   };
-  const keys = ['pos', 'num', 'name', withTeam && 'team', width >= 340 && 'age', width >= 420 && 'type', 'ovr'].filter(Boolean);
+  const keys = ['pos', 'num', 'name', withTeam && 'team', width >= 340 && 'age', width >= 360 && 'type', 'ovr'].filter(Boolean);
   return keys.map((k) => cols[k]);
 }
 
@@ -96,7 +96,7 @@ export function VirtualTable({ columns, rows, rowKey = 'id', sel, onPick, onEnte
     const t = setTimeout(() => onTeams(missing.split(',').map(Number)), 40);
     return () => clearTimeout(t);
   }, [missing]);
-  return html`<div class=${cls('tbl', className)} style=${{ '--cols': cols.map((c) => c.width).join(' ') }}>
+  return html`<div class=${cls('tbl', className)} data-pad-group="table" style=${{ '--cols': cols.map((c) => c.width).join(' ') }}>
     <div class="tbl-head" role="row">
       ${cols.map((c) => html`<div key=${c.key} role="columnheader" title=${c.title} tabindex="0"
           aria-sort=${sort && sort.key === c.key ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none'}
@@ -104,7 +104,7 @@ export function VirtualTable({ columns, rows, rowKey = 'id', sel, onPick, onEnte
           onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); turn(c); } }}
           >${c.label}${sort && sort.key === c.key && html`<i class="arrow">${sort.dir < 0 ? '▼' : '▲'}</i>`}</div>`)}
     </div>
-    <div class="tbl-body ro-rows" ref=${body} tabindex="0" role="grid" aria-label=${label} aria-rowcount=${shown.length} onKeyDown=${key}
+    <div class="tbl-body ro-rows" data-pad-list="players" ref=${body} tabindex="0" role="grid" aria-label=${label} aria-rowcount=${shown.length} onKeyDown=${key}
         onScroll=${(e) => { const top = e.currentTarget.scrollTop; setView((v) => (v.top === top ? v : { ...v, top })); }}>
       ${shown.length === 0 && html`<${Empty} small>${empty}<//>`}
       ${shown.length > 0 && html`<div class="ro-all" style=${{ height: `${shown.length * view.row}px` }}>

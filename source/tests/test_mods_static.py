@@ -40,13 +40,13 @@ def test_registry_has_mods_part_slice_and_nine_calls():
 def test_tabs_order_labels_and_shortcuts():
     text = MAIN_JS.read_text(encoding='utf-8')
     ids = re.findall(r"\{ id: '(\w+)', label:", text)
-    assert ids == ['setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite'] == list(app_main.TABS)
+    assert ids == ['home', 'setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite'] == list(app_main.TABS)
     mods_line = next(line for line in text.splitlines() if "id: 'mods'" in line)
     assert 'team' not in mods_line
     team_ids = re.findall(r"\{ id: '(\w+)', label: '[^']+', team: true \}", text)
     assert team_ids == ['roster', 'lines', 'strategy']
     assert 'mods' not in TEAM_TABS and TEAM_TABS == ('roster', 'lines', 'strategy')
-    assert TAB_LABELS['mods'] == 'Mods' and TAB_LABELS['setup'] == 'Setup'
+    assert TAB_LABELS['mods'] == 'Mods' and TAB_LABELS['setup'] == 'Settings'
     needed = {pathlib.Path(p).name for p in app_main.NEEDED}
     assert {'mods.js', 'mods.css'} <= needed
     assert app_main.missing_files() == []
@@ -75,17 +75,13 @@ def test_mods_js_uses_its_slice_and_calls_and_names_no_package():
     assert 'useSlice(\'status\')' not in text
 
 
-def test_app_css_has_class_based_slashes_normal_and_narrow():
-    text = APP_CSS.read_text(encoding='utf-8')
-    assert 'nth-of-type(3)' not in text
-    assert 'Setup · Patch | Roster · Lines · Strategy | Mods' in text
-    assert re.search(r'\.tabset button\.tab-roster,\s*\.tabset button\.tab-mods\s*\{[^}]*margin-left:\s*15px', text)
-    assert re.search(r'\.tabset button\.tab-roster::before,\s*\.tabset button\.tab-mods::before\s*\{[^}]*left:\s*-8px', text)
-    narrow = re.search(r'@media \(max-width:\s*1100px\)\s*\{(.*?)\n\}', text, re.S)
-    assert narrow
-    block = narrow.group(1)
-    assert '.tabset button.tab-roster, .tabset button.tab-mods { margin-left: 11px; }' in block
-    assert '.tabset button.tab-roster::before, .tabset button.tab-mods::before { left: -6px; }' in block
+def test_home_css_has_the_bottom_tab_shelf():
+    look = (WEB / 'css' / 'look.css').read_text(encoding='utf-8')
+    app_css = APP_CSS.read_text(encoding='utf-8')
+    assert 'nth-of-type(3)' not in app_css
+    assert '.tabshelf' in look and '.shelf-tab' in look and '.shelf-tab.on' in look
+    assert '.bottomshelf' in look and '.topstrip' in look
+    assert '.tabset button.tab-roster' not in look and '.tabset button.tab-roster' not in app_css
 
 
 def test_mods_css_is_scoped_tokens_only_and_no_blur():

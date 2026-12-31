@@ -1,4 +1,4 @@
-"""The roster being worked on: the list of rosters (Setup's card), opening one, and the Save bar under the team tabs.
+"""The roster being worked on: the list of rosters (Settings card), opening one, and the Save bar under the team tabs.
 Roster's builder owns this module, with session.py and myedits.py. docs/CONTRACT.md "rosters", "save".
 
 Edits wait in the open roster (session.RosterSession) until Save writes it. Only the player's Save changes a save;
@@ -9,7 +9,7 @@ import nhl24_core as core
 from . import myedits
 from .registry import Part
 from .session import RosterSession, title
-from .shell import friendly_date
+from .shell import age_days, friendly_date
 
 MODES = ('update', 'new')
 
@@ -25,13 +25,14 @@ class SaveCtl(Part):
         self.name = ''          # typed for a new roster
         self.listing = False    # My edits is open
 
-    # --- the rosters (Setup's card) ------------------------------------------------------------------------------------
+    # --- the rosters (Settings card) ------------------------------------------------------------------------------------
     def rosters(self):
         c = self.ctl
         with c.lock:
             build, s = c.builds.current, c.session
             rows = [{'id': x['slot'], 'name': title(x['name'], x['label']), 'place': x['label'],
-                     'saved': friendly_date(x['modified']), 'folder': x['folder'], 'problem': x['problem'],
+                     'saved': friendly_date(x['modified']), 'modified': x['modified'],
+                     'age_days': age_days(x['modified']), 'folder': x['folder'], 'problem': x['problem'],
                      'open': s is not None and s.slot == x['slot'] and s.build_id == build.id}
                     for x in (core.list_slots(build.save_dir) if build else [])]
             empty = ('No NHL 24 build was found, so there are no rosters to show.' if build is None else
@@ -172,7 +173,7 @@ class SaveCtl(Part):
         written. then() runs after a good save."""
         c = self.ctl
         if c.session is None:
-            return self._refuse('Pick a roster in Setup first.')
+            return self._refuse('Pick a roster in Settings first.')
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
         if draft is not None and hasattr(c.parts['roster'], 'apply_draft'):

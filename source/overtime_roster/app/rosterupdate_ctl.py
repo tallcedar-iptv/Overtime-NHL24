@@ -21,7 +21,7 @@ import time
 import nhl24_core as core
 from nhl24_core.centre_ice import base_tag
 
-from . import paths, settings, update_file
+from . import paths, roster_trial, settings, update_file, update_together
 from .registry import Part
 from .shell import friendly_date
 
@@ -108,6 +108,7 @@ class RosterUpdateCtl(Part):
 
     def _forget(self):
         self.plan = None                # the last comparison (preview_update's Update, and `when`, `state`)
+        self.together = None            # the prospects plan made on a copy after the roster update
         self.skip, self.take = set(), set()
         self.applied = None             # {id, count, failed, saved, before} of the update made in this roster
         self.problem = ''
@@ -178,6 +179,7 @@ class RosterUpdateCtl(Part):
         # Roster + ratings needs stats the other mode never downloaded; never fetch on a mode change.
         # Drop the old comparison so the player presses Check (the one user-triggered fetch).
         self.plan = None
+        self.together = None
         self._push()
         return None
 
@@ -325,9 +327,10 @@ class RosterUpdateCtl(Part):
             self._store_bases(all_bases)
 
     # --- looking
-    def check(self):
-        """Download today's rosters (and stats in Roster + ratings mode) and compare the open roster with them."""
-        return self._look(True)
+    def check(self, together=''):
+        """Download today's rosters (and stats in Roster + ratings mode) and compare the open roster with them. With
+        `together='all'` and the prospects update switched on, also compare prospects on a copy after the roster update."""
+        return self._look(True, together=(together == 'all'))
 
     # --- update files ----------------------------------------------------------------------------------------------------
     @staticmethod
@@ -357,6 +360,8 @@ class RosterUpdateCtl(Part):
         pp = self.ctl.parts.get('prospectupdate')
         if pp is not None:
             pages.update(getattr(pp, 'pages', {}) or {})
+        if self.together:
+            pages.update(self.together.get('pages') or {})
         return pages
 
     def _clear_file(self):
@@ -442,7 +447,7 @@ class RosterUpdateCtl(Part):
     def _only_saved_nhl(sources):
         return any(isinstance(x, dict) and x.get('key') == 'nhl' and x.get('saved') for x in (sources or ()))
 
-    def _look(self, fresh):
+    def _look(self, fresh, together=False):
         c = self.ctl
         with c.lock:
             session, folder = c.session, c.session.folder if c.session else ''
@@ -450,12 +455,14 @@ class RosterUpdateCtl(Part):
                 options = self.options()
                 bases = self._bases(session)
         if session is None:
-            return self._refuse('Pick a roster in Setup first.')
+            return self._refuse('Pick a roster in Settings first.')
         if not any(options.values()):
             return self._refuse('Switch on at least one part of the update first.')
         active = None if fresh else self.file
         self.file_missing = self._update_file_missing(options) if active else []
         pages = {}
+        pp = c.parts.get('prospectupdate')
+        want_together = bool(together and pp is not None and pp.enabled())
 
         def progress(text, done, total):
             if self._stop.is_set():
@@ -476,6 +483,26 @@ class RosterUpdateCtl(Part):
                     c.say('Comparing the roster...', 'info', DOWNLOAD)
                 with c.lock:
                     self._compare(session, options, sources)
+                    self.together = None
+                    twin = None
+                    if fresh and want_together:
+                        twin, _made = update_together.twin_after_roster(
+                            session.roster, skip=sorted(self.skip), take=sorted(self.take))
+                if twin is not None:
+                    pages2 = {}
+                    try:
+                        res = pp.plan_for(twin._world, pages2, cancel=self._stop)
+                    except (core.CoreError, ValueError) as err:
+                        # the roster plan already stands; show the prospects problem beside it
+                        with c.lock:
+                            self.together = {'plan': None, 'pages': {}, 'from_file': '',
+                                             'state': self._state(), 'problem': ' '.join(str(err).split('\n'))}
+                        return True
+                    if res.get('cancelled'):
+                        return False
+                    with c.lock:
+                        self.together = {'plan': res['plan'], 'pages': res.get('pages') or {},
+                                         'from_file': res.get('from_file') or '', 'state': self._state()}
                 return True
             except Stopped:
                 return False
@@ -488,8 +515,14 @@ class RosterUpdateCtl(Part):
                 c.say('Cancelled. Nothing was changed.')
             elif fresh:
                 n = len(self.plan['changes']) + len(self.plan['conflicts'])
-                c.say(f"{session.name}: {_count(n, 'difference')} from today's NHL." if n else
-                      f"{session.name} has today's NHL rosters already.", 'good')
+                pr = update_together.prospect_count(self.together['plan']) if self.together else 0
+                if self.together:
+                    bits = ([_count(n, 'roster change')] if n else []) + ([_count(pr, 'prospect')] if pr else [])
+                    c.say(f"{session.name}: " + (', '.join(bits) + " from today's NHL." if bits else
+                          "nothing to change today."), 'good')
+                else:
+                    c.say(f"{session.name}: {_count(n, 'difference')} from today's NHL." if n else
+                          f"{session.name} has today's NHL rosters already.", 'good')
             elif self.file:
                 n = len(self.plan['changes']) + len(self.plan['conflicts'])
                 c.say(f"{session.name}: {_count(n, 'difference')} from your file." if n else
@@ -568,6 +601,7 @@ class RosterUpdateCtl(Part):
             return self._refuse(f'Wait for this to finish first: {self.ctl.busy}')
         options[key] = bool(on)
         self._remember(options=options)
+        self.together = None
         if self.plan and any(options.values()):
             return self._look(False)
         self.plan = None
@@ -580,14 +614,17 @@ class RosterUpdateCtl(Part):
     def pick_club(self, code, on):
         keys = self._club_keys(code)
         self.skip = self.skip - keys if on else self.skip | keys
+        self.together = None
         self._push()
 
     def pick(self, key, on):
         self.skip = self.skip - {key} if on else self.skip | {key}
+        self.together = None
         self._push()
 
     def take_conflict(self, key, on):
         self.take = self.take | {key} if on else self.take - {key}
+        self.together = None
         self._push()
 
     def open_list(self, code=None):
@@ -647,35 +684,71 @@ class RosterUpdateCtl(Part):
                 + sum(x['key'] in self.take for x in self.plan['conflicts']))
 
     # --- changing the open roster
-    def apply(self):
-        """Make the ticked changes in the open roster: one step for Undo, nothing written."""
+    def apply(self, together=''):
+        """Make the ticked changes in the open roster: one step for Undo, nothing written. With `together='all'` and a
+        combined check, the roster edit is made first and the prospects edit second."""
         c = self.ctl
-        if c.session is None or not self._chosen():
+        with c.lock:
+            session = c.session
+            pp = c.parts.get('prospectupdate')
+            use_together = bool(together == 'all' and self.together and self.plan and pp is not None
+                                and pp.enabled() and self.together.get('state') == self._state())
+            roster_chosen = self._chosen()
+            p_plan = self.together['plan'] if use_together else None
+            p_chosen = update_together.prospect_count(p_plan) if p_plan else 0
+        if session is None or (not roster_chosen and not p_chosen):
             return self._refuse('There is nothing to apply. Press Check first.')
-        session, skip, take = c.session, sorted(self.skip), sorted(self.take)
+        skip, take = sorted(self.skip), sorted(self.take)
 
         def work():
+            result = {'roster': None, 'prospects': None, 'res': None}
             with c.lock:
-                made = c.edit(lambda r: r.apply_update(skip=skip, take=take), tab='patch', in_job=True)
-                if 'error' in made:
-                    raise core.CoreError(made['error'])
-                if made['changed']:
-                    self.applied = {'id': made['edit_id'], 'count': sum(made['done'].values()),
-                                    'failed': list(made['failed']), 'saved': False, 'before': None,
-                                    'had_ratings': bool(made['done'].get('ratings')), 'when': time.time()}
-                    if self.applied['had_ratings']:
-                        self._keep_bases(session, (self.plan or {}).get('ratings'), skip, prune=True,
-                                         edit=made['edit_id'])
-                self._compare(session, self.plan['options'])
+                applied_before = self.applied
+                if roster_chosen:
+                    made = c.edit(lambda r: r.apply_update(skip=skip, take=take), tab='patch', in_job=True)
+                    if 'error' in made:
+                        raise core.CoreError(made['error'])
+                    result['roster'] = made
+                    if made['changed']:
+                        self.applied = {'id': made['edit_id'], 'count': sum(made['done'].values()),
+                                        'failed': list(made['failed']), 'saved': False, 'before': None,
+                                        'had_ratings': bool(made['done'].get('ratings')), 'when': time.time()}
+                        if self.applied['had_ratings']:
+                            self._keep_bases(session, (self.plan or {}).get('ratings'), skip, prune=True,
+                                             edit=made['edit_id'])
+                if p_chosen and p_plan and pp is not None:
+                    try:
+                        pmade = c.edit(lambda r: pp.edit_plan(r, p_plan), tab='patch', in_job=True)
+                    except BaseException:
+                        self._take_back_roster(session, result['roster'], applied_before)
+                        raise
+                    if 'error' in pmade:
+                        self._take_back_roster(session, result['roster'], applied_before)
+                        raise core.CoreError(pmade['error'])
+                    result['prospects'] = pmade
+                    result['res'] = pp.last_result
+                    if pmade.get('changed'):
+                        pp.applied = {'id': pmade.get('edit_id'), 'count': p_chosen}
+                        pp.plan = None
+                        pp.plan_state = None
+                    else:
+                        pp.applied = None
+                options = self.plan['options'] if self.plan else self.options()
+                self.together = None
+                self._compare(session, options)
                 self._leave_the_rest(skip)
-            return made
+            return result
 
-        def done(made):
+        def done(result):
             self._end()
-            if not made['changed']:
+            made, pmade, res = result.get('roster'), result.get('prospects'), result.get('res')
+            roster_n = sum(made['done'].values()) if made else 0
+            p_n = (len(res.get('added') or []) + len(res.get('updated') or [])) if res else 0
+            n = roster_n + p_n
+            if not n:
                 c.say('Nothing had to be changed.')
                 return
-            n, bad = sum(made['done'].values()), len(made['failed'])
+            bad = (len(made['failed']) if made else 0) + (len((res or {}).get('failed') or []))
             c.say(f"{_count(n, 'change')} made in {session.name}. Press Save to keep them."
                   + (f" {_count(bad, 'change')} could not be made." if bad else ''), 'good')
         return self._job('apply', f'Updating {session.name}...', work, done)
@@ -687,7 +760,7 @@ class RosterUpdateCtl(Part):
         with c.lock:
             session = c.session
             if session is None:
-                return self._refuse('Pick a roster in Setup first.')
+                return self._refuse('Pick a roster in Settings first.')
             options = self.options()
             bases = self._bases(session)
         if not any(options.values()):
@@ -788,6 +861,24 @@ class RosterUpdateCtl(Part):
             raise
         return None
 
+    def _take_back_roster(self, session, made, applied_before):
+        """A prospects edit failed after the roster edit was made: undo the roster edit, so an error means nothing
+        changed and the old comparison still stands. Under ctl.lock."""
+        if not (made and made.get('changed')):
+            return
+        if session.can_undo:
+            session.undo()
+        for name in ('_undone', 'undone'):
+            undone = getattr(session.roster, name, None)
+            if isinstance(undone, list):
+                undone.clear()          # a change taken back for an error cannot be done again
+        places = getattr(session, 'places', None)
+        if isinstance(places, dict):
+            places.pop(made.get('edit_id'), None)
+        self._unsaved_bases.pop(made.get('edit_id'), None)
+        self.applied = applied_before
+        self.ctl.edited()
+
     def _waiting(self, session):
         """The update made here is in the open roster and not saved yet. Under ctl.lock."""
         return bool(self.applied) and any(e['id'] == self.applied['id'] for e in session.pending() if not e['undone'])
@@ -849,6 +940,25 @@ class RosterUpdateCtl(Part):
                 return ''
             return 'apply' if self._chosen() else '' if self.applied and not self.applied['saved'] else 'check'
 
+    def _together_view(self):
+        with self.ctl.lock:
+            tog = self.together
+            if not tog or not self.plan or tog.get('state') != self._state():
+                return None
+            plan = tog.get('plan') or {}
+            pp = self.ctl.parts.get('prospectupdate')
+            if not (pp is not None and pp.enabled()):
+                return None
+        changes = [{'key': c.get('key'), 'action': c.get('action'), 'name': c.get('name', ''),
+                    'position': c.get('position', ''), 'team': c.get('team', ''), 'text': c.get('text', ''),
+                    'reason': c.get('reason', '')}
+                   for c in plan.get('changes') or [] if c.get('action') in ('add', 'update')]
+        return {'chosen': update_together.prospect_count(plan), 'counts': plan.get('counts') or {},
+                'changes': changes, 'skipped': plan.get('skipped') or [],
+                'classes': plan.get('classes') or [], 'from_file': tog.get('from_file') or '',
+                'live': bool(plan.get('live')), 'problem': tog.get('problem') or '',
+                'warnings': [x for x in (plan.get('live_problem'), *(plan.get('live_notes') or ())) if x]}
+
     def view(self):
         c = self.ctl
         with c.lock:
@@ -875,7 +985,10 @@ class RosterUpdateCtl(Part):
             if s is None:
                 return out
             waiting = self._waiting(s)
+            together = self._together_view()
             return {**out, 'state': self._words(s, waiting), 'plan': self._plan_view(), 'chosen': self._chosen(),
+                    'together': together,
+                    'chosen_all': self._chosen() + (together['chosen'] if together else 0),
                     'waiting': waiting, 'done': self._done(waiting), 'can_undo': self._can_undo(), 'unsaved': len(s.pending()), 'now': self._now(s, waiting),
                     'failed': self.applied['failed'][:20] if self.applied else []}
 
@@ -884,6 +997,9 @@ class RosterUpdateCtl(Part):
         an edit, an undo, another mode or another roster opens the button again. Under ctl.lock."""
         p = self.plan
         if self.running or self.problem or not p or p['changes'] or self._chosen() or p['state'] != self._state():
+            return ''
+        if self.together and self.together.get('state') == self._state() \
+                and update_together.prospect_count(self.together.get('plan')):
             return ''
         if waiting:
             return 'Press Save to keep the update.'
@@ -909,12 +1025,12 @@ class RosterUpdateCtl(Part):
         p = self.plan
         if not p:
             if self.mode() == 'ratings':
-                return {'tone': '', 'text': f"Press Check to compare {s.name} with today's NHL rosters and ratings. "
-                                            'Looking changes nothing.'}
-            return {'tone': '', 'text': f"Press Check to compare {s.name} with today's NHL. Looking changes nothing."}
+                return {'tone': '', 'text': "Press Update to compare with today's NHL and ratings. "
+                                            'Nothing changes until you Apply.'}
+            return {'tone': '', 'text': "Press Update to compare with today's NHL. Nothing changes until you Apply."}
         n = len(p['changes']) + len(p['conflicts'])
         if not n and p['state'] != self._state():      # an edit since: the comparison says nothing about it
-            return {'tone': '', 'text': f'{s.name} was changed after the last comparison. Press Check again.'}
+            return {'tone': '', 'text': 'The roster was changed after the last comparison. Press Update again.'}
         if not n:
             return {'tone': 'good', 'text': f'{s.name} is up to date: already applied, no need to run it again.'}
         return {'tone': 'caution', 'text': f"{s.name}: {_count(n, 'difference')} from today's NHL. Apply makes the ticked ones."}

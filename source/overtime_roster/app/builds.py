@@ -6,13 +6,13 @@ The kinds, told apart by their files (all are shadPS4-based and call their progr
     hajdeo        has none
     hajdeo-vram   the Tallcedar-native build: HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + this
                   project's memory fix, built into ..\\emulator\\dist. It has the DLSS bridge too, so a marker
-                  file (tallcedar-native.txt) tells it from hilals' build. It comes without a game: Setup points
+                  file (tallcedar-native.txt) tells it from hilals' build. It comes without a game: Settings points
                   it at another build's (game_path.txt)
 
 Where they are looked for, first hit wins for each kind:
     1. OT24_HILALS_ROOT / OT24_HAJDEO_ROOT / OT24_VRAM_ROOT. When any is set, only these are used: tests and development
        never reach a real install.
-    2. the folder picked in Setup (settings.json: builds.<id>.root)
+    2. the folder picked in Settings (settings.json: builds.<id>.root)
     3. this app's own folder only: the subfolders beside OvertimeNHL24.exe (or beside `source` when run from
        source), the newest version of each kind; and `emulator\\dist` in that same folder for hajdeo-vram. The builds
        live inside this folder, so the app is self-contained and looks at no other folder on the PC by itself.

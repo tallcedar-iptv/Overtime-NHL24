@@ -1,4 +1,4 @@
-"""The Patch tab and its Game builds card: the two builds' newer releases from GitHub (ghrelease.py), put into an install and
+"""The Patch tab and its Game builds card: hilals' and HajDEO's newer releases from GitHub (ghrelease.py), put into an install and
 taken out again. The tab's main card, Roster update, is rosterupdate_ctl.py's. docs/CONTRACT.md.
 
 An update replaces the program files beside nhl24.exe and nothing else: never game\\, saves, settings, controls, textures or

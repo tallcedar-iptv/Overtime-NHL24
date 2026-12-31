@@ -4,8 +4,9 @@
 import { html, cls, useEffect, useRef } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
-import { Button, Segmented, Why } from '../ui.js';
+import { Button, Dropdown, Segmented, StepRow, Why } from '../ui.js';
 import { Code } from '../rail.js';
+import { useRegisterMore, useRegisterBar } from '../pagemore.js';
 
 export const tip = 'Click a place in a line, then the player for it. Apply when the lines are right.';
 
@@ -33,20 +34,22 @@ export function onKey(e) {
 
 export const enter = (s) => (s.can_apply && !s.busy ? { label: 'Apply', run: () => call('lines_apply') } : null);
 
-function Who({ p }) {
+function Who({ p, compact }) {
   if (!p) return html`<span class="ln-who ln-none"><b>Empty</b></span>`;
-  return html`<span class="ln-who"><b>${p.name}</b>
-    <span class="faint">${p.position} · ${p.position === 'G' ? 'catches' : 'shoots'} ${p.hand} · ${p.overall ?? 'no rating'}</span></span>`;
+  const detail = compact
+    ? `${p.position}, ${p.overall ?? 'no rating'}`
+    : `${p.position} · ${p.position === 'G' ? 'catches' : 'shoots'} ${p.hand} · ${p.overall ?? 'no rating'}`;
+  return html`<span class="ln-who"><b>${p.name}</b><span class="faint">${detail}</span></span>`;
 }
 
 function Units({ s }) {
-  return html`<div class="ln-units scroll">${s.units.map((u) => html`<div key=${u.title} class=${`ln-unit n${u.slots.length}`}>
-      <div class="ln-unit-title subhead">${u.title}</div>
+  return html`<div class="ln-units">${s.units.map((u) => html`<div key=${u.title} class=${`ln-unit n${u.slots.length}`}>
+      <div class="ln-unit-title">${u.title}</div>
       <div class="ln-slots">${u.slots.map((sl) => html`<button type="button" key=${sl.place} data-place=${sl.place}
           class=${cls('ln-slot', sl.picked && 'on', sl.changed && 'changed', !sl.player && 'hole')} aria-pressed=${sl.picked}
-          title=${`${sl.words[0].toUpperCase()}${sl.words.slice(1)}${sl.changed ? ' (changed)' : ''}`}
+          title=${`${sl.words[0].toUpperCase()}${sl.words.slice(1)}${sl.changed ? ' (changed)' : ''}${sl.player ? ` · ${sl.player.name} · ${sl.player.position} · ${sl.player.position === 'G' ? 'catches' : 'shoots'} ${sl.player.hand} · ${sl.player.overall ?? 'no rating'}` : ''}`}
           onClick=${(e) => { byKey = e.detail === 0; call('lines_slot', sl.place); }}>
-          <span class="k caps">${sl.label}</span><${Who} p=${sl.player}/></button>`)}</div>
+          <span class="k caps">${sl.label}</span><${Who} p=${sl.player} compact/></button>`)}</div>
     </div>`)}</div>`;
 }
 
@@ -64,11 +67,10 @@ function Side({ s }) {
   const head = place ? `Who plays ${s.picked_words}?` : 'Players';
   return html`<div class="ln-side">
     <div class=${cls('ln-side-head', place && 'picked')}>
-      <span class="ln-side-title caps" title=${head}>${head}</span>
-      ${!place && html`<span class="faint ln-count">${s.dressed} dressed</span>`}
+      <span class="ln-side-title" title=${head}>${head}</span>
+      ${!place && html`<span class="ln-count">${s.dressed} dressed</span>`}
     </div>
-    ${!place && html`<p class="small-note faint ln-hint">Click a place first, then the player for it.</p>`}
-    <div class="list scroll ln-list" ref=${list}>${s.players.map((p) => html`<button type="button" key=${p.id}
+    <div class="list scroll ln-list" data-pad-list="players" ref=${list}>${s.players.map((p) => html`<button type="button" key=${p.id}
         class=${cls('ln-row', !p.dressed && 'scratch', place && !p.fits && 'off', p.here && 'here')}
         disabled=${!place || !p.fits} title=${p.why || p.all || 'Scratched'} onClick=${() => put(p.id)}>
         <${Who} p=${p}/>
@@ -82,62 +84,94 @@ function Side({ s }) {
 const LETTER_OPTIONS = [{ value: 'C', label: 'C' }, { value: 'A', label: 'A' }, { value: '', label: 'None' }];
 
 function Letters({ s }) {
-  return html`<div class="list scroll ln-letters">${s.players.map((p) => html`<div key=${p.id}
-      class=${cls('ln-row', 'ln-letter-row', !p.dressed && 'scratch', p.letter_changed && 'changed')}>
-      <${Who} p=${p}/>
-      <span class="faint ln-where">${p.letter_changed ? 'Changed' : p.dressed ? '' : 'Scratched'}</span>
-      <${Segmented} options=${LETTER_OPTIONS} value=${p.letter} onChange=${(v) => call('lines_letter', p.id, v)}/>
-    </div>`)}</div>`;
+  return html`<div class="ln-letters">
+    <div class="ln-side-head"><span class="ln-side-title">Letters</span></div>
+    <div class="list scroll ln-letter-list" data-pad-list="letters">${s.players.map((p) => html`<div key=${p.id}
+        class=${cls('ln-row', 'ln-letter-row', !p.dressed && 'scratch', p.letter_changed && 'changed')}>
+        <${Who} p=${p}/>
+        <span class="faint ln-where">${p.letter_changed ? 'Changed' : p.dressed ? '' : 'Scratched'}</span>
+        <${Segmented} options=${LETTER_OPTIONS} value=${p.letter} onChange=${(v) => call('lines_letter', p.id, v)}/>
+      </div>`)}</div>
+  </div>`;
 }
 
-// what is wrong with the lines in the roster, and the repair
+// what is wrong with the lines in the roster; the repair and deal actions sit in Tools
 function Broken({ s, full }) {
   const b = s.broken;
-  return html`<div class=${cls('ln-broken note caution', full && 'full')}>
+  return html`<div class=${cls('ln-broken note caution', full && 'full')} role="status">
+    <span class="ln-warn-mark" aria-hidden="true">!</span>
     <div class="ln-broken-text">
-      ${full && html`<div class="subhead">These lines are mixed up</div>`}
+      ${full && html`<div class="ln-broken-head">These lines are mixed up</div>`}
       ${b.problems.map((t) => html`<div key=${t}>${t}</div>`)}
-      ${b.can_repair ? html`<div class="faint">Repair would do this and leave the rest alone:</div>
-          <ul>${b.steps.map((t) => html`<li key=${t}>${t}</li>`)}${b.more > 0 && html`<li>and ${b.more} more</li>`}</ul>`
+      ${b.can_repair ? html`<ul>${b.steps.map((t) => html`<li key=${t}>${t}</li>`)}${b.more > 0 && html`<li>and ${b.more} more</li>`}</ul>`
         : html`<div class="faint">${b.reason}${b.can_deal && ' Deal all lines again works too.'}</div>`}
     </div>
-    ${b.can_repair ? html`<${Button} kind="caution" small=${!full} disabled=${s.busy} onClick=${() => call('lines_repair')}
-        title="One edit: Undo takes it back">Repair lines<//>`
-      : full && b.can_deal && html`<${Button} disabled=${s.busy} onClick=${() => call('lines_deal')}>Deal all lines again<//>`}
   </div>`;
 }
 
 export default function Lines() {
   const s = useSlice('lines');
+  const rail = useSlice('rail');
   picked = s && s.picked;
+  const more = [];
+  if (s && s.broken && s.broken.can_repair) {
+    more.push({ id: 'repair', label: 'Repair lines', title: 'One edit: Undo takes it back',
+      disabled: !!s.busy, run: () => call('lines_repair') });
+  } else if (s && s.broken && !s.shown && s.broken.can_deal) {
+    more.push({ id: 'deal-broken', label: 'Deal all lines again', disabled: !!s.busy, run: () => call('lines_deal') });
+  }
+  if (s && s.can_fill) {
+    more.push({ id: 'fill', label: 'Fill from Daily Faceoff',
+      title: "Looks up this team's announced lines at dailyfaceoff.com and asks before it changes anything",
+      disabled: !!s.busy, run: () => call('lines_fill') });
+  }
+  if (s && s.shown && s.deal) {
+    more.push({ id: 'deal', label: s.deal,
+      title: s.page === 'even' ? "Deal every place of this team again by the players' ratings"
+        : "Deal the places of this page again by the players' ratings",
+      disabled: !!s.busy, run: () => call('lines_deal') });
+  }
+  if (s && s.can_undo) {
+    more.push({ id: 'undo', label: 'Take back my lines', title: 'Drop your changes and put back the lines the roster had',
+      disabled: !!s.busy, run: () => call('lines_undo') });
+  }
+  const trows = rail && rail.rows ? rail.rows : [];
+  const leagues = rail && rail.leagues ? rail.leagues : [];
+  const teamHeader = leagues.length > 1 ? html`<${StepRow} label="League" value=${rail.league} options=${leagues}
+    disabled=${!rail || !rail.loaded} onChange=${(v) => call('rail_league', v)}/>` : null;
+  const teamMain = html`<${Dropdown} which="main" glyph="L2" value=${rail && rail.team != null ? rail.team : null}
+    options=${trows.map((r) => ({ value: r.id, label: r.name }))} header=${teamHeader} big
+    disabled=${!rail || !rail.loaded || trows.length === 0} title="Team" onChange=${(v) => call('rail_team', v)}/>`;
+  const pages = s && s.pages ? s.pages : [];
+  const linesSecond = html`<${Dropdown} which="second" glyph="R2" label="Lines" value=${s && s.pages ? s.page : null}
+    options=${pages} disabled=${!s || !!s.busy || !s.shown || !pages.length} title="Lines"
+    onChange=${(v) => call('lines_page', v)}/>`;
+  useRegisterBar('lines', { main: teamMain, second: linesSecond });
+  useRegisterMore('lines', more);
   if (!s) return null;
-  if (s.why) return html`<${Why} className="ln-why" mark=${s.team && html`<${Code} team=${s.team}/>`} text=${s.why}/>`;
-  return html`<section class="card grow ln-tab">
-    <header class="card-head ln-head">
-      <${Code} team=${s.team} small/>
-      ${s.shown ? html`<${Segmented} className="ln-pages" options=${s.pages} value=${s.page} onChange=${(v) => call('lines_page', v)}/>`
-        : html`<span class="title">${s.title}</span>`}
+  if (s.why) {
+    return html`<div class="ln-wrap" data-pad-group="lines"><${Why} className="ln-why" mark=${s.team && html`<${Code} team=${s.team}/>`} text=${s.why}/></div>`;
+  }
+  const apply = html`<${Button} kind="primary" disabled=${!s.can_apply || s.busy} onClick=${() => call('lines_apply')}>Apply<//>`;
+  return html`<section class="ln-tab" data-pad-group="lines">
+    <div class="ln-top">
+      <span class="ln-titleline"><${Code} team=${s.team} small/><span class="title">${s.title}</span></span>
       ${s.touched && html`<span class="aside"><span class="pill">Not applied</span></span>`}
-    </header>
-    <div class="card-body fill ln-body">
-      ${s.shown && html`<p class="small-note ln-note">${s.note}</p>`}
-      ${s.broken && html`<${Broken} s=${s} full=${!s.shown}/>`}
-      ${s.shown && (s.page === 'letters' ? html`<div class="ln-main letters"><${Letters} s=${s}/></div>`
-        : html`<div class="ln-main"><${Units} s=${s}/><${Side} s=${s}/></div>`)}
     </div>
-    <div class="card-foot ln-foot">
-      <${Button} kind="primary" disabled=${!s.can_apply || s.busy} onClick=${() => call('lines_apply')}>Apply<//>
-      <${Button} disabled=${!s.can_undo || s.busy} onClick=${() => call('lines_undo')}
-        title="Drop your changes and put back the lines the roster had">Take back my lines<//>
-      <span class="small-note faint ln-foot-note">${s.mine && !s.touched ? 'This team plays your lines. Save the roster to keep them.'
-        : 'Changes wait here until you press Apply.'}</span>
-      <span class="ln-more">
-        ${s.can_fill && html`<${Button} disabled=${s.busy} onClick=${() => call('lines_fill')}
-          title="Looks up this team's announced lines at dailyfaceoff.com and asks before it changes anything">Fill from Daily Faceoff<//>`}
-        ${s.shown && s.deal && html`<${Button} disabled=${s.busy} onClick=${() => call('lines_deal')}
-          title=${s.page === 'even' ? "Deal every place of this team again by the players' ratings"
-            : "Deal the places of this page again by the players' ratings"}>${s.deal}<//>`}
-      </span>
-    </div>
+    ${s.shown && html`<p class="small-note ln-note">${s.note}</p>`}
+    ${s.broken && html`<${Broken} s=${s} full=${!s.shown}/>`}
+    ${s.shown ? (s.page === 'letters'
+      ? html`<div class="ln-main letters"><div class="ln-left">
+          <div class="ln-left-scroll letters scroll" data-pad-list="letters"><${Letters} s=${s}/></div>
+          <div class="ln-foot">${apply}</div>
+        </div></div>`
+      : html`<div class="ln-main">
+          <div class="ln-left">
+            <div class="ln-left-scroll scroll" data-pad-list="lines"><${Units} s=${s}/></div>
+            <div class="ln-foot">${apply}</div>
+          </div>
+          <${Side} s=${s}/>
+        </div>`)
+      : html`<div class="ln-foot ln-foot-only">${apply}</div>`}
   </section>`;
 }

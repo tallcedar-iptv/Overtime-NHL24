@@ -1,14 +1,13 @@
-"""A build's settings (user\\config.json): the choices on Setup's Boost performance card and the Game settings window.
-Setup's builder owns this module.
+"""A build's settings (user\\config.json): the choices in the Picture and Performance groups of Settings and the Game settings window.
+The Settings builder owns this module.
 
 Both views read the file as it is and write only what the player changed; every other key stays, in its place and with its
 type. What a choice writes is what the build's own launcher writes for it (launcher/Launcher.cs, SaveConfig); docs/SETUP.md
 has the table. The defaults are the ones the builds ship (release/user/config.json), else the launcher's.
 
 The builds do not have the same options, judged from each one's source: NEEDS names what only some have. A field whose
-`need` the build lacks is neither shown nor accepted. Frame generation is shown when the build's own
-nhl24.exe says 1.1.6 or newer, the card is an RTX 40 or 50 and NVIDIA's files are beside nhl24.exe; while it is on in
-the file it stays shown so it can always be turned off. Its note says how much the card must have to spare.
+`need` the build lacks is neither shown nor accepted. Frame generation cannot be switched on here: its row shows
+only while the file has it on, so that it can be switched off.
 
 NHL 24 is drawn at 1920x1080 (GPU.internal_screen_*) unless app/render.py asks the emulator for another size; the window or
 screen size is what it is scaled to.
@@ -151,6 +150,12 @@ def set_upscaler(cfg, value):
         put(cfg, 'GPU', 'dlss_enabled', value == 'dlss')
 
 
+def frame_gen_times(cfg):
+    """2, 3 or 4: how many frames are shown for each real one (GPU.frame_gen_frames is 1 to 3 made ones, 1 when not set, as in the
+    emulator). The graphics driver may allow less."""
+    return 1 + min(3, max(1, _number(get(cfg, 'GPU', 'frame_gen_frames', 1), 1)))
+
+
 def get_frame_gen(cfg):
     """Frame generation is switched on in the build's settings (GPU.frame_gen == "dlss")."""
     return get(cfg, 'GPU', 'frame_gen', 'off') == 'dlss'
@@ -231,7 +236,7 @@ FIELDS = (
     _f('General', 'System', 'General.show_splash', 'Splash screen at start', 'check', False,
        "Shows the game's splash picture while NHL 24 starts."),
     _f('General', 'System', 'General.show_fps_counter', "The emulator's own FPS counter", 'check', False,
-       "Starts the game with the emulator's FPS counter on (F10 in the game). Overtime's F9 overlay shows more: it is on Setup."),
+       "Starts the game with the emulator's FPS counter on (F10 in the game). Overtime's F9 overlay shows more: it is in Settings."),
     _f('General', 'Volume', 'General.volume_slider', 'Volume', 'slider', 100,
        "The game's volume. 100 % is the game's own level.", min=0, max=500, unit='%'),
     _f('General', 'Audio', 'Audio.audio_backend', 'Audio engine', 'select', 0,
@@ -256,18 +261,18 @@ FIELDS = (
        'alone. F11 switches in the game.', get_mode, set_mode,
        options=_opts(('window', 'Window'), ('borderless', 'Fullscreen (Borderless)'), ('exclusive', 'Fullscreen')),
        warn={'exclusive': 'Fullscreen can hide the F9 overlay. Borderless looks the same and keeps it.'}),
-    _f('Graphics', 'Video', 'GPU.window_width', 'Window width', 'number', 1280, WINDOW_HELP, min=WIDTHS[0], max=WIDTHS[1]),
-    _f('Graphics', 'Video', 'GPU.window_height', 'Window height', 'number', 720, WINDOW_HELP, min=HEIGHTS[0], max=HEIGHTS[1]),
+    _f('Graphics', 'Video', 'size', 'Window size', 'size', '1280x720', WINDOW_HELP, get_size, set_size),
     _f('Graphics', 'Video', 'GPU.present_mode', 'Present mode', 'select', 'Mailbox',
-       'How frames reach the screen. Mailbox: no tearing, little delay. FIFO: strict V-Sync, as the V-Sync switch on Setup sets '
+       'How frames reach the screen. Mailbox: no tearing, little delay. FIFO: strict V-Sync, as the V-Sync switch in Settings sets '
        'it. Immediate: the least delay, can tear.',
        options=_opts(('Mailbox', 'Mailbox'), ('Fifo', 'FIFO (V-Sync)'), ('Immediate', 'Immediate (can tear)'))),
     _f('Graphics', 'Video', 'GPU.vblank_frequency', 'Frame rate limit', 'number', 60,
-       'The most frames a second, 30 to 240. Above 60 needs a fast processor; with uneven frames try 60 or 90.',
-       min=RATES[0], max=RATES[1], need='fps'),
+       'The most frames a second. NHL 24 is made for 60: a higher limit needs a fast processor and gives rougher dips.',
+       min=RATES[0], max=RATES[1], need='fps', presets=FRAME_RATES),
     _f('Graphics', 'Video', 'GPU.ignore_flip_rate', 'Menus and cutscenes at full speed', 'check', True,
-       'On (the default): menus and cutscenes run at the full frame rate. Off: at the 30 FPS the game asks for, as on the '
-       'console, which is less work for the graphics card in cutscenes.'),
+       'On (the default): menus and cutscenes run up to the frame rate limit. Off: at every second tick of it, as the game '
+       'asks (30 FPS at a limit of 60, 45 at 90, 60 at 120), and a frame that is a little late is shown as soon as it is '
+       'ready, in play too. Not yet seen in the game.'),
     _f('Graphics', 'Video', 'GPU.hdr_allowed', 'HDR', 'check', False, 'HDR output, on an HDR monitor with HDR on in Windows.'),
     _f('Graphics', 'Upscaling', 'upscaler', 'Upscaler', 'select', 'fsr',
        'What scales the game\'s picture up to your window or screen. FSR runs on any card.', get_upscaler, set_upscaler,
@@ -352,8 +357,11 @@ FIELDS = (
         ('Vulkan.vkvalidation_gpu_enabled', 'GPU-assisted checks', False))],
 )
 BY_ID = {f['id']: f for f in FIELDS}
-CARD = {                        # the card's own controls: both sides of the size at once, V-Sync as a switch
-    'size': {'id': 'size', 'kind': 'size', 'label': 'Output size', 'need': '', 'write': set_size},
+CARD = {                        # what can be saved but is no row of the Game settings window
+    'GPU.window_width': _f('', '', 'GPU.window_width', 'Window width', 'number', 1280, '', min=WIDTHS[0], max=WIDTHS[1]),
+    'GPU.window_height': _f('', '', 'GPU.window_height', 'Window height', 'number', 720, '', min=HEIGHTS[0], max=HEIGHTS[1]),
+    # no row of its own: the app writes it together with GPU.ignore_flip_rate (setup_ctl._with_late_frames)
+    'GPU.flip_when_ready': _f('', '', 'GPU.flip_when_ready', 'Show late frames at once', 'check', False, ''),
     'vsync': {'id': 'vsync', 'kind': 'check', 'label': 'V-Sync', 'need': '',
               'write': lambda cfg, on: put(cfg, 'GPU', 'present_mode', 'Fifo' if on else 'Mailbox')},
     'frame_gen': {'id': 'frame_gen', 'kind': 'check', 'label': 'Frame generation', 'need': 'framegen',
@@ -409,7 +417,9 @@ def coerce(f, v):
 def change(build, cfg, changes):
     """A copy of `cfg` with {field id: value} set, as the build's launcher would write it."""
     out = copy.deepcopy(cfg)
-    todo = [(CARD['frame_gen'] if i == 'frame_gen' and v is False and get_frame_gen(cfg) else field(build, i), v)
+    if (changes or {}).get('frame_gen', False) is not False:
+        raise SettingsError('Frame generation cannot be switched on here any more.')
+    todo = [(CARD['frame_gen'] if i == 'frame_gen' and get_frame_gen(cfg) else field(build, i), v)
             for i, v in (changes or {}).items()]
     order = {i: n for n, i in enumerate((*CARD, *BY_ID))}
     for f, v in sorted(todo, key=lambda x: order[x[0]['id']]):
@@ -485,17 +495,28 @@ def _choices(f, value):
 
 
 # --- the views -------------------------------------------------------------------------------------------------------
-def view(build):
-    """The Game settings window: {tabs, fields, path, blocked, rev, build}."""
+def _presets(f, value, screen):
+    """The list for the window size or a number with `presets`. What the file has is always in it."""
+    if f['kind'] == 'size':
+        return [{'value': o['value'], 'label': o['value'].replace('x', ' x ') + (
+            ' (set by hand)' if o['title'] == 'Set by hand' else f" ({o['label']})")} for o in _sizes(value, 'borderless', screen)]
+    return _opts(*((n, f'{n:g} FPS' + ('' if n in f['presets'] else ' (set by hand)')) for n in sorted({*f['presets'], value})))
+
+
+def view(build, screen=None):
+    """The Game settings window: {tabs, fields, path, blocked, rev, build}. `screen`: pcinfo.screen(), for its own size."""
     data, rev = configfile.load(build.config)
     cfg, out = parse(build, data), []
     for f in fields(build):
         value = f['read'](cfg)
-        one = {k: v for k, v in f.items() if k not in ('read', 'write', 'need', 'device', 'none')}
+        one = {k: v for k, v in f.items() if k not in ('read', 'write', 'need', 'device', 'none', 'presets')}
         one['value'] = value
         if f['kind'] in ('device', 'gpu'):
             one['options'], more = _choices(f, value)
             one['help'] = f['help'] + more
+        elif f['kind'] == 'size' or f.get('presets'):
+            one.update(kind='select', value=_number(value, f['default']) if f.get('presets') else value)
+            one['options'] = _presets(f, one['value'], screen)
         elif f['kind'] == 'select' and not any(o['value'] == value for o in f['options']):
             one['options'] = f['options'] + [{'value': value, 'label': f'{value} (set by hand)', 'disabled': True}]
         out.append(one)
@@ -537,7 +558,7 @@ def _size_note(size, mode, screen):
 
 
 def card(build, screen=None, gpu=None):
-    """The Boost performance card: what the build has, as it is set now. {rev, error} when the file cannot be read."""
+    """The Picture and Performance groups: what the build has, as it is set now. {rev, error} when the file cannot be read."""
     has = needs(build)
     try:
         data, rev = configfile.load(build.config)
@@ -550,25 +571,29 @@ def card(build, screen=None, gpu=None):
     on_frame_gen = get_frame_gen(cfg)
     out = {'rev': rev, 'error': '', 'size': size, 'sizes': _sizes(size, mode, screen), 'size_note': note, 'size_tone': tone,
            'mode': mode, 'modes': _opts(*MODES), 'vsync': present == 'Fifo', 'present': present, 'upscaler': up, 'sharp': None}
-    if gpu is None and ('dlss' in has or 'framegen' in has or on_frame_gen):
+    if gpu is None and 'dlss' in has:
         gpu = gpuinfo.info()
     ups = _opts(*(u for u in UPSCALERS if u[0] != 'dlss' or 'dlss' in has))
+    dlss_ok = False
     if 'dlss' in has:
         here = os.path.isfile(os.path.join(build.root, builds.DLSS_FILE))
         why = ('DLSS needs an NVIDIA RTX card' if not gpu['dlss'] else '' if here
                else f'{builds.DLSS_FILE} is missing beside nhl24.exe')
         ups[-1].update(disabled=bool(why), title=why or f"NVIDIA DLSS on your {gpu['name']}")
         out['dlss_why'] = why if up == 'dlss' else ''
+        dlss_ok = not why
     out['upscalers'] = ups
-    if on_frame_gen or ('framegen' in has and gpuinfo.can_frame_gen(gpu)):
+    if on_frame_gen:
         missing = [n for n in FRAME_GEN_FILES if not os.path.isfile(os.path.join(build.root, n))]
         why = f"Missing beside nhl24.exe: {', '.join(missing)}" if missing else ''
-        note = ('It works the graphics card much harder: an RTX 5050 laptop with 8 GB went to 99%. Use it with 12 GB or more of '
-                "graphics memory, and leave it off if the game already runs well. NVIDIA's six files do not come with Overtime.")
+        times = frame_gen_times(cfg)
+        made = {2: 'one generated frame', 3: 'two generated frames', 4: 'three generated frames'}[times]
+        note = f'{times}x: {made} for each real one' + ('. ' if times == 2 else ', if your graphics card allows it. ')
+        note += ('It works the graphics card much harder and is no longer offered: once off, it cannot be switched on again '
+                 'here. V-Sync comes back as it was.')
         if why:
             note += f' {why}.'
-        if on_frame_gen:
-            note += ' V-Sync goes off; it comes back as it was when you turn this off.'
+        out['frame_gen_times'] = times
         out['frame_gen'], out['frame_gen_why'], out['frame_gen_note'] = on_frame_gen, why, note
     if up == 'fsr_sharp':       # the file's number is how much the sharpening holds back, so the slider turns it round
         soft = _number(get(cfg, 'GPU', 'rcas_attenuation', 250), 250)
@@ -581,6 +606,16 @@ def card(build, screen=None, gpu=None):
         fps = _number(get(cfg, 'GPU', 'vblank_frequency', 60), 60)
         out['fps'] = fps
         out['rates'] = _opts(*((n, f'{n} FPS') for n in sorted({*FRAME_RATES, fps})))
+        out['fps_note'] = 'NHL 24 is made for 60: a higher limit gives rougher dips.' if fps > 60 else ''
+    # the game asks for every second frame in cutscenes and menus, which is 30 only with a limit of 60
+    limit = _number(get(cfg, 'GPU', 'vblank_frequency', 60), 60) if 'fps' in has else 60
+    half = f'{limit / 2:g}'
+    out['cutscenes'] = bool(get(cfg, 'GPU', 'ignore_flip_rate', True))
+    out['cutscene_choices'] = _opts((True, 'Full speed'),
+                                    (False, 'Steady 30, as on the console' if limit == 60 else f'Half the limit ({half})'))
+    out['cutscene_note'] = (('Play itself stays at 60.' if limit == 60
+                             else f'At your limit of {limit}, the slower choice runs these scenes at {half}, not 30.')
+                            + ' The slower choice also shows a late frame as soon as it is ready. Not yet seen in the game.')
     if 'stretch' in has:
         out['stretch'] = bool(get(cfg, 'GPU', 'stretch_to_fill', False))
     if 'pro' in has:
@@ -590,4 +625,29 @@ def card(build, screen=None, gpu=None):
         out['lod'] = lod
         out['lods'] = _opts(*LODS) + ([] if any(v == lod for v, _l in LODS) else _opts((lod, f'{lod:g}')))
         out['aniso'] = get_aniso(cfg)
+    out['recommended'] = _recommended(out, screen, has, dlss_ok)
     return out
+
+
+def _recommended(out, screen, has, dlss_ok):
+    """The best value for this PC for each setting that has one: the screen and borderless, DLSS when usable else FSR,
+    DLAA at 1080p and Quality above, 60 FPS, Standard textures with 16x filtering, no stretch or Pro mode. Frame
+    generation and cutscene speed have no best value."""
+    size = f"{screen['w']}x{screen['h']}" if screen else '1920x1080'
+    w, h = (int(n) for n in size.split('x'))
+    rec = {'size': size, 'mode': 'borderless'}
+    if 'upscalers' in out:
+        rec['upscaler'] = 'dlss' if dlss_ok else 'fsr'
+    if 'dlss' in has and dlss_ok:
+        rec['quality'] = 0 if (w <= 1920 and h <= 1080) else 1
+    if 'fps' in out:
+        rec['fps'] = 60
+    if 'lod' in out:
+        rec['lod'] = 0.0
+    if 'aniso' in out:
+        rec['aniso'] = True
+    if 'stretch' in out:
+        rec['stretch'] = False
+    if 'pro' in out:
+        rec['pro'] = False
+    return rec

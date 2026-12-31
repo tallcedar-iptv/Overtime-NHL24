@@ -62,6 +62,16 @@ def _hash_part(path, size, cancelled, digest=None):
     return digest
 
 
+def _digest_of(path, size, cancelled, verified):
+    """The SHA-256 of the installed file, ready to be continued: the one the install has just read back, while the file is
+    as it was then (same size and time), else read now."""
+    st = os.stat(path)
+    seen = verified.get(os.path.normcase(os.path.abspath(path)))
+    if seen and seen[:2] == (st.st_size, st.st_mtime_ns) and st.st_size == size:
+        return seen[2].copy()
+    return _hash_part(path, size, cancelled)
+
+
 def _patch_manifest(raw, man, ref):
     """Puts one entry's original description back into a bundle manifest; no table moves."""
     n, kind, sha, a, b, meta = ref[2] - 1, ref[4], bytes.fromhex(ref[7]), ref[8], ref[9], ref[10]
@@ -561,7 +571,7 @@ def _commit(plan, save, say, cancelled):
     for i, (cas, parts) in enumerate(plan.adds.items()):
         rec = plan.recs[cas]
         say(f'Preparing {os.path.basename(cas)}', i / len(plan.adds), f'{i + 1} of {len(plan.adds)} files')
-        digest = _hash_part(g4._rel_abs(root, rec['path']), rec['mod_size'], cancelled)
+        digest = _digest_of(g4._rel_abs(root, rec['path']), rec['mod_size'], cancelled, getattr(save, 'verified', {}))
         if digest.hexdigest() != rec['mod_sha256']:
             raise ModsError(MSG_CHANGED)
         for part in parts:

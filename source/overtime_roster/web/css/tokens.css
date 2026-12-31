@@ -1,85 +1,128 @@
-/* NHL 19's look: the game's own colours (re/extract/boot/nhl/ui/default.constants, names in the comments) on Legacy's
-   layout. Square corners. Heads, labels and tabs: caps, bold, upright, normal width (.caps in app.css); all text is
-   Titillium Web (bundled, OFL: fonts/OFL.txt). Until 2026-10-29 the heads were Bahnschrift condensed and slanted like
-   NHL 19's; the owner found that hard to read, so --head-style and --head-stretch are the one place to change it. */
-@font-face { font-family: 'Titillium Web'; font-weight: 400; font-display: block;
-  src: url(../fonts/titillium-web-400-latin.woff2) format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: 'Titillium Web'; font-weight: 400; font-display: block;
-  src: url(../fonts/titillium-web-400-latin-ext.woff2) format('woff2');
-  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: 'Titillium Web'; font-weight: 600; font-display: block;
-  src: url(../fonts/titillium-web-600-latin.woff2) format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: 'Titillium Web'; font-weight: 600; font-display: block;
-  src: url(../fonts/titillium-web-600-latin-ext.woff2) format('woff2');
-  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: 'Titillium Web'; font-weight: 700; font-display: block;
-  src: url(../fonts/titillium-web-700-latin.woff2) format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: 'Titillium Web'; font-weight: 700; font-display: block;
-  src: url(../fonts/titillium-web-700-latin-ext.woff2) format('woff2');
-  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+/* The 0.2.0 second look: Barlow Condensed for text, Archivo wide for tabs and the wordmark (both bundled, SIL OFL:
+   fonts/archivo-LICENSE.txt and fonts/barlow-condensed-LICENSE.txt). The three theme grounds and their head/deep
+   colours live on body[data-c]; the teal highlight, white text and all other colours stay the same in every theme. */
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-style: normal; font-display: block;
+  src: url(../fonts/barlow-condensed-latin-600-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-style: normal; font-display: block;
+  src: url(../fonts/barlow-condensed-latin-ext-600-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-style: normal; font-display: block;
+  src: url(../fonts/barlow-condensed-latin-700-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-style: normal; font-display: block;
+  src: url(../fonts/barlow-condensed-latin-ext-700-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 800; font-style: normal; font-display: block;
+  src: url(../fonts/barlow-condensed-latin-800-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 800; font-style: normal; font-display: block;
+  src: url(../fonts/barlow-condensed-latin-ext-800-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Archivo'; font-weight: 100 900; font-stretch: 62% 125%; font-style: normal; font-display: block;
+  src: url(../fonts/archivo-latin-wdth-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Archivo'; font-weight: 100 900; font-stretch: 62% 125%; font-style: normal; font-display: block;
+  src: url(../fonts/archivo-latin-ext-wdth-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
 :root {
   color-scheme: dark;
+  --teal: #1FE3DF;
+  --ink: #02191C;
+  --ink-dark: #1B1A30;
+  --white: #FFFFFF;
+  --raised: rgba(0, 0, 0, .20);
+  --raised-hi: rgba(0, 0, 0, .30);
+  --raised-lo: rgba(0, 0, 0, .08);
+  --line: #FFFFFF38;
+  --line-2: #FFFFFF1C;
+  --pad: clamp(20px, 3.4vw, 56px);
+  --fs: clamp(16px, 1.3vw, 21px);
 
-  /* surfaces */
-  /* 1.03 look (owner 2026-12-11: "Look is good", docs/notes/new-look.md): a darker page, see-through tiles, lines and
-     wells that sit on the glass cards (css/look.css); --panel stays solid for menus and dialogs, --solid-* below for
-     anything that is not on a card */
-  --black: #06080C;          /* DARK_BLACK: Help bar, drawer */
-  --page: #0B0E14;           /* the page (was NHL 19's #1D1E29) */
-  --panel: #222932;          /* DARK_GRAY_BLUE: cards */
-  --panel-deep: rgba(4, 7, 11, .34);   /* card bodies, inputs' wells (on a card) */
-  --tile: rgba(255, 255, 255, .05);    /* tiles, rows, buttons (a light veil on the glass) */
-  --tile-hi: rgba(255, 255, 255, .10); /* focus and hover: a lighter veil (plus the red bar) */
-  --input: rgba(3, 6, 10, .42);        /* text fields and selects */
-  --solid-deep: #181D23;     /* the old solid wells: for pop-ups and lists that are not on a card */
-  --solid-input: #12161B;
-  --strip: #3A3F47;          /* hatched header strips of the cards */
-  --line: rgba(190, 210, 235, .09);
-  --line-hi: rgba(200, 220, 245, .17);
+  /* old names kept so pages not yet restyled keep working (Mods and Suite until 07) */
+  --ground: #1B1A30;
+  --card: #1F1548;
+  --card-hi: #2A2466;
+  --purple: #7A45BD;
+  --lilac: #FFFFFF;
+  --accent-ink: #02191C;
+  --accent-ink-soft: rgba(2, 25, 28, .20);
+  --disabled: rgba(255, 255, 255, .45);
+  --caution-tint: rgba(248, 197, 58, .09);
+  --caution-ink: #1A1400;
+  --ground-top: transparent;
 
-  /* text */
-  --text: #F3F6FA;           /* heads, picked (was pure white) */
-  --text-soft: #DCE3EB;      /* body text */
-  --text-2: #AEBAC8;         /* secondary */
-  --text-3: #9FABBA;         /* faint, idle tabs */
-  --text-off: #4A525E;       /* disabled */
-  --steel: #686F74;          /* BLUE_TINTED_GRAY */
+  --black: #1B1A30;
+  --page: #1B1A30;
+  --panel: #1F1548;
+  --panel-deep: #1F1548;
+  --tile: rgba(255, 255, 255, .07);
+  --tile-hi: rgba(255, 255, 255, .14);
+  --input: #1F1548;
+  --solid-deep: #1F1548;
+  --solid-input: #1F1548;
+  --strip: #7A45BD;
+  --line-hi: rgba(255, 255, 255, .45);
 
-  /* accents */
-  --accent: #FF5D54;         /* ORANGE_PRIMARY: active tab, focus bar, FEATURED, home games */
-  --accent-hi: #FF8078;
-  --bar: #D7143C;            /* RED: progress fill, danger */
-  --dark-red: #760909;       /* DARK_RED */
-  --orange: #E4730E;         /* ORANGE */
-  --blue: #007EEC;           /* COBALT_BLUE: away games, info */
-  --blue-soft: #4790D0;      /* LIGHT_BLUE / BLUE_NEUTRAL */
-  --good: #31C778;           /* GREEN_POSITIVE */
-  --on: #1F9E5C;             /* switches and checkboxes when on (red = press or pick) */
-  --caution: #F8BF00;        /* YELLOW_CAUTION (Legacy's amber) */
-  --bad: #E60041;            /* RED_NEGATIVE */
-  --gold: #FFEA8A;           /* GOLD */
-  --glow: rgba(255, 93, 84, .30);
-  /* brushed metal: for labels that are not controls (card numbers, FEATURED); red is
-     kept for what can be pressed or switched (owner 2026-11-07: "too much red") */
-  --metal: linear-gradient(180deg, #FFFFFF 0%, #E3E8EE 45%, #9EA9B6 100%);
-  --metal-flat: #A3ADB8;
-  --metal-ink: #121A25;
+  --text: #FFFFFF;
+  --text-soft: #FFFFFF;
+  --text-2: #FFFFFF;
+  --text-3: #FFFFFF;
+  --text-off: rgba(255, 255, 255, .55);
+  --steel: #FFFFFF;
 
-  /* type */
-  --font: 'Titillium Web', 'Segoe UI', system-ui, sans-serif;
-  --font-head: 'Titillium Web', 'Segoe UI', system-ui, sans-serif;
-  --head-stretch: 100%;     /* normal width (the old condensed Bahnschrift was hard to read) */
-  --head-style: normal;     /* upright: NHL 19's slanted heads were hard to read */
-  --slant: -10deg;          /* the same lean for boxes and marks: transform: skewX(var(--slant)) */
+  --accent: #1FE3DF;
+  --accent-hi: #1FE3DF;
+  --bar: #7A45BD;
+  --dark-red: #4A1028;
+  --orange: #FFFFFF;
+  --blue: #C39BFF;
+  --blue-soft: #C39BFF;
+  --good: #3DD68C;
+  --on: #1FE3DF;
+  --caution: #F8C53A;
+  --bad: #FF5A6A;
+  --gold: #FFFFFF;
+  --glow: transparent;
+  --metal: #FFFFFF;
+  --metal-flat: #FFFFFF;
+  --metal-ink: #1B1A30;
 
-  /* sizes */
+  --font: 'Barlow Condensed', 'Segoe UI', system-ui, sans-serif;
+  --font-head: 'Barlow Condensed', 'Segoe UI', system-ui, sans-serif;
+  --font-wide: 'Archivo', 'Segoe UI', system-ui, sans-serif;
+  --head-stretch: 100%;
+  --head-style: normal;
+  --slant: 0deg;
+
   --gap: 12px;
-  --focus-bar: 3px;
+  --focus-bar: 0px;
   --row-h: 32px;
-  --help-h: 40px;
+  --help-h: 82px;
   --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* the three themes: purple is the default; one gradient, one head colour and one deep colour change */
+body, body[data-c="0"] {
+  --g1: #6A2FA3;
+  --g2: #43237F;
+  --g3: #2A2466;
+  --head: #7A45BD;
+  --deep: #1F1548;
+}
+body { background: linear-gradient(115deg, var(--g1) 0, var(--g2) 45%, var(--g3) 100%) fixed; color: #FFFFFF; }
+body[data-c="1"] {
+  --g1: #2F55A8;
+  --g2: #213D85;
+  --g3: #1B2B63;
+  --head: #4467C4;
+  --deep: #111F4A;
+}
+body[data-c="2"] {
+  --g1: #14707A;
+  --g2: #13505F;
+  --g3: #143A4D;
+  --head: #1A7480;
+  --deep: #0A2A36;
 }

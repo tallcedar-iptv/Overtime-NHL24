@@ -210,7 +210,7 @@ def test_no_game_folder(tmp_path, make_app):  # noqa: F811
     call(app, 'suite_jerseys_read')
     settle(app['ctl'])
     s = view(app, 'suite_jerseys')
-    assert s['state'] == 'error' and 'Setup' in s['error']
+    assert s['state'] == 'error' and 'Settings' in s['error']
 
 
 @pytest.mark.parametrize('break_it, why', [

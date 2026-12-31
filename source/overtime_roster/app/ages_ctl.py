@@ -214,7 +214,7 @@ class AgesCtl(Part):
         if c.busy:
             return None, f'Wait for this to finish first: {c.busy}'
         if c.session is None:
-            return None, 'Pick a roster in Setup first.'
+            return None, 'Pick a roster in Settings first.'
         return c.session, ''
 
     def _target(self):

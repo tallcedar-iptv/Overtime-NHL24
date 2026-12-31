@@ -810,8 +810,7 @@ MSG_TEMPLATE_NO_BLOCK = ('The scorebug movie for {name} has no settings block. C
                          'score_clock_{id}.gfx from a bundled/custom scorebug.')
 TEMPLATE_NOTE_OK = 'Your own score_clock_{id}.gfx is used to write the scorebug to the game.'
 TEMPLATE_NOTE_BUNDLED = 'The bundled score_clock_{id}.gfx is used to write the scorebug to the game.'
-TEMPLATE_NOTE_DEFAULT = ("EA's default scorebug is the game's original scorebug. Overtime restores it from its saved "
-                         'copy; no style movie is needed.')
+TEMPLATE_NOTE_DEFAULT = 'Overtime restores it from its saved copy.'
 PREVIEW_NOTE_DEFAULT = "EA's default scorebug is drawn by the game; Overtime has no preview for it."
 MSG_DEFAULT_UNAVAILABLE = (
     "Overtime has not saved the EA default scorebug for this game yet. Apply ESPN+ or NHL on Prime Video once "

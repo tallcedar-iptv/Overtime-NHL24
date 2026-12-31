@@ -61,7 +61,7 @@ The **Mods** tab installs your own Centre Ice `.cimspkg` package through Overtim
 space, and it never runs `CIMS-Mod-Installer.exe`. An all-ticked install still restores originals the package writes over
 and offers an optional **Even out player portraits** framing for oversized uncut portraits.
 
-The **Suite tab** (Ctrl+7) reimplements the Centre Ice Modding Suite formats for your own game folder: textures,
+The **Suite tab** (Ctrl+8) reimplements the Centre Ice Modding Suite formats for your own game folder: textures,
 scorebug, Center Ice logos, roster databases, a mod list and a `.cimspkg` builder, plus the US 1.60 update helper. A
 replacement picture of another shape warns before it is added, and putting Utah colours into the open roster is one
 undoable edit on the Roster tab.
@@ -73,7 +73,7 @@ The two scorebug style movies and the Ruffle previewer are credited in `..\NOTIC
 - `docs\CONTRACT.md`: how the app is put together.
 - `docs\CORE24.md`: the roster engine, Franchise save reading and changing a Franchise copy.
 - `docs\STRATEGY24.md`: the evidence behind each strategy field.
-- `docs\SETUP.md`: the Setup tab, its Boost performance card and Frame generation on a 1.1.6 or newer build.
+- `docs\SETUP.md`: the Settings tab and its groups.
 - `docs\PROSPECTS.md`: the prospects seed, model and game-apply engine.
 - `docs\PROSPECT_UPDATES.md`: how to refresh the prospects data for a new release.
 - `docs\PERF.md`: the F9 overlay.

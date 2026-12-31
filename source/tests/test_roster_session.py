@@ -41,12 +41,12 @@ def answer(ctl, api, what):
 
 def test_before_a_roster_is_open_everything_says_so(app):
     ctl, api = app
-    assert view(ctl, 'rail')['status'] == 'Pick a roster in Setup first.' and not view(ctl, 'rail')['loaded']
+    assert view(ctl, 'rail')['status'] == 'Pick a roster in Settings first.' and not view(ctl, 'rail')['loaded']
     assert view(ctl, 'save')['roster'] is None and not view(ctl, 'save')['button']['enabled']
     for tab in ('roster', 'lines', 'strategy'):
-        assert view(ctl, tab)['team'] is None and view(ctl, tab)['why'] == 'Pick a roster in Setup first.'
-    assert ctl.edit(lambda r: r.add(1)) == {'error': 'Pick a roster in Setup first.'}
-    assert api.save() == {'error': 'Pick a roster in Setup first.'}
+        assert view(ctl, tab)['team'] is None and view(ctl, tab)['why'] == 'Pick a roster in Settings first.'
+    assert ctl.edit(lambda r: r.add(1)) == {'error': 'Pick a roster in Settings first.'}
+    assert api.save() == {'error': 'Pick a roster in Settings first.'}
     assert [r['name'] for r in view(ctl, 'rosters')['rows']] == ['Custom Roster 1', 'Custom Roster 2']
 
 

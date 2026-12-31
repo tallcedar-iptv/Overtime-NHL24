@@ -1,98 +1,218 @@
 /* Roster tab. Roster's builder owns this file. Rules sit under .tab-roster (the pane) and use the prefix .ro-; windows are drawn at
    #app, outside the pane. Tokens from tokens.css, parts from app.css (docs/CONTRACT.md "Look"). */
 
-.tab-roster .ro-tab { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 27vw, 340px);
-  gap: var(--gap); }
-.tab-roster .ro-tab > .card { min-height: 0; }
-.tab-roster .ro-find { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; flex: none; min-width: 0; }
-.tab-roster .ro-search { flex: 0 1 260px; min-width: 150px; height: 32px; padding-left: 32px; background-repeat: no-repeat;
-  background-position: 11px 50%;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Ccircle cx='6' cy='6' r='4.4' fill='none' stroke='%23838E96' stroke-width='1.7'/%3E%3Cpath d='M9.3 9.3 13 13' stroke='%23838E96' stroke-width='1.7'/%3E%3C/svg%3E"); }
-.tab-roster .ro-table { padding: 0; }
-.tab-roster .ro-table .th.r { padding-right: 3px; }
-.tab-roster .card-head .aside .code { margin-right: 2px; }
-.tab-roster .ro-nm { overflow: hidden; text-overflow: ellipsis; }
-.tab-roster .ro-letter { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-left: 7px; padding: 0 3px;
-  vertical-align: 1px; font-family: var(--font-head); font-stretch: var(--head-stretch); font-style: var(--head-style);
-  font-size: 11.5px; font-weight: 700; color: #0B0D10; background: var(--text-soft); }
-.tab-roster .ro-rights { margin-left: 8px; font-size: 11.5px; font-weight: 400; color: var(--text-2); white-space: nowrap; }
-.tab-roster .ro-rightsline { margin-top: 2px; }
-.tab-roster .ro-rightsline b { font-weight: 600; color: var(--text); }
+/* the page: list 1.35fr left, player card 1fr right; no side rail on Roster (Franchise keeps it) */
+.tab-roster .ro-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tab-roster .ro-tab { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: clamp(22px, 3vw, 48px); }
+.tab-roster .ro-tab > * { min-width: 0; min-height: 0; }
+.tab-roster .ro-players { display: flex; flex-direction: column; background: rgba(255, 255, 255, .07); min-height: 0; }
+.tab-roster .ro-find { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; flex: none; padding: 10px 12px 0; margin: 0 0 12px; }
+.tab-roster .ro-new-btn { flex: none; min-height: 32px; height: auto; padding: .25em .7em; font-size: 14px; background: rgba(0, 0, 0, .20);
+  color: #fff; text-transform: uppercase; font-weight: 800; }
+.tab-roster .ro-findbox, .tab-roster .fr-findbox { flex: 1 1 150px; min-width: 0; margin: 0; }
+.tab-roster .ro-findbox svg, .tab-roster .fr-findbox svg { width: 1.2em; height: 1.2em; flex: none; }
+.tab-roster .ro-search, .tab-roster .fr-search { flex: 1; min-width: 0; width: 100%; border: 0; background: transparent;
+  color: var(--ink-dark); margin: 0; padding: .3em 0; min-height: 30px; font: inherit; font-weight: 600; outline: none; }
+.tab-roster .ro-search::placeholder, .tab-roster .fr-search::placeholder { color: rgba(27, 26, 48, .8); opacity: 1; }
+.tab-roster .ro-count, .tab-roster .fr-count { flex: none; font-size: 14px; color: #fff; white-space: nowrap; }
+.tab-roster .ro-table { flex: 1; min-height: 0; display: flex; flex-direction: column; background: none; }
+.tab-roster .ro-table .tbl, .tab-roster .fr-table .tbl { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tab-roster .ro-table .tbl-head, .tab-roster .fr-table .tbl-head { height: 34px; padding: 0 .45em; gap: .5em; background: var(--head);
+  border: 0; font-size: 14px; }
+.tab-roster .ro-table .tbl-row, .tab-roster .fr-table .tbl-row { height: 32px; padding: 0 .45em; gap: .5em; font-size: 14px;
+  border-bottom: 1px solid var(--line-2); }
+.tab-roster .ro-table .tbl-row.sel, .tab-roster .fr-table .tbl-row.sel { background: rgba(0, 0, 0, .12);
+  box-shadow: inset 4px 0 #fff; font-weight: 800; }
+.tab-roster .ro-nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tab-roster .ro-letter { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 4px;
+  vertical-align: -1px; border: 1px solid currentColor; border-radius: 0; font-size: 14px; font-weight: 700; color: #fff;
+  background: none; }
+.tab-roster .ro-rights { margin-left: 8px; font-size: 14px; font-weight: 600; color: #fff; white-space: nowrap; }
 .tab-roster .ro-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-left: 7px; vertical-align: 1px;
-  background: var(--blue-soft); transform: skewX(var(--slant)); }
-.tab-roster .ro-card .card-head .aside { font-size: 12px; }
-.tab-roster .ro-unsaved { color: var(--blue-soft); }
-.tab-roster .ro-card-body { display: flex; flex-direction: column; gap: 7px; }
-.tab-roster .ro-hero { display: flex; align-items: center; gap: 13px; flex: none; }
-.tab-roster .ro-ovr { flex: none; width: 60px; height: 60px; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; background: var(--tile-hi); box-shadow: inset 0 -4px 0 var(--team, var(--accent)); }
-.tab-roster .ro-ovr b { font-family: var(--font-head); font-stretch: var(--head-stretch); font-style: var(--head-style);
-  font-size: 30px; line-height: 1; color: var(--text); }
-.tab-roster .ro-ovr span { font-family: var(--font-head); font-style: var(--head-style); font-weight: 700; font-size: 10.5px;
-  letter-spacing: .1em; color: var(--text-2); }
-.tab-roster .ro-who { min-width: 0; flex: 1; }
-.tab-roster .ro-photo { position: relative; flex: none; width: 92px; height: 64px; }
-.tab-roster .ro-sub { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tab-roster .ro-strong { font-size: 14px; font-weight: 600; color: var(--text); }
-.tab-roster .ro-teamline { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
-.tab-roster .ro-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; flex: none; }
-.tab-roster .ro-bar { display: grid; grid-template-columns: 58px minmax(0, 1fr) 20px; align-items: center; gap: 6px;
-  font-size: 12px; color: var(--text-2); }
-.tab-roster .ro-bar > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tab-roster .ro-bar b { text-align: right; font-size: 12.5px; color: var(--text); font-variant-numeric: tabular-nums; }
-.tab-roster .ro-track { height: 5px; background: var(--tile); }
-.tab-roster .ro-track i { display: block; height: 100%; background: linear-gradient(90deg, var(--bar), var(--accent)); }
-.tab-roster .ro-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: none; }
-.tab-roster .ro-sec { flex: none; display: flex; align-items: baseline; gap: 8px; margin-top: 5px; padding-bottom: 3px;
-  font-size: 13.5px; color: var(--text); border-bottom: 1px solid var(--line-hi); }
-.tab-roster .ro-sec .faint { font-size: 12px; }
-.tab-roster .ro-form { display: flex; flex-direction: column; gap: 3px; flex: none; }
-.tab-roster .ro-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
-  font-size: 12.5px; color: var(--text-2); }
-.tab-roster .ro-lab { display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
-.tab-roster .ro-lab .ro-dot { margin-left: 5px; }
-.tab-roster .ro-ctl { display: flex; min-width: 0; }
-.tab-roster .ro-row .field { height: 28px; padding: 0 9px; font-size: 13.5px; }
-.tab-roster .ro-row select.field { padding-right: 24px; }
-.tab-roster .ro-aside { min-width: 40px; text-align: right; font-size: 12px; color: var(--text-3); white-space: nowrap; }
-.tab-roster .ro-row .ro-problem { grid-column: 2 / -1; margin: 1px 0 3px; }
-.tab-roster .ro-problem { font-size: 12px; line-height: 1.35; color: #ff4f7b; }
-.tab-roster .ro-row.bad .field, .tab-roster .ro-rt.bad .field { box-shadow: inset 0 -2px 0 var(--bad); }
-.tab-roster .ro-row.typed .field, .tab-roster .ro-row.typed .ro-seg, .tab-roster .ro-rt.typed .field {
-  box-shadow: inset 0 -2px 0 var(--caution); }
-.tab-roster .ro-seg { display: flex; width: 100%; }
-.tab-roster .ro-seg button { flex: 1; padding: 3px 4px; font-size: 12.5px; }
-.tab-roster .ro-hint { margin: 0 0 2px 96px; }
-.tab-roster .ro-group { flex: none; margin-top: 3px; font-size: 12px; color: var(--text-3); }
-.tab-roster .ro-ratings { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; flex: none; }
-.tab-roster .ro-rt { display: grid; grid-template-columns: minmax(0, 1fr) 38px; align-items: center; gap: 6px; font-size: 12px;
-  color: var(--text-2); }
-.tab-roster .ro-rt > span { display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
-.tab-roster .ro-rt .ro-dot { margin-left: 4px; }
-.tab-roster .ro-rt .field { height: 25px; padding: 0 2px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
-.tab-roster .ro-foot { flex-wrap: nowrap; }
-.tab-roster .ro-enter { font-size: 12px; white-space: nowrap; }
+  background: #fff; transform: none; }
+.tab-roster .ro-dot.typed { background: var(--caution); }
+.tab-roster .btn.small { font-size: 14px; min-height: 28px; height: auto; }
+.tab-roster .ro-trouble { flex: none; margin: 0 12px 10px; padding: .35em .6em; border-left: 4px solid var(--caution);
+  background: rgba(248, 197, 58, .09); color: #fff; font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .ro-trouble:hover { background: rgba(248, 197, 58, .09); }
+.tab-roster .ro-rows:focus-visible { box-shadow: none; }
+.tab-roster .ro-all { position: relative; overflow: hidden; }
+.tab-roster .ro-seen { position: absolute; left: 0; right: 0; top: 0; }
 .tab-roster .ro-tab.busy .ro-card-body { opacity: .75; }
+
+/* the player card */
+.tab-roster .ro-card { display: flex; flex-direction: column; min-height: 0; background: rgba(255, 255, 255, .07); }
+.tab-roster .ro-card-in { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.tab-roster .ro-card-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+  padding: 14px 16px 10px; }
+.tab-roster .ro-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: none; }
+.tab-roster .ro-who { min-width: 0; flex: 1; }
+.tab-roster .ro-name { margin: 0; font-family: var(--font); font-size: clamp(26px, 2.5vw, 38px); font-weight: 800; line-height: 1.05;
+  letter-spacing: 0; color: #fff; text-transform: none; }
+.tab-roster .ro-line { margin-top: 2px; font-size: 15px; color: #fff; }
+.tab-roster .ro-teamline { display: flex; align-items: center; gap: 6px; margin-top: 6px; min-width: 0; font-size: 15px; }
+.tab-roster .ro-teamline span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-roster .ro-rightsline { margin-top: 3px; font-size: 14px; color: #fff; }
+.tab-roster .ro-rightsline b { font-weight: 700; color: #fff; }
+.tab-roster .ro-ovr { flex: none; text-align: right; line-height: 1; }
+.tab-roster .ro-ovr b { display: block; font-family: var(--font); font-size: clamp(42px, 3.8vw, 58px); font-weight: 800;
+  line-height: .9; color: #fff; }
+.tab-roster .ro-ovr span { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: #fff; }
+.tab-roster .ro-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
+.tab-roster .ro-buttons .btn { min-height: 32px; padding: .32em .7em; background: rgba(0, 0, 0, .20); color: #fff;
+  font-size: 15px; text-transform: uppercase; font-weight: 800; }
+.tab-roster .ro-buttons .btn:hover:not(:disabled) { background: rgba(0, 0, 0, .30); }
+.tab-roster .ro-unsaved { margin-left: auto; font-size: 14px; font-weight: 700; color: #fff; }
+.tab-roster .ro-card .pill { margin-left: auto; font-size: 14px; }
+
+/* folds on the card: raised when open, + / - right */
+.tab-roster .ro-fold { border: 0; margin: 2px 0 0; flex: none; }
+.tab-roster .ro-fold > summary { display: flex; align-items: center; gap: .5em; min-height: 32px; padding: .27em .55em;
+  list-style: none; cursor: pointer; background: rgba(0, 0, 0, .08); color: #fff; font-size: 16px; font-weight: 700;
+  border-bottom: 1px solid var(--line-2); }
+.tab-roster .ro-fold[open] > summary { background: rgba(0, 0, 0, .20); }
+.tab-roster .ro-fold > summary::-webkit-details-marker { display: none; }
+.tab-roster .ro-fold > summary::before { content: none; }
+.tab-roster .ro-fold > summary::after { content: '+'; margin-left: auto; flex: none; font-weight: 800; font-size: 1.2em; line-height: 1; }
+.tab-roster .ro-fold[open] > summary::after { content: '\2212'; }
+.tab-roster .ro-fold > summary > span:first-of-type { flex: 1; min-width: 0; }
+.tab-roster .ro-fold > summary > .faint { flex: none; font-size: 14px; font-weight: 600; white-space: nowrap; color: #fff; }
+.tab-roster .ro-fold > .ro-form, .tab-roster .ro-fold > .ro-ratings { margin-top: 4px; }
+.tab-roster .ro-block { flex: none; margin-top: 2px; }
+.tab-roster .ro-block-h { display: flex; align-items: center; gap: .5em; min-height: 32px; padding: .27em .55em;
+  background: rgba(0, 0, 0, .20); color: #fff; font-size: 16px; font-weight: 700; border-bottom: 1px solid var(--line-2); }
+.tab-roster .ro-block > .ro-form { margin-top: 4px; }
+.tab-roster .ro-fold > .ro-ratings { margin-bottom: 4px; }
+.tab-roster .ro-fold > .ro-problem { margin: 4px 0; }
+.tab-roster .ro-form { display: flex; flex-direction: column; gap: 0; }
+.tab-roster .ro-row { display: grid; grid-template-columns: 7.2em minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
+  min-height: 32px; padding: .2em .1em; border-bottom: 1px solid var(--line-2); font-size: 15px; color: #fff; }
+.tab-roster .ro-row:last-child { border-bottom: 0; }
+.tab-roster .ro-lab { display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; font-size: 15px; }
+.tab-roster .ro-lab .faint { margin-left: 5px; font-style: normal; font-size: 14px; font-weight: 600; color: #fff; }
+.tab-roster .ro-ctl { display: flex; justify-content: flex-end; min-width: 0; }
+.tab-roster .ro-row .field, .tab-roster .ro-overall .field { width: 100%; max-width: 10.5em; height: 32px; min-height: 32px;
+  padding: 0 8px; text-align: left; font-size: 15px; }
+.tab-roster .ro-row input.field[type="text"], .tab-roster .ro-row input.field[data-k="first"], .tab-roster .ro-row input.field[data-k="last"],
+.tab-roster .ro-row input.field[data-k="birth"] { text-align: left; }
+.tab-roster input.field[data-k="birth"] { max-width: 10.5em; }
+.tab-roster .ro-aside { min-width: 36px; text-align: right; font-size: 14px; color: #fff; white-space: nowrap; }
+.tab-roster .ro-problem { grid-column: 2 / -1; margin: 2px 0 4px; padding-left: .5em; border-left: 4px solid var(--bad);
+  background: rgba(255, 90, 106, .12); font-size: 14px; line-height: 1.35; color: #fff; }
+.tab-roster .ro-row .ro-problem { grid-column: 2 / -1; }
+.tab-roster .ro-row.bad .field, .tab-roster .ro-rt.bad .field { box-shadow: inset 0 -2px 0 var(--bad); }
+.tab-roster .ro-row.typed .field, .tab-roster .ro-rt.typed .field { box-shadow: inset 0 -2px 0 var(--caution); }
+.tab-roster .ro-choice-wrap { display: flex; flex-direction: column; }
+.tab-roster .ro-choice { width: 100%; min-height: 32px; padding: .27em .1em; border: 0; border-bottom: 1px solid var(--line-2);
+  background: none; color: #fff; font: inherit; border-radius: 0; }
+.tab-roster .ro-choice .ro-lab { font-size: 15px; }
+.tab-roster .ro-choice .v { min-width: 9em; }
+.tab-roster .ro-choice-wrap:last-child .ro-choice { border-bottom: 0; }
+.tab-roster .ro-choice-wrap .ro-problem { margin: 2px 0 4px; }
+.tab-roster .ro-sec { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; padding-bottom: 4px;
+  font-size: 16px; font-weight: 800; color: #fff; border-bottom: 1px solid var(--line-2); text-transform: uppercase; letter-spacing: .03em; }
+.tab-roster .ro-sec .faint { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.tab-roster .ro-overall { margin-top: 2px; }
+.tab-roster .ro-overall .ro-lab { font-weight: 700; }
+.tab-roster .ro-hint { margin: 2px 0; font-size: 14px; line-height: 1.35; color: #fff; }
+.tab-roster .ro-ratings { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; flex: none; }
+.tab-roster .ro-rt { display: grid; grid-template-columns: minmax(0, 1fr) 3.4em; align-items: center; gap: 8px;
+  min-height: 30px; border-bottom: 1px solid var(--line-2); font-size: 14px; color: #fff; }
+.tab-roster .ro-rt > span { display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .ro-rt .field { width: 100%; height: 28px; min-height: 28px; padding: 0 4px; text-align: center; font-size: 14px; }
+.tab-roster .ro-xfold .ro-choice .v { min-width: 11em; }
+.tab-roster .ro-foot { display: flex; align-items: center; gap: 8px; flex: none; padding: 10px 16px 12px; border: 0; }
+.tab-roster .ro-foot .btn { min-height: 32px; padding: .32em .8em; font-size: 15px; }
+.tab-roster .ro-foot .ro-apply { min-width: 7em; background: rgba(0, 0, 0, .20); color: #fff; font-weight: 800; }
+.tab-roster .ro-foot .ro-apply:hover:not(:disabled) { background: rgba(0, 0, 0, .30); }
+.tab-roster .ro-foot .ro-undo { background: none; color: #fff; }
+.tab-roster .ro-foot .ro-undo:hover:not(:disabled) { background: rgba(0, 0, 0, .20); color: #fff; }
+.tab-roster .ro-enter { display: none; }
+
+/* Franchise view under Roster (roster-franchise.js): same cards, table and tokens; the rail stays */
+.tab-roster .fr-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.tab-roster .fr-bar { flex: none; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; padding: 0 2px; }
+.tab-roster .fr-bar .labelled { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tab-roster .fr-bar .field-label { font-size: 14px; }
+.tab-roster .fr-save-pick select.field { min-width: 230px; }
+.tab-roster .fr-club-pick select.field { min-width: 210px; max-width: 300px; }
+.tab-roster .fr-bar select.field { height: 32px; min-height: 32px; font-size: 15px; }
+.tab-roster .fr-warn, .tab-roster .fr-problem { margin: 0; padding: 6px 10px; border-left: 4px solid var(--caution);
+  background: rgba(248, 197, 58, .09); color: #fff; font-size: 15px; }
+.tab-roster .fr-problem { border-left-color: var(--bad); background: rgba(255, 90, 106, .14); }
+.tab-roster .fr-players { flex: 1; min-height: 0; display: flex; flex-direction: column; background: rgba(255, 255, 255, .07); }
+.tab-roster .fr-find { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px 10px; }
+.tab-roster .fr-findbox { margin: 0; }
+.tab-roster .fr-table { padding: 0; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.tab-roster .fr-list .tbl-row { cursor: pointer; min-height: 34px; height: auto; }
+.tab-roster .fr-nm { overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .fr-how { display: inline-flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 5px; max-width: 100%; min-width: 0; }
+.tab-roster .fr-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .fr-likely { border-bottom: 1px dotted #fff; }
+.tab-roster .fr-q { display: inline-flex; flex: none; }
+.tab-roster .fr-q .info-dot { width: 18px; height: 18px; font-size: 14px; opacity: 1; color: #fff; }
+.tab-roster .fr-draft { display: flex; flex-direction: column; min-width: 0; max-width: 100%; overflow: hidden; line-height: 1.25; }
+.tab-roster .fr-draft .fr-main { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.tab-roster .fr-draft .fr-sub { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #fff; font-size: 14px; }
+.tab-roster .fr-aside { display: inline-flex; align-items: center; gap: 8px; }
+.tab-roster .fr-aside .btn.small { min-height: 28px; height: auto; padding: .2em .6em; font-size: 14px;
+  background: rgba(0, 0, 0, .20); color: #fff; text-transform: uppercase; }
+.tab-roster .fr-changes { flex: none; display: flex; flex-direction: column; gap: 6px; max-height: 140px; overflow: auto;
+  padding: 8px 12px; background: rgba(255, 255, 255, .07); }
+.tab-roster .fr-changes-head { display: flex; align-items: center; gap: 8px; font-size: 15px; color: #fff; }
+.tab-roster .fr-changes-title { font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.tab-roster .fr-changes-head .fr-save-as { min-height: 30px; height: auto; padding: .2em .65em; font-size: 14px; }
+.tab-roster .fr-change { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 2.2fr) auto; align-items: center; gap: 10px; }
+.tab-roster .fr-change-name, .tab-roster .fr-save-row .fr-change-name { font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-roster .fr-change-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: #fff; }
+.tab-roster .fr-change-drop { min-height: 28px; height: auto; padding: .15em .55em; font-size: 14px; }
+.tab-roster .fr-saved { margin: 0; padding: 6px 10px; background: rgba(61, 214, 140, .08); border-left: 4px solid var(--good); }
+.tab-roster .fr-page .card-head .title { font-size: 1em; }
+
+/* the save bar on team tabs: filled block, white Save, quiet text */
+.savebar .sb-state { color: #fff; font-size: 16px; }
+.savebar .sb-state.unsaved, .savebar .sb-roster .unsaved { color: #fff; }
+.savebar .sb-edits { min-width: 0; background: rgba(0, 0, 0, .20); color: #fff; text-transform: uppercase; font-weight: 800; }
+.savebar .sb-undo { min-width: 74px; }
+.savebar .btn.go { min-width: 6em; min-height: 32px; background: #fff; color: var(--ink-dark); font-weight: 800; text-transform: uppercase; }
+.savebar .btn.go:hover:not(:disabled) { background: #f1f1f1; }
+.savebar .sb-ico { display: none; }
+.edits-save-mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.edits-save-mode .field-label { color: #fff; font-size: 14px; }
+.edits-save-mode .name { flex: 0 1 240px; height: 32px; }
+
 @container (max-width: 860px) {
-  .tab-roster .ro-tab { grid-template-columns: minmax(0, 1fr) 264px; }
-  .tab-roster .ro-row { grid-template-columns: 78px minmax(0, 1fr) auto; }
-  .tab-roster .ro-hint { margin-left: 86px; }
-  .tab-roster .ro-sum { column-gap: 10px; }
-  .tab-roster .ro-bar { grid-template-columns: 50px minmax(0, 1fr) 18px; gap: 4px; font-size: 11.5px; }
   .tab-roster .ro-ratings { grid-template-columns: 1fr; }
-  .tab-roster .ro-rt { grid-template-columns: minmax(0, 1fr) 44px; }
-  .tab-roster .ro-enter { display: none; }
+  .tab-roster .ro-card-body { padding: 12px 12px 8px; }
+  .tab-roster .ro-foot { padding: 8px 12px 10px; }
+  .tab-roster .ro-row { grid-template-columns: 6.4em minmax(0, 1fr) auto; }
+  .tab-roster .ro-fold > summary > .faint { display: none; }
+  .tab-roster .ro-choice .v { min-width: 7.6em; }
+  .tab-roster .fr-save-pick select.field { min-width: 0; width: 100%; }
+  .tab-roster .fr-club-pick select.field { min-width: 0; width: 100%; }
+  .tab-roster .fr-bar .labelled { flex: 1 1 150px; }
+  .tab-roster .fr-bar .fr-save-pick { flex: 1 1 100%; }
+  .tab-roster .fr-bar .fr-club-pick { flex: 1 1 180px; }
+  .tab-roster .fr-change { grid-template-columns: minmax(70px, 1fr) minmax(0, 1.8fr) auto; gap: 6px; }
 }
 @media (max-height: 720px) {
-  .tab-roster .ro-find { padding: 7px 10px 6px; }
-  .tab-roster .ro-search { height: 28px; }
   .tab-roster .ro-card-body { gap: 6px; }
-  .tab-roster .ro-ovr { width: 50px; height: 50px; }
-  .tab-roster .ro-ovr b { font-size: 25px; }
-  .tab-roster .ro-row .field { height: 26px; }
-  .tab-roster .ro-rt .field { height: 23px; }
+  .tab-roster .ro-find { padding-top: 8px; margin-bottom: 8px; }
+  .tab-roster .fr-find { padding-top: 8px; padding-bottom: 8px; }
+  .tab-roster .ro-name { font-size: 26px; }
+  .tab-roster .ro-ovr b { font-size: 40px; }
+  .tab-roster .ro-row, .tab-roster .ro-rt { min-height: 28px; }
+  .tab-roster .ro-row .field, .tab-roster .ro-rt .field { height: 28px; min-height: 28px; }
+  .tab-roster .fr-change { gap: 6px; }
 }
-.modal .ro-mnote { margin-right: auto; font-size: 13px; color: var(--caution); }
+@media (max-width: 1000px) {
+  .savebar .keycap { display: none; }
+}
+
+.modal .ro-mnote { margin-right: auto; font-size: 14px; color: var(--caution); }
 @media (max-width: 1000px) {
   .modal .ro-mnote { display: none; }
 }
@@ -118,7 +238,7 @@
 .ro-newplayer .ro-np-ctl { display: flex; min-width: 0; }
 .ro-newplayer .ro-np-ctl > .field { width: 100%; }
 .ro-newplayer .ro-np-row.bad .field { box-shadow: inset 0 0 0 1px var(--bad); }
-.ro-newplayer .ro-problem { font-size: 12.5px; color: var(--bad); }
+.ro-newplayer .ro-problem { font-size: 14px; color: var(--bad); }
 @media (max-width: 560px) {
   .ro-newplayer .ro-np-grid { grid-template-columns: 1fr; }
 }
@@ -129,7 +249,7 @@
 .modal.ro-sheets .m-buttons { align-items: center; flex-wrap: wrap; }
 .ro-sheets .ro-sheet-h { margin: 6px 0 0; font-size: 14px; }
 .ro-sheets .ro-sheet-list { margin: 0; padding-left: 18px; max-height: 22vh; overflow-y: auto; overflow-wrap: anywhere; }
-.ro-sheets .ro-sheet-refused { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ro-sheets .ro-sheet-refused { width: 100%; border-collapse: collapse; font-size: 14px; }
 .ro-sheets .ro-sheet-refused th, .ro-sheets .ro-sheet-refused td { text-align: left; padding: 4px 6px;
   vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .ro-sheets .ro-sheet-refused td:last-child { min-width: 120px; }
@@ -140,103 +260,6 @@
   .ro-sheets .ro-sheet-refused td { border: 0; padding: 1px 0; }
 }
 
-/* the list: only the rows in view are drawn (roster-table.js) */
-.tab-roster .ro-rows:focus-visible { box-shadow: inset 0 0 0 1px var(--line-hi); }
-.tab-roster .ro-all { position: relative; overflow: hidden; }
-.tab-roster .ro-seen { position: absolute; left: 0; right: 0; top: 0; }
-.tab-roster .ro-dot.typed { background: var(--caution); }
-.tab-roster .ro-scope { flex: none; }
-.tab-roster .ro-scope button { padding: 4px 11px; font-size: 12.5px; }
-.tab-roster .ro-trouble { flex: none; padding: 5px 9px; background: rgba(248, 191, 0, .08); margin: 0 12px 8px; border: 0; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tab-roster .ro-trouble:hover { background: var(--tile-hi); }
-
-.tab-roster .ro-photo { background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); }
-.tab-roster .ro-photo svg { display: block; width: 100%; height: 100%; fill: var(--line-hi); }
-.tab-roster .ro-status { margin-left: auto; font-size: 12px; }
-.tab-roster .ro-overall { flex: none; }
-.tab-roster .ro-overall i { margin-left: 6px; font-style: normal; font-size: 11.5px; }
-.tab-roster .ro-overall .field { height: 28px; }
-.tab-roster .ro-hint { flex: none; margin: 0; }
-.tab-roster .ro-teamline span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-
-.ro-trade .ro-tr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
-.ro-trade .ro-tr-grid { align-items: start; }
-.ro-trade .ro-tr-side select.field { flex: none; height: 34px; }
-.ro-trade .ro-tr-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ro-trade .ro-tr-one { flex-direction: row; align-items: center; gap: 8px; min-height: 36px; padding: 5px 11px; color: var(--text); }
-.ro-trade .ro-tr-one .faint { font-size: 12.5px; }
-.ro-trade .ro-tr-club { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; }
-.ro-trade .ro-tr-club .small-note { margin: 0; }
-.ro-trade .ro-tr-size { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.ro-trade .ro-tr-size .faint { font-size: 12.5px; }
-.ro-trade .ro-tr-lines { columns: 2; column-gap: 22px; max-height: none; font-size: 12.5px; color: var(--text-2); }
-.ro-trade .ro-tr-out { margin: 0; min-height: 60px; }
-.ro-trade .ro-tr-where .ro-tr-team { flex: 1 1 200px; }
-.ro-newplayer .ro-np-grid { grid-template-columns: 1fr 1fr 1fr; align-items: start; }
-.ro-newplayer .ro-np-row:last-child { grid-column: auto; }
-.ro-newplayer .ro-np-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.ro-newplayer .ro-np-where, .ro-newplayer .ro-tr-where { display: flex; flex: 1; gap: 6px; min-width: 0; }
-.ro-newplayer .ro-tr-where .field { flex: 1 1 0; width: auto; min-width: 0; }
-.ro-newplayer .ro-seg { display: flex; width: 100%; }
-.ro-newplayer .ro-seg button { flex: 1; }
-.ro-newplayer .hint { font-size: 12px; color: var(--text-3); }
-@media (max-width: 760px) { .ro-newplayer .ro-np-grid, .ro-trade .ro-tr-grid { grid-template-columns: 1fr; } }
-
-.ro-sheets .ro-sheet-scroll { max-height: 26vh; overflow-y: auto; }
-.ro-sheet-h { margin: 6px 0 0; font-size: 14px; }
-.ro-sheet-list { margin: 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
-.modal.ro-checks .m-body { display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto; }
-.modal.ro-checks .m-body > * { flex: none; margin: 0; }
-.ro-checks .ro-ck-group p { margin: 2px 0 4px; }
-.modal.ro-path .field { width: 100%; }
-
-/* Franchise view under Roster (roster-franchise.js): follows the same cards, table and tokens */
-.tab-roster .ro-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.tab-roster .ro-modes { flex: none; display: flex; align-items: center; gap: 8px; }
-.tab-roster .ro-modes .seg button { padding: 4px 14px; font-size: 13px; }
-.tab-roster .ro-wrap > .ro-tab { flex: 1; min-height: 0; }
-.teamstage.fr-mode { grid-template-columns: minmax(0, 1fr); }
-.teamstage.fr-mode .rail, .teamstage.fr-mode .savebar { display: none; }
-.teamstage.fr-mode .tpanes { grid-column: 1; }
-.tab-roster .fr-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.tab-roster .fr-bar { flex: none; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; padding: 0 2px; }
-.tab-roster .fr-bar .labelled { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.tab-roster .fr-save-pick select.field { min-width: 230px; }
-.tab-roster .fr-club-pick select.field { min-width: 210px; max-width: 300px; }
-.tab-roster .fr-export { height: 30px; }
-.tab-roster .fr-warn, .tab-roster .fr-problem { margin: 0; padding: 6px 10px; background: rgba(248, 191, 0, .08); }
-.tab-roster .fr-problem { background: rgba(255, 79, 123, .09); }
-.tab-roster .fr-players { flex: 1; min-height: 0; }
-.tab-roster .fr-find { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px 8px; }
-.tab-roster .fr-search { flex: 0 1 300px; min-width: 150px; }
-.tab-roster .fr-scope { flex: none; }
-.tab-roster .fr-scope button { padding: 4px 12px; font-size: 12.5px; }
-.tab-roster .fr-table { padding: 0; }
-.tab-roster .fr-list .tbl-row { cursor: pointer; }
-.tab-roster .fr-nm { overflow: hidden; text-overflow: ellipsis; }
-.tab-roster .fr-how { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
-.tab-roster .fr-val { overflow: hidden; text-overflow: ellipsis; }
-.tab-roster .fr-likely { border-bottom: 1px dotted var(--text-3); }
-.tab-roster .fr-q { display: inline-flex; flex: none; }
-.tab-roster .fr-q .info-dot { width: 15px; height: 15px; font-size: 10.5px; opacity: .62; }
-.tab-roster .fr-q .info-dot:hover, .tab-roster .fr-q .info-dot.open { opacity: 1; }
-.tab-roster .fr-draft { display: inline-flex; align-items: baseline; overflow: hidden; }
-.tab-roster .fr-draft .fr-sub { overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-size: 12px; }
-.tab-roster .fr-count { white-space: nowrap; }
-.tab-roster .fr-aside { display: inline-flex; align-items: center; gap: 8px; }
-.tab-roster .fr-change-open { height: 24px; padding: 0 9px; font-size: 12px; }
-.tab-roster .fr-changes { flex: none; display: flex; flex-direction: column; gap: 4px; max-height: 118px; overflow: auto;
-  padding: 7px 10px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); }
-.tab-roster .fr-changes-head { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-2); }
-.tab-roster .fr-changes-title { text-transform: uppercase; letter-spacing: .08em; }
-.tab-roster .fr-changes-head .fr-count { padding: 1px 6px; background: var(--tile-hi); border-radius: 9px; color: var(--text); font-size: 11.5px; }
-.tab-roster .fr-changes-head .fr-save-as { height: 26px; padding: 0 10px; font-size: 12px; }
-.tab-roster .fr-change { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 2.2fr) auto; align-items: center; gap: 10px; }
-.tab-roster .fr-change-name, .tab-roster .fr-save-row .fr-change-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab-roster .fr-change-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-2); }
-.tab-roster .fr-change-drop { height: 22px; padding: 0 8px; font-size: 11.5px; }
-.tab-roster .fr-saved { margin: 0; padding: 6px 10px; background: rgba(76, 217, 123, .10); }
 .modal.fr-edit .m-body, .modal.fr-save .m-body { display: flex; flex-direction: column; gap: 10px; }
 .modal.fr-edit .fr-edit-who strong { font-size: 15.5px; color: var(--text); }
 .modal.fr-edit .fr-edit-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -251,16 +274,7 @@
 .modal.fr-save .fr-save-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-items: baseline;
   padding: 5px 0; border-bottom: 1px solid var(--line); }
 .modal.fr-save .fr-save-row:last-child { border-bottom: none; }
-.modal.fr-save .fr-save-row .fr-change-what { font-size: 12.5px; color: var(--text-2); white-space: normal; overflow: visible; }
+.modal.fr-save .fr-save-row .fr-change-what { font-size: 14px; color: var(--text-2); white-space: normal; overflow: visible; }
 .modal.fr-save .note.bad { margin: 0; }
 .modal.fr-path .m-body { display: flex; flex-direction: column; gap: 8px; }
 .modal.fr-path .m-buttons { align-items: center; }
-@media (max-height: 720px) {
-  .tab-roster .fr-find { padding: 6px 10px 5px; }
-  .tab-roster .fr-search { height: 28px; }
-  .tab-roster .fr-bar .field { height: 28px; }
-}
-@media (max-width: 980px) {
-  .tab-roster .fr-save-pick select.field { min-width: 190px; }
-  .tab-roster .fr-club-pick select.field { min-width: 170px; }
-}

@@ -1,4 +1,4 @@
-"""What this PC has free, for the notes on Setup and before NHL 24 starts: memory, which programs use the most, the screen.
+"""What this PC has free, for the notes in Settings and before NHL 24 starts: memory, which programs use the most, the screen.
 It only looks: nothing is ever closed. Windows only (elsewhere everything is unknown)."""
 import ctypes
 import os

@@ -346,8 +346,9 @@ def preview_mip(res, max_side=None):
     return mip
 
 
-def preview_png(root, index, slot, *, layer=0, oodle=None, progress=None, cancelled=None):
-    """Decode the smallest mip that still fills the preview and return {'png','w','h','note'} for the UI preview."""
+def preview_png(root, index, slot, *, layer=0, solid=False, oodle=None, progress=None, cancelled=None):
+    """Decode the smallest mip that still fills the preview and return {'png','w','h','note'} for the UI preview.
+    solid: leave the fourth channel out (in a jersey's sheet without logos it is a map of the cloth, not see-through)."""
     _check_cancel(cancelled)
     try:
         layer_i = int(layer)
@@ -367,6 +368,8 @@ def preview_png(root, index, slot, *, layer=0, oodle=None, progress=None, cancel
         suite_bc.decode_image('bc6', mip_data, mw, mh)
     rgba = suite_bc.decode_image(fmt, mip_data, mw, mh)
     _check_cancel(cancelled)
+    if solid:
+        rgba = suite_image.solid(rgba)
     scaled, w2, h2 = suite_image.schematic_scale(rgba, mw, mh, PREVIEW_MAX_SIDE)
     png = suite_image.write_png(w2, h2, scaled)
     if len(png) > PREVIEW_PNG_CAP and max(w2, h2) > PREVIEW_SMALL_SIDE:
@@ -470,13 +473,29 @@ def slot_row(root, index, slot, key, *, oodle=None):
             'res_loc': dict(index['res'][slot]['loc']), 'index_key': key}
 
 
-def build_texture(root, index, slot, *, source=None, layers=None, layer=None, oodle=None,
+def _keeps_map(slot, fmt, stock, res, s, rgba):
+    """True when a jersey's, pants' or socks' sheet without logos should keep the game's alpha, which is a map of the cloth and no
+    see-through part: writing the picture the usual way moves it a little, or loses it."""
+    if fmt not in ('bc3', 'bc7') or not slot.startswith('content/character/skater/league/') or not slot.endswith('_base_color'):
+        return False
+    new = rgba[3::4]
+    if new.count(255) == len(new):
+        return True
+    at = texture_offset(res, s, 0)
+    old = suite_bc.decode_image(fmt, stock[at:at + res.mip_sizes[0]], res.width, res.height)[3::4]
+    near = bytes(suite_bc.region(a) for a in range(256))
+    return new.translate(near) == old.translate(near)
+
+
+def build_texture(root, index, slot, *, source=None, layers=None, layer=None, keep_alpha=False, oodle=None,
                   progress=None, cancelled=None):
     """Build one full replacement chunk (payload * slices) for a texture slot.
 
     Source + Layers are applied in one pass: edited slices = {0: source} when source is given,
     updated with each layers entry ({int: path} or numeric-string keys), plus {int(layer): source}
-    when layer is given. Unedited slices keep the stock bytes.
+    when layer is given. Unedited slices keep the stock bytes. `keep_alpha`: only the colours come from the pictures;
+    the alpha of every mip stays the game's (suite_bc.encode_keeping_alpha). A sheet without logos keeps
+    it by itself when the picture has the same map of the cloth, or none (saved solid by a paint program): `_keeps_map`.
     """
     slot = str(slot or '')
     if slot.lower().endswith('_base_coeff'):
@@ -526,14 +545,18 @@ def build_texture(root, index, slot, *, source=None, layers=None, layer=None, oo
         sw, sh = image['w'], image['h']
         if (sw, sh) != (res.width, res.height):
             rgba = suite_image.resize_smooth(rgba, sw, sh, res.width, res.height)
+        keep = keep_alpha or _keeps_map(slot, fmt, stock, res, s, bytes(rgba))
         mip_rgba = rgba
         mw, mh = res.width, res.height
         for i in range(res.mips):
             _check_cancel(cancelled)
-            encoded = suite_bc.encode_image(fmt, mip_rgba, mw, mh)
+            at = texture_offset(res, s, i)
+            if keep:
+                encoded = suite_bc.encode_keeping_alpha(fmt, mip_rgba, stock[at:at + res.mip_sizes[i]], mw, mh)
+            else:
+                encoded = suite_bc.encode_image(fmt, mip_rgba, mw, mh)
             if len(encoded) != res.mip_sizes[i]:
                 raise SuiteError(TEX_HEADER_MESSAGE.format(slot=slot), 'tex_header')
-            at = texture_offset(res, s, i)
             chunk[at:at + len(encoded)] = encoded
             done += 1
             _progress(progress, 'Encoding texture…', done, total_steps)
@@ -560,14 +583,16 @@ def plan_textures(root, index, replacements, *, oodle=None, progress=None, cance
             source = spec.get('source')
             layers = spec.get('layers')
             layer = spec.get('layer')
+            keep_alpha = bool(spec.get('keep_alpha'))
         else:
             source = spec
             layers = None
             layer = None
+            keep_alpha = False
         if isinstance(source, os.PathLike):
             source = os.fspath(source)
         chunk_bytes = build_texture(root, index, slot, source=source, layers=layers, layer=layer,
-                                    oodle=oodle, progress=progress, cancelled=cancelled)
+                                    keep_alpha=keep_alpha, oodle=oodle, progress=progress, cancelled=cancelled)
         res = _slot_header(root, index, slot, oodle=oodle)
         guid = slots[slot] = res.chunk_guid
         if guid in by_guid:

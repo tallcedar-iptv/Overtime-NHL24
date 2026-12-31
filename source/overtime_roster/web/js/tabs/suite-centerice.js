@@ -4,7 +4,8 @@
 import { html, cls, useState, useRef } from '../lib.js';
 import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
-import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select } from '../ui.js';
+import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select, Info } from '../ui.js';
+import { PictureChange } from './suite-picture.js';
 
 export default function SuiteCenterIce({ go, active }) {
   const u = useSlice('suite_centerice');
@@ -27,7 +28,7 @@ export default function SuiteCenterIce({ go, active }) {
   const closeFile = () => { fileRef.current = ''; setFilePath(''); setFileTyping(false); };
   const doFetch = () => call('suite_centerice_fetch', u.link);
   const tpl = result.template || {};
-  return html`<div class="columns cm cm-ice">
+  return html`<div class="columns cm cm-ice" data-pad-group="centerice">
     <div class="col">
       <${Card} n="1" title="Center ice">
         <div class="card-body cm-body">
@@ -55,7 +56,6 @@ export default function SuiteCenterIce({ go, active }) {
             <${Button} small disabled=${!filePath.trim()} onClick=${useFilePath}>Use this picture<//>
             <${Button} small onClick=${closeFile}>Close<//>
           </div>`}
-          <div class="cm-note">From file accepts PNG, JPG, JPEG, BMP, TGA and DDS. A transparent picture is used as a decal; a full rink picture is keyed and laid out into the slot. Network is used only when you press Fetch, one request at a time.</div>
           ${u.status && html`<div class="cm-status" role="status">${u.status}</div>`}
           ${u.problem && html`<${Why} text=${u.problem}/>`}
           ${busy && html`<div class="cm-busy" role="status">
@@ -64,54 +64,41 @@ export default function SuiteCenterIce({ go, active }) {
         </div>
       <//>
 
-      <${Card} n="4" title="Slot guide & credit">
+      <${Card} n="4" title="Slot guide & credit" aside=${html`<${Info} title="Slots and pictures" sections=${[
+        { head: 'Slots', items: [u.slot_note || ''] },
+        { head: 'Pictures', items: ['From file accepts PNG, JPG, JPEG, BMP, TGA and DDS. A transparent picture is used as a decal; a full rink picture is keyed and laid out into the slot.', 'Network is used only when you press Fetch, one request at a time.'] }]}/>`}>
         <div class="card-body cm-body">
-          <div class="cm-note">${u.slot_note || ''}</div>
           <div class="cm-note" role="status">${u.credit || 'Center ice art from TheFaceoff.net (thefaceoff.net), personal use only.'}</div>
           <div class="cm-note">Overtime keeps its own backups in the Suite backups folder.</div>
         </div>
       <//>
     </div>
     <div class="col">
-      <div class="cm-pair">
-      <${Card} n="2" title="In the game now">
+      <${Card} n="2" title="Center ice picture">
         <div class="card-body cm-body">
-          ${stock.loaded
-            ? html`<img class="cm-preview" alt="Stock center ice preview" src=${stock.preview.src ? previewBase + stock.preview.src : stock.preview.url}/>
-              <div class="cm-chips">
-                <${Tag}>${stock.w}×${stock.h}<//>
-                <${Tag}>${stock.mips} mip(s)<//>
-                <${Tag}>BC7<//>
-              </div>
-              <div class="cm-note" role="status">${stock.size_text}</div>`
-            : html`<${Empty} small>Read the slot to see what is in the game now.<//>
-              <div class="cm-buttons">
-                <${Button} disabled=${busy || !u.can.pick} onClick=${() => call('suite_centerice_slot', u.slot)}>Read stock slot<//>
-              </div>`}
-        </div>
-      <//>
-
-      <${Card} n="3" title="New logo">
-        <div class="card-body cm-body">
-          ${result.ready
-            ? html`<img class="cm-preview" alt="Center ice result preview" src=${result.preview.src ? previewBase + result.preview.src : result.preview.url}/>
-              <div class="cm-chips">
-                <${Tag}>${result.w}×${result.h}<//>
-                <${Tag}>BC7<//>
-                ${result.kind && html`<${Tag} tone="info">${result.kind}<//>`}
-              </div>
-              <div class="cm-note" role="status">${tpl.summary || ''}</div>
-              ${tpl.issues && tpl.issues.length > 0 && html`<${Why} text=${tpl.issues.join(' ')}/>`}
-              ${result.mode_text && html`<div class="cm-note">${result.mode_text}</div>`}`
-            : html`<${Empty} small>No result yet. Fetch from TheFaceoff.net or choose a file.<//>`}
+          <${PictureChange} title="Before and after"
+            before=${stock.loaded ? html`<img class="cm-preview" alt="Stock center ice preview" src=${stock.preview.src ? previewBase + stock.preview.src : stock.preview.url}/>` : null}
+            after=${result.ready ? html`<img class="cm-preview" alt="Center ice result preview" src=${result.preview.src ? previewBase + result.preview.src : result.preview.url}/>` : null}
+            beforeLabel="In the game now" afterLabel="New logo"
+            note=${html`${stock.loaded ? html`<span>${stock.w}×${stock.h} · ${stock.mips} mip(s) · BC7 · ${stock.size_text}</span>` : html`<span>Read the slot to see it.</span>`}
+              ${result.ready ? html`<span> ${result.w}×${result.h} · BC7 ${result.kind ? `· ${result.kind}` : ''} ${tpl.summary || ''} ${result.mode_text || ''}</span>` : html`<span> No result yet. Fetch from TheFaceoff.net or choose a file.</span>`}`}
+            replace=${html`<${Button} disabled=${!u.can.pick || busy} onClick=${pickFile}>Replace…<//>`}
+            extra=${html`${!stock.loaded && html`<${Button} disabled=${busy || !u.can.pick} onClick=${() => call('suite_centerice_slot', u.slot)}>Read stock slot<//>`}
+              ${u.can.build && html`<${Button} disabled=${busy} onClick=${() => call('suite_centerice_build')}>Rebuild result<//>`}`}
+            apply=${html`<${Button} kind="primary" disabled=${!u.can.apply || busy} onClick=${() => call('suite_centerice_apply')}
+              title=${u.write_problem || 'Writes the result into the game after a backup and reads it back. The game must be closed.'}>Apply to this game<//>`}
+            busy=${busy}/>
+          ${tpl.issues && tpl.issues.length > 0 && html`<${Why} text=${tpl.issues.join(' ')}/>`}
           <div class="cm-buttons">
-            <${Button} kind="primary" disabled=${!u.can.apply || busy} onClick=${() => call('suite_centerice_apply')}
-              title=${u.write_problem || 'Writes the result into the game after a backup and reads it back. The game must be closed.'}>Apply to this game<//>
             <${Button} disabled=${!u.can.verify || busy} onClick=${() => call('suite_centerice_verify')}
               title="Reads every center ice slot in the game and checks it against the template guides. Nothing is written.">Verify all vs template<//>
             <${Button} disabled=${!u.can.export || busy} onClick=${() => call('suite_centerice_export')}>Export PNG…<//>
             <${Button} disabled=${!u.can.undo || busy} onClick=${() => call('suite_centerice_undo')}
               title="Puts the game files back from Overtime's backup">Undo last change<//>
+          </div>
+          <div class="cm-chips">
+            ${stock.loaded && html`<${Tag}>${stock.w}×${stock.h}<//><${Tag}>${stock.mips} mip(s)<//><${Tag}>BC7<//>`}
+            ${result.ready && html`<${Tag}>${result.w}×${result.h}<//><${Tag}>BC7<//>${result.kind && html`<${Tag} tone="info">${result.kind}<//>`}`}
           </div>
           ${u.exported && html`<div class="cm-note" role="status">Saved ${u.exported}</div>`}
           ${verify.state !== 'idle' && html`<div class="cm-detail">
@@ -122,7 +109,6 @@ export default function SuiteCenterIce({ go, active }) {
           </div>`}
         </div>
       <//>
-      </div>
     </div>
   </div>`;
 }

@@ -4,13 +4,13 @@ The size is kept in Overtime's own settings (setup.render_res) and handed to the
 The emulator changes it in memory: no game file is ever written. What the weaker-PC button changed is kept in
 setup.weaker.<build>, so one press takes it back.
 """
-from . import configfile, emusettings, gpuinfo
+from . import configfile, emusettings
 
 VARIABLE = 'NHLPORT_RENDER_RES'
 NORMAL = '1920x1080'            # what the game draws at by itself: nothing is handed over
-LOW = '1280x720'
-SIZES = ((LOW, '720p'), (NORMAL, '1080p'), ('2560x1440', '1440p'), ('3840x2160', '4K'))
-AUTO = 'auto'
+LOW = '1280x720'                # 0.1.43 offered it and its weaker-PC button set it; read as Automatic now
+SIZES = ((NORMAL, '1080p'), ('2560x1440', '1440p'), ('3840x2160', '4K'))
+AUTO = 'auto'                   # the game's own size on every card
 NEEDS_GB = {'2560x1440': 8, '3840x2160': 12}       # offered from this much graphics memory
 
 
@@ -23,21 +23,16 @@ def picked(prefs):
     return value if value in dict(SIZES) else AUTO
 
 
-def automatic(gb):
-    """The size for a card with `gb` GB; 0 (not known) keeps the game's own."""
-    return LOW if 0 < gb <= 4 else NORMAL
-
-
-def size(prefs, gb):
+def size(prefs):
     value = picked(prefs)
-    return automatic(gb) if value == AUTO else value
+    return NORMAL if value == AUTO else value
 
 
-def env(build, prefs, gb=None):
+def env(build, prefs):
     """{variable: text, or None to take it out} for the start of this build."""
     if not available(build):
         return {}
-    value = size(prefs, gpuinfo.game_vram() if gb is None else gb)
+    value = size(prefs)
     return {VARIABLE: None if value == NORMAL else value}
 
 
@@ -45,13 +40,13 @@ def view(build, prefs, gb):
     if not available(build):
         return None
     now, labels = picked(prefs), dict(SIZES)
-    options = [{'value': AUTO, 'label': 'Automatic', 'title': f'{labels[automatic(gb)]} on this PC'}]
+    options = [{'value': AUTO, 'label': 'Automatic', 'title': f'{labels[NORMAL]} on this PC'}]
     options += [{'value': v, 'label': label, 'title': 'Experimental' if v in NEEDS_GB else ''} for v, label in SIZES
                 if v == now or not gb or gb >= NEEDS_GB.get(v, 0)]
-    drawn = size(prefs, gb)
+    drawn = size(prefs)
     note = 'Experimental: not seen in the game yet.' if drawn != NORMAL else ''
     if now == AUTO:
-        note = f"{labels[drawn]} {f'for your {gb} GB card' if gb else 'because the card does not say how much memory it has'}. {note}"
+        note = f'{labels[drawn]}, the size the game draws at by itself.'
     return {'value': now, 'options': options, 'drawn': drawn.replace('x', ' x '), 'note': note.strip(),
             'weaker': build.id in weaker_all(prefs)}
 
@@ -62,36 +57,53 @@ def weaker_all(prefs):
     return kept if isinstance(kept, dict) else {}
 
 
-def weaker_plan(build, prefs, gb):
-    """(what will change, in sentences; {'section.key': value now} of the build's settings to keep for later)."""
+def weaker_plan(build):
+    """(what will change, in sentences; {'section.key': value to set}, {'section.key': value now} to keep for later). The
+    size the game draws at is never part of it."""
     cfg = emusettings.read(build)
-    lines, before = [], {}
-    if size(prefs, gb) != LOW:
-        lines.append(f"Render resolution: {dict(SIZES)[size(prefs, gb)]} to 720p")
+    lines, changes, before = [], {}, {}
     if emusettings.get(cfg, 'General', 'neo_mode', False):
         lines.append('PS4 Pro mode: on to off')
-        before['General.neo_mode'] = True
-    if emusettings.get_frame_gen(cfg):
-        lines.append('Frame generation: on to off')
-        before['GPU.frame_gen'] = True
-    return lines, before
+        changes['General.neo_mode'], before['General.neo_mode'] = False, True
+    limit = emusettings.get(cfg, 'GPU', 'vblank_frequency', 60)
+    if 'fps' in emusettings.needs(build) and limit > 60:
+        lines.append(f'Frame rate limit: {limit} to 60')
+        changes['GPU.vblank_frequency'], before['GPU.vblank_frequency'] = 60, limit
+        limit = 60
+    # below a limit of 60, half of it is under 30 frames a second: left alone
+    if limit == 60:
+        keys = {'GPU.ignore_flip_rate': (True, False), 'GPU.flip_when_ready': (False, True)}   # (not set, wanted)
+        todo = {k: want for k, (unset, want) in keys.items() if emusettings.get(cfg, 'GPU', k[4:], unset) is not want}
+        if todo:
+            lines.append("Menus and cutscenes: the game's own 30 FPS instead of full speed; late frames are shown at once "
+                         '(not yet seen in the game)')
+            changes.update(todo)
+            before.update({k: cfg.get('GPU', {}).get(k[4:]) for k in todo})     # None: the file had no line
+    return lines, changes, before
 
 
 def weaker_put_back(build, kept):
-    """Write the build's settings the button changed back exactly as they were; one the player changed since stays. Says
-    whether frame generation is on again."""
+    """Write the build's settings the button changed back exactly as they were; one the player changed since stays. What
+    0.1.43 kept for frame generation is left alone: it is not switched on again."""
     old, rev = configfile.load(build.config)
     cfg = emusettings.parse(build, old)
-    pro = kept.get('General.neo_mode') and not emusettings.get(cfg, 'General', 'neo_mode', False)
-    frame_gen = kept.get('GPU.frame_gen') and not emusettings.get_frame_gen(cfg)
-    if pro:
+    changed = False
+    if kept.get('General.neo_mode') and not emusettings.get(cfg, 'General', 'neo_mode', False):
         emusettings.put(cfg, 'General', 'neo_mode', True)
-    if frame_gen:
-        emusettings.put(cfg, 'GPU', 'frame_gen', 'dlss')
-        emusettings.put(cfg, 'GPU', 'present_mode', kept.get('present', 'Mailbox'))
-    if pro or frame_gen:
+        changed = True
+    if 'GPU.vblank_frequency' in kept and emusettings.get(cfg, 'GPU', 'vblank_frequency', 60) == 60:
+        emusettings.put(cfg, 'GPU', 'vblank_frequency', kept['GPU.vblank_frequency'])
+        changed = True
+    for key, unset, set_to in (('ignore_flip_rate', True, False), ('flip_when_ready', False, True)):
+        name = f'GPU.{key}'
+        if name in kept and emusettings.get(cfg, 'GPU', key, unset) is set_to:
+            if kept[name] is None:
+                del cfg['GPU'][key]
+            else:
+                emusettings.put(cfg, 'GPU', key, kept[name])
+            changed = True
+    if changed:
         configfile.write(build, build.config, emusettings.dump(cfg, old), rev)
-    return bool(frame_gen)
 
 
 def rev(build):

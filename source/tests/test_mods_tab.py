@@ -448,10 +448,16 @@ def test_mods_started_shown_start_no_write_no_network_no_hash(app, monkeypatch):
     part = ctl.parts['mods']
     part.started()
     part.shown()
+    assert snapshot() == before
+    # Shell.tab remembers the tab in settings (0.2.0): moving to Mods writes only that one key.
     api.tab('mods')
     view(ctl)
     view(ctl, 'rosterupdate')
-    assert snapshot() == before
+    after = snapshot()
+    prefs_before = json.loads(before['prefs']) if before['prefs'] else {}
+    prefs_before['tab_name'] = 'mods'
+    assert json.loads(after['prefs']) == prefs_before
+    assert {k: v for k, v in after.items() if k != 'prefs'} == {k: v for k, v in before.items() if k != 'prefs'}
     monkeypatch.setattr(socket, 'socket', real_socket)
 
 

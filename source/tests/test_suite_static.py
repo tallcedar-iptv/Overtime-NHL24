@@ -26,7 +26,7 @@ APP_DIR = ROOT / 'overtime_roster' / 'app'
 BASE_CALLS = {
     'suite_page', 'suite_refresh', 'suite_cancel', 'suite_open_folder', 'suite_setting',
     'suite_pick_setting', 'suite_tex_list', 'suite_tex_browse', 'suite_tex_pick', 'suite_tex_layer',
-    'suite_tex_export', 'suite_tex_replace_pick', 'suite_tex_replace_path', 'suite_tex_clear',
+    'suite_tex_export', 'suite_tex_design', 'suite_tex_replace_pick', 'suite_tex_replace_path', 'suite_tex_clear',
     'suite_tex_add_mod', 'suite_scorebug_style', 'suite_scorebug_set', 'suite_scorebug_reset',
     'suite_scorebug_teams', 'suite_scorebug_colour', 'suite_scorebug_pack_pick',
     'suite_scorebug_pack_import', 'suite_scorebug_pack_export', 'suite_scorebug_apply',
@@ -54,8 +54,9 @@ def test_tab_order_labels_and_shortcuts():
     ids = re.findall(r"\{ id: '(\w+)', label:", MAIN_JS.read_text(encoding='utf-8'))
     classes = dict(registry.part_classes())
     part_tabs = [cls.TAB for _key, cls in registry.part_classes() if cls.TAB]
-    assert ids == ['setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite'] == list(app_main.TABS)
-    assert ids == part_tabs == list(TAB_LABELS)
+    assert ids == ['home', 'setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite'] == list(app_main.TABS)
+    assert ids[1:] == part_tabs == [i for i in TAB_LABELS if i != 'home']
+    assert list(TAB_LABELS) == ids
     assert ids[-1] == 'suite' and ids[-2] == 'mods'
     assert TAB_LABELS['suite'] == 'Suite'
     assert 'suite' not in TEAM_TABS and TEAM_TABS == ('roster', 'lines', 'strategy')
@@ -69,10 +70,10 @@ def test_tab_order_labels_and_shortcuts():
 def test_needed_lists_all_suite_files_and_they_exist():
     needed = {pathlib.Path(p).name for p in app_main.NEEDED}
     assert {'suite.js', 'suite.css', 'suite-textures.js', 'suite-texbrowse.js', 'suite-centerice.js', 'suite-scorebug.js',
-            'suite-teams.js', 'suite-team.js', 'suite-tuner.js', 'echo.js', 'suite-mods.js', 'suite-package.js', 'suite-jerseys.js', 'jersey-view.js', 'score_clock_espn.gfx',
+            'suite-teams.js', 'suite-team.js', 'suite-tuner.js', 'echo.js', 'suite-mods.js', 'suite-package.js', 'suite-jerseys.js', 'suite-picture.js', 'jersey-view.js', 'score_clock_espn.gfx',
             'score_clock_prime.gfx', 'preview.html', 'espn.swf', 'prime.swf', 'ruffle.js'} <= needed
     assert app_main.missing_files() == []
-    assert len(SUITE_JS) == 11
+    assert len(SUITE_JS) == 12
 
 
 def test_registry_part_slices_and_calls():
@@ -88,7 +89,7 @@ def test_registry_part_slices_and_calls():
     assert all(slices.get(name) == 'suite' for name in cls.SLICES)
     assert set(cls.CALLS) == BASE_CALLS | UPDATE_CALLS
     assert all(name.startswith('suite_') for name in cls.CALLS)
-    assert len(cls.CALLS) == 71
+    assert len(cls.CALLS) == 72
     assert 'suite_pkg_install' not in cls.CALLS and 'suite_pkg_revert' not in cls.CALLS
     pages = {p['id']: p['slice'] for p in suite_ctl.PAGES}
     assert pages == {'game': 'suite', 'settings': 'suite', 'textures': 'suite_textures',
@@ -98,20 +99,14 @@ def test_registry_part_slices_and_calls():
     assert set(pages.values()) - {'suite_tuner'} <= set(cls.SLICES) and slices['suite_tuner'] == 'tuner'
 
 
-def test_app_css_slash_rules_normal_and_narrow():
+def test_frame_tab_shelf_has_every_tab():
     text = APP_CSS.read_text(encoding='utf-8')
+    look = (WEB / 'css' / 'look.css').read_text(encoding='utf-8')
     assert 'nth-of-type(3)' not in text
-    assert 'Setup · Patch | Roster · Lines · Strategy | Mods | Suite' in text
-    base, sep, rest = text.partition('@media (max-width: 1100px)')
-    assert sep
-    for name in ('tab-roster', 'tab-mods', 'tab-suite'):
-        assert f'.tabset button.{name}' in base
-        assert f'.tabset button.{name}::before' in base
-    narrow = rest.split('\n}', 1)[0]
-    for name in ('tab-roster', 'tab-mods', 'tab-suite'):
-        assert f'.tabset button.{name}' in narrow
-        assert f'.tabset button.{name}::before' in narrow
-    assert 'margin-left: 11px;' in narrow and 'left: -6px;' in narrow
+    assert '.tabset button.tab-roster' not in text
+    assert '.shelf-tab' in look and '.shelf-tab.on' in look
+    main = MAIN_JS.read_text(encoding='utf-8')
+    assert "{ id: 'home', label: 'Home' }" in main and "{ id: 'setup', label: 'Settings' }" in main
 
 
 def test_suite_js_uses_only_declared_slices_and_calls():
@@ -131,7 +126,7 @@ def test_suite_js_uses_only_declared_slices_and_calls():
     mods = (JS / 'suite-mods.js').read_text(encoding='utf-8')
     assert "useSlice('suite_mods')" in mods
     assert not re.search(r"useSlice\('(?!suite_mods)", mods)
-    assert 'mods_tab' in mods and 'busy' in mods and 'u.state' in mods
+    assert 'install on the Mods tab' in mods and 'busy' in mods and 'u.state' in mods
     assert 'match' not in mods.lower() or 'matching' not in mods.lower()
     suite_js = (JS / 'suite.js').read_text(encoding='utf-8')
     assert 'export default function Suite' in suite_js and 'export const tip' in suite_js
@@ -209,11 +204,11 @@ def test_suite_subnav_selected_state_is_strong_and_accessible():
     on = re.search(r'\.tab-suite \.cm-subpage\.on\s*\{([^}]*)\}', text)
     assert on, '.cm-subpage.on rule missing'
     body = on.group(1)
-    assert 'background: var(--accent)' in body
-    assert 'color: var(--metal-ink)' in body
-    assert 'var(--bar)' in body
-    assert re.search(r'\.tab-suite \.cm-subpage:hover\s*\{[^}]*var\(--text-soft\)', text)
-    assert re.search(r'\.tab-suite \.cm-subpage:focus-visible\s*\{[^}]*outline:', text)
+    assert 'background: var(--white)' in body
+    assert 'color: var(--ink-dark)' in body
+    assert 'box-shadow: none' in body
+    assert re.search(r'\.tab-suite \.cm-subpage:hover\s*\{[^}]*var\(--white\)', text)
+    assert re.search(r'\.tab-suite \.cm-subpage:focus-visible\s*\{[^}]*outline:\s*none', text)
     narrow = text.split('@media (max-width: 1100px)', 1)[1].split('\n}', 1)[0]
     assert '.tab-suite .cm-subpage' in narrow and 'padding:' in narrow
 
@@ -342,7 +337,7 @@ def test_stage04_typed_path_enter_uses_refs_and_ui_fixes_are_present():
     scorebug = (JS / 'suite-scorebug.js').read_text(encoding='utf-8')
     assert 'aria-label=${item.label}' in scorebug and 'ariaLabel=${item.label}' in scorebug
     suite = (JS / 'suite.js').read_text(encoding='utf-8')
-    assert 'backups are in the Suite backups folder' in suite
+    assert 'Backups are in the Suite backups folder' in suite
     patch = (WEB / 'js' / 'tabs' / 'patch.js').read_text(encoding='utf-8')
     assert "Ratings Model" in patch and "Centre Ice" not in patch
     assert "ratings file" not in patch and "ratings.json" not in patch

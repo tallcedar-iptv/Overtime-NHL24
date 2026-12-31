@@ -4,6 +4,7 @@ kept in the cache folder; a page that cannot be had comes from there, however ol
 """
 import concurrent.futures
 import csv
+import functools
 import hashlib
 import html
 import io
@@ -96,16 +97,22 @@ def _read(response):
     return b''.join(parts)
 
 
+@functools.lru_cache(maxsize=1)
+def _context():
+    """The certificates a download is checked against, read once: reading them took longer than most pages, and a
+    roster update asks for more than a thousand."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except (ImportError, OSError):
+        return ssl.create_default_context()
+
+
 def _get(url):
     """The bytes of a page (the one place that uses the network; tests replace it)."""
     if _cancelled():
         raise Cancelled('Cancelled.')
-    try:
-        import certifi
-        context = ssl.create_default_context(cafile=certifi.where())
-    except (ImportError, OSError):
-        context = ssl.create_default_context()
-    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), _SameHosts())
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_context()), _SameHosts())
     request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
     for attempt in range(TRIES):
         if _cancelled():

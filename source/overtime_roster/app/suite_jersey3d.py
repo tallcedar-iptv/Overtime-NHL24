@@ -236,6 +236,11 @@ class Service:
         with self._lock:
             self._source = lookup
 
+    def source_of(self, key):
+        """What `lookup` says of a key: (root, index, colour sheet's name, index key), or None."""
+        source = self._source
+        return source(str(key)) if source is not None and KEY_NAME.fullmatch(str(key)) else None
+
     def clear(self):
         with self._lock:
             self._kept.clear()
@@ -248,10 +253,13 @@ class Service:
     def get(self, key, gone=None):
         """The packed bytes. SuiteError with words for the player when there are none, Busy when others wait already, Cancelled
         when the asker left."""
-        source = self._source
-        found = source(str(key)) if source is not None and KEY_NAME.fullmatch(str(key)) else None
+        found = self.source_of(key)
         if not found:
             raise SuiteError(MSG_NONE, 'jersey')
+        return self.get_found(found, gone)
+
+    def get_found(self, found, gone=None):
+        """get() for a jersey that is not on a list: `found` is what source_of answers."""
         with self._lock:
             if self._waiting >= 4:
                 raise Busy()

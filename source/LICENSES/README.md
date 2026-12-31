@@ -4,7 +4,8 @@
   MatusRiedl / Iksperial, the NHL 19 app this one is a fork of. Its window, look and shared code are used under it.
 - The app itself is under GPL-2.0-or-later: see `..\LICENSE` and `..\..\LICENSE`.
 - React and htm: `..\overtime_roster\web\vendor\LICENSES.txt`.
-- Titillium Web font: `..\overtime_roster\web\fonts\OFL.txt`.
+- Barlow Condensed font: `..\overtime_roster\web\fonts\barlow-condensed-LICENSE.txt`.
+- Archivo font: `..\overtime_roster\web\fonts\archivo-LICENSE.txt`.
 - hilals' NHL 24 Roster Tool (vendored save code): no licence file in its repository; provenance and file hashes are in
   `..\nhl24_core\vendor\SOURCE.json`.
 - The memory-fix emulator build (GPL-2.0-or-later) has its own source and licences under `..\..\emulator\`.

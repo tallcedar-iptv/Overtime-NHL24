@@ -1,0 +1,88 @@
+/* Home in the second look (mockup-3): two big action rows on the left with the puck or TallCedar wide art beside
+   them, shown from existing slices only. The frame lives in look.css. */
+
+.hm { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 0; display: flex; flex-direction: column; }
+.hm-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0 clamp(22px, 3vw, 48px); align-items: stretch; min-height: 0; flex: 1; padding-bottom: 14px; }
+.hm-col { min-width: 0; }
+.hm-left { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 12px; }
+.hm-right { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 10px; padding-bottom: 0; min-height: 0; }
+
+/* the big action rows: plain white text; the highlighted one is a solid teal block with ink text */
+.hm-statusline { display: flex; align-items: center; margin: 0 0 6px; padding: .3em .6em; background: var(--head); }
+.hm-where { font-weight: 800; font-size: 1.05em; text-transform: uppercase; color: var(--white); }
+.hm-sub { font-size: .82em; color: var(--white); opacity: 1; }
+.hm-hl { display: flex; flex-direction: column; }
+.hm-row { display: block; position: relative; width: 100%; padding: .04em .3em .16em; border: 0; border-radius: 0;
+  background: none; color: var(--white); text-align: left; cursor: pointer;
+  font-family: var(--font); font-weight: 700; font-size: clamp(38px, 4.1vw, 66px); line-height: 1.05;
+  text-transform: uppercase; overflow: hidden; }
+.hm-row small { display: none; font-size: .32em; line-height: 1.25; text-transform: none; font-weight: 600;
+  padding-bottom: .35em; color: var(--ink); opacity: 1; }
+.hm-row.lit, .hm-row:focus { background: var(--teal); color: var(--ink); font-weight: 800;
+  font-size: clamp(46px, 5vw, 80px); }
+.hm-row.lit small, .hm-row:focus small { display: block; }
+.hm-row:disabled { opacity: .45; cursor: default; }
+.hm-row-play .hm-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-ink-soft); }
+
+/* sections: filled blocks with a purple head */
+.hm-shelf { background: rgba(255, 255, 255, .07); }
+.hm-shelf-title { margin: 0; padding: .3em .6em; background: var(--head); color: var(--white);
+  font-family: var(--font); font-weight: 800; font-size: 1.05em; line-height: 1.25; text-transform: uppercase; }
+.hm-steps, .hm-prompts { display: flex; flex-direction: column; }
+.hm-step, .hm-prompt { display: flex; align-items: center; justify-content: space-between; gap: .8em;
+  padding: .35em .6em; border-bottom: 1px solid var(--line-2); }
+.hm-step:last-child, .hm-prompt:last-child { border-bottom: 0; }
+.hm-step-main { display: flex; flex-direction: column; gap: .1em; min-width: 0; }
+.hm-step-main strong { font-weight: 800; }
+.hm-step-main > span { font-size: .85em; font-weight: 600; color: var(--white); opacity: 1; }
+.hm-step-act, .hm-prompt-act { flex: none; display: flex; align-items: center; gap: .5em; }
+.hm-prompt { align-items: flex-start; }
+.hm-prompt.caution { border-left: 4px solid var(--caution); background: rgba(248, 197, 58, .09); }
+.hm-mark { flex: none; font-weight: 800; color: var(--caution); }
+.hm-prompt-main { flex: 1; min-width: 0; }
+.hm-prompt-main p { margin: 0; font-weight: 600; }
+.hm-chooselist { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.hm-chooserow { display: flex; flex-direction: column; gap: 1px; width: 100%; min-height: 32px; padding: .2em .5em;
+  border: 0; border-radius: 0; background: rgba(0, 0, 0, .20); color: var(--white); text-align: left; cursor: pointer; }
+.hm-chooserow:hover, .hm-chooserow:focus { background: rgba(0, 0, 0, .30); }
+.hm-chooserow:disabled { opacity: .45; cursor: default; }
+.hm-chooserow b { font-weight: 700; }
+.hm-chooserow span { font-size: .78em; opacity: 1; }
+
+/* right column: brand art displayed large, then facts and the fold of every page */
+.hm-brand { display: flex; order: 2; margin-top: auto; justify-content: flex-end; align-items: flex-end; min-height: 0; padding-top: 12px; pointer-events: none; }
+.hm-brand img { display: block; max-width: 100%; max-height: 30vh; width: auto; height: auto; object-fit: contain; }
+.hm-beside { order: 1; background: rgba(255, 255, 255, .07); }
+.hm-grid:has(.hm-all[open]) .hm-brand { display: none; }
+.hm-side-block { background: none; }
+.hm-side-block { font-size: .92em; }
+.hm-side-block .r { grid-template-columns: minmax(7.4em, max-content) minmax(0, 1fr); gap: .8em;
+  min-height: clamp(38px, 2.9vw, 42px); }
+.hm-side-block .r > span:first-child { white-space: nowrap; overflow: visible; text-overflow: clip; }
+.hm-side-block .r .v { display: block; white-space: normal; overflow-wrap: anywhere; text-align: right; line-height: 1.15; }
+.hm-pick { cursor: pointer; }
+.hm-pick .v { font-weight: 700; }
+.hm-all { grid-column: 1 / -1; grid-row: 2; border-bottom: 0; background: rgba(255, 255, 255, .07); }
+.hm-all > summary { list-style: none; cursor: pointer; }
+.hm-all > summary::-webkit-details-marker { display: none; }
+.hm-all > summary.fold-head { display: flex; align-items: center; gap: .5em; padding: .4em .6em; font-weight: 700;
+  background: rgba(0, 0, 0, .08); }
+.hm-all > summary.fold-head::after { content: '+'; margin-left: auto; font-weight: 800; font-size: 1.2em; line-height: 1; }
+.hm-all[open] > summary.fold-head { background: rgba(0, 0, 0, .20); }
+.hm-all[open] > summary.fold-head::after { content: '–'; }
+.hm-menu { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4em 1em; padding: .5em .6em .4em; }
+.hm-group { min-width: 0; margin-bottom: 0; }
+.hm-group h3 { margin: 0 0 .15em; font-size: .875em; font-weight: 800; text-transform: uppercase; opacity: 1; }
+.hm-items { display: flex; flex-direction: column; }
+.hm-item { display: block; width: 100%; min-height: 27px; padding: .1em .35em; border: 0; border-radius: 0;
+  background: none; color: var(--white); text-align: left; cursor: pointer; font: inherit; font-size: .92em; font-weight: 600; }
+.hm-item:hover, .hm-item:focus { background: rgba(0, 0, 0, .20); }
+.hm-item b { font-weight: 600; }
+
+@media (max-width: 1100px) {
+  .hm-grid { grid-template-columns: minmax(0, 1.1fr) minmax(240px, .9fr); }
+  .hm-brand img { max-height: 22vh; }
+  .hm-menu { gap: .4em .6em; }
+}

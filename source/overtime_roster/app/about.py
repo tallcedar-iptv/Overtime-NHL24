@@ -13,7 +13,7 @@ CREDITS = (
     {'id': 'rostertool', 'name': 'NHL 24 Roster Tool, by hilals', 'licence': 'no licence file',
      'text': "How NHL 24's roster saves are read and written.", 'url': 'https://github.com/hilals/nhl24-roster-tool'},
     {'id': 'shadps4', 'name': 'shadPS4', 'licence': 'GPL-2.0-or-later',
-     'text': 'The emulator both builds are made from.', 'url': 'https://github.com/shadps4-emu/shadPS4'},
+     'text': 'The emulator every build is made from.', 'url': 'https://github.com/shadps4-emu/shadPS4'},
     {'id': 'centre_ice_mods', 'name': 'Centre Ice Mods', 'licence': 'third-party',
      'text': 'The Centre Ice Modding Suite formats Overtime reimplements: textures, scorebugs, roster databases and mod packaging. Also the Centre Ice rating model ideas.',
      'url': ''},

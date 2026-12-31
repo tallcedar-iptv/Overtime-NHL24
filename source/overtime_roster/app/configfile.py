@@ -1,4 +1,4 @@
-"""Writing a build's own settings files (user\\config.json, user\\input_config\\*.ini, user\\game_path.txt). Setup's builder owns
+"""Writing a build's own settings files (user\\config.json, user\\input_config\\*.ini, user\\game_path.txt). The Settings builder owns
 this module.
 
 Every write goes through `write`: never while NHL 24 runs (it reads these files at its start and may write them back), never

@@ -303,7 +303,7 @@ class SheetsCtl(Part):
         asks for the folder)."""
         c = self.ctl
         if c.session is None:
-            return self._refuse('Pick a roster in Setup first.')
+            return self._refuse('Pick a roster in Settings first.')
         if folder is None:
             folder = c.host.pick(True)
             if folder is None:
@@ -344,7 +344,7 @@ class SheetsCtl(Part):
     def pick_file(self):
         """Windows' file picker, then import_path. {type: true} in browser mode (the page then asks for the file)."""
         if self.ctl.session is None:
-            return self._refuse('Pick a roster in Setup first.')
+            return self._refuse('Pick a roster in Settings first.')
         path = self.ctl.host.pick(False, '', KINDS)
         if path is None:
             return {'type': True}
@@ -354,7 +354,7 @@ class SheetsCtl(Part):
         """Read a file and show what it would change (a job). Nothing in the roster changes."""
         c = self.ctl
         if c.session is None:
-            return self._refuse('Pick a roster in Setup first.')
+            return self._refuse('Pick a roster in Settings first.')
         path = str(path).strip().strip('"')
         try:
             with open(path, 'rb') as f:

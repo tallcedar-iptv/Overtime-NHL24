@@ -1,7 +1,7 @@
 # Start here (for AI agents and new developers)
 
 **Overtime NHL 24** is a Windows desktop app (Python 3.12, pywebview, React + htm with no build step). It starts NHL 24 on
-one of two shadPS4-based builds, changes their settings, updates them from GitHub, and edits custom roster saves. Read
+one of three shadPS4-based builds (Tallcedar-native, hilals, HajDEO), changes their settings, updates them from GitHub, and edits custom roster saves. Read
 `docs/CONTRACT.md` before changing anything: who owns which file, and how Python and the page talk.
 
 | Folder | What is in it |
@@ -18,7 +18,7 @@ one of two shadPS4-based builds, changes their settings, updates them from GitHu
 
 1. **Never change a save by yourself.** Only the player's Save writes one, through `nhl24_core` (backup, write beside, read
    back, swap), and never while `nhl24.exe` runs.
-2. **The two builds stay apart.** Each has its own `user` folder; a shader cache from another build breaks it.
+2. **The builds stay apart.** Each has its own `user` folder; a shader cache from another build breaks it.
 3. **No network at the app's start.** A request follows the player opening Patch or pressing a button, goes through
    `app/net.py`, and says nothing about the player. Never a server of Overtime's.
 4. **Show only what is there.** No option the picked build does not have, no button that does nothing, no made-up data,

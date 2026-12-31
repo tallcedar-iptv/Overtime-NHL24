@@ -160,7 +160,7 @@ def test_gate_matrix(tmp_path, monkeypatch):
     assert g['code'] == 'shape' and g['message'] == 'This folder is not an NHL24PC game folder (no game\\eboot.bin).'
     g0 = suite_engine.write_gate_fast('', facts_of(''))
     assert g0['code'] == 'no_root'
-    assert g0['message'] == 'No game folder was found. Set the game on Setup first.'
+    assert g0['message'] == 'No game folder was found. Set the game in Settings first.'
 
     # unknown title
     r = fake_gen4b.build_root(tmp_path / 'unk', update=True, patch_layer=True)
@@ -367,13 +367,13 @@ def test_find_game_root_precedence_and_warning(tmp_path):
               {'name': 'Tallcedar-native', 'eboot': str(b2 / 'game' / 'eboot.bin'), 'root': str(b2)}]
     res = suite_engine.find_game_root(builds, str(setup_root))
     assert res['root'] == str(setup_outer)
-    assert any('The game folder set on Setup is different from the one Hilals uses' in w for w in res['warnings'])
+    assert any('The game folder set in Settings is different from the one Hilals uses' in w for w in res['warnings'])
     # No setup -> first build
     res = suite_engine.find_game_root(builds, '')
     assert res['root'] == str(b1)
     # No valid root
     res = suite_engine.find_game_root([], '')
-    assert res['root'] == '' and res['problem'] == 'No game folder was found. Set the game on Setup first.'
+    assert res['root'] == '' and res['problem'] == 'No game folder was found. Set the game in Settings first.'
     empty = tmp_path / 'empty'
     empty.mkdir()
     res = suite_engine.find_game_root([], str(empty))

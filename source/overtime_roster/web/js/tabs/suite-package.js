@@ -48,7 +48,7 @@ export default function SuitePackage({ go, active }) {
   const useInspectPath = () => { const v = inspectRef.current.trim(); if (v) call('suite_pkg_inspect', v); };
   const closeInspect = () => { inspectRef.current = ''; setInspectPath(''); setInspectTyping(false); };
   const log = (build.log || []).slice(-40);
-  return html`<div class="columns cm">
+  return html`<div class="columns cm" data-pad-group="package">
     <div class="col">
       <${Card} n="1" title="Build a mod package">
         <div class="card-body cm-body">
@@ -75,7 +75,7 @@ export default function SuitePackage({ go, active }) {
           </div>`}
           <div class="cm-note" role="status">${build.message}</div>
           ${log.length > 0 && html`<div class="cm-log">${log.map((line, i) => html`<div key=${i}>${line}</div>`)}</div>`}
-          <div class="cm-note">Overtime builds the package and reads it back with its own reader. It does not include any game files.</div>
+          <div class="cm-note">It does not include any game files.</div>
           ${build.state === 'done' && build.package_path && html`<div class="cm-detail">
             <div class="cm-note" role="status">Saved ${build.package_path} (${build.files} files, ${build.bytes} bytes).</div>
             <${Button} small disabled=${busy} onClick=${() => call('suite_pkg_open')}>Open output folder<//>
@@ -108,7 +108,7 @@ export default function SuitePackage({ go, active }) {
             ${inspect.notes && html`<div class="cm-note">${inspect.notes}</div>`}
           </div>`}
           ${inspect.problem && html`<${Why} text=${inspect.problem}/>`}
-          <div class="cm-note" role="status">${inspect.path ? 'Inspected with Overtime\'s own package reader.' : 'Pick a .cimspkg package to see its name, version and file counts.'}</div>
+          <div class="cm-note" role="status">${inspect.path ? 'Inspected with Overtime\'s own package reader.' : 'Pick a .cimspkg package to look inside.'}</div>
         </div>
       <//>
     </div>

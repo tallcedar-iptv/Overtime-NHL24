@@ -8,6 +8,8 @@ import { call } from '../bridge.js';
 import { Card, Button, Checkbox, Empty, Modal, ProgressBar, Select, Tag, TextField } from '../ui.js';
 import { Thumb, browseFor, step } from './suite-texbrowse.js';
 import { JerseyView } from './jersey-view.js';
+import { JerseyStudio } from './jersey-studio.js';
+import { PictureChange } from './suite-picture.js';
 
 const UNUSED = 0;                    // the id of "Unused" in the list of teams
 const num = (n) => Number(n || 0).toLocaleString('en-US');
@@ -74,14 +76,14 @@ function PictureRow({ f, u, src }) {
   const [typing, setTyping] = useState('');
   const off = u.busy || !!u.write_problem;
   const run = (what, path) => call(`suite_jerseys_${what}`, f.slot, path || '').then((r) => { if (r && r.type) setTyping(what); });
-  return html`<div class="cm-jerseyfile">
-    <span class="cm-picbox"><${Flat} pic=${f.pic} src=${src(f.pic)}/></span>
-    <div class="cm-tunename" title=${f.slot}><b>${f.label}</b><i>${f.size}</i>${f.changed && html`<${Tag} tone="good">Replaced<//>`}</div>
-    <div class="cm-buttons">
-      <${Button} small disabled=${off || !!f.why} title=${f.why || u.write_problem || 'Put your own picture into the game'} onClick=${() => run('replace')}>Replace<//>
-      <${Button} small disabled=${u.busy} title="Save this picture as a file" onClick=${() => run('export')}>Export<//>
-      ${f.changed && html`<${Button} small disabled=${off} title=${u.write_problem || 'Put the old picture back'} onClick=${() => run('restore')}>Restore<//>`}
-    </div>
+  const pic = html`<${Flat} pic=${f.pic} src=${src(f.pic)}/>`;
+  return html`<div class="cm-jerseyfile" title=${f.slot}>
+    <${PictureChange} title=${f.label} before=${pic} after=${f.changed ? pic : html`<span class="cm-note">Your new picture</span>`}
+      beforeLabel=${f.changed ? 'The game now has your picture' : 'In the game now'} afterLabel=${f.changed ? 'Replaced' : 'After Replace'}
+      note=${html`<span>${f.size}${f.changed ? html` <${Tag} tone="good">Replaced<//>` : ''}</span>`}
+      replace=${html`<${Button} small disabled=${off || !!f.why} title=${f.why || u.write_problem || 'Put your own picture into the game'} onClick=${() => run('replace')}>Replace<//>`}
+      extra=${html`<${Button} small disabled=${u.busy} title="Save this picture as a file" onClick=${() => run('export')}>Export<//>
+        ${f.changed && html`<${Button} small disabled=${off} title=${u.write_problem || 'Put the old picture back'} onClick=${() => run('restore')}>Restore<//>`}`}/>
     ${typing && html`<${Typed} label=${typing === 'replace' ? 'Path of your picture' : 'Folder to save it in'} onUse=${(path) => run(typing, path)} onClose=${() => setTyping('')}/>`}
   </div>`;
 }
@@ -111,8 +113,8 @@ function RosterBar({ u, match, shown, go }) {
     'Gear colours come from the game. Jerseys you added stay, unless the game lists the same one.',
   ].filter(Boolean);
   if (!u.roster) {
-    return html`<div class="cm-jerseybar"><span class="cm-note">No roster is open, so there is nothing to add jerseys to. Pick one in Setup.</span>
-      <${Button} small onClick=${() => go('setup')}>Go to Setup<//></div>`;
+    return html`<div class="cm-jerseybar"><span class="cm-note">No roster is open, so there is nothing to add jerseys to. Pick one in Settings.</span>
+      <${Button} small onClick=${() => go('setup')}>Go to Settings<//></div>`;
   }
   if (u.problem) return html`<div class="cm-jerseybar"><div class="cm-problem" role="status">${u.problem}</div></div>`;
   return html`<div class="cm-jerseybar">
@@ -148,6 +150,7 @@ export default function SuiteJerseys({ go }) {
   const [league, setLeague] = useState('nhl');
   const [text, setText] = useState('');
   const [adding, setAdding] = useState(false);
+  const [studio, setStudio] = useState(null);                // the jersey the Studio is open on
   const [letters, setLetters] = useState(true);
   const root = useRef(null), cards = useRef(null);
   const team = u && u.team, picked = u && u.picked;
@@ -197,11 +200,11 @@ export default function SuiteJerseys({ go }) {
   if (u.state !== 'ready') {
     return html`<${Card} title="Jerseys" grow=${true}><div class="card-body cm-body cm-texbody">
       ${u.state === 'idle' && html`<div class="cm-texstart">
-        <p>${u.game ? 'Overtime reads the list of jerseys in your game. Then you can see every team\'s jerseys, change their pictures, and add jerseys to your roster.'
-          : 'No game folder was found. Set the game on Setup first.'}</p>
+        <p>${u.game ? 'Read the jerseys once. Then change their pictures or add jerseys.'
+          : 'No game folder was found. Set the game in Settings first.'}</p>
         ${u.game ? html`<${Button} kind="primary" disabled=${!u.can.read} onClick=${() => call('suite_jerseys_read')}>Read the game's jerseys<//>
           <div class="cm-note">The first time can take about a minute. Nothing in the game is changed.</div>`
-          : html`<${Button} onClick=${() => go('setup')}>Go to Setup<//>`}
+          : html`<${Button} onClick=${() => go('setup')}>Go to Settings<//>`}
       </div>`}
       ${u.state === 'reading' && html`<div class="cm-texstart" role="status">
         <p>Reading the game's jerseys…</p>
@@ -216,15 +219,17 @@ export default function SuiteJerseys({ go }) {
     </div><//>`;
   }
 
+  if (studio) return html`<${JerseyStudio} key=${studio.pic} jersey=${studio} base=${previewBase} version=${u.key || ''} onClose=${() => setStudio(null)}/>`;
+
   const canGive = u.roster && !u.problem && picked && picked.give;
-  return html`<div class="cm-jerseys" ref=${root} onKeyDown=${onKey}>
+  return html`<div class="cm-jerseys" data-pad-group="jerseys" ref=${root} onKeyDown=${onKey}>
     <${Card} title="Teams" className="cm-jt">
       <div class="card-body cm-jerseyteams">
         <${TextField} value=${text} placeholder="Search teams" ariaLabel="Search teams" delay=${120} onChange=${setText}/>
         <${Select} value=${league} options=${options} title="League" onChange=${setLeague}/>
         <button type="button" data-nav data-zone="teams" class=${cls('cm-team cm-unused', team === UNUSED && 'on')} aria-pressed=${team === UNUSED}
           onClick=${() => call('suite_jerseys_team', UNUSED)}><span>Unused</span><i>${num(u.unused)}</i></button>
-        <div class="cm-teamlist" data-zone="teams" role="group" aria-label="Team">
+        <div class="cm-teamlist" data-zone="teams" role="group" aria-label="Team" data-pad-list="teams">
           ${list.map((t) => html`<button key=${t.id} type="button" data-nav class=${cls('cm-team', t.id === team && 'on')} aria-pressed=${t.id === team}
               onClick=${() => call('suite_jerseys_team', t.id)}>
             <span>${t.name}</span>${t.new > 0 && html`<i>${num(t.new)} new</i>`}</button>`)}
@@ -234,7 +239,7 @@ export default function SuiteJerseys({ go }) {
       </div>
     <//>
     <${Card} title=${team === UNUSED ? 'Unused jerseys' : shown ? shown.name : 'Jerseys'} className="cm-jc">
-      <div class="card-body cm-texmain" data-zone="cards" ref=${cards}>
+      <div class="card-body cm-texmain" data-zone="cards" data-pad-list="jerseys" ref=${cards}>
         ${team === UNUSED && html`<div class="cm-note">${GROUPS.unused[1]} Pick one, then add it to a team.</div>`}
         ${groups.map((g) => {
           const [title, note] = g.id in GROUPS ? GROUPS[g.id] : [g.name, ''];
@@ -254,7 +259,8 @@ export default function SuiteJerseys({ go }) {
           : html`<span class="cm-note">Pick a jersey.</span>`}</div>
         ${picked && html`<div class="cm-jerseyacts">
           <div class="cm-buttons">
-            <${Button} small kind="primary" disabled=${!canGive || u.busy} title=${picked.why || (!u.roster ? 'Open a roster on Setup first.' : '')} onClick=${() => setAdding(true)}>Add to a team…<//>
+            <${Button} small kind="primary" disabled=${!canGive || u.busy} title=${picked.why || (!u.roster ? 'Open a roster in Settings first.' : '')} onClick=${() => setAdding(true)}>Add to a team…<//>
+            <${Button} small disabled=${u.busy} onClick=${() => setStudio(picked)}>Design your own…<//>
             ${picked.status === 'own' && html`<${Button} small disabled=${u.busy} onClick=${() => call('suite_jerseys_remove', team, picked.style)}>Remove from this team<//>`}
             ${picked.sub && html`<span class="cm-note">${picked.sub}</span>`}
           </div>

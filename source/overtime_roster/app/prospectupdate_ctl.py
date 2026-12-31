@@ -68,6 +68,7 @@ class ProspectUpdateCtl(Part):
         self.from_file = ''             # date of the update file its last Check read, or ''
         self._stop_never = object()
         self._stop = threading.Event()
+        self.last_result = None
 
     def _prefs(self):
         return self.ctl.prefs.get('prospectupdate') or {}
@@ -81,12 +82,20 @@ class ProspectUpdateCtl(Part):
     def _push(self):
         self.ctl.changed('prospectupdate', 'patch')
 
+    def _clear_together(self):
+        """A prospects choice changed: a combined plan made with the old choice cannot stand."""
+        ru = self.ctl.parts.get('rosterupdate')
+        if ru is not None and getattr(ru, 'together', None):
+            ru.together = None
+            ru._push()
+
     def roster_changed(self):
         self.plan = None
         self.plan_state = None
         self.problem = ''
         self.applied = None
         self.from_file = ''
+        self._clear_together()
         self._push()
 
     def build_changed(self):
@@ -103,6 +112,7 @@ class ProspectUpdateCtl(Part):
         if not on:
             self.plan = None
             self.problem = ''
+        self._clear_together()
         self._push()
         return None
 
@@ -132,6 +142,7 @@ class ProspectUpdateCtl(Part):
         self.plan = None
         self.plan_state = None
         self.problem = ''
+        self._clear_together()
         self._push()
         return None
 
@@ -150,6 +161,7 @@ class ProspectUpdateCtl(Part):
         self.plan = None
         self.plan_state = None
         self.problem = ''
+        self._clear_together()
         self._push()
         return None
 
@@ -188,13 +200,59 @@ class ProspectUpdateCtl(Part):
     def use_file(self, path=''):
         return self.ctl.parts['rosterupdate'].use_file(path)
 
+    def plan_for(self, world, pages=None, cancel=None):
+        """The prospects plan for a roster world, fetching the rights page when there is no file (called in a job, not
+        under ctl.lock while the web is read). Returns {cancelled} or {plan, pages, from_file}."""
+        pages = pages if pages is not None else {}
+        cancel_set = cancel.is_set if cancel is not None else (lambda: False)
+        folder = self.csv_folder()
+        board, rights = self.board_option(), self.board()['rights']
+        active = self._active_file()
+        has_file = bool(active and 'prospects' in active.get('parts', []))
+        file_gap = bool(active and not has_file)
+        file_date = active['about']['date'] if has_file else ''
+        live, lost = None, ''
+        if cancel_set():
+            return {'cancelled': True}
+        if file_gap:
+            lost = "The file has no prospects' rights part, so the bundled prospects list is used."
+        else:
+            try:
+                if has_file:
+                    live = prospect_rights.gather(prospect_rights.target_year(), refresh=False,
+                                                  cache=active['folder'], used=pages, cancelled=cancel_set)
+                else:
+                    live = prospect_rights.gather(prospect_rights.target_year(), used=pages, cancelled=cancel_set)
+            except CoreCancelled:
+                return {'cancelled': True}
+            except core.SyncError as e:         # the bundled list alone still works
+                lost = str(e)
+        if cancel_set():
+            return {'cancelled': True}
+        # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
+        plan = timeshift.app_prospects_preview(world, csv_folder=folder or None,
+                                               **({'board': board} if board else {}),
+                                               **({'rights': True} if rights else {}),
+                                               **({'live': live} if live else {}))
+        plan['live'] = bool(live)
+        plan['live_problem'] = lost and (f'{lost} Drafted players are with the club that drafted them, even if they '
+                                         'were traded since. Check again later.')
+        plan['live_notes'] = list((live or {}).get('notes') or [])
+        for row in prospect_data.template_example_rows(folder) if folder else []:
+            where, name = row.split(' (', 1)
+            plan['skipped'] = list(plan.get('skipped') or []) + [{
+                'prospect_id': where, 'name': name.rstrip(')'),
+                'reason': f"{where} is still the template's example row, so it was left out."}]
+        plan['classes'] = _class_counts(plan, folder)
+        return {'plan': plan, 'pages': dict(pages), 'from_file': file_date}
+
     def check(self):
         c = self.ctl
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
         session = self._session()
         if session is None:
-            return self._refuse('Pick a roster in Setup first.')
+            return self._refuse('Pick a roster in Settings first.')
         if not self.enabled():
             return self._refuse('Switch on the prospects update first.')
         folder = self.csv_folder()
@@ -203,62 +261,23 @@ class ProspectUpdateCtl(Part):
             return self._refuse(f'Your prospects CSV folder is not there any more: {folder}')
         self.running = 'check'
         self.problem = ''
-        active = self._active_file()
-        has_file = bool(active and 'prospects' in active.get('parts', []))
-        file_gap = bool(active and not has_file)
-        file_date = active['about']['date'] if has_file else ''
         pages = {}
 
         def work():
-            live, lost = None, ''
-            if self._stop.is_set():
-                return {'cancelled': True}
-            if file_gap:
-                lost = "The file has no prospects' rights part, so the bundled prospects list is used."
-            else:
-                try:
-                    if has_file:
-                        live = prospect_rights.gather(prospect_rights.target_year(), refresh=False,
-                                                      cache=active['folder'], used=pages,
-                                                      cancelled=self._stop.is_set)
-                    else:
-                        live = prospect_rights.gather(prospect_rights.target_year(), used=pages,
-                                                      cancelled=self._stop.is_set)
-                except CoreCancelled:
-                    return {'cancelled': True}
-                except core.SyncError as e:         # the bundled list alone still works
-                    lost = str(e)
-            if self._stop.is_set():
-                return {'cancelled': True}
-            with c.lock:
-                # a time-shifted roster (tools/timeshift.py) is matched on its shifted birth dates
-                plan = timeshift.app_prospects_preview(session.roster._world, csv_folder=folder or None,
-                                                       **({'board': board} if board else {}),
-                                                       **({'rights': True} if rights else {}),
-                                                       **({'live': live} if live else {}))
-            plan['live'] = bool(live)
-            plan['live_problem'] = lost and (f'{lost} Drafted players are with the club that drafted them, even if they '
-                                             'were traded since. Check again later.')
-            plan['live_notes'] = list((live or {}).get('notes') or [])
-            for row in prospect_data.template_example_rows(folder) if folder else []:
-                where, name = row.split(' (', 1)
-                plan['skipped'] = list(plan.get('skipped') or []) + [{
-                    'prospect_id': where, 'name': name.rstrip(')'),
-                    'reason': f"{where} is still the template's example row, so it was left out."}]
-            plan['classes'] = _class_counts(plan, folder)
-            return plan
+            return self.plan_for(session.roster._world, pages, cancel=self._stop)
 
-        def done(plan):
+        def done(result):
             self.running = ''
-            if plan.get('cancelled'):
+            if result.get('cancelled'):
                 c.say('Cancelled. Nothing was changed.')
                 self._push()
                 return
+            plan = result['plan']
             self.plan = plan
             self.plan_state = self._state()
             self.applied = None
-            self.pages = dict(pages)
-            self.from_file = file_date
+            self.pages = dict(result.get('pages') or {})
+            self.from_file = result.get('from_file') or ''
             counts = plan.get('counts') or {}
             self._push()
             if counts.get('add') or counts.get('update'):
@@ -296,29 +315,38 @@ class ProspectUpdateCtl(Part):
             return 0
         return sum(c.get('action') in ('add', 'update') for c in self.plan.get('changes') or [])
 
+    def edit_plan(self, roster, plan):
+        """One roster Edit that applies `plan` through nhl24_core's prospects engine."""
+        def make(r):
+            def inner(world):
+                res = prospect_update.apply(world, plan)
+                self.last_result = res
+                lines = [f"{c['name']}: {c['text']}" for c in plan.get('changes') or []
+                         if c.get('action') in ('add', 'update')]
+                lines += [f'Could not make: {x}' for x in res.get('failed') or []]
+                msg = (f"Prospects update: {len(res['added'])} new, {len(res['updated'])} updated"
+                       + (f", {len(res['failed'])} failed." if res.get('failed') else '.'))
+                return msg, lines, res.get('ids') or []
+            return r._edit('prospects', inner)
+        return make(roster)
+
+    def applied_count(self, plan):
+        """How many prospects in `plan` are to be added or updated."""
+        return sum(c.get('action') in ('add', 'update') for c in plan.get('changes') or [])
+
     def apply(self):
         c = self.ctl
         if c.busy:
             return self._refuse(f'Wait for this to finish first: {c.busy}')
         session = self._session()
         if session is None:
-            return self._refuse('Pick a roster in Setup first.')
+            return self._refuse('Pick a roster in Settings first.')
         if not self._ready() or not self._chosen_count():
             return self._refuse('Press Check first; there is nothing ready to apply.')
 
         def work():
             with c.lock:
-                def make(roster):
-                    def inner(world):
-                        res = prospect_update.apply(world, self.plan)
-                        lines = [f"{c['name']}: {c['text']}" for c in self.plan.get('changes') or []
-                                 if c.get('action') in ('add', 'update')]
-                        lines += [f'Could not make: {x}' for x in res.get('failed') or []]
-                        msg = (f"Prospects update: {len(res['added'])} new, {len(res['updated'])} updated"
-                               + (f", {len(res['failed'])} failed." if res.get('failed') else '.'))
-                        return msg, lines, res.get('ids') or []
-                    return roster._edit('prospects', inner)
-                made = c.edit(make, tab='patch', in_job=True)
+                made = c.edit(lambda r: self.edit_plan(r, self.plan), tab='patch', in_job=True)
                 if 'error' in made:
                     raise core.EditError(made['error'])
                 if made.get('changed'):

@@ -27,12 +27,11 @@ def blurred_rules(text):
     return [m.group(1).strip() for m in re.finditer(r'([^{}]+)\{([^{}]*)\}', text) if BLUR.search(m.group(2))]
 
 
-def test_only_the_dialog_dim_blurs():
-    # The window draws without the GPU (window/main.py --disable-gpu). 1.03's first look blurred every card over the
-    # moving sheen: a whole CPU core busy at idle and scrolling at about 21 fps (2026-12-11). Only the dim behind a
-    # dialog may blur; it shows for a moment and nothing scrolls under it.
+def test_no_blur_anywhere():
+    # The window draws without the GPU (window/main.py --disable-gpu). The second look has no blur at all, not even
+    # behind a dialog: the dim is a flat dark veil.
     bad = ['%s: %s' % (p.relative_to(WEB), sel) for p in sorted(WEB.rglob('*.css'))
-           for sel in blurred_rules(p.read_text(encoding='utf-8')) if sel != '.modal-back']
+           for sel in blurred_rules(p.read_text(encoding='utf-8'))]
     assert not bad, 'backdrop-filter outside the dialog dim:\n' + '\n'.join(bad)
 
 
@@ -54,9 +53,17 @@ def test_blur_finder_sees_a_blurred_card():
                          '.b { backdrop-filter: none; }\n.c { -webkit-backdrop-filter: blur(3px); }') == ['.card', '.c']
 
 
-def test_backdrop_stands_still_without_the_graphics_card():
+def test_backdrop_is_one_calm_gradient():
+    # The second look draws no moving background: the ground is one CSS gradient on body, the backdrop node is empty,
+    # and no CSS animation or transition moves a background position.
     shell = (WEB_JS / 'shell.js').read_text(encoding='utf-8')
-    assert "(running || away || !(meta && meta.gpu)) && 'bg-still'" in shell
+    assert 'class="backdrop"' in shell and 'dots' not in shell and 'streaks' not in shell
+    tokens = (WEB / 'css' / 'tokens.css').read_text(encoding='utf-8')
+    assert 'linear-gradient(115deg, var(--g1) 0, var(--g2) 45%, var(--g3) 100%) fixed' in tokens
+    for name in ['tokens.css', 'look.css']:
+        text = re.sub(r'/\*.*?\*/', '', (WEB / 'css' / name).read_text(encoding='utf-8'), flags=re.S)
+        assert 'background-position' not in text, name
+        assert '@keyframes' not in text, name
     from overtime_roster.window import main as window_main
     import os
     old = os.environ.pop('OT24_GPU', None)
@@ -68,3 +75,11 @@ def test_backdrop_stands_still_without_the_graphics_card():
         os.environ.pop('OT24_GPU', None)
         if old is not None:
             os.environ['OT24_GPU'] = old
+
+
+def test_the_scorebug_teams_have_a_row_each():
+    """The jersey page's colour grid has the same class: without its own rule the scorebug's colour fields lie over the next team."""
+    from pathlib import Path
+    css = (Path(__file__).resolve().parents[1] / 'overtime_roster/web/css/tabs/suite.css').read_text(encoding='utf-8')
+    grid = css.index('.tab-suite .cm-colours { display: grid;')
+    assert css.index('.tab-suite .cm-side .cm-colours { grid-template-columns: minmax(0, 1fr); }') > grid

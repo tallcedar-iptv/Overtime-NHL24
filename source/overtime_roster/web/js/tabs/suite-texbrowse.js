@@ -15,7 +15,7 @@ const names = { cat: {}, group: {}, team: {} };   // id -> label, so a choice ke
 
 const NHL = /^[A-Z]{3}$/;     // the catalog's NHL team ids; other leagues have longer ones and come after
 // The emulator lays a Mammoth picture over a texture only while that texture is exactly the game's own.
-const UTAH = 'These are the game\'s Arizona pictures: the Utah update covers many of them with Mammoth ones while you play, but not the ones you replace here.';
+const UTAH = 'These are the game\'s Arizona pictures. If you applied the Utah update, it covers many of them with Mammoth ones while you play, but not the ones you replace here.';
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 const leaf = (slot) => slot.slice(slot.lastIndexOf('/') + 1);
 
@@ -180,7 +180,7 @@ export default function TextureBrowser({ u, previewBase }) {
   const src = (key) => `${previewBase}tex-thumb/${key}.png?v=${encodeURIComponent((u.scan && u.scan.key) || '')}`;
   const picked = u.picked && u.picked.slot;
 
-  return html`<div class="cm-browse" ref=${root} onKeyDown=${onKey}>
+  return html`<div class="cm-browse" data-pad-group="textures" ref=${root} onKeyDown=${onKey}>
     <div class="cm-findrow">
       <${TextField} value=${filt.text} placeholder=${where ? `Search in ${where}` : 'Search all textures'}
         ariaLabel="Search textures (words, part*, kind:texturearray)" onChange=${(text) => change({ text })}/>
@@ -198,14 +198,14 @@ export default function TextureBrowser({ u, previewBase }) {
       <span class="cm-count" role="status">${!fresh ? (failed ? '' : 'Loading…') : tiles ? '' : `${num(res.total)} ${res.total === 1 ? 'texture' : 'textures'}`}</span>
     </nav>
     <div class="cm-texsplit">
-      <div class="cm-teamlist" data-zone="teams" role="group" aria-label="Team">
+      <div class="cm-teamlist" data-zone="teams" role="group" aria-label="Team" data-pad-list="teams">
         <div class="field-label">Team</div>
         ${teamButton('', 'All teams')}
         ${teams.map((t, i) => [
           i > 0 && NHL.test(teams[i - 1].id) && !NHL.test(t.id) && html`<div key="others" class="field-label">Other leagues</div>`,
           teamButton(t.id, t.label, t.count)])}
       </div>
-      <div class="cm-texmain" data-zone="main" ref=${main}>
+      <div class="cm-texmain" data-zone="main" data-pad-list="textures" ref=${main}>
         ${(filt.team === 'UTA' || filt.team === 'arizona') && html`<div class="cm-note">${UTAH}</div>`}
         ${fresh && searching && res.suggest.length > 0 && html`<div class="cm-groups" role="group" aria-label="Teams with that name">
           <span class="cm-note">Team:</span>

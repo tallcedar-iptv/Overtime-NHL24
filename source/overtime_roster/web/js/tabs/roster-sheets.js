@@ -16,7 +16,7 @@ export function SheetsButtons({ busy }) {
     ${asking && html`<${PathWindow} name=${asking} onClose=${() => setAsking(null)}/>`}`;
 }
 
-function PathWindow({ name, onClose }) {
+export function PathWindow({ name, onClose }) {
   const [text, setText] = useState('');
   const [problem, setProblem] = useState('');
   const out = name === 'sheets_export';
@@ -50,11 +50,11 @@ export function SheetsWindow() {
     <p class="small-note">${many(v.rows, 'row', 'rows')} read. Nothing is changed yet.</p>
     ${v.notes.map((n) => html`<div class="note caution" key=${n}>${n}</div>`)}
     ${v.refused_count > 0 && html`<h4 class="ro-sheet-h">Left out (${v.refused_count})</h4>
-      <div class="ro-sheet-scroll"><table class="ro-sheet-refused"><thead><tr><th>Where</th><th>Player</th><th>Why</th></tr></thead>
+      <div class="ro-sheet-scroll" data-pad-list="refused"><table class="ro-sheet-refused"><thead><tr><th>Where</th><th>Player</th><th>Why</th></tr></thead>
         <tbody>${v.refused.map((r, i) => html`<tr key=${i}><td>${r.where}</td><td>${r.who}</td><td>${r.text}</td></tr>`)}</tbody></table>
       ${v.refused_count > v.refused.length && html`<p class="small-note">and ${v.refused_count - v.refused.length} more</p>`}</div>`}
     <h4 class="ro-sheet-h">Will change (${v.changes_count})</h4>
-    ${v.changes.length ? html`<ul class="ro-sheet-list ro-sheet-changes">${v.changes.map((x) => html`<li key=${x.id}><b>${x.who}</b>: ${x.text}</li>`)}
+    ${v.changes.length ? html`<ul class="ro-sheet-list ro-sheet-changes" data-pad-list="sheet-changes">${v.changes.map((x) => html`<li key=${x.id}><b>${x.who}</b>: ${x.text}</li>`)}
         ${v.changes_count > v.changes.length && html`<li>and ${v.changes_count - v.changes.length} more players</li>`}</ul>`
       : html`<p class="small-note">Every player in the file is already like this in the roster.</p>`}
   <//>`;

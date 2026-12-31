@@ -5,8 +5,11 @@ import { html, cls, useState, useEffect, useRef, useMemo, useCallback } from '..
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
 import { echo } from '../echo.js';
-import { Card, Button, Segmented, Select, Field, Info, Why, Modal } from '../ui.js';
+import { Card, Button, Select, Field, Info, Why, Modal, Glyph } from '../ui.js';
 import { VirtualTable } from './roster-table.js';
+
+// the shared roster More calls this while the Franchise view is shown
+export const franchiseMore = { exportCsv: null };
 
 const DASH = '-';
 const REASON = {
@@ -63,7 +66,7 @@ function Draft({ d }) {
     ? html`<span class="fr-val fr-likely">${line}</span><span class="fr-q"><${Info} title="How this is known"
         text=${REASON.other} label="Why this draft is likely"/></span>` : html`<span class="fr-val">${line}</span>`;
   const whole = d.club ? `${line}, ${d.club}` : line;
-  return html`<span class="fr-draft" title=${whole}>${text}${d.club && html`<span class="fr-sub">, ${d.club}</span>`}</span>`;
+  return html`<span class="fr-draft" title=${whole}><span class="fr-main">${text}</span>${d.club && html`<span class="fr-sub">${d.club}</span>`}</span>`;
 }
 
 function Search({ s }) {
@@ -74,7 +77,7 @@ function Search({ s }) {
   if (!box.current) box.current = echo({ text: s.query, show: setText, send: (t) => call('franchise_search', t, scope.current) });
   useEffect(() => box.current.python(s.query), [s.query]);
   useEffect(() => () => box.current.stop(), []);
-  return html`<input class="field ro-search fr-search" value=${text} placeholder="Find a player in any club" aria-label="Find a player in any club"
+  return html`<input class="ro-search fr-search" data-pad-search value=${text} placeholder="Find a player in any club" aria-label="Find a player in any club"
     spellcheck="false" onInput=${(e) => box.current.type(e.target.value)}
     onKeyDown=${(e) => {
       if (e.key === 'ArrowDown' || e.key === 'Enter') {
@@ -121,7 +124,7 @@ function EditModal({ s, row, onClose }) {
       <${Button} kind="primary" disabled=${working} onClick=${submit}>Save change<//>
       <${Button} disabled=${working} onClick=${onClose}>Cancel<//>`}>
     <div class="fr-edit-who"><strong>${row.name}</strong></div>
-    <div class="fr-edit-fields">
+    <div class="fr-edit-fields" data-pad-group="franchise-edit">
       <${Field} label="Contract years" hint="0 to 8">
         <input class="field fr-edit-in" value=${years} autoFocus inputmode="numeric" spellcheck="false"
           onInput=${(e) => setYears(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') submit(); }}/><//>
@@ -150,25 +153,25 @@ function List({ s }) {
   useEffect(() => { setSel(null); setEditing(null); }, [s.rows_key]);
   const draft = s.scope === 'prospects' || s.scope === 'rights';
   const columns = useMemo(() => [
-    { key: 'name', label: 'Player', width: 'minmax(130px, 2fr)', bold: true,
+    { key: 'name', label: 'Player', width: 'minmax(90px, 1.7fr)', bold: true,
       sort: (r) => `${r.last} ${r.first}`.toLowerCase(),
       cell: (r) => html`<span class="fr-nm" title=${r.name}>${r.name}</span>` },
-    { key: 'club', label: draft ? 'Club now' : 'Club', width: 'minmax(100px, 1.3fr)',
+    { key: 'club', label: draft ? 'Club now' : 'Club', width: 'minmax(76px, 1.25fr)',
       sort: (r) => (r.club.name || '').toLowerCase(),
       cell: (r) => html`<${ClubFact} fact=${r.club} field="club"/>` },
-    { key: 'draft', label: 'Draft', width: 'minmax(115px, 1.3fr)',
+    { key: 'draft', label: 'Draft', width: 'minmax(80px, 1.3fr)',
       sort: (r) => (r.draft.how === 'unknown' ? '' : `${r.draft.year} ${r.draft.round} ${r.draft.pick}`),
       cell: (r) => html`<${Draft} d=${r.draft}/>` },
-    { key: 'age', label: 'Age', width: '54px', align: 'r', num: true,
+    { key: 'age', label: 'Age', width: '42px', align: 'r', num: true,
       sort: (r) => (r.age.value == null ? -1 : r.age.value),
       cell: (r) => html`<${Fact} fact=${r.age} field="age"/>` },
-    { key: 'overall', label: 'OVR', width: '58px', align: 'r', num: true, title: 'Overall',
+    { key: 'overall', label: 'OVR', width: '44px', align: 'r', num: true, title: 'Overall',
       sort: (r) => (r.overall.value == null ? -1 : r.overall.value),
       cell: (r) => html`<${Fact} fact=${r.overall} field="overall"/>` },
-    { key: 'amount', label: 'Contract', width: '98px', align: 'r', num: true,
+    { key: 'amount', label: 'Contract', width: '110px', align: 'r', num: true,
       sort: (r) => (r.amount.value == null ? -1 : r.amount.value),
       cell: (r) => html`<${Fact} fact=${r.amount} field="amount" fmt=${usd}/>` },
-    { key: 'years', label: 'Years', width: '56px', align: 'r', num: true,
+    { key: 'years', label: 'Years', width: '46px', align: 'r', num: true,
       sort: (r) => (r.years.value == null ? -1 : r.years.value),
       cell: (r) => html`<${Fact} fact=${r.years} field="years"/>` },
   ], [draft]);
@@ -184,12 +187,14 @@ function List({ s }) {
           disabled=${busy || !chosen} onClick=${() => chosen && setEditing(sel)}
           title="Change this player's contract years, amount or rights in a new copy">Change...<//></span>`}>
     <div class="fr-find">
-      <${Search} s=${s}/>
-      ${!s.query && html`<${Segmented} className="fr-scope" value=${s.scope}
-        options=${SCOPES.map(([value, label, title]) => ({ value, label, title }))}
-        onChange=${(v) => call('franchise_search', '', v)}/>`}
+      <label class="find fr-findbox">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"
+          ><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+        <${Search} s=${s}/>
+        <${Glyph} k="TRIANGLE" round/>
+      </label>
     </div>
-    <div class="card-body fill fr-table">
+    <div class="card-body fill fr-table" data-pad-group="franchise-table">
       <${VirtualTable} columns=${columns} rows=${list.rows} rowKey="i" place=${`${s.slot}|${s.scope}|${s.club}|${s.query}`}
         sel=${sel} onPick=${setSel} onEnter=${() => chosen && setEditing(sel)}
         empty=${empty} label="Franchise players" className="fr-list"/>
@@ -241,7 +246,7 @@ function SaveModal({ s, onClose }) {
     <p class="fr-new">${NEW_SENTENCE}</p>
     <p class="fr-save-copy">The changed player${(s.changes || []).length === 1 ? '' : 's'} will be written into a new
       Franchise save in the first free place (BeAGM0 to BeAGM14). Nothing is replaced.</p>
-    <div class="fr-save-list" role="list">
+    <div class="fr-save-list" role="list" data-pad-list="franchise-save-list">
       ${(s.changes || []).map((c) => html`<div class="fr-save-row" role="listitem" key=${c.index}>
         <span class="fr-change-name">${c.name}</span>
         <span class="fr-change-what">${changeSummary(c, s.clubs)}</span>
@@ -253,30 +258,50 @@ function SaveModal({ s, onClose }) {
 
 export default function Franchise() {
   const s = useSlice('franchise');
+  const rail = useSlice('rail');
   const [asking, setAsking] = useState(false);
   const [savingCopy, setSavingCopy] = useState(false);
+  const follow = useRef('');
+  const picked = useRef(null);
   useEffect(() => { call('franchise_list'); }, []);
+  const loaded = !!(s && s.loaded && s.slot);
+  const wanted = rail && rail.rows ? (rail.rows.find((r) => r.sel) || {}).id : null;
+  const pickClub = (n) => { picked.current = Number(n); call('franchise_pick_club', n); };
+  useEffect(() => {
+    if (!s || !loaded || wanted == null) { follow.current = ''; picked.current = null; return; }
+    if (picked.current != null && s.club === picked.current) picked.current = null;
+    const key = `${s.slot}|${wanted}`;
+    if (follow.current === key) return;
+    follow.current = key;
+    const clubs = s.clubs || [];
+    if (!clubs.length) return;
+    if (picked.current != null) {
+      const mine = picked.current;
+      picked.current = null;
+      if (Number(wanted) === mine) return;
+    }
+    if (s.club === wanted) return;
+    if (clubs.some((c) => c.number === wanted)) call('franchise_pick_club', wanted);
+  }, [wanted, loaded, s && s.slot, s && s.club]);
   if (!s) return null;
   const busy = !!s.busy || !!s.saving;
-  const loaded = !!(s.loaded && s.slot);
   const exportCsv = () => call('franchise_export').then((r) => {
     if (r && r.type) setAsking(true);
   });
-  return html`<div class="fr-page">
+  franchiseMore.exportCsv = loaded ? exportCsv : null;
+  return html`<div class="fr-page" data-pad-group="franchise">
     ${s.saves.length > 0 && html`<div class="fr-bar">
       <${Field} label="Franchise save" className="fr-save-pick">
         <${Select} value=${s.slot || s.saves[0].slot} options=${s.saves.map((x) => ({ value: x.slot, label: x.label }))}
           disabled=${busy} onChange=${(slot) => call('franchise_open', slot)}/></${Field}>
       ${loaded && html`<${Field} label="Club" className="fr-club-pick">
         <${Select} value=${s.club ?? ''} options=${s.clubs.map((c) => ({ value: c.number, label: c.name }))}
-          disabled=${busy} onChange=${(n) => call('franchise_pick_club', n)}/></${Field}>`}
+          disabled=${busy} onChange=${pickClub}/></${Field}>`}
       <span class="sp"></span>
-      ${loaded && html`<${Button} small className="fr-export" disabled=${busy} onClick=${exportCsv}
-        title="Write every player of this Franchise to a CSV file in a folder you pick">Export CSV...<//>`}
     </div>`}
     ${s.warning && html`<div class="note caution fr-warn" role="status">${s.warning}</div>`}
     ${loaded && s.problem && html`<div class="note bad fr-problem" role="alert">${s.problem}</div>`}
-    ${loaded && (s.changes || []).length > 0 && html`<div class="fr-changes" role="region" aria-label="Changes not saved yet">
+    ${loaded && (s.changes || []).length > 0 && html`<div class="fr-changes" role="region" aria-label="Changes not saved yet" data-pad-list="franchise-changes">
       <div class="fr-changes-head"><span class="fr-changes-title">Changes not saved yet</span><span class="fr-count">${s.changes.length}</span>
         <span class="sp"></span>
         <${Button} small kind="primary" className="fr-save-as" disabled=${busy}

@@ -1,4 +1,4 @@
-"""The Logs window (header, every tab): the files that help to find out why something went wrong, as one zip in Downloads
+"""The Logs window (Tools menu, every page): the files that help to find out why something went wrong, as one zip in Downloads
 or a short summary for the clipboard. Nothing is sent anywhere.
 
 Listed, each only when it is there: the log of each build's last game and its settings, system.txt (made here: the app,

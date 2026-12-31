@@ -347,7 +347,7 @@ def test_slice_and_call_prefixes_page_mapping_and_keys(tmp_path, make_app):
     assert all(k.startswith('suite') for k in part.SLICES)
     base = {'suite_page', 'suite_refresh', 'suite_cancel', 'suite_open_folder', 'suite_setting',
             'suite_pick_setting', 'suite_tex_list', 'suite_tex_browse', 'suite_tex_pick',
-            'suite_tex_layer', 'suite_tex_export', 'suite_tex_replace_pick', 'suite_tex_replace_path',
+            'suite_tex_layer', 'suite_tex_export', 'suite_tex_design', 'suite_tex_replace_pick', 'suite_tex_replace_path',
             'suite_tex_clear', 'suite_tex_add_mod', 'suite_scorebug_style', 'suite_scorebug_set',
             'suite_scorebug_reset', 'suite_scorebug_teams', 'suite_scorebug_colour',
             'suite_scorebug_pack_pick', 'suite_scorebug_pack_import', 'suite_scorebug_pack_export',
@@ -2062,3 +2062,28 @@ def test_a_picture_picked_during_a_preview_is_the_one_shown_next(tmp_path, make_
     assert part.picked['slot'] == 'content/other2'
     gate.set()
     settle(ctl)
+
+
+def test_a_second_scorebug_write_does_not_read_the_game_again(tmp_path, make_app, monkeypatch):
+    """Reading the game takes about half a minute; a write knows what it moved."""
+    root = legacy_root(tmp_path, {GAME_A: _stock_movie(), GAME_B: _stock_movie()})
+    style_dir = tmp_path / 'styles'
+    style_dir.mkdir()
+    (style_dir / 'score_clock_espn.gfx').write_bytes(_movie('espn', '', cfx=True))
+    app = make_app(root)
+    part, ctl = app['part'], app['ctl']
+    assert call(app, 'suite_setting', 'style_dir', str(style_dir)) == {'ok': True}
+    assert call(app, 'suite_scorebug_style', 'espn') == {'ok': True}
+
+    def write(x):
+        assert call(app, 'suite_scorebug_set', 'x', x) == {'ok': True}
+        answer(app, call(app, 'suite_scorebug_apply')['asked'], 'apply')
+        settle(ctl)
+        assert 'Wrote the ESPN+ scorebug into the game.' in ctl.status['text'], ctl.status
+    write('120')
+    built, read_again = [], suite_gen4b.build_index
+    monkeypatch.setattr(suite_gen4b, 'build_index', lambda *a, **k: built.append(a) or read_again(*a, **k))
+    write('130')
+    assert built == []
+    assert part._index_mem_key == suite_gen4b.index_key(root)
+    assert part._index_mem == read_again(root)

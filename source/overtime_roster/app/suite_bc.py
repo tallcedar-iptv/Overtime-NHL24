@@ -613,6 +613,65 @@ def decode_linear(fmt, data, w, h):
     return _decode_blocks_into(f, data, w, h, linear=True)
 
 
+def region(alpha):
+    """The cloth region a base colour sheet's alpha names (Hockey Modding Suite, JerseyStudio.Region: alpha is region / 7)."""
+    return (alpha * 7 + 127) // 255
+
+
+def _encode_bc7_mode4(pixels, regions):
+    """One BC7 mode 4 block whose alpha is exact per region: endpoints 0 and 255, so its eight 3-bit steps are the eight
+    regions. Colours get 5-bit endpoints and four steps."""
+    ends = [[(v * 31 + 127) // 255 for v in (min(p[c] for p in pixels), max(p[c] for p in pixels))] for c in range(3)]
+    low, high = ([(ends[c][e] << 3) | (ends[c][e] >> 2) for c in range(3)] for e in (0, 1))
+    steps = [[((64 - w) * low[c] + w * high[c] + 32) >> 6 for c in range(3)] for w in WEIGHTS2]
+    colour = [min(range(4), key=lambda i: sum((p[c] - steps[i][c]) ** 2 for c in range(3))) for p in pixels]
+    alpha, a0, a1 = list(regions), 0, 63
+    if colour[0] > 1:                       # pixel 0's top bit is not stored: swap the ends
+        ends = [end[::-1] for end in ends]
+        colour = [3 - i for i in colour]
+    if alpha[0] > 3:
+        alpha, a0, a1 = [7 - i for i in alpha], 63, 0
+    out, pos = 1 << 4, 8                    # mode 4, no rotation, colour takes the 2-bit indices
+    for value, bits in ([(v, 5) for end in ends for v in end] + [(a0, 6), (a1, 6)]
+                        + [(v, 2 if i else 1) for i, v in enumerate(colour)]
+                        + [(v, 3 if i else 2) for i, v in enumerate(alpha)]):
+        out |= value << pos
+        pos += bits
+    return out.to_bytes(16, 'little')
+
+
+def encode_keeping_alpha(fmt, rgba, old, w, h):
+    """A mip of `rgba`'s colours that keeps the alpha of `old`, the same mip as the game has it. bc3: the alpha half of
+    every block is copied, byte for byte. bc7: colour and alpha share a block, so every pixel keeps its cloth region, not
+    its exact byte. bc1: solid, as the game has it. `rgba`'s own alpha is not used."""
+    f = _fmt(fmt)
+    if f == 'bc3':
+        out = bytearray(encode_image(f, rgba, w, h))
+        for at in range(0, len(out), 16):
+            out[at:at + 8] = old[at:at + 8]
+        return bytes(out)
+    if f == 'bc1' and set(decode_image(f, old, w, h)[3::4]) == {255}:      # solid in the game: no map to keep
+        solid = bytearray(rgba)
+        solid[3::4] = b'\xff' * (len(solid) // 4)
+        return encode_image(f, bytes(solid), w, h)
+    if f != 'bc7':
+        raise SuiteError('Overtime cannot keep the cloth map of this kind of picture, so nothing was changed.', 'not_writable')
+    w, h = _valid_dims(w, h)
+    out = bytearray(mip_bytes(w, h, 16))
+    for by in range((h + 3) // 4):
+        for bx in range((w + 3) // 4):
+            at = tiled_block_offset(bx, by, w, h, 16)
+            kept = [p[3] for p in _decode_bc7_block(old[at:at + 16])]
+            new = _extract_pixels(rgba, w, h, bx, by)
+            pixels = [(*new[i * 4:i * 4 + 3], kept[i]) for i in range(16)]
+            regions = [region(a) for a in kept]
+            block = _encode_bc7_mode6(pixels)
+            if [region(p[3]) for p in _decode_bc7_block(block)] != regions:
+                block = _encode_bc7_mode4(pixels, regions)
+            out[at:at + 16] = block
+    return bytes(out)
+
+
 def _extract_pixels(rgba, w, h, bx, by):
     pixels = bytearray()
     for py in range(4):

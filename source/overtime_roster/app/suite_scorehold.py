@@ -1,14 +1,23 @@
-"""Two small repairs of a scorebug style movie: it stays out of sight until the game has sent the teams, and the power play
-in the Prime circle is drawn again once the circle has turned.
+"""Small repairs of a scorebug style movie: it stays out of sight until the game has sent the teams, the Prime circle's power
+play is laid out before it is needed, and the lines of the Prime opening badge stay below its logo.
 
 The style movies start with the names AWAY and HOME and two default colours, and the game shows the scorebug before it sends
 the real ones, so the player saw a wrong scorebug until the first draw. `hold` adds a few instructions to the movie's own
 ScoreClock class: its outer layer starts hidden and is shown by the first team colours, team name or practice text. A movie
 that does not look as expected is given back unchanged, and one that has the change already is left alone.
 
-The Prime circle turns to show a power play. Its label and time are placed while that side is still out of sight, and the game
-then draws both about a line too high, until the penalty clock moves. `redraw` makes a new label and draws the time again when
-the turn ends and when the power play face is shown without a turn, with the movie's own instructions for both."""
+The Prime circle turns to show a power play. In the game its label and time are too high for the first moments each time a
+penalty is called, and right by themselves by the cut to the puck drop camera. The clock text, which is always on screen,
+is never wrong (why the game does this is not known). `steady` keeps the power play face like that: it is laid out once,
+the time too, and is never hidden; while another face is up it lies very faint under the puck's opaque disc (fainter still
+for words too large to fit under it); a penalty brings it to the top without squeezing the circle first, and at most the
+time's words change then. Not seen in the game.
+
+`redraw` is how 0.1.36 and 0.1.41 wrote the movie: a new label and the time drawn again when the face appeared. It is kept
+so that those movies are still recognised.
+
+`place` moves the opening badge's three lines below the logo's smile. The lines grow and shrink with the puck size, as the
+logo does."""
 import struct
 import zlib
 
@@ -26,6 +35,10 @@ LOOKUPSWITCH, PUSHNULL, PUSHTRUE, PUSHFALSE, RETURNVOID, GETLEX, SETPROPERTY, GE
     0x1b, 0x20, 0x26, 0x27, 0x47, 0x60, 0x61, 0x66, 0x13, 0x14, 0xd1)
 PUSHSTRING, IFFALSE, FINDPROPSTRICT, FINDPROPERTY, CALLPROPERTY, CALLPROPVOID = 0x2c, 0x12, 0x5d, 0x5e, 0x46, 0x4f
 EQUALS = 0xab
+JUMP, IFTRUE, GETLOCAL_2 = 0x10, 0x11, 0xd2
+POP, DUP, GREATERTHAN = 0x29, 0x2a, 0xaf
+PUSHBYTE, PUSHSHORT, PUSHDOUBLE, NEWARRAY, NEGATE, ADD, SUBTRACT, MULTIPLY, DIVIDE = (
+    0x24, 0x25, 0x2f, 0x56, 0x90, 0xa0, 0xa1, 0xa2, 0xa3)
 
 
 class _Unexpected(Exception):
@@ -261,6 +274,8 @@ def _redraw(abc, set_face=True):
         required += ('setFace',)
     if not all(name in methods for name in required):
         raise _Unexpected('methods')
+    if 'setFace' in methods and any(n == 'setChildIndex' for _at, _op, n in _instructions(abc, names, bodies[methods['setFace']])):
+        return None                                      # the power play is steady: nothing to draw again
     action = _pool(abc).index('drawPP')
     pp_name = _pool(abc).index('pp') if set_face else 0
 
@@ -332,6 +347,244 @@ def _redraw(abc, set_face=True):
     return bytes(out)
 
 
+def _doubles(abc):
+    r = _Reader(abc, 4)
+    for _ in range(2):
+        r.many(max(0, r.u30() - 1))
+    count = max(0, r.u30() - 1)
+    return [None] + [struct.unpack_from('<d', abc, r.at + 8 * i)[0] for i in range(count)]
+
+
+def _instructions(abc, names, body):
+    """[(offset, instruction, operand)]: the name for an instruction that has one, the value of a byte or a double."""
+    doubles, rows = _doubles(abc), []
+    for at, op, n in _code(abc, body):
+        if op in (GETLEX, SETPROPERTY, GETPROPERTY, FINDPROPSTRICT, FINDPROPERTY, CALLPROPERTY, CALLPROPVOID):
+            n = names[n]
+        elif op == PUSHDOUBLE:
+            n = round(doubles[n], 4)
+        elif op == PUSHBYTE:
+            n = abc[body[1] + at + 1]
+        elif op not in (PUSHSTRING, NEWARRAY):
+            n = None
+        rows.append((at, op, n))
+    return rows
+
+
+def _find(rows, *want):
+    """[start offset of each instruction of the only run that matches, then the offset after it]."""
+    found = [i for i in range(len(rows) - len(want)) if [x[1:] for x in rows[i:i + len(want)]] == list(want)]
+    if len(found) != 1:
+        raise _Unexpected('instructions')
+    return [x[0] for x in rows[found[0]:found[0] + len(want) + 1]]
+
+
+def _indexes(abc, names, methods, bodies):
+    """{name: multiname number} as the class's own instructions use it."""
+    index = {}
+    for number in methods.values():
+        for _at, op, n in _code(abc, bodies[number]):
+            if op in (GETLEX, SETPROPERTY, GETPROPERTY, FINDPROPSTRICT, FINDPROPERTY, CALLPROPERTY, CALLPROPVOID):
+                index.setdefault(names[n], n)
+    return index
+
+
+def _with_strings(abc, wanted):
+    """(the ABC, {text: its number}) with each of the texts in the string pool; added at the end of it when missing."""
+    pool = _pool(abc)
+    r = _Reader(abc, 4)
+    for _ in range(2):
+        r.many(max(0, r.u30() - 1))
+    doubles = r.u30()
+    r.at += 8 * max(0, doubles - 1)
+    count_at = r.at
+    count = r.u30()
+    first = r.at
+    for _ in range(max(0, count - 1)):
+        size = r.u30()
+        r.at += size
+    missing = [text for text in wanted if text not in pool]
+    new = b''.join(_u30(len(text.encode())) + text.encode() for text in missing)
+    abc = abc[:count_at] + _u30(len(pool) + len(missing)) + abc[first:r.at] + new + abc[r.at:]
+    pool = _pool(abc)
+    return abc, {text: pool.index(text) for text in wanted}
+
+
+def _number(value):
+    return bytes([PUSHSHORT]) + _u30(value & 0xffffffff)
+
+
+def _apply(abc, bodies, edits):
+    """The ABC with {method number: (max stack needed, [(start, end, new bytes)])} put in."""
+    out = bytearray(abc)
+    for number, (stack, found) in sorted(edits.items(), key=lambda x: -bodies[x[0]][0]):
+        length_at, code_at, code_end, has, caught = bodies[number]
+        if caught or max(stack, has) > 127 or max(abc[length_at - 4:length_at]) > 127 or abc[length_at - 4] != has:
+            raise _Unexpected('stack')
+        code = _code(abc, bodies[number])
+        if any(op == LOOKUPSWITCH for _at, op, _n in code):
+            raise _Unexpected('switch')
+        new = _moved(abc[code_at:code_end], sorted(found), [at for at, op, _n in code if _OPERANDS.get(op) == 'j'])
+        out[code_at:code_end] = new
+        out[length_at:code_at] = _u30(len(new))
+        out[length_at - 4] = max(stack, has)
+    return bytes(out)
+
+
+def _place(abc):
+    """The opening badge (buildShowFace): the three lines a little lower and sized with the puck."""
+    names, methods, bodies = _parse(abc)
+    if 'buildShowFace' not in methods:
+        raise _Unexpected('methods')
+    rows = _instructions(abc, names, bodies[methods['buildShowFace']])
+    font = (GETLEX, 'FONT_HEAVY')
+    if any([x[1:] for x in rows[i:i + 3]] == [font, (GETLEX, 'PUCK_R'), (PUSHSHORT, None)] for i in range(len(rows))):
+        return None                                      # it has the change
+    r, mul = (GETLEX, 'PUCK_R'), (MULTIPLY, None)
+    lines = _find(rows, r, (NEGATE, None), (PUSHDOUBLE, 0.36), mul, r, (NEGATE, None), (PUSHDOUBLE, 0.02), mul,
+                  r, (PUSHDOUBLE, 0.32), mul, (NEWARRAY, 3))
+    size = _find(rows, font, (PUSHBYTE, 22), (GETLEX, 'L_SHOW'))
+    index = _indexes(abc, names, methods, bodies)
+
+    def puck(times, over):                               # PUCK_R * times / over
+        return bytes([GETLEX]) + _u30(index['PUCK_R']) + _number(times) + bytes([MULTIPLY]) + _number(over) + bytes([DIVIDE])
+    found = [(size[1], size[2], puck(22, 57)), (lines[0], lines[11], puck(-29, 100) + puck(5, 100) + puck(39, 100))]
+    return _apply(abc, bodies, {methods['buildShowFace']: (8, found)})
+
+
+def _steady(abc):
+    """The power play face is always there and ready: buildPuck lays all of it out, the time too, and leaves it visible under
+    the disc; setFace brings it to the top and puts it back; flipTo shows it without squeezing the circle first; drawPP only
+    writes the time, when it is another one than is there."""
+    abc, text = _with_strings(abc, ('pp', ' ', '10:00', '2:00'))
+    names, methods, bodies = _parse(abc)
+    if not all(name in methods for name in ('buildPuck', 'setFace', 'flipTo', 'runAction', 'drawPP', 'stopTweens')):
+        raise _Unexpected('methods')
+    built = _instructions(abc, names, bodies[methods['buildPuck']])
+    face = _instructions(abc, names, bodies[methods['setFace']])
+    flip = _instructions(abc, names, bodies[methods['flipTo']])
+    if any(n == 'setChildIndex' for _at, _op, n in face):
+        return None                                      # it has the change
+    if any(n == '_ppLabel' for _at, _op, n in _instructions(abc, names, bodies[methods['runAction']])):
+        raise _Unexpected('redrawn already')
+    hidden = _find(built, (GETLEX, '_facePP'), (PUSHFALSE, None), (SETPROPERTY, 'visible'))
+    added = _find(built, (GETLEX, '_puckFace'), (GETLEX, '_facePP'), (CALLPROPVOID, 'addChild'))
+    shown = next((i for i, x in enumerate(face) if x[1:] == (GETLEX, '_facePP')), None)
+    if shown is None or [x[1] for x in face[shown:shown + 5]] != [GETLEX, GETLOCAL_1, PUSHSTRING, EQUALS, SETPROPERTY] \
+            or face[shown + 4][2] != 'visible':
+        raise _Unexpected('setFace')
+    start = _find(flip, (GETLEX, '_instant'))[0]
+    drawn = _instructions(abc, names, bodies[methods['drawPP']])
+    first = next((i for i, x in enumerate(drawn) if x[1:] == (GETLEX, '_ppTimeText')), None)
+    ring = _find(drawn, (GETLEX, '_ppArc'), (GETPROPERTY, 'graphics'))[0]
+    if first is None or [x[1:] for x in drawn[first:first + 4]] != [
+            (GETLEX, '_ppTimeText'), (GETLEX, 'TextFieldAutoSize'), (GETPROPERTY, 'LEFT'), (SETPROPERTY, 'autoSize')]:
+        raise _Unexpected('drawPP')
+    index = _indexes(abc, names, methods, bodies)
+    index.setdefault('setChildIndex', names.index('setChildIndex'))   # ScoreClock itself never calls it; the movie does
+    # "text" is also the name of the class's own method: take the one the class writes a field's words with
+    words = {n for number in methods.values() for _at, op, n in _code(abc, bodies[number]) if op == SETPROPERTY and names[n] == 'text'}
+    if len(words) != 1:
+        raise _Unexpected('text')
+    index['text'] = words.pop()
+
+    def string(value):
+        return bytes([PUSHSTRING]) + _u30(text[value])
+    pp = string('pp')
+
+    def with_name(op, name, *more):
+        return bytes([op]) + _u30(index[name]) + b''.join(_u30(n) for n in more)
+
+    def get(name):
+        return with_name(GETLEX, name)
+
+    def jump(op, over):
+        return bytes([op]) + len(over).to_bytes(3, 'little') + over
+
+    def byte(value):
+        return bytes([PUSHBYTE, value])
+
+    def read(name, prop):
+        return get(name) + with_name(GETPROPERTY, prop)
+
+    def move(where):
+        return get('_puckFace') + get('_facePP') + where + with_name(CALLPROPVOID, 'setChildIndex', 2)
+
+    def write(value):                                    # setFieldText(_ppTimeText, value, C_TEXT)
+        return (with_name(FINDPROPSTRICT, 'setFieldText') + get('_ppTimeText') + value + get('C_TEXT')
+                + with_name(CALLPROPVOID, 'setFieldText', 3))
+    faint = byte(1) + _number(256) + bytes([DIVIDE])      # the faintest a movie can hold
+    dim = byte(1) + byte(32) + bytes([DIVIDE])
+
+    # the whole layout of the time, once, in a field wide enough for the longest one
+    laid = (write(string('10:00'))
+            + with_name(FINDPROPSTRICT, 'roomy') + get('_ppTimeText') + get('S_PP_TIME') + with_name(CALLPROPVOID, 'roomy', 2)
+            + get('_ppTimeText') + read('_ppTimeText', 'width') + bytes([NEGATE]) + byte(2) + bytes([DIVIDE]) + byte(2)
+            + bytes([ADD]) + with_name(SETPROPERTY, 'x')
+            + get('_ppTimeText') + get('PUCK_R') + byte(14) + bytes([MULTIPLY]) + byte(100) + bytes([DIVIDE])
+            + with_name(FINDPROPSTRICT, 'capTop') + get('S_PP_TIME') + with_name(CALLPROPERTY, 'capTop', 1) + bytes([ADD])
+            + with_name(SETPROPERTY, 'y'))
+
+    def outside(clip, size, percent):
+        """Whether the words reach out of the disc: half their width and their far edge against PUCK_R, all squared.
+        The field is its words, 4 and 0.9 of the size wide; a capital reaches 0.35 of the size from the middle line."""
+        half = (read(clip, 'width') + byte(4) + bytes([SUBTRACT]) + get(size) + byte(9) + bytes([MULTIPLY]) + byte(10)
+                + bytes([DIVIDE, SUBTRACT]) + byte(2) + bytes([DIVIDE]))
+        far = (get('PUCK_R') + byte(percent) + bytes([MULTIPLY]) + get(size) + byte(35) + bytes([MULTIPLY, ADD]) + byte(100)
+               + bytes([DIVIDE]))
+        return (half + bytes([DUP, MULTIPLY]) + far + bytes([DUP, MULTIPLY, ADD]) + get('PUCK_R') + get('PUCK_R')
+                + bytes([MULTIPLY, GREATERTHAN]))
+    # only words that reach out of the disc make the waiting face faint; mouseEnabled false remembers that
+    hide = (get('_facePP') + bytes([PUSHFALSE]) + with_name(SETPROPERTY, 'mouseEnabled')
+            + get('_facePP') + faint + with_name(SETPROPERTY, 'alpha'))
+    second = outside('_ppTimeText', 'S_PP_TIME', 14)
+    measure = (outside('_ppLabel', 'S_PP_LABEL', 30) + bytes([DUP]) + jump(IFTRUE, bytes([POP]) + second)
+               + jump(IFFALSE, hide))
+    ready = laid + get('_facePP') + dim + with_name(SETPROPERTY, 'alpha') + measure + write(string('2:00'))
+
+    # Under the disc: 3 % and not solid, or the words show through the circle each time the scorebug fades in or out (a
+    # see-through parent makes each layer see-through); not 0, which a player may skip. The faintest for words that reach out.
+    under = (get('_facePP') + read('_facePP', 'mouseEnabled') + bytes([IFTRUE]) + (len(faint) + 4).to_bytes(3, 'little') + faint
+             + jump(JUMP, dim) + with_name(SETPROPERTY, 'alpha') + move(byte(0)))
+    top = (get('_facePP') + byte(1) + with_name(SETPROPERTY, 'alpha')
+           + move(read('_puckFace', 'numChildren') + byte(1) + bytes([SUBTRACT])))
+    # drawPP: if the field has other words than the time (none counts as a blank), write it
+    written = (read('_ppTimeText', 'text') + get('_warnTime') + bytes([DUP]) + jump(IFTRUE, bytes([POP]) + string(' '))
+               + jump(IFEQ, write(get('_warnTime'))))
+    at_once = (with_name(FINDPROPSTRICT, 'stopTweens') + get('_puckFace') + with_name(CALLPROPVOID, 'stopTweens', 1)
+               + get('_puckFace') + bytes([PUSHBYTE, 1]) + with_name(SETPROPERTY, 'scaleX')
+               + with_name(FINDPROPERTY, '_nextFace') + bytes([PUSHNULL]) + with_name(SETPROPERTY, '_nextFace')
+               + with_name(FINDPROPSTRICT, 'setFace') + bytes([GETLOCAL_1]) + with_name(CALLPROPVOID, 'setFace', 1)
+               + bytes([RETURNVOID]))
+    # flipTo(face, delay): the power play goes up at once unless it waits for the opening badge
+    flip_new = bytes([GETLOCAL_1]) + pp + jump(IFNE, bytes([GETLOCAL_2]) + jump(IFTRUE, at_once))
+    # if (face == 'pp') top else under: the branch skips the top part and the jump over the other one
+    choose = (bytes([GETLOCAL_1]) + pp + bytes([IFNE]) + (len(top) + 4).to_bytes(3, 'little') + top + jump(JUMP, under))
+    return _apply(abc, bodies, {
+        methods['buildPuck']: (8, [(hidden[0], hidden[3], ready), (added[3], added[3], move(byte(0)))]),
+        methods['drawPP']: (6, [(drawn[first][0], ring, written)]),
+        methods['setFace']: (6, [(face[shown][0], face[shown + 5][0], choose)]),
+        methods['flipTo']: (4, [(start, start, flip_new)])})
+
+
+def _moved(code, edits, jumps):
+    """The code with each (start, end, new bytes) put in, and every branch still reaching the instruction it reached."""
+    def place_of(at):
+        if any(start < at < end for start, end, _new in edits):
+            raise _Unexpected('branch')
+        return at + sum(len(new) - (end - start) for start, end, new in edits if end <= at and start < at)
+    out = bytearray(code)
+    for at in jumps:
+        if any(start <= at < end for start, end, _new in edits):
+            continue                                     # it goes with the instructions that are replaced
+        there = at + 4 + int.from_bytes(code[at + 1:at + 4], 'little', signed=True)
+        place_of(at)
+        out[at + 1:at + 4] = (place_of(there) - place_of(at + 4)).to_bytes(3, 'little', signed=True)
+    for start, end, new in reversed(edits):
+        out[start:end] = new
+    return bytes(out)
+
+
 def _hold_body(body, change=None):
     r = _Reader(body)
     at = (5 + (body[0] >> 3) * 4 + 7) // 8 + 4
@@ -358,12 +611,20 @@ def redraw(movie):
     return hold(movie, _redraw)
 
 
+def place(movie):
+    return hold(movie, _place)
+
+
+def steady(movie):
+    return hold(movie, _steady)
+
+
 def versions(movie):
-    """The movie as each Overtime wrote it: as it is, held (0.1.35), redrawn after the turn (0.1.36), and with the face
-    repair too, which is how it is written now."""
+    """The movie as each Overtime wrote it: as it is, held (0.1.35), redrawn after the turn (0.1.36), with the face repair
+    too (0.1.41), and how it is written now: the power play steady instead of redrawn, and the badge's lines lower."""
     held = hold(movie)
     turned = hold(held, lambda abc: _redraw(abc, set_face=False))
-    return movie, held, turned, redraw(held)
+    return movie, held, turned, redraw(held), place(steady(held))
 
 
 def hold(movie, change=None):

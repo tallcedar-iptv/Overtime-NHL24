@@ -154,7 +154,7 @@ def run(ctl, call, *args):
 def test_without_a_roster_it_says_so(two_builds, web):
     _host, ctl, api = app_main.build(reopen=False)
     assert view(ctl)['roster'] is None and view(ctl, 'rosterupdate_list') == {'open': False}
-    assert api.rosterupdate_check() == {'error': 'Pick a roster in Setup first.'}
+    assert api.rosterupdate_check() == {'error': 'Pick a roster in Settings first.'}
     assert 'error' in api.rosterupdate_apply() and 'error' in api.rosterupdate_undo() and web.downloads == 0
 
 
@@ -649,4 +649,4 @@ def test_up_to_date_is_not_said_of_a_comparison_the_roster_has_moved_past(app, w
     s = view(ctl)
     assert s['plan']['old'] and s['done'] == ''
     assert s['state']['tone'] != 'good' and 'already applied' not in s['state']['text'], s['state']
-    assert 'Check' in s['state']['text']
+    assert 'Press Update' in s['state']['text']

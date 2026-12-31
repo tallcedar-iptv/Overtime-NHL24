@@ -4,8 +4,8 @@ import { html, cls, useRef, useLayoutEffect, useState, useEffect, useMemo, creat
 
 // kind: ghost (default) | primary | pick | danger | danger-quiet (grey until pointed at: Delete in lists) | link (a text
 // action beside a choice) | caution | gold (= featured) | gold-line | featured
-export function Button({ kind = 'ghost', small, big, block, disabled, onClick, title, className, children }) {
-  return html`<button type="button" title=${title}
+export function Button({ kind = 'ghost', small, big, block, disabled, onClick, title, className, children, ...rest }) {
+  return html`<button type="button" title=${title} ...${rest}
     class=${cls('btn', kind, small && 'small', big && 'big', block && 'block', className)}
     disabled=${disabled} onClick=${onClick}>${children}</button>`;
 }
@@ -137,7 +137,7 @@ export function ProgressBar({ value, active, indeterminate, label }) {
 }
 
 // an input the player types in: Python's value is shown unless the player is typing
-export function TextField({ value, disabled, onChange, delay = 250, className, placeholder, onEnter, ariaLabel }) {
+export function TextField({ value, disabled, onChange, delay = 250, className, placeholder, onEnter, ariaLabel, type }) {
   const [text, setText] = useState(value || '');
   const typing = useRef(false);
   const timer = useRef(null);
@@ -145,7 +145,7 @@ export function TextField({ value, disabled, onChange, delay = 250, className, p
   useEffect(() => { if (!typing.current) { setText(value || ''); sent.current = value || ''; } }, [value]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const send = (t) => { sent.current = t; onChange(t); };
-  return html`<input class=${cls('field', className)} value=${text} disabled=${disabled} placeholder=${placeholder}
+  return html`<input type=${type} class=${cls('field', className)} value=${text} disabled=${disabled} placeholder=${placeholder}
     spellcheck="false" aria-label=${ariaLabel || null}
     onFocus=${() => { typing.current = true; }}
     onBlur=${() => { typing.current = false; clearTimeout(timer.current); if (text !== sent.current) send(text); }}
@@ -188,7 +188,9 @@ export function infoSpot(dot, pop) {
 
 // a "?" that explains more while the pointer is on it (or the keyboard is); a click keeps it open, Escape or a click
 // elsewhere closes it. sections: [{head, items: [text]}]; text: one paragraph instead. Short texts get a narrow box.
-export function Info({ title, sections = [], text, label = 'More about this', narrow }) {
+// warn: a small "!" on it, for a setting with a problem (`label` says so too). Inside an element with data-pad-info (a
+// setting's row) the pad's Options opens it from anywhere in that row (pad.js), and it closes when the focus leaves it.
+export function Info({ title, sections = [], text, label = 'More about this', narrow, warn }) {
   const dot = useRef(null);
   const pop = useRef(null);
   const timer = useRef(null);
@@ -222,9 +224,12 @@ export function Info({ title, sections = [], text, label = 'More about this', na
     if (!open) return undefined;
     const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     const away = (e) => { if (!dot.current.contains(e.target) && !(pop.current && pop.current.contains(e.target))) close(); };
+    const moved = (e) => { const row = dot.current.closest('[data-pad-info]'); if (row && !row.contains(e.target)) close(); };
     window.addEventListener('keydown', key, true);
     window.addEventListener('mousedown', away, true);
-    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('mousedown', away, true); };
+    window.addEventListener('focusin', moved, true);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('mousedown', away, true);
+      window.removeEventListener('focusin', moved, true); };
   }, [open]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const width = place ? place.width : Math.min(small ? 420 : 1000, window.innerWidth - 2 * INFO_EDGE);
@@ -239,9 +244,9 @@ export function Info({ title, sections = [], text, label = 'More about this', na
       <ul>${s.items.map((t, k) => html`<li key=${k}>${t}</li>`)}</ul>
     </div>`)}</div>`}
   </div>`;
-  return html`<button type="button" ref=${dot} class=${cls('info-dot', open && 'open')} aria-label=${label}
+  return html`<button type="button" ref=${dot} class=${cls('info-dot', open && 'open', warn && 'warn')} aria-label=${label}
       aria-expanded=${open} onMouseEnter=${show} onMouseLeave=${hide} onFocus=${show} onBlur=${hide}
-      onClick=${(e) => { e.stopPropagation(); pinned ? close() : setPinned(true); }}>?</button>
+      onClick=${(e) => { e.stopPropagation(); pinned ? close() : setPinned(true); }}>?${warn && html`<span class="info-mark" aria-hidden="true">!</span>`}</button>
     ${box && createPortal(box, document.body)}`;
 }
 
@@ -249,21 +254,262 @@ export function Info({ title, sections = [], text, label = 'More about this', na
 // bottom; Escape and a click beside it call onClose. tone 'bad' paints the title red. It always goes into the
 // window's root (#app), so a dialog opened from a tab covers the whole window.
 export function Modal({ title, wide, full, tone, onClose, buttons, foot, className, children }) {
+  const box = useRef(null);
+  const opener = useRef(null);
+  const top = () => {
+    const modals = Array.from(document.querySelectorAll('.modal-back'));
+    return !modals.length || modals[modals.length - 1] === box.current.closest('.modal-back');
+  };
+  const focusables = () => Array.from(box.current.querySelectorAll(
+    'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter((el) => !el.disabled && el.getClientRects().length > 0);
   useEffect(() => {
-    const key = (e) => { if (e.key === 'Escape' && onClose) { e.stopPropagation(); onClose(); } };
+    opener.current = document.activeElement;
+    const first = box.current && focusables()[0];
+    if (box.current) { if (first) first.focus(); else box.current.focus(); }
+    return () => {
+      const back = opener.current;
+      if (back && back.isConnected && back.focus) { try { back.focus(); } catch (err) { /* gone */ } }
+    };
+  }, []);
+  useEffect(() => {
+    const key = (e) => {
+      if (!top()) return;
+      if (e.key === 'Escape' && onClose) { e.stopPropagation(); onClose(); return; }
+      if (e.key === 'Tab') {
+        const list = focusables();
+        if (!list.length) { e.preventDefault(); box.current.focus(); return; }
+        const at = list.indexOf(document.activeElement);
+        const next = e.shiftKey ? list[(at <= 0 ? list.length : at) - 1] : list[(at + 1) % list.length];
+        e.preventDefault(); next.focus();
+      }
+    };
+    const inside = (e) => {
+      if (!top() || !box.current || box.current.contains(e.target)) return;
+      const first = focusables()[0];
+      if (first) first.focus(); else box.current.focus();
+    };
     window.addEventListener('keydown', key, true);
-    return () => window.removeEventListener('keydown', key, true);
+    document.addEventListener('focusin', inside, true);
+    return () => { window.removeEventListener('keydown', key, true); document.removeEventListener('focusin', inside, true); };
   }, [onClose]);
   const row = buttons || foot;
   const page = html`<div class=${cls('modal-back', full && 'full')} onMouseDown=${(e) => { if (e.target === e.currentTarget && onClose) onClose(); }}>
-    <div class=${cls('modal', wide && 'wide', full && 'full', tone, className)} role="dialog" aria-modal="true">
+    <div ref=${box} tabindex="-1" data-pad-group="dialog"
+      class=${cls('modal', wide && 'wide', full && 'full', tone, className)} role="dialog" aria-modal="true">
       <div class="m-head">${title}</div>
-      <div class="m-body">${children}</div>
-      ${row && html`<div class="m-buttons">${row}</div>`}
+      <div class="m-body" data-pad-list="dialog-body">${children}</div>
+      ${row && html`<div class="m-buttons" data-pad-group="dialog-actions">${row}</div>`}
     </div>
   </div>`;
   const root = document.getElementById('app');
   return root ? createPortal(page, root) : page;
+}
+
+// --- second look shared controls ---------------------------------------------------------------------------------------
+// The mockup-3 shapes: dropdowns carry their L2 / R2 / Options glyph, stepped and slider rows change with left/right,
+// switches are real buttons, search is the one white field, folds show + and -. Every control is reachable by pad.
+const PAD_KEYS = {
+  L1: ['L1', 'LB'], R1: ['R1', 'RB'], L2: ['L2', 'LT'], R2: ['R2', 'RT'],
+  OPTIONS: ['OPTIONS', 'MENU'], SQUARE: ['□', 'X'], TRIANGLE: ['△', 'Y'],
+  CROSS: ['✕', 'A'], CIRCLE: ['○', 'B'],
+};
+
+// a pad button with a PlayStation sign and an Xbox sign; CSS shows the one for the pad in use (html[data-pad-kind])
+export function Glyph({ k, round, className, title }) {
+  const key = String(k || '').toUpperCase();
+  const pair = PAD_KEYS[key];
+  if (!pair) return html`<span class=${cls('keycap', className)} title=${title}>${k}</span>`;
+  return html`<span class=${cls('keycap', 'glyph', round && 'round', className)} title=${title} aria-hidden="true"
+    ><span class="ps-only">${pair[0]}</span><span class="xb-only">${pair[1]}</span></span>`;
+}
+
+function menuEntry(item, k, close, pick) {
+  if (item.sep) return html`<div key=${`sep${k}`} class="pan-sep" role="separator"></div>`;
+  if (item.head) return html`<div key=${`head${k}`} class="pan-head">${item.head}</div>`;
+  if (item.note) return html`<div key=${`note${k}`} class="pan-note">${item.note}</div>`;
+  if (item.switch) {
+    return html`<div key=${item.id || `sw${k}`} class="pan-switch">
+      <span>${item.label}</span>
+      <span class="pan-sw-state"><b>${item.on ? 'On' : 'Off'}</b><${Switch} on=${!!item.on} disabled=${!!item.disabled}
+        label=${item.label} onChange=${(v) => { close(false); item.run(v); }}/></span></div>`;
+  }
+  return html`<button type="button" key=${item.id || `i${k}`} role="menuitem" class="pan-item ts-more-item"
+      disabled=${!!item.disabled} title=${item.title || null}
+      onClick=${() => { close(false); item.run(); }}>${item.label}</button>`;
+}
+
+// a dropdown in the page bar. which: main | second | tools (matches data-drop and the pad's L2 / R2 / Options).
+// Either options: [{value, label, disabled?}] with value + onChange, or items: [{label, run, disabled?, head?, note?, sep?, switch?}].
+export function Dropdown({ which, glyph, label, value, options = [], items = null, onChange, big, disabled, title, className, header }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null), btn = useRef(null), pan = useRef(null);
+  const close = (refocus) => {
+    setOpen(false);
+    if (refocus) setTimeout(() => { try { if (btn.current) btn.current.focus(); } catch (err) { /* gone */ } }, 0);
+  };
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (box.current && !box.current.contains(e.target)) close(false); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } };
+    document.addEventListener('mousedown', away);
+    window.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', key, true); };
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!open || !pan.current) return;
+    const p = pan.current;
+    p.style.left = '0px';
+    p.style.right = 'auto';
+    const r = p.getBoundingClientRect();
+    if (r.right > window.innerWidth - 12) p.style.left = `${window.innerWidth - 12 - r.right}px`;
+    const r2 = p.getBoundingClientRect();
+    if (r2.left < 12) p.style.left = `${12 - r2.left + (parseFloat(p.style.left) || 0)}px`;
+  });
+  useEffect(() => {
+    if (!open || !pan.current) return;
+    const first = pan.current.querySelector('.pan-item.sel, .pan button:not(:disabled), .pan [role="menuitem"]:not(:disabled)');
+    if (first) { try { first.focus({ preventScroll: true }); } catch (err) { first.focus(); } }
+  }, [open]);
+  const nav = (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const list = Array.from(pan.current.querySelectorAll('button:not(:disabled), [role="menuitem"]:not(:disabled)'))
+      .filter((el) => el.getClientRects().length > 0);
+    if (!list.length) return;
+    e.preventDefault();
+    const at = list.indexOf(document.activeElement);
+    const next = list[(at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length];
+    if (next) next.focus();
+  };
+  const picked = options.find((o) => String(o.value) === String(value));
+  const shown = value != null ? (picked ? picked.label : value) : null;
+  const trigger = label || shown
+    ? html`<span class="dd-lab">${label ? html`<span class="dd-name">${label}${value != null && !big ? ':' : ''}</span>` : ''}${value != null ? html`<b>${shown}</b>` : null}</span>`
+    : null;
+  return html`<div class=${cls('dd', big && 'big', open && 'open', className)} data-drop=${which} ref=${box}>
+    <button type="button" ref=${btn} class="dd-btn" aria-haspopup="menu" aria-expanded=${open} disabled=${disabled} title=${title}
+      onClick=${() => setOpen((v) => !v)}><${Glyph} k=${glyph}/>${trigger}</button>
+    ${open && html`<div class=${cls('pan', which === 'tools' && 'ts-more-menu')} ref=${pan} role="menu" onKeyDown=${nav}>
+      ${header && html`<div class="pan-top">${header}</div>`}
+      ${items
+        ? items.map((item, k) => menuEntry(item, k, close, null))
+        : options.map((o, k) => o.sep
+          ? html`<div key=${`s${k}`} class="pan-sep" role="separator"></div>`
+          : html`<button type="button" key=${String(o.value)} role="menuitem" disabled=${!!o.disabled}
+              class=${cls('pan-item', String(o.value) === String(value) && 'sel')} title=${o.title || null}
+              onClick=${() => { close(true); if (String(o.value) !== String(value)) onChange && onChange(o.value); }}>${o.label}</button>`)}
+    </div>`}
+  </div>`;
+}
+
+// a row whose value steps through options with left/right or Cross. options: values or [{value, label, disabled?}]
+export function StepRow({ label, value, options, onChange, disabled, title, className, small }) {
+  const list = options.map((o) => (o && typeof o === 'object' ? o : { value: o, label: String(o) }));
+  let idx = list.findIndex((o) => String(o.value) === String(value));
+  if (idx < 0) idx = 0;
+  const cur = list[idx] || { value, label: value == null ? '' : String(value) };
+  const go = (d) => {
+    if (disabled || list.length < 2) return;
+    let n = idx;
+    for (let i = 0; i < list.length; i++) {
+      n = (n + d + list.length) % list.length;
+      if (!list[n].disabled) { if (n !== idx) onChange && onChange(list[n].value); break; }
+    }
+  };
+  return html`<button type="button" class=${cls('r', small && 'small', className)} data-step=${String(list.length)}
+      data-at=${idx} disabled=${disabled} title=${title || cur.title || null} onClick=${() => go(1)}
+      onKeyDown=${(e) => {
+        if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); go(1); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1); }
+      }}><span>${label}</span><span class="v">${cur.label}</span></button>`;
+}
+
+// a row with a slider readout; left/right or Cross change it by step (or hold Shift / right stick for larger). With a mouse: drag
+// on the bar, or click left of the value to go down and right of it to go up
+export function SliderRow({ label, value, min = 0, max = 100, step = 1, onChange, disabled, title, className, format }) {
+  const now = Number(value) || 0;
+  const pct = max === min ? 0 : Math.max(0, Math.min(100, ((now - min) / (max - min)) * 100));
+  const fmt = format || ((v) => String(v));
+  const drag = useRef(null);
+  const send = (v, how) => {                          // how: 'drag' while the bar is dragged
+    const next = Math.max(min, Math.min(max, Math.round(v / step) * step));
+    if (next !== now) onChange && onChange(next, how);
+  };
+  const go = (d) => { if (!disabled) send(now + step * d); };
+  const bar = (e) => {                                // the value under the pointer on the bar, or null
+    const r = e.currentTarget.getBoundingClientRect();
+    return r.width > 0 ? min + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (max - min) : null;
+  };
+  const onClick = (e) => {
+    const ended = drag.current && drag.current.ended;
+    drag.current = null;
+    if (ended && Date.now() - ended < 400) return;    // the click that ends a drag
+    if (!e.detail) { go(1); return; }                   // Cross, Enter or Space
+    const r = e.currentTarget.querySelector('.slide').getBoundingClientRect();
+    go(e.clientX < r.left + (r.width * pct) / 100 ? -1 : 1);
+  };
+  return html`<button type="button" class=${cls('r', 'sl', className)} data-slider=${step} data-min=${min} data-max=${max}
+      disabled=${disabled} title=${title || null} onClick=${onClick}
+      onKeyDown=${(e) => {
+        if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); go(1); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1); }
+      }}><span>${label}</span><span class="v"><i class="slide" style=${{ '--v': `${pct}%` }}
+        onPointerDown=${(e) => { if (disabled || e.button !== 0) return; e.preventDefault(); if (e.currentTarget.setPointerCapture && e.pointerId != null) e.currentTarget.setPointerCapture(e.pointerId); drag.current = { on: true }; e.currentTarget.closest('button').focus(); const v = bar(e); if (v != null) send(v, 'drag'); }}
+        onPointerMove=${(e) => { if (!drag.current || !drag.current.on) return; const v = bar(e); if (v != null) send(v, 'drag'); }}
+        onPointerUp=${() => { if (drag.current && drag.current.on) drag.current = { ended: Date.now() }; }}
+        onPointerCancel=${() => { drag.current = null; }}></i><b>${fmt(now)}</b></span></button>`;
+}
+
+// a switch row: a real button role="switch"; the label and the state word say what it is, never colour alone
+export function SwitchRow({ label, on, onChange, disabled, title, className }) {
+  return html`<button type="button" role="switch" aria-checked=${!!on} aria-label=${typeof label === 'string' ? label : undefined}
+      class=${cls('r', 'sw', className)} data-at=${on ? 1 : 0} disabled=${disabled} title=${title || null}
+      onClick=${() => !disabled && onChange && onChange(!on)}><span>${label}</span>
+      <span class="v"><span class="sr-only">${on ? 'On' : 'Off'}</span></span></button>`;
+}
+
+// a plain row: label left, value right
+export function InfoRow({ label, value, title, className, children }) {
+  return html`<div class=${cls('r', 'plain', className)} title=${title || null}><span>${label}</span>
+    <span class="v">${children != null ? children : value}</span></div>`;
+}
+
+// the one white search field above a list: magnifier left, Triangle glyph right
+export function SearchField({ value, onChange, placeholder, ariaLabel, className, inputRef, onKeyDown, onFocus }) {
+  return html`<label class=${cls('find', className)}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"
+      ><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+    <input ref=${inputRef} data-pad-search value=${value || ''} placeholder=${placeholder || ''}
+      aria-label=${ariaLabel || placeholder || 'Search'} spellcheck="false"
+      onInput=${(e) => onChange && onChange(e.target.value)} onKeyDown=${onKeyDown} onFocus=${onFocus}/>
+    <${Glyph} k="TRIANGLE" round/>
+  </label>`;
+}
+
+// a fold: raised when open, + / - on the right; children show only while open
+export function Fold({ label, aside, open, defaultOpen, onToggle, children, className, disabled }) {
+  const [own, setOwn] = useState(!!defaultOpen);
+  const isOpen = open != null ? !!open : own;
+  const toggle = () => {
+    if (disabled) return;
+    if (open == null) setOwn(!own);
+    if (onToggle) onToggle(!isOpen);
+  };
+  return html`<div class=${cls('fold', isOpen && 'open', className)}>
+    <button type="button" aria-expanded=${isOpen} disabled=${disabled} onClick=${toggle}>
+      <span class="fold-lab">${label}</span>
+      ${aside && html`<span class="fold-aside">${aside}</span>`}
+      <span class="fold-mark" aria-hidden="true">${isOpen ? '–' : '+'}</span>
+    </button>
+    ${isOpen && html`<div class="fold-body">${children}</div>`}
+  </div>`;
+}
+
+// a filled section block with a purple head
+export function Section({ title, aside, className, bodyClass, children }) {
+  return html`<section class=${cls('sec', className)}>
+    ${(title || aside) && html`<h2>${title && html`<span>${title}</span>`}${aside && html`<span class="sec-aside">${aside}</span>`}</h2>`}
+    <div class=${cls('sec-body', bodyClass)}>${children}</div>
+  </section>`;
 }
 
 // --- tables -----------------------------------------------------------------------------------------------------------
@@ -325,7 +571,7 @@ export function Table({ columns, rows, rowKey = 'id', sel, onPick, sort, onSort,
           class=${cls('th', align(c), c.sort !== false && 'sortable', now && now.key === c.key && 'on')}
           onClick=${() => pick(c.key)}>${c.label}${now && now.key === c.key && html`<i class="arrow">${now.dir < 0 ? '▼' : '▲'}</i>`}</div>`)}
     </div>
-    <div class="tbl-body" ref=${body} tabindex="0" role="rowgroup" onKeyDown=${key}>
+    <div class="tbl-body" ref=${body} tabindex="0" role="rowgroup" data-pad-list="table" onKeyDown=${key}>
       ${shown.length === 0 && html`<${Empty} small>${empty}<//>`}
       ${shown.map((r) => html`<div key=${r[rowKey]} role="row"
           class=${cls('tbl-row', r[rowKey] === sel && 'sel', dim && dim(r) && 'dim')}

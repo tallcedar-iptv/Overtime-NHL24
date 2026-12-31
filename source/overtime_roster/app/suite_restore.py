@@ -173,6 +173,8 @@ def _whole(copies):
 def files_of(entry):
     """The names of the files in the game's own file list an edit can have changed; () for pictures and unknown ones."""
     kind = entry.get('kind')
+    if kind == 'gear-colours':
+        return tuple(suite_t3db.legacy_db_name(name) for name in utah_colours.GAME_DBS)
     if kind == 'scorebug':
         return suite_scorebug.GAME_FILES
     if kind == suite_keep.UTAH:
@@ -372,7 +374,7 @@ def restore(root, *, name='', slot=None, note='', progress=None, cancelled=None,
             raise SuiteError(MSG_GONE, 'gone')
         if not any(_name(e) == name for e in entries):
             raise SuiteError(why_not(root, entry), 'undo_conflict')
-        if entry['kind'] not in CHUNKS and not files_of(entry) and _name(entries[-1]) != name:
+        if entry['kind'] not in (*CHUNKS, 'places') and not files_of(entry) and _name(entries[-1]) != name:
             raise SuiteError(MSG_UNKNOWN, 'unknown')
         note = note or f'Restore: {suite_keep.label_of(entry)}'
         if _name(entries[-1]) == name:                      # exact, and leaves nothing behind
@@ -393,6 +395,10 @@ def restore(root, *, name='', slot=None, note='', progress=None, cancelled=None,
         past = _Past(root, ctx['index'], now)
         at = {_name(e): n for n, e in enumerate(now)}
         live = {at[_name(e)]: kept for e, kept in suite_keep.in_place(now)}
+        if slot is None and now[at[name]]['kind'] == 'places':          # a few digits in one file of one outfit
+            from . import suite_places
+            recipe['off'][name] = None
+            return suite_places.plan_back(root, ctx['index'], suite_keep.recipe_of(now[at[name]]))
         if slot is None and now[at[name]]['kind'] not in CHUNKS:
             files = _files_plan(past, live, at[name])
             recipe['off'][name] = None

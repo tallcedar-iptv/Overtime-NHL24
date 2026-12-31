@@ -24,7 +24,28 @@ HINT_FRESH = ('Something other than this Overtime changed these files, or the fo
               'changed. Copy fresh game and game-UPDATE folders in, then check again.')
 HINT_UNFINISHED = ("One of Overtime's own changes to this game was stopped half way. Open Suite, Mods & restore, and press Undo "
                    'last. Then check again.')
-MSG_COLOURS_OFF = ' The Utah team colours are off now. To put them back, press Apply Utah update to all builds on Setup.'
+
+
+def _conflict_message(check, entries):
+    """Two plain sentences for a game folder this mod cannot go on: what is wrong, and what to do."""
+    rows = check.get('entries') or []
+    modded = sum(1 for r in rows if r['state'] == 'installed')
+    other = sum(1 for r in rows if r['state'] in ('missing', 'different'))
+    n = modded + other
+    if not n:
+        return ''
+    files = '1 game file' if n == 1 else f'{n} game files'
+    if not other:
+        wrong = (f'{files} already {"has" if n == 1 else "have"} this mod in {"it" if n == 1 else "them"}, and Overtime '
+                 'has no backup for this folder to undo that.')
+    else:
+        wrong = f'{files} {"is" if n == 1 else "are"} not the original{"" if n == 1 else "s"} this mod needs.'
+    if other and check.get('hint') == HINT_UNFINISHED:
+        return f'{wrong} {HINT_UNFINISHED}'
+    extra = any(r['state'] == 'different' and e['action'] == 'add' for r, e in zip(rows, entries))
+    return (f'{wrong} Copy your original game and game-UPDATE folders back in, '
+            + ('delete the listed files your originals do not have, ' if extra else '') + 'then press Check game.')
+MSG_COLOURS_OFF = ' The Utah team colours are off now. To put them back, press Apply Utah update to all builds in Settings.'
 MSG_ROSTERS_IN = (' Custom rosters saved before this do not list the new jerseys yet: open the roster, then on Suite, Jerseys '
                   'press the button that adds or matches them, then Save.')
 MSG_ROSTERS_OUT = (' Custom rosters that got the package\'s jerseys still list them: open the roster, then on Suite, Jerseys '
@@ -433,9 +454,6 @@ class ModsCtl(Part):
             problem_text = mods_engine.MSG_OUTDATED
         elif status == 'blocked' and process_problem:
             problem_text = process_problem
-        if status == 'conflict' and not state and check and not problem_text \
-                and (check.get('counts') or {}).get('installed', 0) > 0:
-            problem_text = mods_engine.MSG_ALREADY_IN_PLACE
         busy = bool(self.ctl.busy)
         game_ok = bool(root and facts.get('shape_ok') and not unreadable and not process_problem
                        and gate['gate'] == 'ok')
@@ -447,6 +465,7 @@ class ModsCtl(Part):
                                    and counts.get('installed', 0) == total_entries)
         check_confirmed = bool(
             snap is not None and not busy and not unreadable and not process_problem and not outdated
+            and status != 'conflict'
             and (status in ('stock', 'installed')
                  or (check is not None and (check_all_stock or check_all_installed)))
         )
@@ -566,6 +585,7 @@ class ModsCtl(Part):
             'need_backup_text': pcinfo.gb(need_backup) if plan else '0.0 GB',
             'need_total_text': pcinfo.gb(need_total) if plan else '0.0 GB',
             'game_free': game_free, 'backup_free': backup_free, 'same_volume': same,
+            'conflict': _conflict_message(check, entries) if check and status == 'conflict' and not state else '',
             'problems': problems, 'own': _join_and((check or {}).get('own') or []),
         }
         backup_dir = state.get('dir') if state else ''
@@ -720,7 +740,7 @@ class ModsCtl(Part):
                 parts.append(f"{t['pieces']:,} part{'s' if t['pieces'] != 1 else ''}")
             on = t['id'] in chosen if state is None else installed is None or t['id'] in installed
             out['types'].append({'id': t['id'], 'label': t['label'], 'text': ', '.join(parts), 'on': on,
-                                 'locked': t['locked']})
+                                 'locked': t['locked'], 'pictures': t['pictures'], 'new': t['new']})
         out['all'] = mods_part.is_whole(scan, chosen)
         return out
 
@@ -972,12 +992,17 @@ class ModsCtl(Part):
             if counts.get('stock', 0) == total:
                 c.say('Your game matches the stock version this mod needs. Ready to install.'
                       + (f" {_join_and(result['own'])} will be taken off first." if result.get('own') else ''), 'good')
-            elif counts.get('installed', 0) == total:
-                c.say(f'Check: {total} of {total} files are already installed.', 'info')
+            elif counts.get('installed', 0) or diff:
+                state = self._compute_fast()['state']           # with a backup of this folder, Revert is the way back
+                if state and state.get('status') == 'installing':
+                    c.say(mods_engine.MSG_INSTALLING, 'caution')
+                elif state:
+                    c.say(mods_engine.MSG_OUTDATED if self._package_differs(state, snapshot)
+                          else f"Check: {total - diff} of {total} files are as this mod leaves them.", 'caution' if diff else 'info')
+                else:
+                    c.say(_conflict_message(self.check_result, snapshot['entries']), 'caution')
             else:
-                c.say(f"Check: {counts.get('stock', 0)} of {total} files match; {diff} differ."
-                      + (' ' + self._hint(result['root']) if diff else ''),
-                      'caution' if diff else 'info')
+                c.say(f"Check: {counts.get('stock', 0)} of {total} files match.", 'info')
             extra = []
             if counts.get('installed', 0):
                 extra.append(f"{counts['installed']} installed")
@@ -1006,11 +1031,7 @@ class ModsCtl(Part):
         if not d['check']:
             return 'Press Check game first.'
         if d['status'] == 'conflict':
-            if not d['state'] and (d['check'].get('counts') or {}).get('installed', 0) > 0:
-                return mods_engine.MSG_ALREADY_IN_PLACE
-            problems = [{'path': e['path'], 'state': e['state']} for e in d['check'].get('entries') or []
-                        if e['state'] in ('missing', 'different')]
-            return mods_engine._stock_mismatch_message(self.package, problems) + '\n' + self._hint(d['root'])
+            return _conflict_message(d['check'], self.package['entries'])
         if d['status'] == 'installed':
             name = (d['state'] or {}).get('name', '')
             ver = (d['state'] or {}).get('version', '')

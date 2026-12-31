@@ -59,8 +59,7 @@ CREDIT = ('Centre Ice Mods: the Suite formats Overtime reimplements come from th
           'Ice binaries, game files or mod payloads are included.')
 
 NOTES = (
-    'Convert 27 new-uniform install, roster sync (NHL API), contracts editing, ice hotspots, '
-    'sounds and UI scripts are not in this version.',
+    'Convert 27 uniforms, ice hotspots, sounds, UI scripts.',
 )
 
 _ABBR_RE = re.compile(r'^[A-Z0-9]{2,4}$')
@@ -214,7 +213,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         'suite_page': 'page', 'suite_refresh': 'refresh', 'suite_cancel': 'cancel',
         'suite_open_folder': 'open_folder', 'suite_setting': 'setting', 'suite_pick_setting': 'pick_setting',
         'suite_tex_list': 'tex_list', 'suite_tex_browse': 'tex_browse', 'suite_tex_pick': 'tex_pick',
-        'suite_tex_layer': 'tex_layer', 'suite_tex_export': 'tex_export',
+        'suite_tex_layer': 'tex_layer', 'suite_tex_export': 'tex_export', 'suite_tex_design': 'tex_design',
         'suite_tex_replace_pick': 'tex_replace_pick', 'suite_tex_replace_path': 'tex_replace_path',
         'suite_tex_clear': 'tex_clear', 'suite_tex_add_mod': 'tex_add_mod',
         'suite_jerseys_read': 'jerseys_read', 'suite_jerseys_team': 'jerseys_team',
@@ -766,6 +765,13 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             self.mods_problem = mods_problem
         self.ctl.changed('suite_jerseys', 'suite_team')     # what they say is replaced comes from the undo list
         return changed
+
+    def _keep_followed(self, result):
+        """After _refresh_after_write: a write that said what it moved leaves the index up to date, so the next job does
+        not read the whole game again. Whoever uses it compares its key with the files first."""
+        if result.get('index') is not None:
+            with self.ctl.lock:
+                self._index_mem, self._index_mem_key = result['index'], result['index_key']
 
     def _refresh_backups(self):
         with self.ctl.lock:
@@ -1711,6 +1717,14 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
         c.changed('suite_textures')
         return self._start_preview(picked['slot'], selected or 0)
 
+    def tex_design(self):
+        """Hand the picked texture out as a design folder (design_ctl.py)."""
+        with self.ctl.lock:
+            slot = (self.picked or {}).get('slot', '')
+        if not slot:
+            return self._refuse('Pick a texture slot first.')
+        return self.ctl.parts['design'].start([slot], suite_texcat.classify(slot)['label'])
+
     def tex_export(self, folder=''):
         with self.ctl.lock:
             slot, layer = (self.picked or {}).get('slot', ''), self.layer
@@ -2411,7 +2425,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             res = suite_centerice.apply_centerice(
                 root, backups_dir, slot, image, oodle=None, progress=progress,
                 cancelled=self._stop.is_set, build_roots=build_roots, cache_dir=cache_dir,
-                known_index=self._known_index, mod=suite_keep.for_centerice(slot, image))
+                known_index=self._known_index, follow=True, mod=suite_keep.for_centerice(slot, image))
             return {'result': res, 'slot': slot}
 
         def progress(text, done_n, total):
@@ -2433,6 +2447,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                 c.changed('suite', 'suite_centerice', 'suite_mods')
                 return
             self._refresh_after_write()
+            self._keep_followed(res)
             backup = res.get('backup') or _path_name(res.get('dir', ''))
             with c.lock:
                 if self.centerice_slot_id == slot and self.centerice_result:
@@ -2967,7 +2982,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                 result = suite_scorebug.restore_default(
                     root, idx, backups_dir=backups_dir, oodle=None, progress=progress,
                     cancelled=self._stop.is_set, legacy_cache_dir=legacy_cache,
-                    build_roots=build_roots, cache_dir=cache_dir, known_index=self._known_index)
+                    build_roots=build_roots, cache_dir=cache_dir, known_index=self._known_index, follow=True)
                 return {'result': result, 'source': {'source': 'default'}, 'style': style}
             src = suite_scorebug.source_style_movie(
                 style, style_dir=style_dir or None, game_root=root, index=idx, oodle=None,
@@ -2980,7 +2995,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             result = suite_scorebug.apply(root, idx, style, settings, movie, backups_dir=backups_dir,
                                           oodle=None, progress=progress, cancelled=self._stop.is_set,
                                           legacy_cache_dir=legacy_cache,
-                                          build_roots=build_roots, cache_dir=cache_dir, known_index=self._known_index,
+                                          build_roots=build_roots, cache_dir=cache_dir, known_index=self._known_index, follow=True,
                                           mod=suite_keep.for_scorebug(style, settings, src.get('source'), movie))
             return {'result': result, 'source': src, 'style': style}
 
@@ -2999,6 +3014,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             with c.lock:
                 self.template_cache = template
             self._refresh_after_write()
+            self._keep_followed(res)
             if suite_scorebug.is_default_style(style):
                 if res.get('already_default') or res.get('noop'):
                     msg = res.get('message') or suite_scorebug.MSG_DEFAULT_ALREADY
@@ -3641,7 +3657,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             res = suite_t3db.save_game_db(root, idx, working, original, db['db'],
                                           backups_dir=backups_dir, oodle=None, progress=progress,
                                           cancelled=self._stop.is_set, cache_dir=cache_dir,
-                                          build_roots=build_roots, known_index=self._known_index)
+                                          build_roots=build_roots, known_index=self._known_index, follow=True)
             return {'result': res, 'saved': saved_bytes, 'touched': touched, 'kind': kind}
 
         def progress(text, done_n, total):
@@ -3666,6 +3682,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                 self.db = new_state
             if result['kind'] == 'game':
                 self._refresh_after_write()
+                self._keep_followed(result.get('result') or {})
                 backup = _path_name((result.get('result') or {}).get('dir', ''))
                 c.host.log(f"Database saved to game ({len(touched)} table(s)); backup {backup}.")
                 c.changed('suite', 'suite_teams', 'suite_mods')
@@ -3853,7 +3870,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                                        source_kind=db['kind'], backups_dir=backups_dir, oodle=None,
                                        progress=progress, cancelled=self._stop.is_set,
                                        meta=db.get('meta'), cache_dir=cache_dir,
-                                       build_roots=build_roots, known_index=self._known_index)
+                                       build_roots=build_roots, known_index=self._known_index, follow=True)
             return {'result': res, 'saved': saved_main, 'touched': touched}
 
         def progress(text, done_n, total):
@@ -3882,6 +3899,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             with c.lock:
                 self.db = new_state
             self._refresh_after_write()
+            self._keep_followed(res)
             backup = _path_name(res.get('dir', ''))
             c.host.log(f"Copied roster tables into the other four databases; backup {backup}.")
             c.say('Copied the roster tables into the other four databases.', 'good')
@@ -4097,7 +4115,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
             result = suite_engine.write_transaction(
                 root, backups_dir, 'textures', f'Apply {n} replacement(s)', planner, oodle=None,
                 build_roots=build_roots, cache_dir=cache_dir, progress=progress,
-                cancelled=self._stop.is_set, known_index=self._known_index,
+                cancelled=self._stop.is_set, known_index=self._known_index, follow=True,
                 mod=recipe)
             return {'result': result, 'n': n, 'm': len(mods)}
 
@@ -4117,6 +4135,7 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                 c.changed('suite', 'suite_mods')
                 return
             self._refresh_after_write()
+            self._keep_followed(res)
             backup = res.get('backup') or _path_name(res.get('dir', ''))
             msg = (f"Applied {result['n']} replacement(s) from {result['m']} mod(s). "
                    f"Backup: {backup}.")

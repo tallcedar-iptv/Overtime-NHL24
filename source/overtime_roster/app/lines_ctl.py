@@ -19,10 +19,9 @@ EVEN, LETTERS = 'even', 'letters'
 PAGES = (('even', 'Even strength'), ('pp', 'Power play'), ('pk', 'Penalty kill'), ('4v4', '4 on 4'), ('3v3', '3 on 3'),
          ('extra', 'Extra attacker'), ('shootout', 'Shootout'), (LETTERS, 'Letters'))
 NOTES = {
-    'even': 'Who dresses and who plays together at five on five. A player you bring in takes every place of the one who '
-            'goes out.',
-    'pp': 'The units the game sends out with a man more.',
-    'pk': 'The units the game sends out a man or two short.',
+    'even': "A new player takes all the old one's places.",
+    'pp': 'The units with a man more.',
+    'pk': 'The units a man or two short.',
     '4v4': 'The units for four on four.',
     '3v3': 'The units for three on three.',
     'extra': 'Who comes on when the goalie is pulled.',

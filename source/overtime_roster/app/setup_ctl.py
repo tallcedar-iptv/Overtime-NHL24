@@ -1,6 +1,6 @@
-"""The Setup tab: where each build and its game are, the Boost performance card, the Game settings, Controllers and Keyboard
+"""The Settings tab: where each build and its game are, the picture and performance choices, the Game settings, Controllers and Keyboard
 windows, copying a roster to another build, and the Play button's call. The list of rosters and opening one are save_ctl's.
-Setup's builder owns this module, with builds.py, configfile.py, emusettings.py, emuinput.py, launch.py, pcinfo.py and
+The Settings builder owns this module, with builds.py, configfile.py, emusettings.py, emuinput.py, launch.py, pcinfo.py and
 rostercopy.py. docs/SETUP.md.
 
 Looking writes nothing. Nothing applies the Utah update or its colours by itself: only the player's press of Apply Utah
@@ -419,67 +419,69 @@ class SetupCtl(Part):
 
     def _frame_gen_remember(self, ident, mode):
         """Remember the present mode frame generation switched off, or forget it when `mode` is None."""
+        self._remember_for('frame_gen_vsync', ident, mode)
+
+    def _remember_for(self, key, ident, value):
+        """Keep `value` under prefs['setup'][key][ident]; None forgets it."""
         def merge(old):
             new = dict(old or {})
-            modes = dict(new.get('frame_gen_vsync') or {})
-            if mode is None:
-                modes.pop(ident, None)
+            kept = dict(new.get(key) or {})
+            if value is None:
+                kept.pop(ident, None)
             else:
-                modes[ident] = mode
-            if modes:
-                new['frame_gen_vsync'] = modes
+                kept[ident] = value
+            if kept:
+                new[key] = kept
             else:
-                new.pop('frame_gen_vsync', None)
+                new.pop(key, None)
             return new
         self.ctl.remember_update('setup', merge)
 
+    # --- cutscenes and menus ---
+    def _with_late_frames(self, build, changes):
+        """Cutscenes and menus at the game's own rate needs a second key, or a frame that is a little late waits for the
+        next second tick: GPU.flip_when_ready goes on with it, and back to what it was with full speed. Returns (changes,
+        whether there is something to keep, what to keep)."""
+        value = (changes or {}).get('GPU.ignore_flip_rate')
+        if not isinstance(value, bool):
+            return changes, False, None
+        cfg = emusettings.read(build)
+        full = bool(emusettings.get(cfg, 'GPU', 'ignore_flip_rate', True))
+        if not value:
+            before = bool(emusettings.get(cfg, 'GPU', 'flip_when_ready', False))
+            return {**changes, 'GPU.flip_when_ready': True}, full, before
+        if full:
+            return changes, False, None
+        kept = (self.ctl.prefs.get('setup') or {}).get('flip_before') or {}
+        return {**changes, 'GPU.flip_when_ready': kept.get(build.id) is True}, True, None
+
     def set_one(self, ident, value, rev):
-        """One choice on the Boost performance card, written at once. `rev`: the card's."""
-        frame_gen, saved, was_on = False, '', False
+        """One choice of the Picture or Performance group, written at once. `rev`: the card's."""
+        saved = ''
         try:
             build = self._now()
             changes = {ident: value}
-            if ident == 'frame_gen':
-                cfg = emusettings.read(build)
-                was_on = emusettings.get_frame_gen(cfg)
-                f = (emusettings.CARD['frame_gen'] if value is False and was_on
-                     else emusettings.field(build, ident))
-                frame_gen = emusettings.coerce(f, value)
-                if frame_gen:
-                    card = emusettings.card(build, None, self.gpu())
-                    if card.get('error'):
-                        raise configfile.SettingsError(card['error'])
-                    if 'frame_gen' not in card:
-                        raise configfile.SettingsError('Frame generation needs an RTX 40 or 50 card.')
-                    if card['frame_gen_why']:
-                        raise configfile.SettingsError(card['frame_gen_why'])
+            if ident == 'frame_gen':            # it can only be switched off: V-Sync goes back to what it was
                 saved = self._frame_gen_saved(build.id)
-                before = emusettings.get(cfg, 'GPU', 'present_mode', 'Mailbox')
-                if frame_gen:
-                    changes = {'frame_gen': True, 'GPU.present_mode': 'Mailbox'}
-                elif saved:
-                    changes = {'frame_gen': False, 'GPU.present_mode': saved}
-                else:
-                    changes = {'frame_gen': False}
+                if value is False and saved:
+                    changes['GPU.present_mode'] = saved
             elif ident == 'vsync' and value and emusettings.get_frame_gen(emusettings.read(build)):
                 raise configfile.SettingsError('Frame generation keeps V-Sync off. Turn frame generation off first.')
+            changes, keep, late = self._with_late_frames(build, changes)
             emusettings.save(build, changes, rev)
         except ValueError as err:
             self.ctl.changed('setup')
             return self._refuse(err)
-        if ident == 'frame_gen':
-            if frame_gen:
-                if not was_on:
-                    self._frame_gen_remember(build.id, before if before in ('Mailbox', 'Fifo', 'Immediate') else 'Mailbox')
-            elif saved:
-                self._frame_gen_remember(build.id, None)
+        if keep:
+            self._remember_for('flip_before', build.id, late)
+        if saved:
+            self._frame_gen_remember(build.id, None)
         self._saved(build, f'{ident} = {value}')
-        note = ' V-Sync goes off while frame generation is on.' if ident == 'frame_gen' and frame_gen else ''
-        self.ctl.say(f'Saved. NHL 24 uses it from its next start.{note}', 'good')
+        self.ctl.say('Saved. NHL 24 uses it from its next start.', 'good')
 
     def settings(self):
         try:
-            return emusettings.view(self._now())
+            return emusettings.view(self._now(), pcinfo.screen())
         except ValueError as err:
             return {'error': str(err)}
 
@@ -488,10 +490,13 @@ class SetupCtl(Part):
         changed outside the app."""
         try:
             build = self._now()
-            emusettings.save(build, changes, rev)
+            written, keep, late = self._with_late_frames(build, changes)
+            emusettings.save(build, written, rev)
         except ValueError as err:
             self.ctl.changed('setup')
             return {'error': str(err), 'changed': isinstance(err, configfile.ChangedError)}
+        if keep:
+            self._remember_for('flip_before', build.id, late)
         if changes and 'GPU.present_mode' in changes:
             cfg = emusettings.read(build)
             mode = emusettings.get(cfg, 'GPU', 'present_mode', 'Mailbox')
@@ -591,7 +596,7 @@ class SetupCtl(Part):
             build = self._weaker_ready()
             if build.id in render.weaker_all(c.prefs):
                 raise configfile.SettingsError('The settings for a weaker PC are on already.')
-            lines, _before = render.weaker_plan(build, c.prefs, self.vram_gb())
+            lines, _changes, _before = render.weaker_plan(build)
         except ValueError as err:
             return self._refuse(err)
         if not lines:
@@ -608,22 +613,15 @@ class SetupCtl(Part):
             if build.id in render.weaker_all(c.prefs):
                 return None
             rev = render.rev(build)
-            _lines, before = render.weaker_plan(build, c.prefs, self.vram_gb())
-            kept = {**before, 'render_res': (c.prefs.get('setup') or {}).get('render_res')}
-            changes = {'General.neo_mode': False} if 'General.neo_mode' in before else {}
-            if 'GPU.frame_gen' in before:
-                vsync = self._frame_gen_saved(build.id)
-                kept['vsync'] = vsync
-                kept['present'] = emusettings.get(emusettings.read(build), 'GPU', 'present_mode', 'Mailbox')
-                changes.update({'frame_gen': False, **({'GPU.present_mode': vsync} if vsync else {})})
+            _lines, changes, before = render.weaker_plan(build)
             emusettings.save(build, changes, rev)
         except ValueError as err:
             c.changed('setup')
             return self._refuse(err)
-        if 'GPU.frame_gen' in before:
-            self._frame_gen_remember(build.id, None)
-        self._keep_weaker(build.id, kept)
-        self._set_setup(render_res=render.LOW)
+        if before:
+            self._keep_weaker(build.id, before)
+        if {'GPU.ignore_flip_rate', 'GPU.flip_when_ready'} & set(before):     # the row's Full speed puts it back too
+            self._remember_for('flip_before', build.id, before.get('GPU.flip_when_ready', True) is True)     # absent: on already
         self._saved(build, 'settings for a weaker PC')
         c.say('Saved. NHL 24 uses it from its next start.', 'good')
         return None
@@ -636,15 +634,16 @@ class SetupCtl(Part):
             kept = render.weaker_all(c.prefs).get(build.id)
             if kept is None:
                 return None
-            frame_gen = render.weaker_put_back(build, kept)
+            render.weaker_put_back(build, kept)
         except ValueError as err:
             c.changed('setup')
             return self._refuse(err)
-        if frame_gen and kept.get('vsync'):
-            self._frame_gen_remember(build.id, kept['vsync'])
-        if render.picked(c.prefs) == render.LOW:
-            self._set_setup(render_res=kept.get('render_res'))
+        # 0.1.43's button also set 720p and kept the size from before it
+        if 'render_res' in kept and (c.prefs.get('setup') or {}).get('render_res') == render.LOW:
+            self._set_setup(render_res=None if kept['render_res'] == render.LOW else kept['render_res'])
         self._keep_weaker(build.id, None)
+        if {'GPU.ignore_flip_rate', 'GPU.flip_when_ready'} & set(kept):
+            self._remember_for('flip_before', build.id, None)
         self._saved(build, 'settings for a weaker PC taken back')
         c.say('Your settings are as they were before.', 'good')
         return None
@@ -888,7 +887,7 @@ class SetupCtl(Part):
         return 'other', version
 
     def _exe_view(self, hilals):
-        """What the Setup card says about the hilals build's nhl24.exe (read-only, cached hashes/versions)."""
+        """What the Settings card says about the hilals build's nhl24.exe (read-only, cached hashes/versions)."""
         if hilals is None:
             return None
         try:

@@ -7,14 +7,15 @@ sends status first). The Question has its own small lock for the same reason.
 import datetime
 import os
 import threading
+import time
 import webbrowser
 
 from . import about, launch, paths
 from .registry import Part
 
 TEAM_TABS = ('roster', 'lines', 'strategy')
-TAB_LABELS = {'setup': 'Setup', 'patch': 'Patch', 'roster': 'Roster', 'lines': 'Lines', 'strategy': 'Strategy',
-              'mods': 'Mods', 'suite': 'Suite'}
+TAB_LABELS = {'home': 'Home', 'setup': 'Settings', 'patch': 'Patch', 'roster': 'Roster', 'lines': 'Lines',
+              'strategy': 'Strategy', 'mods': 'Mods', 'suite': 'Suite'}
 OPEN_KINDS = ('.txt', '.log', '.csv', '.json', '.md')       # files open_path may open (never a program)
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
@@ -44,6 +45,16 @@ def friendly_date(stamp, now=None):
     return day + at
 
 
+def age_days(stamp, now=None):
+    """Whole days since a saved roster's file time; 0 for nothing or a time it cannot read."""
+    if not stamp:
+        return 0
+    try:
+        return max(0, int(((time.time() if now is None else now) - float(stamp)) // 86400))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 class Shell(Part):
     SLICES = {'status': 'status', 'app': 'app', 'question': 'question'}
     CALLS = {'tab': 'tab', 'answer': 'answer', 'open_error_log': 'open_error_log', 'open_path': 'open_path',
@@ -63,6 +74,8 @@ class Shell(Part):
         if name not in TAB_LABELS:
             return {'error': 'There is no such tab.'}
         old, c.tab_name = c.tab_name, name
+        if c.prefs.get('tab_name') != name:
+            c.remember(tab_name=name)
         if old != name and c.tab_parts.get(old):
             c.tab_parts[old].hide()
         if c.tab_parts.get(name):
@@ -78,7 +91,9 @@ class Shell(Part):
     def app(self):
         c = self.ctl
         build = c.builds.current
-        return {'start': 'setup', 'busy': bool(c.busy), 'play': launch.play_state(c),
+        saved = c.prefs.get('tab_name')
+        start = saved if saved in TAB_LABELS else 'home'
+        return {'start': start, 'busy': bool(c.busy), 'play': launch.play_state(c),
                 'build': build.as_dict() if build else None}
 
     def question(self):

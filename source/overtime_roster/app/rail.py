@@ -10,7 +10,7 @@ from .shell import TEAM_TABS
 NHL = 'nhl'
 FREE, FREE_AGENTS = 'free', 0
 TIP = 'Alt+Up / Alt+Down: the next team'
-NO_ROSTER = 'Pick a roster in Setup first.'
+NO_ROSTER = 'Pick a roster in Settings first.'
 
 
 class Rail(Part):

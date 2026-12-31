@@ -265,12 +265,14 @@ core.next_free_slot = lambda savedata: 'RosterCustom2'
 core.open_slot = lambda savedata, slot: Roster()
 core.game_running = lambda: False
 
-from overtime_roster.app import setup_ctl, teamlook     # noqa: E402
+from overtime_roster.app import procs, setup_ctl, teamlook     # noqa: E402
+procs.processes = lambda: []   # the made-up world has no running programs, whatever runs on this PC
 
 # the made-up exe is not a real hilals file, so the Setup card would say so; show the plain "hilals' own" line instead
 GB = 1 << 30
 setup_ctl.pcinfo.memory = lambda: {'total': 32 * GB, 'free': 19 * GB, 'commit_free': 40 * GB}     # not this PC's memory
 setup_ctl.SetupCtl._hilals_exe_state = lambda self, build: ('stock', self._effective_version(build))
+setup_ctl.padbattery.look = lambda switch=False: [{'name': 'DualSense', 'wireless': True, 'percent': 80, 'state': 'battery'}]  # no real pad needed
 
 teamlook.read = lambda roster: teamlook.Look({n: (c, '', col) for n, c, _name, col in TEAMS})
 

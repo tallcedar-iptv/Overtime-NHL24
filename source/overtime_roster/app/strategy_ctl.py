@@ -15,8 +15,8 @@ from .registry import Part
 TAB = 'strategy'
 TITLES = {'Team': 'Team strategies'}             # Overtime's heading for the core's section
 NOTE = 'The strategies this team takes into every game. Change any of them, then Apply.'
-LEFT_OUT = ("Penalty kill and power play strategies can't be edited yet and keep the values they have. "
-            'A dotted name is likely right but not proven; point at it to read why.')
+LEFT_OUT = ('Penalty kill and power play: not editable yet. '
+            'Dotted names are likely right, not proven.')
 UNNAMED = getattr(strategy, 'NO_WORDS', None)  # the core's note on a value the game keeps but its menu does not show
 NO_TEAM = 'Pick a team in the list first.'
 

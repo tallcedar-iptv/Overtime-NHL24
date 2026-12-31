@@ -30,7 +30,7 @@ class Controller:
         self.busy = None            # what the running job does, in words
         self.reading = threading.Lock()         # held by a thread that reads game files beside the jobs; job() waits for it
         self.status = {'text': '', 'tone': 'info', 'progress': None}
-        self.tab_name = 'setup'
+        self.tab_name = 'home'
         self.league = None          # the rail's league and team (rail.py sets them)
         self.team = None
         self.player = None          # the player picked on the Roster tab (roster_ctl.py sets it)
@@ -140,7 +140,7 @@ class Controller:
 
     def _busy_changed(self):
         self.changed('status', 'app', 'save', 'rosters', 'rosterupdate', 'ages', 'suite_jersey_match', 'prospectupdate', 'putback',
-                     'suite_mods', 'suite_team', 'franchise',
+                     'suite_mods', 'suite_team', 'franchise', 'studio',
                      *(p.TAB for p in self.parts.values() if p.TAB))
 
     def _notify_idle(self):
@@ -238,7 +238,7 @@ class Controller:
         try:
             with self.lock:
                 if self.session is None:
-                    raise core.EditError('Pick a roster in Setup first.')
+                    raise core.EditError('Pick a roster in Settings first.')
                 if self.busy and not in_job:
                     raise core.EditError(f'Wait for this to finish first: {self.busy}')
                 made = self.session.edit(work, tab or self.tab_name, team)

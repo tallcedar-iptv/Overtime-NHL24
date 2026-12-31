@@ -52,7 +52,7 @@ export default function SuiteMods({ go, active }) {
   const status = state === 'blocked' ? (u.problem || STATE_TEXT.blocked)
     : state === 'unknown' ? (u.problem || STATE_TEXT.unknown)
     : (u.problem || STATE_TEXT[state] || STATE_TEXT.unknown);
-  return html`<div class="columns cm">
+  return html`<div class="columns cm" data-pad-group="suite-mods">
     <div class="col">
       <${Card} n="1" title="Your changes">
         <div class="card-body cm-body">
@@ -72,7 +72,6 @@ export default function SuiteMods({ go, active }) {
             <${Button} small disabled=${busy} onClick=${() => call('suite_mods_open_backup')}>Open backup folder<//>
           </div>
           <div class="cm-note">Backups live in Overtime's own backups folder.</div>
-          ${u.mods_tab && html`<div class="cm-note">Installing a .cimspkg package is on the Mods tab; the Suite mod list here is only for texture replacements added on Textures.</div>`}
           ${u.problem && state !== 'blocked' && html`<${Why} text=${u.problem}/>`}
           ${busy && html`<${ProgressBar} active=${true} indeterminate=${true}/>`}
         </div>
@@ -83,7 +82,7 @@ export default function SuiteMods({ go, active }) {
         <div class="card-body cm-body">
           ${u.mods_installed && html`<div class="cm-note" role="status">${u.mods_note || 'A Mods package is installed by the Mods tab. Suite changes are layered on top of it.'}</div>
             <div class="cm-note">That package is applied by the Mods tab and is already in the game files. This list is the separate Suite mod list for texture replacements you add on Textures.</div>`}
-          ${!u.mods_installed && html`<div class="cm-note">Mod packages (.cimspkg) install on the Mods tab. The Suite tab is a toolkit (textures, scorebug styles, database editor, package builder), not a catalogue of mods; this list holds only texture replacements you add on Textures.</div>`}
+          ${!u.mods_installed && html`<div class="cm-note">Mod packages install on the Mods tab. This list holds texture replacements from Textures.</div>`}
           ${mods.length === 0 && html`<${Empty} small>No Suite texture replacements yet. Add one on Textures.<//>`}
           ${mods.map((m) => html`<div key=${m.name} class="cm-modrow">
             <div class="cm-modmain">

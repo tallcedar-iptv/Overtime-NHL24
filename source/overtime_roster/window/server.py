@@ -19,7 +19,7 @@ import select
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(PACKAGE, 'web')
@@ -35,6 +35,7 @@ PREVIEW_PREFIX = '/scorebug-preview/'
 LOGO_NAME = re.compile(r'^t(\d{1,4})\.png$')
 THUMB_NAME = re.compile(r'([0-9a-f]{16}(?:-l)?)\.png')
 MODEL_NAME = re.compile(r'([0-9a-f]{16})\.bin')
+STUDIO_NAME = re.compile(r'([0-9a-f]{16})-(512|1024|2048)\.bin(?:/(content/[A-Za-z0-9_/-]{1,380}_color))?')
 
 
 def _loopback_host(handler):
@@ -70,6 +71,7 @@ _BYTES = {}          # (path, mtime_ns, size) -> bytes of one preview asset; at 
 _BYTES_MAX = 8
 _BYTES_LIMIT = 24 * 1024 * 1024     # ... and at most this many bytes together (the oldest go first)
 _BYTES_LOCK = threading.Lock()
+_STUDIO_LOCK = threading.Lock()
 
 
 def _asset_bytes(path):
@@ -154,6 +156,48 @@ def model_response(leaf, gone=None):
     return 200, body, 'application/octet-stream', 'no-store'
 
 
+def studio_response(leaf):
+    """jersey-studio/<key>-<side>.bin: what the Studio paints a listed jersey from (jersey_studio.source), and
+    jersey-studio/pic/<design>/<file>: a picture of a design. 404 with a sentence for the player."""
+    from ..app import jersey_studio, suite_jersey3d
+    from ..app.suite_common import SuiteError
+    match = STUDIO_NAME.fullmatch(leaf)
+    try:
+        if leaf.startswith('pic/'):
+            name, _, file = unquote(leaf[len('pic/'):]).partition('/')
+            return 200, jersey_studio.picture_bytes(name, file), 'image/png', 'no-store'
+        found = suite_jersey3d.SERVICE.source_of(match.group(1)) if match else None
+        if not found:
+            raise SuiteError(suite_jersey3d.MSG_NONE, 'jersey')
+        with _STUDIO_LOCK:
+            body = jersey_studio.source(found[0], found[1], found[2], int(match.group(2)), **({'shapes': match.group(3)} if match.group(3) else {}))
+    except SuiteError as exc:
+        return 404, str(exc).encode(), 'text/plain; charset=utf-8', 'no-store'
+    except (OSError, KeyError, TypeError, ValueError, IndexError):
+        return 404, suite_jersey3d.MSG_READ.encode(), 'text/plain; charset=utf-8', 'no-store'
+    return 200, body, 'application/octet-stream', 'no-store'
+
+
+def draft_response(leaf, gone=None):
+    """draft-3d/<draft>/model.bin and draft-3d/<draft>/<jersey|font|pant|sock>.rgba: what the 3D view of the Drafts window
+    draws (draft_design.py). Only a draft's name and one of these files; 404 with a sentence for the player."""
+    from ..app import draft_design, drafts_ctl, suite_jersey3d
+    from ..app.suite_common import SuiteError
+    name, _, file = unquote(leaf).partition('/')
+    piece = file[:-len('.rgba')] if file.endswith('.rgba') else ''
+    if not drafts_ctl.NAME.fullmatch(name) or not (file == 'model.bin' or piece in draft_design.PIECES):
+        return 404, b'not found', 'text/plain', 'no-store'
+    try:
+        body = draft_design.model(name, gone) if file == 'model.bin' else draft_design.sheet(name, piece)
+    except suite_jersey3d.Busy:
+        return 503, b'', 'text/plain', 'no-store'
+    except SuiteError as exc:
+        return 404, str(exc).encode(), 'text/plain; charset=utf-8', 'no-store'
+    except (OSError, MemoryError, KeyError, TypeError, ValueError, IndexError):
+        return 404, suite_jersey3d.MSG_READ.encode(), 'text/plain; charset=utf-8', 'no-store'
+    return 200, body, 'application/octet-stream', 'no-store'
+
+
 def loopback_origin(handler):
     """The header that lets the app's own page read an answer with fetch: in the window the page comes from another port."""
     origin = handler.headers.get('Origin') or ''
@@ -180,6 +224,10 @@ def preview_response(rel, gone=None):
         return (200, *found, 'private, max-age=86400') if found else (404, b'', 'text/plain', 'no-store')
     if rel.startswith('jersey-3d/'):
         return model_response(rel[len('jersey-3d/'):], gone)
+    if rel.startswith('jersey-studio/'):
+        return studio_response(rel[len('jersey-studio/'):])
+    if rel.startswith('draft-3d/'):
+        return draft_response(rel[len('draft-3d/'):], gone)
     if rel.startswith('logos/'):
         leaf = rel[len('logos/'):]
         if '/' in leaf or '\\' in leaf:

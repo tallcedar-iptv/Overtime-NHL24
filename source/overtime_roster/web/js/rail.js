@@ -7,8 +7,9 @@ import { call } from './bridge.js';
 
 function light(hex) {
   const n = parseInt(String(hex || '#000000').slice(1), 16);
-  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
-  return 0.299 * r + 0.587 * g + 0.114 * b > 165;
+  const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return L > 0.179;
 }
 
 // a team's short code in its colours (no logos): {code, name, colours: [primary, secondary, ...]}
@@ -50,7 +51,7 @@ export function Rail({ s }) {
         ${s.leagues.map((l) => html`<option key=${l.value} value=${String(l.value)}>${l.label}</option>`)}
       </select>
     </div>
-    <div class="scroll" ref=${list}><div class="rlist" role="listbox" aria-label="Teams">
+    <div class="scroll" ref=${list} data-pad-list="teams"><div class="rlist" role="listbox" aria-label="Teams">
       ${items}
       ${!s.loaded && html`<div class="empty small">${s.status}</div>`}
     </div></div>

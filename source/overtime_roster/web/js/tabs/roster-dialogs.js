@@ -111,7 +111,7 @@ export function MoveWindow({ id, name, home, onClose }) {
       <${Button} kind="pick" className="ro-tr-apply" disabled=${working || !trial || !trial.can} onClick=${make}>${word}<//>
       <${Button} onClick=${onClose}>Cancel<//>`}>
     <p class="small-note">Pick a club. For a trade, also pick who comes back. Nothing changes until you press <b>${word}</b>.</p>
-    ${from && html`<div class="ro-tr-grid">
+    ${from && html`<div class="ro-tr-grid" data-pad-group="trade-grid">
       <${Side} title=${`Leaves ${from.team.name}`} ids=${a} players=${mine} keep=${id} disabled=${working} add="Add another player..."
         onAdd=${(x) => setA([...a, x])} onDrop=${(x) => setA(a.filter((y) => y !== x))}/>
       <div class="ro-tr-side"><span class="field-label">Goes to</span>
@@ -208,7 +208,7 @@ export function NewPlayerWindow({ team, onClose }) {
       after. What you leave empty or automatic is filled in for you.</p>
     <p class="small-note">The overall here is yours to choose, up to ${o.overall.high}. Players the roster update on the Patch tab makes get an
       estimated one, never above ${o.estimate_cap}.</p>
-    <div class="ro-np-grid" onKeyDown=${(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); make(); } }}>
+    <div class="ro-np-grid" data-pad-group="new-player" onKeyDown=${(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); make(); } }}>
       <${NewRow} label="First name" problem=${said('first')}>${text('first', { ref: first })}<//>
       <${NewRow} label="Last name" problem=${said('last')}>${text('last')}<//>
       <${NewRow} label="Position" problem=${said('position')}><${Select} value=${v.position} disabled=${working}

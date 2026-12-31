@@ -4,6 +4,7 @@ Franchise recomputes every player's overall from his attributes, so every write 
 attributes written. Keys are players.SKATER_TAGS / players.GOALIE_TAGS names. Regenerate: tools/fit_overall.py.
 Stdlib only, no I/O beyond reading the bundled weights file.
 """
+import functools
 import json
 import math
 import pathlib
@@ -67,18 +68,36 @@ def solve(kind, base, target, movable=None, profile=None):
         keys = [k for k in movable if k in base and k in up]
     else:
         keys = [k for k in default_movable(kind) if k in base]
-    share = {k: (profile or {}).get(k, 1.0) for k in keys}
+    moved, v = _search(kind, tuple(base.items()), target, tuple(keys), tuple((profile or {}).get(k, 1.0) for k in keys))
+    attrs = dict(base)
+    attrs.update(zip(keys, moved))
+    return attrs, v
 
-    def make(x):
-        out = dict(base)
-        for k in keys:
-            out[k] = max(1, min(99, _round(base[k] + x * share[k])))
-        return out
+
+@functools.lru_cache(maxsize=16384)
+def _search(kind, items, target, keys, shares):
+    """solve()'s work -> (the values of `keys`, the overall). Remembered, because one roster update works out its plan
+    several times from the same players; the arguments are everything the answer depends on (WEIGHTS never change)."""
+    base = dict(items)
+    w = WEIGHTS[kind][1]
+    scratch, seen = dict(base), {}
+
+    pairs = tuple((base[k], s) for k, s in zip(keys, shares))
+
+    def make(x, floor=math.floor):          # written out: this line runs millions of times in a roster update
+        return tuple([1 if (n := floor(b + x * s + 0.5)) < 1 else 99 if n > 99 else n for b, s in pairs])
+
+    def rate(values):                       # most shifts round to the same values: each set is added up once
+        r = seen.get(values)
+        if r is None:
+            scratch.update(zip(keys, values))
+            r = seen[values] = raw(kind, scratch)
+        return r
 
     lo, hi = -99.0, 99.0
     for _ in range(40):                                   # raw(make(x)) is non-decreasing in x
         mid = (lo + hi) / 2
-        if raw(kind, make(mid)) < target:
+        if rate(make(mid)) < target:
             lo = mid
         else:
             hi = mid
@@ -86,12 +105,13 @@ def solve(kind, base, target, movable=None, profile=None):
     for i in range(-75, 76):
         x = hi + i * 0.02
         a = make(x)
-        r = raw(kind, a)
+        r = rate(a)
         v = _clamp(_round(r))
         score = (abs(v - target), abs(r - _round(r)) > CENTRE, abs(x))
         if best is None or score < best[0]:
             best = (score, a, v)
-    attrs, v = best[1], best[2]
+    attrs, v = dict(base), best[2]
+    attrs.update(zip(keys, best[1]))
     for _ in range(12):                    # a uniform shift rounds every attribute at once: nudge single attributes by 1
         r = raw(kind, attrs)
         if v == target and abs(r - _round(r)) <= CENTRE:
@@ -104,7 +124,6 @@ def solve(kind, base, target, movable=None, profile=None):
         _d, k, n = min(options)
         if abs(r + step * w[k] - target) >= abs(r - target):
             break
-        attrs = dict(attrs)
         attrs[k] = n
         v = _clamp(_round(raw(kind, attrs)))
-    return attrs, v
+    return tuple(attrs[k] for k in keys), v

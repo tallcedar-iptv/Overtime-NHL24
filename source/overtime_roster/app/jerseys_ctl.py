@@ -8,8 +8,8 @@ from . import paths
 from .registry import Part
 from .suite_common import SuiteError
 
-MSG_NO_ROSTER = 'Pick a roster in Setup first.'
-MSG_NO_GAME = "This build's game folder was not found. Set it on Setup first."
+MSG_NO_ROSTER = 'Pick a roster in Settings first.'
+MSG_NO_GAME = "This build's game folder was not found. Set it in Settings first."
 MSG_NEXT = ' Press Save to keep it, or Undo to take it back. A Franchise you already started keeps its own list: start a new one.'
 
 

@@ -1,11 +1,11 @@
-# The Setup tab
+# The Settings tab
 
 | File (`overtime_roster/app/`) | What it does |
 |---|---|
 | `setup_ctl.py` | the part: the `setup` slice and the `setup_*` calls |
 | `builds.py` | finds the builds; the game's version (`param.sfo`), missing DLLs |
 | `configfile.py` | the only way a build's own settings files are written |
-| `emusettings.py` | `user\config.json`: the Boost performance card and the Game settings window |
+| `emusettings.py` | `user\config.json`: the Picture and Performance groups' choices, the Game settings window, and `recommended` |
 | `emuinput.py` | `user\input_config\default.ini`, `global.ini`: Controllers and Keyboard |
 | `padbattery.py` | connected controllers: charge left, and charging or on battery (DualShock 4, DualSense, Xbox) |
 | `launch.py` | the checks before the start, the start, the game's end |
@@ -20,8 +20,25 @@
 Only inside the app's own folder: the subfolders beside `OvertimeNHL24.exe` (or beside `source` when run from source). The
 newest version of each kind is taken (hilals: a `bbport_dlss.dll` beside `nhl24.exe`; HajDEO: no such DLL); `hajdeo-vram` is
 the Tallcedar-native build, marked by `tallcedar-native.txt` beside `nhl24.exe`, and `emulator\dist` of the same folder. Nothing above
-or beside that folder is searched, so the app stays self-contained if other folders move or go. A folder picked in Setup
+or beside that folder is searched, so the app stays self-contained if other folders move or go. A folder picked in Settings
 (`setup_find_set`) is remembered in `settings.json` and used before the search.
+
+## The Settings page
+
+Settings has five groups, picked from the page bar's **Group** dropdown (L2 on a pad), in this order: **Game** (the
+default), **Picture**, **Performance**, **Controllers**, **App**. Every choice that was on the old page is still there;
+the table below stays its one home. A group's less-used actions (restore or check Utah files, controller battery colours,
+roster folder and copy, franchise put back) sit in the page bar's **Tools** dropdown (Options on a pad), and a warning
+line shows only when something is wrong.
+
+Rows that have a best value for this PC show **Recommended** when the value matches, and otherwise a short
+`Recommended: ...` hint. A row has no paragraph below it: its note or requirement is in the popup of the "?" on the row (mouse, keyboard
+focus, or Options on a pad anywhere on the row), and a "!" on the "?" marks a setting with a problem. A row at its best value
+has no note. Warnings about a save, a game file or a build stay on the page. `emusettings.card(build, screen, gpu)`
+puts that best value in `card.recommended` (screen size or 1920x1080, borderless, DLSS when the card and build allow it
+else FSR, DLAA at 1920x1080 or smaller else Quality, 60 FPS, Standard textures, 16x filtering on, stretch off, PS4 Pro
+off). Cutscene speed and frame generation have no best value. Only settings the card exposes are in that map; an
+unreadable settings file has no `recommended`.
 
 ## Writing a build's files
 
@@ -48,7 +65,7 @@ launcher's controls and calls its `SaveConfig()` on copies of real files: `tests
 | Display: Borderless | true, `"Windowed"` | all |
 | Display: Fullscreen | true, `"Fullscreen"` | all |
 | V-Sync on / off | `GPU.present_mode` `"Fifo"` / `"Mailbox"` | all |
-| Frame generation on / off | `GPU.frame_gen` `"dlss"` / `"off"`; `GPU.present_mode` `"Mailbox"` on, back to the mode it had off | build whose `nhl24.exe` says 1.1.6 or newer, RTX 40 or 50 card, NVIDIA's six files beside `nhl24.exe` |
+| Frame generation off | `GPU.frame_gen` `"off"`; `GPU.present_mode` back to the mode it had before | only while the file has it on; it cannot be switched on |
 | Upscaler: Off | `GPU.fsr_enabled`, `rcas_enabled` (and `dlss_enabled`) false | all |
 | Upscaler: FSR | `fsr_enabled` true, the others false | all |
 | Upscaler: FSR + sharpening | `fsr_enabled`, `rcas_enabled` true | all |
@@ -58,35 +75,39 @@ launcher's controls and calls its `SaveConfig()` on copies of real files: `tests
 | Sharpness (DLSS) | `GPU.dlss_sharpness` and `Launcher.builtin_sharpness` 0 to 1000 | hilals, Tallcedar-native |
 | DLSS sharpening by ReShade | `Launcher.sharpen_mode` 1, `GPU.dlss_sharpness` 0; the built-in value stays in `Launcher.builtin_sharpness` | hilals, Tallcedar-native |
 | Frame rate | `GPU.vblank_frequency` 30 to 240 | hilals, Tallcedar-native (HajDEO's launcher always writes 60) |
+| Cutscenes and menus | Full speed: `GPU.ignore_flip_rate` true, `GPU.flip_when_ready` back to what it was (false). Steady 30: false and true | all |
 | Stretch to fill | `GPU.stretch_to_fill` | hilals, Tallcedar-native |
 | Textures | `GPU.mip_lod_bias` and `Launcher.mip_lod_bias`: 0, -0.1, -0.25 | hilals, Tallcedar-native |
 | 16x filtering | `GPU.anisotropic_filtering` and `Launcher.anisotropic_filtering`: 16 or 0 | hilals, Tallcedar-native |
 | PS4 Pro mode | `General.neo_mode` | hilals, Tallcedar-native |
 | Every controller is player 1 | `Input.merge_controllers` | all |
 
-**Frame generation** is **Experimental** and works the card much harder (12 GB of graphics memory or more is advised), and NVIDIA's six files do not
-come with Overtime. The row is shown on Setup's Boost performance card when the build's `nhl24.exe` itself says 1.1.6 or
-newer (the folder name is not enough), the card is an RTX 40 or 50 (`gpuinfo.can_frame_gen`), and the six files the
-emulator loads are beside `nhl24.exe` (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `nvngx_dlssg.dll`,
-`sl.reflex.dll`, `sl.pcl.dll`). With the build and card right but files missing, the row stays, its note names the
-missing files, and the switch cannot be turned on. Another card, or 1.1.5, shows nothing while it is off. While
-`GPU.frame_gen` is `"dlss"` in the file the row always stays, even if the build, card or files no longer qualify, so Off
-is always possible; the note also names missing files while it is on. Turning it on sets
-`GPU.frame_gen` to `"dlss"` and `GPU.present_mode` to `"Mailbox"`, says V-Sync goes off, and remembers the present mode
-it had (`Fifo`, `Mailbox` or `Immediate`) under `setup.frame_gen_vsync.<build>` in Overtime's `settings.json`; turning it
-off puts that exact mode back and forgets it (a present mode picked in Game settings while frame generation is on is
-remembered as the one to put back). V-Sync's switch is disabled while frame generation is on and setting it on is refused,
-both on the card and in Game settings. A build without the setting refuses turning it on (`does not have`) but still
-accepts Off when the file says it is on. No environment variable is used: the emulator reads `user\config.json`; missing
-files or a card it cannot use make it log one `OVERTIME_FG:` line and stay plain.
+**Frame generation** cannot be switched on from the app: it did not help on normal cards. The row shows in Settings, group
+Performance, only while `GPU.frame_gen` is `"dlss"` in the file, whatever the build or card, so that it can be switched off.
+Turning it off writes `"off"`, puts back the present mode kept under `setup.frame_gen_vsync.<build>` in Overtime's
+`settings.json` (a present mode picked in Game settings while it is on is the one put back) and the row is gone. While it
+is on, V-Sync's switch is disabled and setting it on is refused, both on the card and in Game settings. The note names any
+of NVIDIA's six files that is missing beside `nhl24.exe`.
+
+**Cutscenes and menus.** The game asks for every second frame there (`sceVideoOutSetFlipRate 1`). With
+`GPU.ignore_flip_rate` true, the default, the emulator shows a frame at every tick of the frame rate limit; with false, at
+every second tick: 30 FPS at a limit of 60, 45 at 90, 60 at 120. The row says which. That choice also writes
+`GPU.flip_when_ready` true: without it a frame that just misses its tick waits for the next second one (up to 66 ms); with
+it the frame is shown as soon as it is ready, never sooner than the interval allows. It works in play too (play asks for
+every frame and keeps the frame rate limit). Full speed puts `flip_when_ready` back to what it was (kept under
+`setup.flip_before.<build>`; false when nothing is kept). Game settings' own switch does the same. Not yet seen in the game.
 
 **Render resolution** (`app/render.py`) is kept in Overtime's `settings.json` as `setup.render_res` (`auto` or a size) and handed
 to the emulator at the start as `NHLPORT_RENDER_RES`; at 1920x1080 nothing is handed over. The emulator changes the size in
 memory, so no game file and no setting of the build is written. The row is shown when the build's own `nhl24.exe` says 1.1.7 or
-newer. Automatic reads the card's memory from the registry (`gpuinfo.game_vram`): 4 GB or less 720p, more or not known 1080p.
-1440p is offered from 8 GB, 4K from 12 GB. **Settings for a weaker PC** sets 720p, `General.neo_mode` off and `GPU.frame_gen` off, and
-keeps what it changed under `setup.weaker.<build>`; **Put my settings back** restores exactly that, except what the player changed
-since. Before Play, `pcinfo.overlays` names a running overlay or recording program once (`setup.overlays_told`).
+newer. Automatic is 1920x1080 on every card. 1440p is offered from 8 GB, 4K from 12 GB (`gpuinfo.game_vram`). 720p, which
+0.1.43 offered, is read as Automatic.
+
+**Settings for a weaker PC** never changes a resolution. It sets `General.neo_mode` off, a `GPU.vblank_frequency` above 60
+back to 60, and, at a limit of 60, `GPU.ignore_flip_rate` off with `GPU.flip_when_ready` on. It keeps what it changed under
+`setup.weaker.<build>`; **Put my settings back** restores exactly that, except what the player changed since. After 0.1.43's
+button it also brings back the render resolution from before (never 720p) and leaves frame generation off. Before Play,
+`pcinfo.overlays` names a running overlay or recording program once (`setup.overlays_told`).
 
 Where this app differs on purpose:
 
@@ -110,7 +131,7 @@ off), one colour (on, with three numbers), or following the battery, which only 
 
 `battery_controller_color = true|false, <on battery>, <low>, <charging or full>` (three numbers from 0 to 255 a colour)
 
-- Low is 20 percent or less, for the light and for the battery line on Setup (`padbattery.LOW`).
+- Low is 20 percent or less, for the light and for the battery line in Settings (`padbattery.LOW`).
 - The colours are the battery line's (`pad_colours` in settings.json). A change in either place changes both; one made while
   the game runs reaches the input file at the next Play.
 - The version is the one in `nhl24.exe`. For any other build, or an older one, the choice is not offered, the line is never
@@ -136,7 +157,7 @@ emulator takes at its start (`src/core/address_space.cpp`).
 When the game ends with an error code, or within 20 seconds, the app says so in words and offers the log. The emulator may start itself
 again (`Emulator::Relaunch`): the new process is followed, its exit code is not known.
 
-**Hide Overtime while you play** is in Setup's Boost performance card beside the other start settings (on by default; settings key
+**Hide Overtime while you play** is in Settings, group App (on by default; settings key
 `setup.hide_play`; not shown in browser mode). The app window hides once the game's own window is visible (`hud.game_rect`), or after 20
 seconds of the game's process still living. It comes back before the end message or crash question, also after a crash or an emulator
 restart, and if the wait for the game stops with an error. A start that ends before its window appears never hides the app.
@@ -144,14 +165,15 @@ restart, and if the wait for the game stops with an error. A start that ends bef
 **Franchise copies**: before Play, each `BeAGM<n>` save in the build's save folder is compared by contents with its newest copy
 and copied when it changed; the newest 10 of each are kept under `backups\franchises\<build>\<save folder>`. Only `BeAGM<n>`
 is copied (`Profile0` and the rosters are not). Under 2 GB free skips the copy and says so; a failed copy says so in one line and
-never stops the game. Setup's **Franchise copies** card lists the current build's copies (date, size) with **Put back**. Put back
+never stops the game. Settings, group App, lists the current build's copies (date, size) under **Franchise copies**; **Put back**
+for each is in the page bar's **Tools** menu. Put back
 refuses while NHL 24 runs, copies the Franchise that is there now first (so Put back can itself be put back), then swaps the
 chosen copy in with `nhl24_core.slots.swap_folder` (lock, read back, atomic rename).
 
 ## Utah Mammoth textures and the rebuilt hilals exe (`setup_utah`)
 
 **Known limitation: the Utah colours/backgrounds are not fixed.** The team-select, favourite-team and menu backgrounds
-still show red/Arizona in game. Setup still applies the reversible team-colour edits described below, but those edits
+still show red/Arizona in game. Settings still applies the reversible team-colour edits described below, but those edits
 did not resolve the red backgrounds; the working Utah changes are the naming and logos/textures.
 
 `setup_ctl.install_utah` (`setup_utah`, the button **Apply Utah update to all builds**) applies the Utah update to **every**
@@ -177,12 +199,12 @@ presses the button. A build with no user folder, no game, a game folder that is 
    v1.0.2 exe only has the Utah hook for APP_VER 01.60, so on 01.00 the app replaces it with the pinned rebuilt hilals
    1.0.2 (hook tries 01.00 then 01.60; see below); this is the only remaining download in the Utah step.
 
-Without a hilals or Tallcedar-native build the action is refused; nothing is written while NHL 24 runs or the app is
+Without a hilals, HajDEO or Tallcedar-native build the action is refused; nothing is written while NHL 24 runs or the app is
 busy; `game\` is never touched by the texture copy itself (only the explicit Utah team-colour transaction writes game
 DBs). The result is remembered in `setup.utah` (`tag, textures, builds, when, source, exe, colours`) and
 `setup.utah_colours` (`applied, root, when, backup_dir, counts, roots`; `roots` has one entry per game folder the colours were applied to, as builds can play different folders). **Restore stock Utah files** (`setup_utah_restore`)
 removes/restores the bundled textures in every build (only files matching the bundle or with a saved backup), undoes every `utah-colours` Suite transaction in a row in each recorded game folder (never the folder pointed at now; a folder it cannot undo is named and the record is kept so Restore can be pressed again) (database and lighting steps alike); nothing puts Utah back by itself, only pressing Apply Utah update to all builds does; if a newer Suite change is on top it refuses and says to undo in Suite → Mods & restore first. The old `setup.utah_restored` setting is left unread and untouched. Existing BeAGM franchise saves keep their own stored colours
-until a new Franchise is created. The app edits the game's databases and the arena lighting file only; it never writes `RosterCustom*` saves for the colours (existing saves keep their stored (Arizona) colours; the app has no way to update them yet).
+until a new Franchise is created. The app edits the game's databases and the arena lighting file only; it never writes `RosterCustom*` saves for the colours (existing saves keep their stored (Arizona) colours; for a custom roster use **Utah colours** under **Tools** on the Roster tab).
 **Check Utah colours** (`setup_utah_check`) reads both databases and the arena lighting of each game folder and asks the same
 planner Apply uses (`utah_colours.check_game`, `plan_db`) what is left to change. It changes no game file and no
 setting; the list of the game's files it makes is kept in the app's own cache folder.
@@ -244,7 +266,7 @@ Manual rollback: close NHL 24, then copy `nhl24.exe.hilals-1.0.2.stock` over `nh
 app never auto-restores the backup on a later 01.00 -> 01.60 game update: the rebuilt exe works on both (the 01.00
 candidate fails its prologue check on 01.60 and the unchanged 01.60 target applies).
 
-### Failure isolation and the Setup card
+### Failure isolation and the Settings card
 
 Textures are copied before the exe step. A download error (offline, 404), wrong/truncated/oversized payload, backup
 conflict, running game or permission error is recorded as `result['exe'] = {'state': 'failed', 'version': ..., 'why': ...}`:
@@ -259,7 +281,7 @@ short note for the hilals exe state (nothing for missing/unknown) and still hand
 No look, start, refresh, update or install writes Utah textures or colours: only the player's press of **Apply Utah
 update to all builds** does (it covers hilals, HajDEO and the Tallcedar-native build, `_button_targets`). **Restore stock
 Utah files** and **Check Utah colours** stay as they are. What an earlier version already installed stays as it is. The
-old `setup.utah_restored` setting is left unread and untouched. The Setup card's Utah row says in one line which builds
+old `setup.utah_restored` setting is left unread and untouched. The Settings card's Utah row says in one line which builds
 have the bundled textures in (`utah.in_builds` / `utah.out_builds` in the slice), read from their `texture_override`
 folders without hashing.
 
@@ -272,9 +294,30 @@ its UI-string hook for **APP_VER 01.00 and 01.60**, and hides the leftover Coyot
 (`ARRAYBLANK`); the textures alone do not need a Utah roster file. The button is also the restore when a build is missing
 the textures (e.g. a freshly downloaded hilals build).
 
+## Patch: one Update button
+
+Patch's main button is **Update**. It calls `rosterupdate_check('all')`, which downloads today's NHL data and compares
+the open roster; when the prospects update is on it also computes the prospects plan on a copy of the roster after the
+roster update would run (`update_together.twin_after_roster`), so prospects are never added twice. One list shows the
+roster changes and the prospects changes together before Apply; the same button then reads **Apply N changes** and
+calls `rosterupdate_apply('all')`, which makes the roster edit first and the prospects edit second, each one undo step.
+If the prospects edit fails or raises, the roster edit made just before it is taken back, so an error means nothing
+changed. If anything in the plan or the open roster changed since the combined Check, the combined plan is ignored and
+only the roster plan applies.
+
+The page bar picks the mode from the L2 **What to patch** dropdown (**Roster update** or **Roster + ratings**) and the
+open roster from the R2 **Roster** dropdown (its last entry, **Change in Settings**, opens Settings). The left card has
+the Update button, **Update & save** (all in one step, the roster alone), the **Prospects** switch with its own Check, Apply,
+options and CSV, and **Choose what**; the right column holds **Game builds** (Check builds), **Franchise ages**
+(Check ages / Apply... / Back to real birth dates) and **What's in your roster now**. **Choose what** opens the parts of
+the update (one row each with On, Off and a switch; the descriptions and sources sit behind **What each part does**),
+and the roster update alone (Check / Check again, Apply).
+**Tools** (Options) holds Save/Use an update file, Undo, the Ratings Model summary and every-player list, the players
+you changed yourself, the build's What is new / Versions / Roll back, and the once-a-day Check switch.
+
 ## Patch: Ratings Model
 
-**Update files.** After a Check on Patch, **Save this update as a file** writes `Overtime roster YYYY-MM-DD.otroster` (a ZIP with `about.json` and the cache pages that check used, including prospects' rights pages when a Prospects check ran) into a folder you pick. **Use an update file** on any roster or PC opens it into its own folder under `rosterupdate\files\`, validates it as a stranger's file (format 1, plain names, size limits, URLs and tags the app asks for, check numbers and body shapes), never overwrites the normal cache, reads it with `refresh=False` and shows **From your file, DD Month YYYY** with the same changes; Apply/Undo/Save work as always and ages/contracts/ratings use the file's date instead of today. **Check for today's update** clears the file and goes back to the live sites. A damaged, huge, renamed or newer-format file is refused with one plain sentence and changes nothing; a missing part is named and the rest goes on. Browser mode asks for the folder or file path in a prompt.
+**Update files.** After a Check on Patch, **Save this update as a file** (under **Tools**) writes `Overtime roster YYYY-MM-DD.otroster` (a ZIP with `about.json` and the cache pages that check used, including prospects' rights pages when a Prospects check ran) into a folder you pick. **Use an update file** on any roster or PC opens it into its own folder under `rosterupdate\files\`, validates it as a stranger's file (format 1, plain names, size limits, URLs and tags the app asks for, check numbers and body shapes), never overwrites the normal cache, reads it with `refresh=False` and shows **From your file, DD Month YYYY** with the same changes; Apply/Undo/Save work as always and ages/contracts/ratings use the file's date instead of today. **Check for today's update** clears the file and goes back to the live sites. A damaged, huge, renamed or newer-format file is refused with one plain sentence and changes nothing; a missing part is named and the rest goes on. Browser mode asks for the folder or file path in a prompt.
 
 Patch has exactly two modes: **Roster update** and **Roster + ratings**. Roster + ratings applies today's NHL rosters
 and lines and also computes ratings for every NHL and AHL player in the open roster: press Check and the
@@ -339,7 +382,7 @@ binaries, `.cimspkg` payloads or game files included; the bundled scorebug style
 When a replacement picture has a different shape from the texture, the Replacement card now says so before it is added and
 that it will be stretched to fit.
 
-The **Suite** tab (after Mods, Ctrl+7; non-team, no rail or Save bar) reimplements the Centre Ice Modding Suite formats
+The **Suite** tab (after Mods, Ctrl+8; non-team, no rail or Save bar) reimplements the Centre Ice Mods Suite formats
 for your own game folder: Gen4b textures (list, search, PNG preview/export, replacement pictures added to a mod list),
 scorebug settings (EA default plus ESPN+ 56 / NHL on Prime Video 52, `.nhl24bug` pack import/export, movie settings
 block read/write, in-game readout, schematic preview, apply through both scoreclock game movies; the game's original
@@ -373,7 +416,7 @@ The Suite tab works on large real games: the bundle index handles the full game 
 texture browser scans about 171k real textures in roughly 8-12 seconds with the optional Oodle library loaded (slot rows
 are cached; the scan shows progress and can be cancelled). Suite writes are allowed on top of an installed Mods package
 (shown with a layering note); Mods Install/Revert automatically clears stale Suite caches and refreshes the tab. The
-selected Suite sub-tab is highlighted in accent red. Nothing external is bundled or downloaded: the Oodle library
+selected Suite sub-tab is highlighted in the accent colour. Nothing external is bundled or downloaded: the Oodle library
 (`oo2core_9_win64.dll`) is optional and auto-discovered read-only next to Overtime or in your Centre Ice folder (or set
 explicitly; its SHA-256 is logged); the ESPN+ and NHL on Prime Video scorebug style movies are bundled in Overtime
 and used automatically (`Bundled with Overtime`), so no `CenterIceModdingSuite.exe` is needed; choose **EA default →

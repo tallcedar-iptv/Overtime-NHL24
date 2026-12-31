@@ -4,8 +4,9 @@
 import { html, cls, useState, useEffect, useRef } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
-import { Button, Select, Checkbox, Why } from '../ui.js';
+import { Button, Dropdown, Select, StepRow, Why } from '../ui.js';
 import { Code } from '../rail.js';
+import { useRegisterMore, useRegisterBar } from '../pagemore.js';
 
 export const tip = 'Change a strategy, then Apply. Save writes it into the roster.';
 
@@ -71,44 +72,63 @@ function Slider({ r, team }) {
 
 function Section({ sec, team }) {
   return html`<div class="st-sec">
-    <div class="st-sec-title subhead">${sec.title}</div>
-    ${sec.rows.map((r) => html`<div key=${r.field} data-field=${r.field}
-        class=${cls('st-row', r.changed && 'changed', r.hidden && 'hidden', r.bad && 'bad')}>
-        <span class="st-label"><span class=${r.likely ? 'st-likely' : ''} title=${r.likely || (r.changed ? 'Changed, not applied' : undefined)}>${r.label}</span>
-          ${r.hidden && html`<span class="st-tag faint">Not in the game's menu</span>`}</span>
-        ${r.kind === 'choice' ? html`<${Choice} r=${r} team=${team}/>` : html`<${Slider} r=${r} team=${team}/>`}
-      </div>`)}
+    <div class="st-sec-title">${sec.title}</div>
+    <div class="st-sec-rows">
+      ${sec.rows.map((r) => html`<div key=${r.field} data-field=${r.field}
+          class=${cls('st-row', r.changed && 'changed', r.hidden && 'hidden', r.bad && 'bad')}>
+          <span class="st-label"><span class=${r.likely ? 'st-likely' : ''} title=${r.likely || (r.changed ? 'Changed, not applied' : undefined)}>${r.label}</span>
+            ${r.hidden && html`<span class="st-tag">Not in the game's menu</span>`}</span>
+          ${r.kind === 'choice' ? html`<${Choice} r=${r} team=${team}/>` : html`<${Slider} r=${r} team=${team}/>`}
+        </div>`)}
+    </div>
   </div>`;
 }
 
 export default function Strategy() {
   const s = useSlice('strategy');
+  const rail = useSlice('rail');
+  const more = [];
+  if (s && s.can_undo) {
+    more.push({ id: 'undo', label: 'Take back my strategies', title: 'Drop your changes and put back the strategies the roster had',
+      disabled: !!s.busy, run: () => call('strategy_undo') });
+  }
+  if (s && s.hidden_count > 0) {
+    more.push({ id: 'hidden', switch: true, label: `Show the ${s.hidden_count} hidden values`, on: !!s.show_hidden,
+      title: "Values the game keeps but its strategy menu does not show",
+      run: (on) => call('strategy_hidden', on) });
+  }
+  const trows = rail && rail.rows ? rail.rows : [];
+  const leagues = rail && rail.leagues ? rail.leagues : [];
+  const teamHeader = leagues.length > 1 ? html`<${StepRow} label="League" value=${rail.league} options=${leagues}
+    disabled=${!rail || !rail.loaded} onChange=${(v) => call('rail_league', v)}/>` : null;
+  const teamMain = html`<${Dropdown} which="main" glyph="L2" value=${rail && rail.team != null ? rail.team : null}
+    options=${trows.map((r) => ({ value: r.id, label: r.name }))} header=${teamHeader} big
+    disabled=${!rail || !rail.loaded || trows.length === 0} title="Team" onChange=${(v) => call('rail_team', v)}/>`;
+  useRegisterBar('strategy', { main: teamMain });
+  useRegisterMore('strategy', more);
   if (!s) return null;
-  if (s.why) return html`<${Why} className="st-why" mark=${s.team && html`<${Code} team=${s.team}/>`} text=${s.why}/>`;
-  return html`<section class="card grow st-tab">
-    <header class="card-head st-head">
-      <${Code} team=${s.team} small/>
-      <span class="title">${s.title}</span>
+  if (s.why) {
+    return html`<div class="st-wrap" data-pad-group="strategy"><${Why} className="st-why" mark=${s.team && html`<${Code} team=${s.team}/>`} text=${s.why}/></div>`;
+  }
+  return html`<section class="st-tab" data-pad-group="strategy">
+    <div class="st-top">
+      <span class="st-titleline"><${Code} team=${s.team} small/><span class="title">${s.title}</span></span>
       ${s.touched && html`<span class="aside"><span class="pill">Not applied</span></span>`}
-    </header>
-    <div class="card-body scroll st-body">
-      <p class="small-note st-note">${s.note}</p>
-      ${s.problems.length > 0 && html`<div class="note bad st-problems">
-        ${s.problems.map((t) => html`<div key=${t}>${t}</div>`)}
-        <div class="faint">Pick a value in the red row, then Apply.</div>
+    </div>
+    <p class="small-note st-note">${s.note}</p>
+    <div class="st-body scroll" data-pad-list="strategy">
+      ${s.problems.length > 0 && html`<div class="note bad st-problems" role="alert">
+        <span class="st-warn-mark" aria-hidden="true">!</span>
+        <div class="st-problems-text">
+          ${s.problems.map((t) => html`<div key=${t}>${t}</div>`)}
+          <div class="faint">Pick a value in the red row, then Apply.</div>
+        </div>
       </div>`}
       <div class="st-grid">${s.sections.map((sec) => html`<${Section} key=${`${s.team.id} ${sec.title}`} sec=${sec} team=${s.team.id}/>`)}</div>
-      <p class="small-note faint st-left-out">${s.left_out}</p>
+      <p class="small-note st-left-out">${s.left_out}</p>
     </div>
-    <div class="card-foot st-foot">
+    <div class="st-foot">
       <${Button} kind="primary" disabled=${!s.can_apply || s.busy} onClick=${() => call('strategy_apply')}>Apply<//>
-      <${Button} disabled=${!s.can_undo || s.busy} onClick=${() => call('strategy_undo')}
-        title="Drop your changes and put back the strategies the roster had">Take back my strategies<//>
-      <span class="small-note faint st-foot-note">${s.mine && !s.touched ? 'This team plays your strategies. Save the roster to keep them.'
-        : 'Changes wait here until you press Apply.'}</span>
-      ${s.hidden_count > 0 && html`<span class="st-hidden-box"><${Checkbox} on=${s.show_hidden} onChange=${(on) => call('strategy_hidden', on)}
-        title="Values the game keeps but its strategy menu does not show">
-        <span class="st-hidden">Show the ${s.hidden_count} hidden values</span><//></span>`}
     </div>
   </section>`;
 }

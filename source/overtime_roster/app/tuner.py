@@ -26,8 +26,8 @@ PAGE = 50
 FORMAT = 'overtime-nhl24-tuning'
 LARGEST = 1 << 20           # bytes of a tuning file
 
-MSG_BUILD = 'The Tuner works only with the Tallcedar-native build. Pick that build on Setup to use it.'
-MSG_GAME = 'No game was found for this build. Set the game on Setup first.'
+MSG_BUILD = 'The Tuner works only with the Tallcedar-native build. Pick that build in Settings to use it.'
+MSG_GAME = 'No game was found for this build. Set the game in Settings first.'
 MSG_UNKNOWN = 'The Tuner does not know this game file (eboot.bin), so it cannot change anything in it.'
 MSG_MODS = 'A folder beside the game, {}, holds another eboot.bin that the emulator loads instead. The Tuner cannot be used with it.'
 MSG_FILE = 'That is not a tuning file saved by Overtime.'
@@ -451,6 +451,20 @@ class Tuner:
         self.ctl.say(f'"{found[1]}" is on this page now.{more} Press Apply to play with it.' if on
                      else f'"{found[1]}" is taken out of this page.{" Your own numbers are back." if back else ""} Press Apply to play without it.', 'good')
         return None
+
+    def use(self, values):
+        """Put checked values ({key: value}, from a draft) into the page's changes; the other changes stay. Nothing is applied."""
+        with self.lock:
+            if self.state != 'ready' or self.moved or not all(k in self.at for k in values):
+                raise ValueError(MSG_CLOSED)
+            for key, value in values.items():
+                if value != self.at[key].setting.value:
+                    self.draft[key] = value
+                else:
+                    self.draft.pop(key, None)
+            self.gen += 1
+            self._keep()
+        self._show()
 
     def reset_all(self):
         with self.lock:

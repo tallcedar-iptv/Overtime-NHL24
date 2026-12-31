@@ -13,6 +13,8 @@ NAMES = {
     'gPokeFacingIncrementRatio': ('Turning while poking', 'defensive skill stick poke check turn rate', '0.15 played well with other changes, in Hockey Modding Suite.'),
     'gPokeLungeFacingIncrementRatio': ('Turning during a lunging poke', 'poke check lunge turn rate', '0.15 played well with other changes, in Hockey Modding Suite.'),
     'gProtectPuckMaxForwardAccelControl': ('Speeding up while protecting the puck', 'protect puck acceleration shield', '0.65 played well with other changes, in Hockey Modding Suite.'),
+    'gAccelSpeedEffectMin': ('First-stride push', 'first stride quick start explosive acceleration', 'A guess from its name, not tried in the game. The Ice House uses 0.36.'),
+    'gSpeedBoostEnergyMaxAccelScale': ('Burst kick', 'speed burst boost acceleration', 'A guess from its name, not tried in the game. The Ice House uses 60%, so 0.6.'),
     # puck
     'gPickupStickRadius': ('Stick reach for a loose puck', 'stick length pickup magnet distance feet', 'In feet. The Ice House uses 0.55.'),
     'gPickupSkateRadius': ('Skate reach for a loose puck', 'foot feet kick pickup magnet distance', 'In feet. The Ice House uses 1.8.'),

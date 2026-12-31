@@ -20,7 +20,7 @@ from .suite_common import (
     PENDING_MARK, RESTORED_MARK,
 )
 
-MSG_NO_GAME = 'No game folder was found. Set the game on Setup first.'
+MSG_NO_GAME = 'No game folder was found. Set the game in Settings first.'
 MSG_BAD_SHAPE = 'This folder is not an NHL24PC game folder (no game\\eboot.bin).'
 MSG_GAME_RUNNING = 'NHL 24 is running. Close it first, then try again.'
 MSG_SHADPS4 = 'The PS4 emulator (shadps4.exe) is running. Close it first, then try again.'
@@ -206,7 +206,7 @@ def find_game_root(builds, setup_root):
     if setup_candidate and _normcase_path(root) == _normcase_path(setup_candidate):
         for name, mapped in build_candidates:
             if _shape(mapped) and _normcase_path(mapped) != _normcase_path(root):
-                warnings.append(f'The game folder set on Setup is different from the one {name} uses; '
+                warnings.append(f'The game folder set in Settings is different from the one {name} uses; '
                                 f'Overtime will change {root}.')
                 break
     return {'root': root, 'candidates': candidates, 'problem': '', 'warnings': warnings}

@@ -6,6 +6,7 @@ import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
 import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select } from '../ui.js';
 import TextureBrowser from './suite-texbrowse.js';
+import { PictureChange } from './suite-picture.js';
 
 function fmtBytes(n) {
   const v = Number(n) || 0;
@@ -40,8 +41,8 @@ export default function SuiteTextures({ go, active }) {
   const layerValue = picked && picked.layer != null ? String(picked.layer) : '';
   const layerOptions = [{ value: '', label: 'Whole texture (layer 0)' }].concat(
     Array.from({ length: picked ? Math.max(0, picked.slices || 0) : 0 }, (_, i) => ({ value: String(i), label: `Layer ${i}` })));
-  return html`<div class="columns cm cm-tex">
-    <div class="col">
+  return html`<div class="columns cm cm-tex" data-pad-group="textures-page" data-pad-list="textures-page">
+    <div class="col" data-pad-group="textures-left">
       <${Card} n="1" title="Textures" grow=${true} aside=${scan.state === 'ready' && html`<${Button} small disabled=${!u.can.scan}
           title="Reads the list of textures from the game again." onClick=${() => call('suite_tex_list')}>Scan again<//>`}>
         <div class="card-body cm-body cm-texbody">
@@ -49,7 +50,7 @@ export default function SuiteTextures({ go, active }) {
             ${scan.note} <${Button} small onClick=${() => call('suite_page', 'settings')}>Open Suite settings<//>
           </div>`}
           ${scan.state === 'idle' && html`<div class="cm-texstart">
-            <p>Overtime reads the list of pictures in your game once. Then you can browse them by type and team.</p>
+            <p>Read the pictures once. Then browse them by type and team.</p>
             <${Button} kind="primary" disabled=${!u.can.scan} onClick=${() => call('suite_tex_list')}>Scan the game's textures<//>
             <div class="cm-note">Nothing in the game is changed.</div>
           </div>`}
@@ -66,7 +67,7 @@ export default function SuiteTextures({ go, active }) {
         </div>
       <//>
     </div>
-    <div class="col">
+    <div class="col" data-pad-group="textures-right">
       <${Card} n="2" title="Selected texture">
         <div class="card-body cm-body">
           ${!picked && html`<${Empty} small>Pick a picture on the left.<//>`}
@@ -91,6 +92,8 @@ export default function SuiteTextures({ go, active }) {
             <//>`}
             <div class="cm-buttons">
               <${Button} disabled=${!u.can.export} onClick=${doExportPick}>Export PNG…<//>
+              <${Button} disabled=${!u.can.export} onClick=${() => call('suite_tex_design')}
+                title="Opens a folder with this picture at the right size. Paint on it, then look at it under Tools, Drafts">Design it yourself<//>
             </div>
             ${exportTyping && html`<div class="cm-typed">
               <${TextField} value=${exportPath} placeholder="Full path to an existing folder"
@@ -105,13 +108,23 @@ export default function SuiteTextures({ go, active }) {
 
       <${Card} n="3" title="Replacement">
         <div class="card-body cm-body">
+          <${PictureChange} title="One picture change"
+            before=${picked && picked.preview && (picked.preview.src || picked.preview.url) ? html`<img class=${cls('cm-preview', picked.preview.hint && 'plain')} fetchpriority="high" alt="Texture preview" src=${picked.preview.src ? previewBase + picked.preview.src : picked.preview.url}/>` : null}
+            after=${replacement.path ? html`<span class="cm-note"><b>${replacement.name || replacement.path.split(/[\\/]/).pop()}</b>${replacement.w ? html`<br/>${replacement.w} × ${replacement.h}` : ''}</span>` : null}
+            beforeLabel="Texture in the game" afterLabel="Your replacement"
+            note=${replacement.warning || (replacement.problem ? replacement.problem : '') || 'PNG, DDS, BMP and TGA pictures work.'}
+            replace=${html`<${Button} disabled=${busy} onClick=${pickReplace}>Choose replacement…<//>
+              <${Button} disabled=${busy || !replacement.path} onClick=${() => call('suite_tex_clear')}>Clear<//>`}
+            extra=${html`<${Field} label="Mod name">
+              <${TextField} value=${u.mod_name} placeholder="Texture replacements"
+                onChange=${(text) => call('suite_setting', 'tex_mod', text)} ariaLabel="Texture mod name (defaults to Texture replacements)"/>
+            <//>`}
+            apply=${html`<${Button} kind="primary" disabled=${!u.can.add || busy} onClick=${() => call('suite_tex_add_mod')}
+              title=${!replacement.path ? 'Pick a replacement picture first.' : (busy ? 'Wait for the current step to finish.' : 'Adds this texture replacement to the Suite mod list (nothing is written to the game yet).')}>Add to mod list<//>`}
+            busy=${busy}/>
           <${Field} label="Replacement picture">
             <${PathText} path=${replacement.path} unset="No replacement picked."/>
           <//>
-          <div class="cm-buttons">
-            <${Button} disabled=${busy} onClick=${pickReplace}>Choose replacement…<//>
-            <${Button} disabled=${busy || !replacement.path} onClick=${() => call('suite_tex_clear')}>Clear<//>
-          </div>
           ${replTyping && html`<div class="cm-typed">
             <${TextField} value=${replPath} placeholder="Full path to a PNG, DDS, BMP or TGA picture"
               onChange=${changeReplPath} onEnter=${useReplacePath} ariaLabel="Full path to a replacement picture"/>
@@ -119,17 +132,7 @@ export default function SuiteTextures({ go, active }) {
             <${Button} small onClick=${closeRepl}>Close<//>
           </div>`}
           ${replacement.problem && html`<${Why} text=${replacement.problem}/>`}
-          ${replacement.warning && html`<div class="cm-note" role="status">${replacement.warning}</div>`}
-          <${Field} label="Mod name">
-            <${TextField} value=${u.mod_name} placeholder="Texture replacements"
-              onChange=${(text) => call('suite_setting', 'tex_mod', text)} ariaLabel="Texture mod name (defaults to Texture replacements)"/>
-          <//>
-          <div class="cm-buttons">
-            <${Button} kind="primary" disabled=${!u.can.add || busy} onClick=${() => call('suite_tex_add_mod')}
-              title=${!replacement.path ? 'Pick a replacement picture first.' : (busy ? 'Wait for the current step to finish.' : 'Adds this texture replacement to the Suite mod list (nothing is written to the game yet).')}>Add to mod list<//>
-          </div>
           <div class="cm-note">Nothing is written to the game. Apply the mod list on Mods & restore.</div>
-          <div class="cm-note">PNG, DDS, BMP and TGA pictures work. JPEG is not supported yet.</div>
         </div>
       <//>
     </div>

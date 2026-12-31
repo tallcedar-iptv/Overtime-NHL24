@@ -16,7 +16,7 @@ from test_mods_tab import ask_answer, run, view as teams_view
 
 def test_older_scorebug_can_be_written_again(tmp_path, make_app):
     bundled = pathlib.Path(sb._bundled_movie_path('espn')).read_bytes()
-    first, held, _turned, latest = hold.versions(bundled)
+    first, held, *_older, latest = hold.versions(bundled)
     text = sb.settings_string(sb.Settings('espn'))
     old_movie = sb.write_settings(first, text)
     root = pathlib.Path(_legacy_root(tmp_path, 'older-bug', {GAME_A: old_movie, GAME_B: old_movie}))

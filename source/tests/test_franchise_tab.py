@@ -256,6 +256,28 @@ def test_pick_club_clears_the_search_and_keeps_the_scope(app):
     assert app.view()['club'] == 1
 
 
+def test_pick_club_moves_the_rail_and_an_unmatched_club_leaves_it_alone(app, monkeypatch):
+    from fake_core import Fake
+    Fake().install(monkeypatch)
+    make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
+    app.api.rosters_open('RosterCustom0')
+    app.settle()
+    assert app.ctl.team == 1
+    app.api.franchise_view('franchise')
+    app.settle()
+    assert app.view()['loaded'] and app.view()['club'] == 1
+    app.api.franchise_pick_club(2)                         # Fake Club 1 is Winnipeg in the made-up roster
+    assert app.view()['club'] == 2 and app.ctl.team == 2
+    rail = app.view('rail')
+    assert [(r['id'], r['sel']) for r in rail['rows']] == [(1, False), (2, True)]
+    app.api.rail_team(1)
+    app.api.franchise_pick_club(2)
+    assert app.ctl.team == 2 and app.view()['club'] == 2
+    app.api.franchise_pick_club(6)                         # Fake Club 5 is not in the made-up roster
+    assert app.view()['club'] == 6 and app.ctl.team == 2
+    assert [(r['id'], r['sel']) for r in app.view('rail')['rows']] == [(1, False), (2, True)]
+
+
 def test_money_certainty_and_club_names_come_from_facts(app):
     make_save(app.save_dir / 'BeAGM7', slot='BeAGM7')
     app.open_newest()

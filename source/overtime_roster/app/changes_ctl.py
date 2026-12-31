@@ -103,7 +103,8 @@ class ChangesCtl(Part):
         above = []                          # (what a newer edit is about, its label)
         for entry, recipe in reversed(edits):
             things, label, about = _things(entry, recipe), suite_keep.label_of(entry, recipe), self._about(entry, recipe)
-            if len(about) == 1:
+            new = (recipe or {}).get('new_jersey')          # keeps its own name, not its picture's
+            if len(about) == 1 and not (recipe or {}).get('what'):
                 label, about = f'Picture: {about[0]}', []
             under = {t: name for about, name in reversed(above) for t in about & things}
             why, note = (fits or {}).get(_name(entry), ''), ''
@@ -114,9 +115,15 @@ class ChangesCtl(Part):
                 note = MSG_PART.format(n=len(under), are='is' if one else 'are', They='It' if one else 'They')
             out.append({'id': _name(entry), 'kind': entry['kind'], 'label': label, 'when': entry['when'],
                         'pic': self._picture(entry, recipe), 'about': about, 'note': note,
-                        'why': why, 'problem': self._why.get(_name(entry), ''), 'checking': fits is None, 'can': fits is not None and not why})
+                        'why': why, 'problem': self._why.get(_name(entry), ''), 'checking': fits is None, 'can': fits is not None and not why,
+                        'new_jersey': self._jersey_said(new, _name(entry)) if new else ''})
             above.append((things, label))
-        return [r for r in out if r]
+        rows = [r for r in out if r]
+        dirs = {_name(entry): entry['dir'] for entry, _recipe in edits}
+        if any(os.path.isfile(os.path.join(d, 'kit-steps.json')) for d in dirs.values()):
+            from . import newjersey_kit
+            rows = newjersey_kit.one_line(rows, dirs)
+        return rows
 
     @staticmethod
     def _about(entry, recipe):
@@ -133,6 +140,10 @@ class ChangesCtl(Part):
         else:
             names = [n for spec in (recipe.get('pictures') or {}).values() for n in (spec['source'], *spec['layers'].values())]
         return next((f'edits/{n}' for n in names if n and suite_keep.shown_as(n)), '')
+
+    def _jersey_said(self, record, ident):
+        from . import suite_newjersey                  # only when there is one: it brings the Jerseys page's code
+        return suite_newjersey.said(record, self.ctl.parts.get('suite'), ident)
 
     def _tuner_file(self):
         build = self.ctl.builds.current
@@ -164,7 +175,9 @@ class ChangesCtl(Part):
         go = self._run_tuner if ident == TUNER else lambda: self._run(row)
         lines = [f"{row['label']}."] + (
             ['The tuning is taken out of the build, so the next start of the game is without it.', MSG_TUNER] if ident == TUNER else
-            ['What was in the game before this change comes back. Your other changes stay.', *filter(None, [row['note']])])
+            ['What was in the game before this change comes back. Your other changes stay.',
+             *filter(None, [row.get('new_jersey'), 'The colours that went in with it go back too.' if row.get('kit') else '',
+                            row['note']])])
         return {'asked': c.shell.ask('Restore this change?', [*lines, 'The game must be closed.'],
                                      [('Restore', 'go', 'primary'), ('Cancel', 'cancel', 'plain')], {'go': go}, tone='caution')}
 
@@ -223,6 +236,9 @@ class ChangesCtl(Part):
         return suite._job('restore', f'Restoring: {label}…', work, done, failed)
 
     def _run(self, row):
+        if row.get('new_jersey') or row.get('kit'):     # the jersey comes off its team too, or a kit's other steps
+            from . import suite_newjersey
+            return suite_newjersey.undo(self.ctl.parts['suite'], row['id'])
         return self.run_restore(row['label'], name=row['id'])
 
     def _run_tuner(self):

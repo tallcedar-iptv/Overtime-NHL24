@@ -5,7 +5,7 @@
 import { html, cls, useState, useRef, useEffect } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
-import { Card, Button, Tag, Why, Empty, PathText, TextField, ProgressBar } from '../ui.js';
+import { Card, Button, Tag, Why, Empty, PathText, TextField, ProgressBar, Info } from '../ui.js';
 import TexturesPage from './suite-textures.js';
 import JerseysPage from './suite-jerseys.js';
 import CenterIcePage from './suite-centerice.js';
@@ -17,6 +17,17 @@ import PackagePage from './suite-package.js';
 export const tip = 'Suite: textures, jerseys, scorebug, roster databases, gameplay tuner, mod list, package builder and the US 1.60 update helper for your own NHL 24 game folder.';
 
 const WRITE_PAGES = new Set(['textures', 'centerice', 'scorebug', 'teams', 'mods']);
+
+let pageNow = 'game';
+let pagesNow = [];
+// Right stick left/right steps through the Suite pages in the order the bar shows them.
+export const subStep = (d) => {
+  const ids = pagesNow.map((p) => p.id);
+  if (ids.length < 2) return;
+  const at = Math.max(0, ids.indexOf(pageNow));
+  const next = ids[(at + d + ids.length) % ids.length];
+  if (next && next !== pageNow) call('suite_page', next);
+};
 
 // The Tuner's page is loaded when it is first opened, and an error in it stays in its own place.
 class Alone extends window.React.Component {
@@ -58,11 +69,11 @@ function GamePage({ u, go }) {
   });
   const useTyped = () => { const v = pickPathRef.current.trim(); if (v) call('suite_update_pick', pickKind, v); };
   const closeTyped = () => { pickPathRef.current = ''; setPickPath(''); setPickKind(''); };
-  return html`<div class="columns cm">
-    <div class="col">
+  return html`<div class="columns cm" data-pad-group="suite">
+    <div class="col" data-pad-group="suite-left" data-pad-list="suite-left">
       <${Card} n="1" title="Game folder">
         <div class="card-body cm-body">
-          <${PathText} path=${g.root} unset="No game folder was found. Set the game on Setup first."/>
+          <${PathText} path=${g.root} unset="No game folder was found. Set the game in Settings first."/>
           <div class="cm-chips">
             ${g.region && html`<${Tag}>${g.region}<//>`}
             ${g.version && html`<${Tag}>${g.version}<//>`}
@@ -81,7 +92,7 @@ function GamePage({ u, go }) {
           <div class="cm-note">Overtime keeps its own backups of everything it changes.</div>
         </div>
         <div class="card-foot cm-buttons">
-          <${Button} onClick=${() => go('setup')}>Go to Setup<//>
+          <${Button} onClick=${() => go('setup')}>Go to Settings<//>
           <${Button} kind=${gameChecked ? 'ghost' : 'primary'} disabled=${u.busy || !canRefresh}
             title=${gameChecked ? 'The game folder is already checked. It is checked again when the game folder or files change.' : 'Reads the game folder again.'}
             onClick=${() => call('suite_refresh')}>${gameChecked ? 'Game checked' : 'Check game'}<//>
@@ -104,7 +115,7 @@ function GamePage({ u, go }) {
         </div>
       <//>
     </div>
-    <div class="col">
+    <div class="col" data-pad-group="suite-right" data-pad-list="suite-right">
       <${Card} n="4" title="US 1.60 update">
         <div class="card-body cm-body">
           ${updInstalled
@@ -115,7 +126,7 @@ function GamePage({ u, go }) {
                 ${upd.installed && html`<${Tag} tone="good">installed by Overtime<//>`}
                 ${upd.backup && html`<${Tag} tone="info">backup kept<//>`}
               </div>
-              <div class="cm-note">US 01.00 base plus the US 1.60 update is ready. There is nothing to install.</div>
+              <div class="cm-note">There is nothing to install.</div>
               ${upd.backup && html`<div class="cm-note">Previous game-UPDATE backup: ${upd.backup}</div>`}
               ${upd.problem && html`<div class="cm-problem" role="status">${upd.problem}</div>`}
               ${upd.message && !upd.problem && html`<div class="cm-note" role="status">${upd.message}</div>`}`
@@ -160,12 +171,12 @@ function GamePage({ u, go }) {
             </div>`}
       <//>
 
-      <${Card} n="5" title="About the Suite">
+      <${Card} n="5" title="About the Suite" aside=${html`<${Info} title="Centre Ice Mods" text=${u.credit}/>`}>
         <div class="card-body cm-body">
-          <div class="cm-note">${u.credit}</div>
+          <div class="cm-note">Built on the formats of Centre Ice Mods.</div>
           <div class="cm-note">Your game stays as you installed it until you apply a change here.</div>
           <div class="cm-buttons">
-            <${Button} onClick=${() => go('setup')}>Open Setup<//>
+            <${Button} onClick=${() => go('setup')}>Open Settings<//>
           </div>
         </div>
       <//>
@@ -202,18 +213,22 @@ function SettingPath({ u, settingKey, label, unset, note, folder }) {
   </div>`;
 }
 
+const FOLDER_INFO = [
+  { head: 'Style movie folder', items: ["Overtime uses its bundled ESPN+ and NHL on Prime Video style movies by default. A folder or the game's own scoreclock movie can override them. Nothing is downloaded."] },
+  { head: 'Suite folder', items: ['It keeps scorebug settings, style movies and your mod list. Backups are in the Suite backups folder and caches in the Suite cache folder.'] },
+];
+
 function SettingsPage({ u, go }) {
-  return html`<div class="columns cm">
+  return html`<div class="columns cm" data-pad-group="suite">
     <div class="col">
-      <${Card} n="1" title="Tools & folders">
+      <${Card} n="1" title="Tools & folders" aside=${html`<${Info} title="Tools & folders" sections=${FOLDER_INFO}/>`}>
         <div class="card-body cm-body">
           <${SettingPath} u=${u} settingKey="oodle" label="Oodle library (optional)"
             unset="Not set — Oodle-compressed game data cannot be read."
             note="Overtime never searches your drives for this file. It is your own copy of oo2core_9_win64.dll."/>
           <${SettingPath} u=${u} settingKey="style_dir" label="Style movie folder (optional override)" folder=${true}
             unset="Automatic: Overtime uses its bundled ESPN+/Prime style movies."
-            note="Optional override: only set this folder if you want a different style movie. Overtime uses its bundled ESPN+ and NHL on Prime Video style movies by default; a folder or the game's own scoreclock movie can override them. Nothing is downloaded."/>
-          <div class="cm-note">Overtime's Suite folder keeps scorebug settings, style movies and your mod list; backups are in the Suite backups folder and caches in the Suite cache folder.</div>
+            note="Only needed for a different style movie."/>
         </div>
         <div class="card-foot cm-buttons">
           <${Button} disabled=${u.busy} onClick=${() => call('suite_open_folder', 'suite')}>Open Suite folder<//>
@@ -221,11 +236,11 @@ function SettingsPage({ u, go }) {
       <//>
     </div>
     <div class="col">
-      <${Card} n="2" title="About">
+      <${Card} n="2" title="About" aside=${html`<${Info} title="Centre Ice Mods" text=${u.credit}/>`}>
         <div class="card-body cm-body">
-          <div class="cm-note">${u.credit}</div>
+          <div class="cm-note">Built on the formats of Centre Ice Mods.</div>
           <div class="cm-buttons">
-            <${Button} onClick=${() => go('setup')}>Choose the game and build on Setup<//>
+            <${Button} onClick=${() => go('setup')}>Choose the game and build in Settings<//>
           </div>
         </div>
       <//>
@@ -238,8 +253,10 @@ export default function Suite({ active, go }) {
   if (!u) return null;
   const page = u.page || 'game';
   const pages = u.pages || [];
-  return html`<div class="cm-suite">
-    <nav class="cm-subnav" aria-label="Suite pages">
+  pageNow = page;
+  pagesNow = pages;
+  return html`<div class="cm-suite" data-pad-group="suite-root">
+    <nav class="cm-subnav" aria-label="Suite pages" data-pad-group="suite-nav" data-pad-list="suite-nav">
       ${pages.map((p) => {
         const on = p.id === page;
         return html`<button key=${p.id} type="button" class=${cls('cm-subpage', on && 'on')}

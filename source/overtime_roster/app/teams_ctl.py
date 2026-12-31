@@ -14,7 +14,7 @@ from nhl24_core import codec
 from nhl24_core.errors import SlotError
 from nhl24_core.jerseys import leagues
 
-from . import paths, suite_centerice, suite_gen4b, suite_keep, suite_t3db, suite_texcat, suite_texthumb, suite_texture
+from . import design_folder, paths, suite_centerice, suite_gen4b, suite_keep, suite_t3db, suite_texcat, suite_texthumb, suite_texture
 from .registry import Part
 from .suite_common import MSG_S_DRIVE, OODLE_NOT_FOUND_MESSAGE, SuiteError, is_s_path
 
@@ -144,7 +144,7 @@ def _hex(value):
 class TeamsCtl(Part):
     SLICES = {'suite_team': 'view'}
     CALLS = {'suite_team_read': 'read', 'suite_team_pick': 'pick', 'suite_team_replace': 'replace', 'suite_team_export': 'export',
-             'suite_team_restore': 'restore', 'suite_team_colours': 'colours'}
+             'suite_team_restore': 'restore', 'suite_team_colours': 'colours', 'suite_team_design': 'design'}
 
     def __init__(self, ctl):
         super().__init__(ctl)
@@ -275,6 +275,20 @@ class TeamsCtl(Part):
         if slot is None or slot not in [s for _group, s in of_team(game, self.team)]:
             return None, self.suite._refuse(MSG_NO_PICTURE)
         return game, slot
+
+    def design(self, key=''):
+        """Hand out one picture, or every one of the team, as a design folder (design_ctl.py)."""
+        if key:
+            game, slot = self._slot(key)
+            if game is None:
+                return slot
+            slots = [slot]
+        else:
+            busy, game = self.suite._recheck_busy(), self._now()
+            if busy or game is None:
+                return busy or self.suite._refuse(MSG_READ_FIRST)
+            slots = [slot for _group, slot in of_team(game, self.team)][:design_folder.MOST_ITEMS]
+        return self.ctl.parts['design'].start(slots, game['teams'][self.team]['name'])
 
     # --- the changes -----------------------------------------------------------------------------------------------------
     def _same(self, game):

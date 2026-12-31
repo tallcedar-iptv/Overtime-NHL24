@@ -12,8 +12,8 @@ It replaces the earlier experimental "HajDEO + memory fix" build in the app; the
 
 ## What it has
 
-- The VRAM reclaim memory fix (`NHLPORT_VRAM_GC`, default `1`; `0` turns it off; the Setup card's **Memory fix**
-  switch passes `1` when on and `0` when off). Bit 0 (1) is the memory fix: superseded GPU-written images are freed
+- The VRAM reclaim memory fix (`NHLPORT_VRAM_GC`, default `1`; `0` turns it off; Overtime's **Memory fix**
+  switch (Settings, group Performance) passes `1` when on and `0` when off). Bit 0 (1) is the memory fix: superseded GPU-written images are freed
   and the backported tiled-image download-back GC, edge-hash free and GC-download race fix run. With `0` the texture
   cache takes the v0.9.5 GC/download/edge-hash code paths, so it is a real A/B for those paths. Bit 2 (4) is the
   experimental sparse-arena reclaim, opt-in: it stops by itself after DMA use and its bind-batch timeline wait chain
@@ -21,8 +21,8 @@ It replaces the earlier experimental "HajDEO + memory fix" build in the app; the
   by the variable. Details in `dist\README.md` and the source patch `dist\nhl24-tallcedar-native.patch`.
 - hilals v1.0.2 features: DLSS Super Resolution / DLAA, frame-rate cap up to 144 FPS, experimental PS4 Pro (`neo_mode`)
   mode, stretch-to-fill, 16x anisotropic filtering and mip LOD bias, cutscene black-bar / replay-compression fixes.
-- Utah Mammoth branding/crests in code and `user\texture_override\*.dds` loading (the Utah textures are installed in
-  `dist\user\texture_override\`). The team rename (Arizona → Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA, arena → Delta
+- Utah Mammoth branding/crests in code and `user\texture_override\*.dds` loading (in Overtime, the Utah textures are put into
+  `dist\user\texture_override\` only when you press **Apply Utah update to all builds**). The team rename (Arizona → Utah, Coyotes → Mammoth, ARI/ARZ/PHX → UTA, arena → Delta
   Center) is applied by the exe's UI-string hook on **APP_VER 01.00 and 01.60**; the leftover Coyotes crest is hidden on
   the Utah jerseys by `ARRAYBLANK`.
 
@@ -34,7 +34,7 @@ It replaces the earlier experimental "HajDEO + memory fix" build in the app; the
 | `dist\tallcedar-native.txt` | Marker the app reads to tell the Tallcedar-native build from hilals' build (both have `bbport_dlss.dll`) |
 | `dist\nhl24-tallcedar-native.patch` | Every source change from HajDEO v0.9.5 to the Tallcedar-native build (GPL-2.0-or-later) |
 | `hilals-1.0.2-utah.patch` | GPL source patch for the separately released rebuilt hilals v1.0.2 `nhl24.exe` (release asset `hilals-nhl24-1.0.2-utah.exe`; not bundled in `dist\`) |
-| `dist\user\` | Its own settings, controls, patches (`patches\nhl24.xml`) and Utah textures (`texture_override\`) |
+| `dist\user\` | Its own settings, controls, patches (`patches\nhl24.xml`); Utah textures go in `texture_override\` when you apply the Utah update |
 | `dist\README.md` | The Tallcedar-native build's own notes (features, memory fix, credits) |
 | `SOURCE.md` | Where the source of the bundled build lives (there is no source copy in this repository) |
 | `build.ps1`, `test-long.ps1` | Build and long-run test scripts for a source checkout of the standalone repository |

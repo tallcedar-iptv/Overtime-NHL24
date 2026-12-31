@@ -99,7 +99,8 @@ function makeProgram(gl, vs, fs) {
 }
 
 // null when this PC cannot do it. After a throw the caller drops the whole thing with free().
-function makeViewer(canvas) {
+// ai/views.py draws with this same function in a browser without a window, to show a helper its own design.
+export function makeViewer(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true });
   const s3tc = gl && gl.getExtension('WEBGL_compressed_texture_s3tc'), bptc = gl && gl.getExtension('EXT_texture_compression_bptc');
   if (!gl || !s3tc) return null;
@@ -109,7 +110,8 @@ function makeViewer(canvas) {
   const U = Object.fromEntries(['view', 'turn'].map((k) => [k, gl.getUniformLocation(model, k)]));
   const see = gl.getUniformLocation(flat, 'see');
   let made = [];                                       // [delete function, object] of the shown jersey
-  let parts = [], middle = 0, low = 0, high = 0, wide = 0, shirt = null, lettered = null, font = null, spots = [];
+  let parts = [], middle = 0, low = 0, high = 0, wide = 0, shirt = null, lettered = null, font = null, spots = [], stock = [];
+  let own = {}, gameFont = null, text = null;           // pictures of a design in place of the game's; the lettering asked for
   const keep = (what, thing) => { made.push([what, thing]); return thing; };
   const filters = (min) => {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -147,7 +149,25 @@ function makeViewer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, tex); gl.generateMipmap(gl.TEXTURE_2D);
     return tex;
   };
-  const drop = () => { made.forEach(([what, thing]) => gl[what](thing)); made = []; parts = []; shirt = lettered = font = null; };
+  const drop = () => { made.forEach(([what, thing]) => gl[what](thing)); made = []; parts = []; shirt = lettered = font = gameFont = text = null; own = {}; };
+  const forget = (tex) => { if (tex) { gl.deleteTexture(tex); made = made.filter(([, thing]) => thing !== tex); } };
+  // an RGBA picture, row by row from the top, as a sheet
+  const picture = ({ w, h, rgba }) => {
+    const tex = keep('deleteTexture', gl.createTexture());
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    filters(gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D);
+    return { tex, w, h };
+  };
+  const write = () => {
+    parts.forEach((p) => { p.use = null; });
+    if (!text || !shirt || !font) return;
+    lettered = painted(lettered, own.jersey || shirt, 0, (w, h) => {
+      const corners = spots.flatMap((s) => letterCorners(s, text, w, h));
+      if (corners.length) quads(corners, font, 2);
+    });
+    parts.forEach((p) => { if (p.tex === shirt.tex) p.use = lettered; });
+  };
   return {
     load(got) {
       drop();
@@ -173,20 +193,32 @@ function makeViewer(canvas) {
       });
       middle = (low + high) / 2;
       shirt = parts.find((p) => p.piece === 'jersey');
-      spots = got.letters ? got.letters.spots : [];
-      if (got.letters) { const f = texture(got.letters.font); font = painted(null, f, 1); }
+      spots = stock = got.letters ? got.letters.spots : [];
+      if (got.letters) { const f = texture(got.letters.font); font = gameFont = painted(null, f, 1); }
       if (gl.getError()) throw new Error('webgl');
     },
     // text: {name, number}, or null for the plain sheet
-    letter(text) {
+    letter(said) {
       if (!shirt || !font) return;
-      if (!text) { parts.forEach((p) => { p.use = null; }); return; }
-      lettered = painted(lettered, shirt, 0, (w, h) => {
-        const corners = spots.flatMap((s) => letterCorners(s, text, w, h));
-        if (corners.length) quads(corners, font, 2);
-      });
-      parts.forEach((p) => { if (p.tex === shirt.tex) p.use = lettered; });
+      text = said;
+      write();
     },
+    // A picture {w, h, rgba} in place of the game's sheet of 'jersey', 'pant' or 'sock'; null: the game's again. Call after load.
+    sheet(piece, pic) {
+      if (own[piece]) forget(own[piece].tex);
+      own[piece] = pic ? picture(pic) : null;
+      if (piece === 'jersey') { forget(lettered); lettered = null; }
+      write();
+    },
+    // The same for the lettering's font sheet, its see-through part being the letters' shape.
+    font(pic) {
+      if (!gameFont) return;
+      if (font !== gameFont) forget(font);
+      if (pic) { const flat = picture(pic); font = painted(null, flat, 1); forget(flat.tex); } else font = gameFont;
+      write();
+    },
+    spots: () => stock,                                // the jersey's own places of name and numbers
+    places(moved) { spots = moved || stock; write(); },
     draw({ turn, tilt, zoom }) {
       const w = canvas.width, h = canvas.height, f = 1 / Math.tan(0.25);
       const tall = (high - low) / 2, near = 0.1, far = 20;
@@ -202,7 +234,7 @@ function makeViewer(canvas) {
       gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
       gl.useProgram(model); gl.uniformMatrix4fv(U.view, false, m); gl.uniformMatrix3fv(U.turn, false, [0, 1, 2].flatMap((i) => R.map((r) => r[i])));
       parts.forEach((p) => {
-        gl.bindVertexArray(p.vao); gl.bindTexture(gl.TEXTURE_2D, p.use || p.tex); gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0);
+        gl.bindVertexArray(p.vao); gl.bindTexture(gl.TEXTURE_2D, p.use || (own[p.piece] || p).tex); gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0);
       });
       gl.bindVertexArray(null);
     },
@@ -220,9 +252,10 @@ async function fetchModel(url, signal) {
   }
 }
 
-// Props: jersey {pic, title}; base: meta.preview_base; version: what changes when the game's files do; name, number: the lettering
-// to begin with; onLetters(on): the switch; children: what to show in place of the model when there is none (the flat picture).
-export function JerseyView({ jersey, base, version = '', name = 'Player', number = 24, lettersOn = true, onLetters, className, children }) {
+// Props: jersey {pic, title}, or {model, title} with `model` the path of its model under `base`; base: meta.preview_base; version: what changes when the game's files do; name, number: the lettering
+// to begin with; onLetters(on): the switch; children: what to show in place of the model when there is none (the flat picture);
+// painted: {jersey, font, pant, sock}, each {w, h, rgba} or absent: pictures drawn over the game's (absent: the game's own).
+export function JerseyView({ jersey, base, version = '', name = 'Player', number = 24, lettersOn = true, onLetters, painted = null, className, children }) {
   const canvas = useRef(null), box = useRef(null), viewer = useRef(null), at = useRef({ ...START }), frame = useRef(0), letters = useRef(null);
   const [state, setState] = useState({ now: 'loading', say: '', missing: [], letters: false });
   const [round, setRound] = useState(0);               // the browser took the drawing away: once more from the start
@@ -238,6 +271,7 @@ export function JerseyView({ jersey, base, version = '', name = 'Player', number
     const lost = (e) => { e.preventDefault(); viewer.current = null; setState((s) => ({ ...s, now: 'error', say: 'The 3D view stopped. Close it and open it again.' })); };
     const back = () => setRound((n) => n + 1);
     const size = () => {
+      if (!box.current) return;                        // the page is closing
       const { clientWidth: w, clientHeight: h } = box.current;
       if (!w || !h) return;                            // a tab that is not shown
       const k = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h)));
@@ -267,10 +301,10 @@ export function JerseyView({ jersey, base, version = '', name = 'Player', number
     const stop = new AbortController();
     setState({ now: 'loading', say: '', missing: [], letters: false });
     (async () => {
-      if (!jersey || !jersey.pic) throw Object.assign(new Error(), { say: 'This jersey has no 3D view.' });
+      if (!jersey || !(jersey.pic || jersey.model)) throw Object.assign(new Error(), { say: 'This jersey has no 3D view.' });
       if (!viewer.current) viewer.current = makeViewer(canvas.current);
       if (!viewer.current) throw Object.assign(new Error(), { say: NO_WEBGL });
-      const got = await fetchModel(`${base}jersey-3d/${jersey.pic}.bin?v=${encodeURIComponent(version)}`, stop.signal);
+      const got = await fetchModel(`${base}${jersey.model || `jersey-3d/${jersey.pic}.bin`}?v=${encodeURIComponent(version)}`, stop.signal);
       if (stop.signal.aborted || !viewer.current) return;
       viewer.current.load(got);
       viewer.current.letter(letters.current);
@@ -278,13 +312,22 @@ export function JerseyView({ jersey, base, version = '', name = 'Player', number
       setState({ now: 'ready', say: '', missing: got.missing, letters: !!got.letters });
     })().catch((err) => { if (!stop.signal.aborted) setState({ now: 'error', say: err.say || NO_ANSWER, missing: [], letters: false }); });
     return () => stop.abort();
-  }, [jersey && jersey.pic, base, version, round]);
+  }, [jersey && jersey.pic, jersey && jersey.model, base, version, round]);
 
   useEffect(() => {
     if (state.now !== 'ready' || !viewer.current) return;
     viewer.current.letter(letters.current);
     redraw();
   }, [shown, name, number]);
+
+  // the Studio's or a draft's own pictures over the game's; any of them may be absent
+  useEffect(() => {
+    if (state.now !== 'ready' || !viewer.current || !painted) return;
+    ['jersey', 'pant', 'sock'].forEach((piece) => viewer.current.sheet(piece, painted[piece]));
+    viewer.current.font(painted.font);
+    viewer.current.places(painted.spots);
+    redraw();
+  }, [painted, state.now]);
 
   const turnTo = (turn) => { at.current = { ...at.current, turn, tilt: 0 }; redraw(); };
   const turnBy = (x, y) => {
@@ -299,7 +342,7 @@ export function JerseyView({ jersey, base, version = '', name = 'Player', number
   };
   const ready = state.now === 'ready';
   const gone = state.missing.map((p) => ({ pant: 'pants', sock: 'socks' }[p] || p)).join(' and ');
-  return html`<div class=${cls('cm-view3d', className)}>
+  return html`<div class=${cls('cm-view3d', className)} data-pad-group="jersey-view">
     <div class="cm-stage" ref=${box}>
       <canvas ref=${canvas} class=${ready ? '' : 'off'} tabindex="0" role="img"
         aria-label=${`3D view of ${(jersey && jersey.title) || 'the jersey'}. Drag or use the arrow keys to turn it.`}

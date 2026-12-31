@@ -158,7 +158,7 @@ def test_root_precedence_and_warnings(tmp_path):
     assert res['problem'] == ''
     assert res['candidates'] == [str(setup), str(build_root)]
     assert res['warnings'] == [
-        f'The game folder set on Setup is different from the one Hilals uses; Overtime will change {setup}.']
+        f'The game folder set in Settings is different from the one Hilals uses; Overtime will change {setup}.']
     assert mods_engine.find_game_root(builds, '')['root'] == str(build_root)
     empty = pathlib.Path(tmp_path) / 'nothing'
     empty.mkdir()

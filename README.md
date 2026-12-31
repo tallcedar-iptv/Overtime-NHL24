@@ -7,127 +7,164 @@ tab handles textures, the scorebug and the arena center logos.
 
 You supply your own NHL 24 game files. The repository holds none.
 
-| | | |
-|---|---|---|
-| ![Setup tab](docs/screenshots/setup.png) | ![Roster tab](docs/screenshots/roster.png) | ![Scorebug page in the Suite tab](docs/screenshots/suite-scorebug.png) |
-
-Current version: **0.1.43**. Every version is on the
+Current version: **0.2.0**. Every version is on the
 [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases), newest first.
+
+## What it looks like
+
+<p><b>Home.</b> Start the game with one press and see what is worth doing next.<br>
+<img src="docs/screenshots/home.png" alt="Home page" width="100%"></p>
+
+<p><b>Roster.</b> Pick a team, pick a player and change his card.<br>
+<img src="docs/screenshots/roster.png" alt="Roster page" width="100%"></p>
+
+<p><b>Jersey Studio.</b> Design your own kit and see it on the player in 3D.<br>
+<img src="docs/screenshots/jersey-studio.png" alt="Jersey Studio page" width="100%"></p>
+
+<p><b>Scorebug.</b> See the Prime Video scorebug on a full screen before you write it to the game.<br>
+<img src="docs/screenshots/scorebug.png" alt="Scorebug page" width="100%"></p>
+
+<details>
+<summary>More pages: Settings, Patch, Lines, Strategy, Mods</summary>
+
+<p><b>Settings.</b> Set frame rate and picture; the ? beside a row explains it.<br>
+<img src="docs/screenshots/settings.png" alt="Settings page" width="100%"></p>
+
+<p><b>Patch.</b> Bring your roster to today's NHL; nothing changes until you press Apply.<br>
+<img src="docs/screenshots/patch.png" alt="Patch page" width="100%"></p>
+
+<p><b>Lines.</b> Put players where you want them, line by line.<br>
+<img src="docs/screenshots/lines.png" alt="Lines page" width="100%"></p>
+
+<p><b>Strategy.</b> Choose how the team and each line play.<br>
+<img src="docs/screenshots/strategy.png" alt="Strategy page" width="100%"></p>
+
+<p><b>Mods.</b> Install your own mod package, with a backup you can go back to.<br>
+<img src="docs/screenshots/mods.png" alt="Mods page" width="100%"></p>
+
+</details>
+
+The look before 0.2.0 is kept in the [old look archive](https://github.com/tallcedar-iptv/Overtime-NHL24-OG-UI).
 
 ## Getting started
 
 You need Windows 11 or 10 (64-bit) and your own dumped NHL 24 game files (`game\eboot.bin` and `game\Data\`). The
-emulator reserves 8.2 GB of memory when the game starts, and Setup warns you when less than 5 GB of RAM is free. The
+emulator reserves 8.2 GB of memory when the game starts, and Settings warns you when less than 5 GB of RAM is free. The
 DLSS upscaler needs an NVIDIA graphics card and `nvngx_dlss.dll`.
 
 1. Open the [Releases page](https://github.com/tallcedar-iptv/Overtime-NHL24/releases). Download
    `Overtime-NHL24-X.Y.Z.zip` and extract it to a folder you can write to, for example
    `C:\Apps\PC Gaming\Overtime-NHL24`. The ZIP holds `OvertimeNHL24.exe`, the included emulator build in
-   `emulator\dist\` and the source. If you download only `OvertimeNHL24.exe`, put it in its own folder; Setup can
+   `emulator\dist\` and the source. If you download only `OvertimeNHL24.exe`, put it in its own folder; Settings can
    download an emulator build for you.
 2. Copy your NHL 24 game files into a `game\` folder.
 3. Start `OvertimeNHL24.exe`. If Windows SmartScreen warns about an unsigned app, choose **More info**, then
    **Run anyway**.
-4. On **Setup**, press **Find game...** and pick that `game\` folder. Pick a build in the list: **Tallcedar-native** is
+4. On **Home**, press **Find game...** and pick that `game\` folder. In **Settings**, pick a build in the list:
+   **Tallcedar-native** is
    included in the ZIP. With only the exe, press **Download hilals** or **Download Hajdeo**.
 5. Press **Play NHL 24** (top right). In the game, open **Customize Rosters** and save a custom roster once, so the app has
    one to work on.
-6. Back in Overtime, pick that roster under **Which roster do you work on?**. Open **Patch** and press **Check**, **Apply**,
-   then **Save**. In NHL 24, use **Customize Rosters**, **Load Custom Roster**, then start a new Franchise or Season.
+6. Back in Overtime, pick that roster on **Home**, or in **Settings**, group **App**. Open **Patch** and press
+   **Update**, then **Apply N changes**, then **Save**. In NHL 24, use **Customize Rosters**, **Load Custom Roster**, then start a new Franchise or Season.
 
 Suite writes and the Mods tab also need your own US 1.60 update. See [What you bring](#what-you-bring).
 
 ## A tour of the app
 
-The app has seven tabs: Setup, Patch, Roster, Lines, Strategy, Mods and Suite. Click one in the rail at the top. The
-Help bar at the bottom says what the tab in front of you does and what Enter will do. On Roster, Lines and Strategy the
-Save bar sits above the Help bar. **My edits** lists every change and can undo it.
+The app has eight tabs: Home, Settings, Patch, Roster, Lines, Strategy, Mods and Suite. Click one in the row along the
+bottom. The Help bar under it says what the tab in front of you does and what Enter will do. An Xbox or PlayStation
+controller reaches every page too; typing and Windows' file windows still need a keyboard, a mouse or touch. On Roster, Lines and Strategy
+the Save bar sits above the tabs. **My edits** lists every change and can undo it. Rarer actions of a page are in its
+**Tools** menu.
 
 | Key | What it does |
 |---|---|
-| **Ctrl+1** to **Ctrl+7** | Go to a tab |
+| **Ctrl+1** to **Ctrl+8** | Go to a tab (Home is 1, Suite is 8) |
 | **Q** and **E**, or **Ctrl+Page Up** and **Ctrl+Page Down** | Go one tab left or right |
 | **Alt+Up** and **Alt+Down** | Previous or next team on Roster, Lines and Strategy |
 | **D** | Open the Details drawer (session log) |
 | **Ctrl+S** | Save |
 | **F9** (in the game) | Cycle the performance overlay |
 
-### Setup
-![Setup tab](docs/screenshots/setup.png)
+### Home
+- A large **Play NHL 24** button, **Check for updates**, what is worth doing now, first-start steps, and a list of every
+  page under **Everything else**.
+
+### Settings
+
+Five groups, picked from the **Group** menu: Game, Picture, Performance, Controllers and App.
 
 - Pick the game folder, the build and the roster you work on.
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
-- **Experimental frame generation** (on a 1.1.6 or newer Tallcedar-native build, an RTX 40 or 50 card and with NVIDIA's
-  six files beside `nhl24.exe`; those files do not come with Overtime). It works the card much harder:
-  use it with 12 GB or more of graphics memory. Turning it on turns V-Sync off and turning it off puts V-Sync back as it was.
-- **Hide Overtime while you play** (on by default, in Boost performance) steps the app aside once NHL 24's window is there and
+- **Cutscenes and menus** (group Performance): full speed, or half the frame rate limit as the game asks (30 FPS at a limit of 60).
+  The slower choice also shows a late frame as soon as it is ready. Not yet seen in the game.
+- **Hide Overtime while you play** (on by default, in **Settings**, group App) steps the app aside once NHL 24's window is there and
   brings it back when the game closes.
-- **Franchise copies** lists changed `BeAGM` Franchise saves copied before Play, with **Put back**.
+- **Franchise copies** (group App) lists changed `BeAGM` Franchise saves copied before Play. **Put back** for each one is
+  under **Tools** there.
 - **Apply Utah update to all builds** adds the Utah Mammoth textures and colours to hilals, HajDEO and Tallcedar-native,
   with a line per build. Nothing is applied by itself; every build gets Utah only when you press this. **Restore stock
-  Utah files** takes them out of every game folder the button changed, and nothing puts them back until you press Apply
-  again. **Check Utah colours** says whether the colours are in your game files.
+  Utah files** (under **Tools**) takes them out of every game folder the button changed, and nothing puts them back until you press Apply
+  again. **Check Utah colours** (under **Tools**, for a game with the 1.60 update) says whether the colours are in your game files.
 - Press **Check again** if a warning (a missing DLL, low memory) is shown, then **Play NHL 24**.
 
 ### Patch
-![Patch tab](docs/screenshots/patch.png)
 
-- **Roster update** brings the open roster to today's NHL: moves, new players, who left, jersey numbers, captains,
-  Daily Faceoff lines and AHL clubs. Each part has a switch.
+- Pick the mode from the **What to patch** menu. **Roster update** brings the open roster to today's NHL: moves, new players, who left, jersey numbers, captains,
+  Daily Faceoff lines and AHL clubs. Each part has a switch under **Choose what**.
 - **Roster + ratings** adds the Ratings Model, which rates NHL and AHL players from raw stats.
-- Press **Check** to see what would change. Nothing is written until you press **Apply**, then **Save**.
-  **Update & save** does all three. After a Check, **Save this update as a file** writes an `.otroster` file and **Use an update
-  file** opens it on another folder or PC without internet; **Check for today's update** goes back to live sites.
+- Press **Update** to see what would change. Nothing is written until you press **Apply N changes**, then **Save**.
+  **Update & save** does it all in one go for the roster. After a check, **Tools** has **Save this update as a file**, which
+  writes an `.otroster` file, and **Use an update file**, which opens it on another folder or PC without internet;
+  **Check for today's update** goes back to live sites.
 - **Franchise ages** moves birth dates 3 years back, because Franchise starts in 2023. Players then have their real ages
   in a new Franchise. The app goes on showing real ages, and **Back to real birth dates** takes it back.
-- **Prospects update** adds real draft prospects and keeps drafted players with the NHL club that holds them today.
-  Those no club keeps go into the 2024 draft. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
+- **Prospects update:** switch on **Enable prospects update** to add real draft prospects and keep drafted players with
+  the NHL club that holds them today. Those no club keeps go into the 2024 draft. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
   the files to fill in. **Check prospects** can be cancelled and says plainly when NHL.com sends bad data.
-- A card for checking newer hilals and HajDEO builds is on the same tab.
+- **Game builds** on the same tab checks for newer hilals and HajDEO builds.
 
 ### Roster
-![Roster tab](docs/screenshots/roster.png)
 
 - Pick a team on the left, a player in the middle, and edit his card on the right: attributes, overall, number,
   position, type, role, potential, X-Factors.
 - **New player...**, **Move / trade...** and **Release...** change who is on which club.
-- **Export to spreadsheet** and **Import spreadsheet** edit many players at once. **Check roster...** lists problems.
+- **Export to spreadsheet** and **Import spreadsheet** (under **Tools**) edit many players at once. **Check roster...**
+  (also under **Tools**) lists problems.
 - **Make Franchise-ready** (in **Check roster...**) fixes players whose overall would change in Franchise, as one Undo step.
 - **Franchise.** At the top of Roster, switch to **Franchise** to open a copy of your newest Franchise save: pick a club
   to see its players, **Prospects** and **Rights**, search every club by name, and press **Export CSV...** to write the
   list. Select a player and press **Change...** to change his contract years, contract amount or rights club;
   **Save as a copy...** writes a new Franchise save in a free place without changing your own.
-- **Utah colours** writes Utah's colours into this custom roster as one undoable edit; Save keeps it.
+- **Utah colours** (under **Tools**) writes Utah's colours into this custom roster as one undoable edit; Save keeps it.
 - Press **Apply** on the card, then save with the Save bar.
 
 ### Lines
-![Lines tab](docs/screenshots/lines.png)
 
 - Even strength, power play, penalty kill, 4 on 4, 3 on 3, extra attacker, shootout and letters.
 - Click a place, then click a player for it.
-- **Fill from Daily Faceoff** shows the lines the site lists before you apply them. **Deal all lines again** fills every
-  unit by overall and position.
+- **Fill from Daily Faceoff** (under **Tools**) shows the lines the site lists before you apply them. The deal action
+  there fills the places by overall and position.
 
 ### Strategy
-![Strategy tab](docs/screenshots/strategy.png)
 
-- Team, forward line and defence pair strategies for each club. Fields whose effect is not known are hidden. Tick **Show the 4 hidden values** to see them.
+- Team, forward line and defence pair strategies for each club. Fields whose effect is not known are hidden.
+  Switch on **Show the 4 hidden values** under **Tools** to see them.
 - Penalty kill and power play strategies are not editable and keep their values.
 
 ### Mods
-![Mods tab](docs/screenshots/mods.png)
 
 - Installs a `.cimspkg` mod package that you already have. Overtime does not include or download one.
 - **Scan package** lists what any `.cimspkg` holds by type, such as jerseys, portraits, masks or ice. Tick what you want;
   rosters and ratings start unticked. With portraits in the package, an off-by-default **Even out player portraits** option
   shrinks oversized portraits while leaving cut-off ones alone.
-- The steps are 1 Mod package, 2 Game, 3 Changes. Overtime backs the game files up first and can revert the install.
+- Press **Check game**, then **Install** (**Install ticked** when you left something out). Overtime backs the game files
+  up first and can revert the install.
 - It checks file sizes and SHA-256 hashes, needs the game closed, and never runs `CIMS-Mod-Installer.exe`.
 
 ### Suite
 The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center Ice, Scorebug, Teams & DB, Tuner, Mods & restore and Package.
-
-![Game page](docs/screenshots/suite-game.png)
 
 - **Game** checks the game folder and installs your own US 1.60 update (**Choose PKG...** or **Choose game-UPDATE
   folder...**, then **Check update** and **Install update**).
@@ -136,35 +173,27 @@ The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center
   name. Pick one to preview it, export it as PNG, or add a replacement picture to the mod list. A picture of another shape
   says it will be stretched to fit.
 
-![Textures page](docs/screenshots/suite-textures.png)
-
 - **Jerseys** shows every team's jerseys as cards, with the picked one in 3D and its pictures beside it: replace a picture
   with your own, export it, or restore the old one. **Unused** lists jerseys that are in the game's files but on no team's
   list, and **Add to a team...** puts any jersey on any team's list in the open roster. New jerseys of a mod package come into
-  the roster here too.
+  the roster here too. **Design your own...** opens the Jersey Studio.
 - **Scorebug** writes the ESPN+ or NHL on Prime Video scorebug to the game, with a live preview. Pick **EA default** as the style and press
   **Restore EA default** to put the original back. Packs import and export as `.nhl24bug` files.
 
-![Scorebug page](docs/screenshots/suite-scorebug.png)
-
 - **Center Ice** sets an arena's center logo for slots 0 to 33 from a picture file, or from a TheFaceoff.net link when
   you press **Fetch**.
-
-![Center Ice page](docs/screenshots/suite-centerice.png)
 
 - **Teams & DB** shows each team's pictures and colours; its **Database** switch opens the game's roster databases and loose `.db` files. **Mods & restore** applies and undoes your mod
   list. **Package** builds and inspects `.cimspkg` files.
 
 ### About
-![About window](docs/screenshots/about.png)
 
-- **About** (top left) lists credits and has **Check for updates**. **Logs** shows the app's log.
+- **Tools** has **About** (credits and **Check for updates**) and **Logs**, which shows the app's log.
 
 ## Features
 
 **Play and emulator settings.** Starts NHL 24 on Tallcedar-native, hilals or HajDEO builds. Sets output size, display,
-frame rate, V-Sync, upscaler and (with a 1.1.6 or newer Tallcedar-native build and NVIDIA's six files) **Experimental
-frame generation**, for cards with 12 GB or more of graphics memory; NVIDIA's six files do not come with Overtime.
+frame rate, V-Sync, upscaler and whether cutscenes and menus run at full speed.
 Shows a warning when a DLL is missing. Each build keeps its own saves, settings and shader cache.
 
 **Editing rosters, lines and strategy.** Edits attributes, bio, role and potential, creates players, trades, releases,
@@ -225,7 +254,7 @@ Oodle DLL, `.cimspkg` packages and any ratings data.
 
 ## Updating
 
-Press **Check for updates** in the bottom bar or in **About**. If a newer published release has an `OvertimeNHL24.exe`
+Press **Check for updates** in the header, on **Home**, or in **About** (under **Tools**). If a newer published release has an `OvertimeNHL24.exe`
 asset, **Update to X** downloads it, checks its size and hash, closes the app, replaces the exe and starts it again with a clean environment. The new version tells you once that it was
 updated. If the update could not finish, the next start says so. Builds, the game folder, saves, rosters, settings and backups are not touched. When you run from source, the button
 only tells you that a newer version exists.
@@ -258,6 +287,28 @@ If you started on 0.1.22 or older and a "Failed to load Python DLL" box appears 
 - US 01.00 alone is read-only for the Suite. US 01.00 with the US 1.60 update allows writes, with the game closed. EU is
   read-only.
 - The scorebug preview is rendered with Ruffle and may differ in small ways from the game.
+
+## What's new in 0.2.0
+
+- **A new look and a start page.** Home has a large **Play NHL 24** button and what is worth doing now. Pick **App colour** Purple, Blue or Teal in Settings.
+- **Works with a controller:** an Xbox or PlayStation controller reaches every page. Typing and Windows' file windows still need a keyboard, a mouse or touch.
+- **One Update button** on Patch for today's rosters and prospects. **Update & save** does it in one go.
+- **Shorter Settings,** with the best value for your PC marked, and lists for window size and frame rate limit.
+- **A weaker PC no longer means a blurrier game:** 720p is gone, and **Settings for a weaker PC** switches PS4 Pro mode off, takes the frame rate
+  limit back to 60 and runs cutscenes and menus at the game's own 30 FPS (not yet seen in the game). Frame generation can no longer be switched on.
+- **Design your own kit:** Suite, Jerseys, **Design your own...** makes jersey, name and numbers, pants, socks and helmet, with the player in 3D beside it. It works with
+  165 of the 279 Adidas jerseys of NHL teams, and some older ones.
+- **Put it in the game...** swaps a kit onto an outfit a team has, or adds it as a new jersey. Gloves, helmet and the place of name and numbers go in with it.
+  **Restore** in **Your changes** takes it all off.
+- **An AI helper, only if you connect one:** it can make drafts, also from photos of a real jersey. It cannot change your game, saves or settings. It needs an AI account of
+  yours, which may cost money. What you ask goes to the maker of that AI; Overtime itself sends nothing.
+- **Prime scorebug:** the power play words should no longer sit too high, and the power play appears without the circle turning.
+  Write the scorebug to the game again to get it (not yet seen in the game).
+- **Less waiting:** the roster update, kit swaps and a second scorebug write are faster.
+
+This ZIP holds emulator 1.1.7 from 0.1.43. The update button in the app does not replace the emulator, so use the whole ZIP
+if you come from 0.1.42 or older.
+Nothing new in this version has been checked in the game yet.
 
 ## What's new in 0.1.43
 
@@ -440,7 +491,7 @@ expect the one-time box described under Updating.
 
 ## Problems
 
-Report bugs on the [Issues page](https://github.com/tallcedar-iptv/Overtime-NHL24/issues). Open **Logs** in the app,
+Report bugs on the [Issues page](https://github.com/tallcedar-iptv/Overtime-NHL24/issues). Open **Logs** (under **Tools**),
 copy the log and paste it into the issue.
 
 ## Notes
@@ -453,7 +504,7 @@ copy the log and paste it into the issue.
   Save, a new Franchise save when you press **Save as a copy**, and each build's own `user\` folder. Suite, Mods and the Utah colours write to `game-UPDATE` and keep backups in
   `game-UPDATE.ot24-backup-*`. Nothing is written into `game\`.
 - **Folder layout.** `OvertimeNHL24.exe`, `source\` (the app), `emulator\` (the included build and its source patches),
-  `game\` (yours), `docs\screenshots\` (the pictures above).
+  `game\` (yours).
 
 ## Credits and licence
 

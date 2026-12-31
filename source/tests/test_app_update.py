@@ -54,12 +54,12 @@ def test_the_about_window_can_check_for_a_newer_release(app, monkeypatch):
     ctl, api = app
     u = ctl.parts['appupdate']
     assert u.view()['text'].startswith('Check whether a newer version')
-    publish(monkeypatch, release('0.1.99'))
+    publish(monkeypatch, release('9.9.9'))
     api.appupdate_check()
     settle(ctl)
     v = ctl.host.sources['appupdate']()
-    assert v['latest'] == '0.1.99' and v['newer'] and v['checked']
-    assert v['text'].startswith(f'Version 0.1.99 is out. You have {U.VERSION}.')
+    assert v['latest'] == '9.9.9' and v['newer'] and v['checked']
+    assert v['text'].startswith(f'Version 9.9.9 is out. You have {U.VERSION}.')
     assert v['can_install'] is False              # a run from source cannot replace itself
     assert 'run from source' in v['text'] and 'git pull' in v['text']
     # not newer: the same or an older release
@@ -76,13 +76,13 @@ def test_only_published_releases_with_the_exe_count(app, monkeypatch):
     api.appupdate_check()
     settle(ctl)
     assert 'no published release yet' in ctl.host.sources['appupdate']()['text']
-    publish(monkeypatch, release('0.1.99', name='something-else.zip'))
+    publish(monkeypatch, release('9.9.9', name='something-else.zip'))
     api.appupdate_check()
     settle(ctl)
     v = ctl.host.sources['appupdate']()
     assert 'no OvertimeNHL24.exe attached' in v['text'] and not v['newer']
     # a release without a checksum is seen as newer, but never installed
-    publish(monkeypatch, release('0.1.99', sha=''))
+    publish(monkeypatch, release('9.9.9', sha=''))
     api.appupdate_check()
     settle(ctl)
     assert ctl.host.sources['appupdate']()['newer']
@@ -130,11 +130,11 @@ def frozen_app(app, monkeypatch, tmp_path):
 
 def test_a_newer_release_downloads_checks_and_writes_the_new_exe_beside_it(app, monkeypatch, tmp_path):
     ctl, api, exe, folder, events = frozen_app(app, monkeypatch, tmp_path)
-    publish(monkeypatch, release('0.2.0'))
+    publish(monkeypatch, release('9.9.9'))
     api.appupdate_check()
     settle(ctl)
     v = ctl.host.sources['appupdate']()
-    assert v['newer'] and v['can_install'] and v['latest'] == '0.2.0'
+    assert v['newer'] and v['can_install'] and v['latest'] == '9.9.9'
     api.appupdate_install()
     settle(ctl)
     for _ in range(200):
@@ -156,7 +156,7 @@ def test_a_newer_release_downloads_checks_and_writes_the_new_exe_beside_it(app, 
 
 def test_another_running_copy_is_named_before_anything_is_downloaded(app, monkeypatch, tmp_path):
     ctl, api, exe, folder, events = frozen_app(app, monkeypatch, tmp_path)
-    publish(monkeypatch, release('0.2.0'))
+    publish(monkeypatch, release('9.9.9'))
     api.appupdate_check()
     settle(ctl)
     where = {os.getpid(): str(exe), os.getppid(): str(exe), 990001: str(tmp_path / 'elsewhere' / exe.name)}
@@ -249,7 +249,7 @@ def test_helper_clears_pyinstaller_environment_before_starting_new_app(tmp_path,
 def test_a_tampered_or_incomplete_download_is_refused_and_leaves_nothing(app, monkeypatch, tmp_path):
     ctl, api, exe, folder, events = frozen_app(app, monkeypatch, tmp_path)
     # the release describes NEW_EXE (size and sha256), but the download delivers other bytes
-    publish(monkeypatch, release('0.2.0'), exe=b'MZ tampered!')
+    publish(monkeypatch, release('9.9.9'), exe=b'MZ tampered!')
     api.appupdate_check()
     settle(ctl)
     api.appupdate_install()
@@ -259,7 +259,7 @@ def test_a_tampered_or_incomplete_download_is_refused_and_leaves_nothing(app, mo
     assert not exe.with_name(exe.name + '.ot24-new').exists()
     # a matching file that is not a program
     other = b'PK' + b'\x00' * 50
-    publish(monkeypatch, release('0.2.0', exe=other), exe=other)
+    publish(monkeypatch, release('9.9.9', exe=other), exe=other)
     api.appupdate_check()
     settle(ctl)
     api.appupdate_install()

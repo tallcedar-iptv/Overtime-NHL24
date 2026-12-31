@@ -1,18 +1,12 @@
-// The Roster tab's player card: his overall and attribute bars, the windows' buttons, and every field nhl24_core can write.
+// The Roster tab's player card: his overall and rating groups, the windows' buttons, and every field nhl24_core can write.
 // c: the slice's card (roster_ctl.py card()). What is typed is kept by roster.js until Apply.
-import { html, cls, Fragment, useEffect, useRef } from '../lib.js';
-import { Card, Button, Select, Segmented, Empty } from '../ui.js';
+import { html, cls, useEffect, useRef } from '../lib.js';
+import { Button, Empty } from '../ui.js';
 import { Code } from '../rail.js';
 
 const digits = (text) => String(text).replace(/[^0-9]/g, '');
 const feet = (inches) => { const n = Number(inches); return n > 0 ? `${Math.floor(n / 12)}'${n % 12}"` : ''; };
 const kilos = (pounds) => { const n = Math.round(Number(pounds) / 2.20462); return n > 0 ? `${n} kg` : ''; };
-
-// a figure in the place of a photo: a roster file has none
-function NoPhoto() {
-  return html`<div class="ro-photo" title="A roster file holds no photos."><svg viewBox="0 0 92 64" aria-hidden="true">
-    <circle cx="46" cy="25" r="12"/><path d="M20 64c2-16 12-23 26-23s24 7 26 23z"/></svg></div>`;
-}
 
 function Row({ label, problem, typed, children, aside }) {
   return html`<div class=${cls('ro-row', problem ? 'bad' : typed && 'typed')}>
@@ -22,8 +16,35 @@ function Row({ label, problem, typed, children, aside }) {
   </div>`;
 }
 
+// a stepped choice row: label left, dark arrow box right; left/right or Cross change it
+function ChooseRow({ fieldKey, label, value, options, onChange, disabled, typed, problem, title }) {
+  const list = options || [];
+  let at = list.findIndex((o) => String(o.value) === String(value));
+  if (at < 0) at = 0;
+  const cur = list[at] || { value, label: value == null ? '' : String(value) };
+  const go = (d) => {
+    if (disabled || list.length < 2) return;
+    let n = at;
+    for (let i = 0; i < list.length; i++) {
+      n = (n + d + list.length) % list.length;
+      if (!list[n].disabled) { if (n !== at) onChange && onChange(list[n].value); break; }
+    }
+  };
+  return html`<div class="ro-choice-wrap">
+    <button type="button" class=${cls('r', 'ro-choice', problem ? 'bad' : typed && 'typed')} data-k=${fieldKey}
+        data-step=${String(list.length)} data-at=${at} disabled=${disabled} title=${title || cur.title || null}
+        aria-label=${typeof label === 'string' ? label : fieldKey} onClick=${() => go(1)}
+        onKeyDown=${(e) => {
+          if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); go(1); }
+          if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1); }
+        }}><span class="ro-lab">${label}</span><span class="v">${cur.label}</span></button>
+    ${problem && html`<div class="ro-problem" role="alert">${problem}</div>`}
+  </div>`;
+}
+
 const LABELS = { height: 'Height (in)', weight: 'Weight (lb)', birth: 'Born' };
-const ORDER = ['first', 'last', 'number', 'position', 'hand', 'letter', 'birth', 'height', 'weight', 'type', 'role', 'potential'];
+const COMMON = ['first', 'last', 'number', 'position', 'hand', 'letter'];
+const EXTRA = ['birth', 'height', 'weight', 'type', 'role', 'potential'];
 
 export function PlayerCard({ c, why, busy, working, values, typed, check, dirty, set, onApply, onUndo, onMove, onRelease }) {
   const body = useRef(null);
@@ -33,7 +54,7 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
   const id = c ? c.id : null;
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [id]);
   if (!c || c.why) {
-    return html`<${Card} title="Player" className="ro-card"><div class="card-body fill"><${Empty}>${(c && c.why) || why}<//></div><//>`;
+    return html`<section class="card ro-card"><div class="card-body fill"><${Empty}>${(c && c.why) || why}<//></div></section>`;
   }
   const at = (k) => (values[k] === null || values[k] === undefined ? '' : values[k]);
   const isTyped = (k) => k in typed;
@@ -42,26 +63,26 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
   const apply = () => {
     onApply().then((ok) => {            // what is wrong comes into view, ready to type
       if (ok || !body.current) return;
-      const el = body.current.querySelector('.bad input, .bad select');
+      const el = body.current.querySelector('.bad input, .bad select, .bad .ro-choice');
       if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); }
     });
   };
   const input = (f, numeric, extra = {}) => html`<input class="field" data-k=${f.key} value=${at(f.key)} disabled=${busy} spellcheck="false"
     aria-label=${f.label} aria-invalid=${!!problems[f.key]} inputmode=${numeric ? 'numeric' : undefined} ...${extra}
     onInput=${(e) => set(f.key, numeric ? digits(e.target.value) : e.target.value)}/>`;
-  const control = (f) => {
+  const fieldRow = (k) => {
+    const f = row[k];
+    const label = LABELS[k] || f.label;
     const off = busy || !!c.locked[f.key];
-    if (f.kind === 'choice' && (f.key === 'hand' || f.key === 'letter')) {
-      return html`<${Segmented} className="ro-seg" value=${at(f.key)} disabled=${off} onChange=${(v) => set(f.key, v)}
-        options=${f.options.map((o) => ({ ...o, title: c.locked[f.key] || undefined }))}/>`;
-    }
     if (f.kind === 'choice') {
-      return html`<${Select} value=${at(f.key)} options=${f.options} disabled=${off || f.options.length < 2} onChange=${(v) => set(f.key, v)}
-        title=${f.key !== 'position' ? undefined : c.goalie ? 'A goalie stays a goalie.' : 'A forward stays a forward and a defenceman a defenceman.'}/>`;
+      return html`<${ChooseRow} key=${k} fieldKey=${k} label=${label} value=${at(k)} options=${f.options}
+        onChange=${(v) => set(k, v)} disabled=${off} typed=${isTyped(k)} problem=${problems[k]}
+        title=${c.locked[f.key] || (k !== 'position' ? undefined : c.goalie ? 'A goalie stays a goalie.' : 'A forward stays a forward and a defenceman a defenceman.')}/>`;
     }
-    return input(f, f.kind === 'int', f.kind === 'date' ? { placeholder: '1997-01-13', maxLength: 10 } : f.kind === 'int' ? { maxLength: 3 } : {});
+    return html`<${Row} key=${k} label=${label} typed=${isTyped(k)} problem=${problems[k]}
+      aside=${asideFor[k]}>${input(f, f.kind === 'int', f.kind === 'date' ? { placeholder: '1997-01-13', maxLength: 10 } : f.kind === 'int' ? { maxLength: 3 } : {})}<//>`;
   };
-  const aside = { height: feet(at('height')), weight: kilos(at('weight')) };
+  const asideFor = { height: feet(at('height')), weight: kilos(at('weight')) };
 
   const overall = check && check.overall != null ? check.overall : c.values.overall;
   const shownOverall = isTyped('overall') ? at('overall') : overall;
@@ -78,73 +99,89 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
     next[i] = code;
     set('silver', next.filter(Boolean));
   };
+  const average = (g) => {
+    const nums = g.fields.map((f) => Number(values[f.key])).filter((n) => !Number.isNaN(n));
+    return nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : null;
+  };
 
   const status = dirty ? html`<span class="pill" title="Press Apply or Enter">not applied</span>`
     : c.edited ? html`<span class="ro-unsaved" title="Applied. Save writes it to the roster.">edited</span>` : '';
-  return html`<${Card} title=${c.title} className="ro-card" aside=${status}>
-    <div class="card-body scroll ro-card-body" ref=${body}
+  const line = [c.note, c.sub, c.status].filter(Boolean).join(' · ');
+  return html`<section class="card ro-card">
+    <div class="ro-card-in" data-pad-group="roster-card">
+    <div class="card-body scroll ro-card-body" data-pad-list="card" ref=${body}
       onKeyDown=${(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (dirty) apply(); } }}>
       <div class="ro-hero">
-        <div class="ro-ovr" style=${{ '--team': c.team.colours[0] }}><b>${overall}</b><span>${moved ? `was ${c.values.overall}` : 'OVR'}</span></div>
         <div class="ro-who">
-          <div class="ro-sub ro-strong">${c.note}</div>
-          <div class="ro-sub" title=${c.sub}>${c.sub}</div>
-          <div class="ro-sub ro-teamline"><${Code} team=${c.team} small/><span title=${c.team.name}>${c.team.name}</span></div>
-          ${c.rights && html`<div class="ro-sub ro-rightsline" title=${`${c.rights} holds the NHL rights. The team above is where the player plays now.`}>Rights: <b>${c.rights}</b></div>`}
+          <h1 class="ro-name">${c.title}</h1>
+          <div class="ro-line">${line}</div>
+          <div class="ro-teamline"><${Code} team=${c.team} small/><span title=${c.team.name}>${c.team.name}</span></div>
+          ${c.rights && html`<div class="ro-rightsline" title=${`${c.rights} holds the NHL rights. The team above is where the player plays now.`}>Rights: <b>${c.rights}</b></div>`}
         </div>
-        <${NoPhoto}/>
+        <div class="ro-ovr"><b>${overall}</b><span>${moved ? `was ${c.values.overall}` : 'OVR'}</span></div>
       </div>
-      <div class="ro-sum">${c.bars.map((x) => html`<div key=${x.label} class="ro-bar">
-        <span title=${`${x.label}: the average of its ratings`}>${x.label}</span><span class="ro-track"><i style=${{ width: `${x.value}%` }}></i></span><b>${x.value}</b>
-      </div>`)}</div>
       <div class="ro-buttons">
         <${Button} small className="ro-trade-btn" disabled=${busy} onClick=${onMove}
           title="To another club, or in a trade for other players">Move / trade...<//>
         <${Button} small className="ro-release-btn" disabled=${busy || c.free} onClick=${onRelease}
           title=${c.free ? 'Already a free agent.' : 'To the free agents'}>Release...<//>
-        ${c.status && html`<span class="ro-status faint" title=${c.status === 'Dressed' ? 'On the lines of the club.' : 'On the roster but not on the lines.'}>${c.status}</span>`}
+        ${status}
       </div>
       ${problems[''] && html`<div class="ro-problem" role="alert">${problems['']}</div>`}
 
-      <div class="ro-sec caps">Player</div>
-      <div class="ro-form">
-        ${ORDER.filter((k) => row[k]).map((k) => html`<${Row} key=${k} label=${LABELS[k] || row[k].label} typed=${isTyped(k)}
-          problem=${problems[k]} aside=${aside[k]}>${control(row[k])}<//>`)}
+      <div class="ro-block ro-selfold">
+        <div class="ro-block-h"><span>Player</span></div>
+        <div class="ro-form ro-common">
+          ${COMMON.filter((k) => row[k]).map((k) => fieldRow(k))}
+        </div>
       </div>
 
-      <div class="ro-sec caps">X-Factors</div>
-      <div class="ro-form">
-        <${Row} label="Gold" typed=${isTyped('gold')}><${Select} value=${values.gold || 0} options=${abilityOptions(values.gold)} disabled=${busy}
-          title=${about(values.gold)} onChange=${(v) => set('gold', v)}/><//>
-        ${Array.from({ length: Math.min(xf.slots, silver.length + 1) }, (_, i) => html`<${Row} key=${i} label=${`Silver ${i + 1}`} typed=${isTyped('silver')}
-            problem=${i === Math.min(xf.slots, silver.length + 1) - 1 ? problems.silver : ''}>
-          <${Select} value=${silver[i] || 0} options=${abilityOptions(silver[i])} disabled=${busy} title=${about(silver[i])}
-            onChange=${(v) => setSilver(i, v)}/><//>`)}
-      </div>
+      ${EXTRA.some((k) => row[k]) && html`<details class="ro-fold ro-biofold" open=${EXTRA.some((k) => problems[k])}>
+        <summary><span>Bio</span><span class="faint">Born, size, type, role, potential</span></summary>
+        <div class="ro-form">
+          ${EXTRA.filter((k) => row[k]).map((k) => fieldRow(k))}
+        </div></details>`}
 
-      <div class="ro-sec caps">Ratings <span class="faint">${c.groups[0].fields[0].low}-${c.groups[0].fields[0].high}</span></div>
-      <label class=${cls('ro-rt ro-overall', problems.overall ? 'bad' : (isTyped('overall') || moved) && 'typed')}>
-        <span title="Changing ratings moves the overall with them. Type only an overall and the ratings move to give it. If you type both, the overall the ratings give is the one saved.">Overall <i class="faint">${row.overall.low}-${row.overall.high}</i></span>
+      <div class="ro-sec">Ratings <span class="faint">${c.groups[0].fields[0].low}-${c.groups[0].fields[0].high}</span></div>
+      <${Row} label=${html`Overall <i class="faint">${row.overall.low}-${row.overall.high}</i>`}
+          typed=${isTyped('overall') || moved} problem=${problems.overall}>
         <input class="field" data-k="overall" inputmode="numeric" maxLength="2" disabled=${busy} value=${shownOverall ?? ''}
-          aria-invalid=${!!problems.overall} onInput=${(e) => set('overall', digits(e.target.value))}/></label>
+          aria-label="Overall" aria-invalid=${!!problems.overall} onInput=${(e) => set('overall', digits(e.target.value))}/>
+      <//>
       ${warning && html`<div class=${problems.overall ? 'ro-problem' : 'small-note ro-hint'}>${warning}</div>`}
-      ${c.groups.map((g) => html`<${Fragment} key=${g.title}>
-        <div class="ro-group">${g.title}</div>
-        <div class="ro-ratings">${g.fields.map((f) => html`<label key=${f.key} class=${cls('ro-rt', problems[f.key] ? 'bad' : isTyped(f.key) && 'typed')}
-            title=${problems[f.key] || f.label}>
-          <span>${f.label}</span>
-          <input class="field" data-k=${f.key} inputmode="numeric" maxLength="3" disabled=${busy} value=${at(f.key)} aria-invalid=${!!problems[f.key]}
-            onInput=${(e) => set(f.key, digits(e.target.value))}/></label>`)}</div>
-        ${g.fields.filter((f) => problems[f.key]).map((f) => html`<div key=${f.key} class="ro-problem" role="alert">${problems[f.key]}</div>`)}
-      <//>`)}
+      ${c.groups.map((g) => {
+        const bad = g.fields.filter((f) => problems[f.key]);
+        const avg = average(g);
+        return html`<details class="ro-fold ro-rfold" key=${g.title} open=${bad.length > 0}>
+          <summary><span>${g.title}</span><span class="faint">${avg == null ? `${g.fields.length} ratings` : `${avg} average`}</span></summary>
+          <div class="ro-ratings">${g.fields.map((f) => html`<label key=${f.key} class=${cls('ro-rt', problems[f.key] ? 'bad' : isTyped(f.key) && 'typed')}
+              title=${problems[f.key] || f.label}>
+            <span>${f.label}</span>
+            <input class="field" data-k=${f.key} inputmode="numeric" maxLength="3" disabled=${busy} value=${at(f.key)} aria-invalid=${!!problems[f.key]}
+              onInput=${(e) => set(f.key, digits(e.target.value))}/></label>`)}</div>
+          ${bad.map((f) => html`<div key=${f.key} class="ro-problem" role="alert">${problems[f.key]}</div>`)}
+        </details>`;
+      })}
+
+      <details class="ro-fold ro-xfold" open=${!!(problems.gold || problems.silver)}>
+        <summary><span>X-Factors</span><span class="faint">${values.gold ? 'Gold and silver' : 'None set'}</span></summary>
+        <div class="ro-form">
+          <${ChooseRow} fieldKey="gold" label="Gold" value=${values.gold || 0} options=${abilityOptions(values.gold)}
+            onChange=${(v) => set('gold', v)} disabled=${busy} typed=${isTyped('gold')} problem=${problems.gold}
+            title=${about(values.gold)}/>
+          ${Array.from({ length: Math.min(xf.slots, silver.length + 1) }, (_, i) => html`<${ChooseRow} key=${i}
+              fieldKey="silver" label=${`Silver ${i + 1}`} value=${silver[i] || 0} options=${abilityOptions(silver[i])}
+              onChange=${(v) => setSilver(i, v)} disabled=${busy} typed=${isTyped('silver')}
+              problem=${i === Math.min(xf.slots, silver.length + 1) - 1 ? problems.silver : ''} title=${about(silver[i])}/>`)}
+        </div>
+      </details>
     </div>
     <div class="card-foot ro-foot">
-      <${Button} kind="primary" className="ro-apply" disabled=${busy || working || !dirty} onClick=${apply}
+      <${Button} className="ro-apply" disabled=${busy || working || !dirty} onClick=${apply}
         title=${wrong ? 'Something typed is wrong: it is marked red' : undefined}>Apply<//>
       <${Button} className="ro-undo" disabled=${busy || working || !(dirty || c.can_undo)} onClick=${onUndo}
         title=${dirty ? 'Forget what you typed' : c.undo_label || 'Nothing on this card was changed'}>Undo my edit<//>
-      <span class="sp"></span>
-      <span class="ro-enter faint">Enter applies</span>
     </div>
-  <//>`;
+    </div>
+  </section>`;
 }

@@ -1,5 +1,5 @@
-"""A build's controller and keyboard bindings (user\\input_config): the Controllers and Keyboard windows on Setup. Overtime's
-module for NHL 19, changed for the NHL 24 builds. Setup's builder owns it.
+"""A build's controller and keyboard bindings (user\\input_config): the Controllers and Keyboard windows in Settings. Overtime's
+module for NHL 19, changed for the NHL 24 builds. The Settings builder owns it.
 
 The emulator reads `default.ini` for every game while config.json's Input.use_unified_input_config is on (as it is in both
 builds), else `<title>.ini`; `global.ini` holds its own keys (hotkeys). A line is `output = input` (up to three inputs joined

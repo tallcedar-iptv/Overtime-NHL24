@@ -5,16 +5,18 @@ import { html, cls, useState, useEffect, useRef, useMemo } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
 import { echo } from '../echo.js';
-import { Card, Button, Segmented, Why } from '../ui.js';
-import { Code } from '../rail.js';
-import { cardDraft } from '../savebar.js';
+import { Button, Dropdown, Glyph, StepRow, Why } from '../ui.js';
+import { setCardDraft, cardDraftUndo } from '../savebar.js';
+import { useRegisterMore, useRegisterBar } from '../pagemore.js';
 import { Players, toRow } from './roster-table.js';
 import { PlayerCard } from './roster-card.js';
 import { MoveWindow, ReleaseWindow, NewPlayerWindow } from './roster-dialogs.js';
-import { SheetsButtons, SheetsWindow, CheckWindow } from './roster-sheets.js';
-import Franchise from './roster-franchise.js';
+import { PathWindow, SheetsWindow, CheckWindow } from './roster-sheets.js';
+import Franchise, { franchiseMore } from './roster-franchise.js';
 
 export const tip = 'Pick a player, change the card, then Apply. Ctrl+F finds a player.';
+let viewNow = null;                    // which subpage of the team tab is showing (Roster / Franchise)
+export const subStep = () => call('franchise_view', viewNow === 'franchise' ? 'roster' : 'franchise');
 
 const now = { apply: null };            // the card's Apply while something is typed
 export const enter = (s) => (s.card && s.drafts && s.drafts.includes(s.card.id) && !s.busy
@@ -45,7 +47,7 @@ function Search({ s }) {
   if (!box.current) box.current = echo({ text: s.query, show: setText, send: (t) => call('roster_search', t, scope.current) });
   useEffect(() => box.current.python(s.query), [s.query]);
   useEffect(() => () => box.current.stop(), []);
-  return html`<input class="field ro-search" value=${text} placeholder="Find a player" aria-label="Find a player" spellcheck="false"
+  return html`<input class="ro-search" data-pad-search value=${text} placeholder="Find a player" aria-label="Find a player" spellcheck="false"
     onFocus=${() => call('roster_warm')} onInput=${(e) => box.current.type(e.target.value)}
     onKeyDown=${(e) => {
       if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); box.current.flush(); focusRows(); }
@@ -53,7 +55,7 @@ function Search({ s }) {
     }}/>`;
 }
 
-const SCOPES = [['team', 'Team', "The team's players"], ['league', 'League', 'Every player of this league'], ['all', 'All', 'Every player of the roster']];
+const SCOPES = [['team', 'This team', "The team's players"], ['league', 'This league', 'Every player of this league'], ['all', 'Everyone', 'Every player of the roster']];
 const NOBODY = { key: null, teams: {}, rows: [] };
 
 function List({ s, sel, onPick, open }) {
@@ -68,29 +70,28 @@ function List({ s, sel, onPick, open }) {
   });
   const own = s.scope === 'team';
   const withTeam = useMemo(() => !own || list.rows.some((r) => r.team !== s.team.id), [own, list, s.team.id]);
-  const empty = list.key === null ? '' : s.query ? `Nobody called "${s.query}" ${own ? 'on this team. Try League or All.' : s.scope === 'league' ? 'in this league. Try All.' : 'in this roster.'}`
+  const empty = list.key === null ? '' : s.query ? `Nobody called "${s.query}" ${own ? 'on this team. Try This league or Everyone.' : s.scope === 'league' ? 'in this league. Try Everyone.' : 'in this roster.'}`
     : 'Nobody plays here.';
   const count = `${s.count.toLocaleString('en-US')} ${s.query ? 'found' : s.count === 1 ? 'player' : 'players'}`;
-  return html`<${Card} title=${s.title} className="ro-players" aside=${html`${own && html`<${Code} team=${s.team} small/>`}<span>${count}</span>`}>
+  return html`<div class="ro-players">
     <div class="ro-find">
-      <${Search} s=${s}/>
-      <${Segmented} className="ro-scope" value=${s.scope} options=${SCOPES.map(([value, label, title]) => ({ value, label, title }))}
-        onChange=${(v) => call('roster_search', (searchBox() || {}).value || '', v)}/>
-      <${Button} small className="ro-new-btn" disabled=${s.busy} onClick=${() => open('new')}
+      <label class="find ro-findbox">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"
+          ><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+        <${Search} s=${s}/>
+        <${Glyph} k="TRIANGLE" round/>
+      </label>
+      <span class="ro-count">${count}</span>
+      <${Button} small className="ro-new-btn" disabled=${!!s.busy} onClick=${() => open('new')}
         title="Make a new player for any club or the free agents">New player...<//>
-      <${Button} small className="ro-check-btn" disabled=${s.busy} onClick=${() => open('check')}
-        title="What is wrong in this roster, and what the game accepts but looks odd">Check roster...<//>
-      <${Button} small className="ro-utah-btn" disabled=${s.busy} onClick=${() => call('roster_utah_colours')}
-        title="Writes the Utah Mammoth team colours into this roster. It is one edit: Undo takes it back. Press Save to keep it.">Utah colours<//>
-      <${SheetsButtons} busy=${s.busy}/>
     </div>
     ${s.trouble.length > 0 && html`<button type="button" class="note caution ro-trouble" title=${s.trouble.join('\n')}
       onClick=${() => open('check')}>${s.trouble[0]}</button>`}
-    <div class="card-body fill ro-table">
+    <div class="ro-table">
       <${Players} rows=${list.rows} teams=${list.teams} sel=${sel} place=${`${s.scope}|${s.team.id}|${s.query}`} edited=${s.edited} drafts=${s.drafts}
         onTeams=${chips} withTeam=${withTeam} empty=${empty} onPick=${onPick} onEnter=${focusCard}/>
     </div>
-  <//>`;
+  </div>`;
 }
 
 // what differs from his card, as Python compares it; an overall typed along with ratings counts in any case
@@ -101,22 +102,17 @@ function differing(card, typed) {
   return out;
 }
 
-function Modes({ f }) {
-  const value = f && f.view === 'franchise' ? 'franchise' : 'roster';
-  return html`<div class="ro-modes"><${Segmented} value=${value} options=${[
-      { value: 'roster', label: 'Roster', title: 'The open roster' },
-      { value: 'franchise', label: 'Franchise', title: 'Look at a Franchise save' },
-    ]} onChange=${(v) => call('franchise_view', v)}/></div>`;
-}
 
-export default function Roster({ go }) {
+export default function Roster({ active, go }) {
   const s = useSlice('roster');
   const f = useSlice('franchise');
+  const rail = useSlice('rail');
   const c = s && s.card && !s.card.why ? s.card : null;
   const [draft, setDraft] = useState({ id: null, reset: null, typed: {} });
   const [check, setCheck] = useState(null);             // {id, version, reply}: what Python said about the typed values
   const [picked, setPicked] = useState(null);           // the pick, shown before Python answers
   const [shown, setShown] = useState(null);             // the window open: {what, id}
+  const [sheetPath, setSheetPath] = useState(null);     // the browser typed-path window: 'sheets_export' | 'sheets_import'
   const [sent, setSent] = useState(null);               // the card's reset when Apply or Undo was pressed: until Python fills it again
   const timer = useRef(null);
   const waiting = useRef(null);                         // typed and not sent yet: {id, typed}
@@ -137,7 +133,8 @@ export default function Roster({ go }) {
     if (c && !mine) setDraft({ id: c.id, reset: c.reset, typed: c.typed || {} });
   }, [c && c.id, c && c.reset]);
   useEffect(() => { setPicked(null); }, [s && s.selected, s && s.rows_key]);
-  useEffect(() => () => flush(), []);
+  useEffect(() => () => { flush(); cardDraftUndo.run = null; }, []);
+  useEffect(() => { if (active === false && waiting.current) flush(); }, [active]);
 
   const set = (k, v) => {
     const next = { ...(mine ? draft.typed : c.typed || {}), [k]: v };
@@ -179,21 +176,63 @@ export default function Roster({ go }) {
     call('roster_pick', id, left, stamp());
   };
   const draftNow = dirty ? { id: c.id, values: typed } : null;
-  cardDraft.current = draftNow;
+  useEffect(() => { setCardDraft(draftNow); }, [draftNow && draftNow.id, JSON.stringify(typed)]);
   now.apply = dirty ? apply : null;
+  cardDraftUndo.run = dirty ? undo : null;
+  const press = (name) => call(name).then((r) => { if (r && r.type) setSheetPath(name); });
+  const fr = !!(f && f.view === 'franchise');
+  viewNow = fr ? 'franchise' : 'roster';
+  const blocked = !s || !!s.why || !!s.busy;
+  const more = fr
+    ? [{ id: 'csv', label: 'Export CSV...', title: 'Write every player of this Franchise to a CSV file in a folder you pick',
+        disabled: !f || !f.loaded || !!(f.busy || f.saving), run: () => franchiseMore.exportCsv && franchiseMore.exportCsv() }]
+    : [
+      { id: 'check', label: 'Check roster...', title: 'What is wrong in this roster, and what the game accepts but looks odd',
+        disabled: blocked, run: () => setShown({ what: 'check', id: c && c.id }) },
+      { id: 'utah', label: 'Utah colours', title: 'Writes the Utah Mammoth team colours into this roster. It is one edit: Undo takes it back. Press Save to keep it.',
+        disabled: blocked, run: () => call('roster_utah_colours') },
+      { sep: true },
+      { id: 'export', label: 'Export to spreadsheet', title: "Write every player's ratings to an .xlsx file in a folder you pick",
+        disabled: blocked, run: () => press('sheets_export') },
+      { id: 'import', label: 'Import spreadsheet', title: 'Read a spreadsheet you changed. You see what would change first',
+        disabled: blocked, run: () => press('sheets_import') },
+    ];
+  const sub = html`<div class="sub" aria-label="Roster pages">
+    <span class="sub-cap" aria-hidden="true">◂ R ▸</span>
+    ${[['roster', 'Roster'], ['franchise', 'Franchise']].map(([value, label]) => html`<button type="button" key=${value}
+      data-sub=${value} aria-current=${fr === (value === 'franchise') ? 'page' : undefined}
+      class=${cls(fr === (value === 'franchise') && 'on')} onClick=${() => call('franchise_view', value)}>${label}</button>`)}
+  </div>`;
+  const trows = rail && rail.rows ? rail.rows : [];
+  const leagues = rail && rail.leagues ? rail.leagues : [];
+  const teamHeader = leagues.length > 1 ? html`<${StepRow} label="League" value=${rail.league} options=${leagues}
+    disabled=${!rail || !rail.loaded} onChange=${(v) => call('rail_league', v)}/>` : null;
+  const teamMain = html`<${Dropdown} which="main" glyph="L2" value=${rail && rail.team != null ? rail.team : null}
+    options=${trows.map((r) => ({ value: r.id, label: r.name }))} header=${teamHeader} big
+    disabled=${!rail || !rail.loaded || trows.length === 0} title="Team" onChange=${(v) => call('rail_team', v)}/>`;
+  const scope = fr ? ((f && f.scope) || 'club') : ((s && s.scope) || 'team');
+  const scopeOpts = fr
+    ? [['club', 'Club', "This club's current players"], ['prospects', 'Prospects', 'Drafted by this club, not on its roster'],
+        ['rights', 'Rights', 'Players whose rights this club holds']].map(([value, label, title]) => ({ value, label, title }))
+    : SCOPES.map(([value, label, title]) => ({ value, label, title }));
+  const showSecond = html`<${Dropdown} which="second" glyph="R2" label="Show" value=${scope} options=${scopeOpts}
+    disabled=${fr ? !(f && f.loaded) || !!(f && f.query) : !s || !!s.busy}
+    onChange=${(v) => fr ? call('franchise_search', '', v) : call('roster_search', (searchBox() || {}).value || '', v)}/>`;
+  useRegisterBar('roster', { lead: sub, main: teamMain, second: showSecond });
+  useRegisterMore('roster', more);
 
-  if (f && f.view === 'franchise') {
-    return html`<div class="ro-wrap"><${Modes} f=${f}/><${Franchise}/></div>`;
+  if (fr) {
+    return html`<div class="ro-wrap" data-pad-group="roster"><${Franchise}/></div>`;
   }
   if (!s) return null;
   if (s.why) {
-    return html`<div class="ro-wrap"><${Modes} f=${f}/><${Why} text=${s.why}>${!s.loaded && !s.busy && html`<${Button} kind="primary" onClick=${() => go('setup')}>Go to Setup<//>`}<//></div>`;
+    return html`<div class="ro-wrap" data-pad-group="roster"><${Why} text=${s.why}>${!s.loaded && !s.busy && html`<${Button} kind="primary" onClick=${() => go('setup')}>Go to Settings<//>`}<//></div>`;
   }
   const said = check && c && check.id === c.id && check.version === c.version && dirty ? check.reply
     : check && c && check.id === c.id && check.reply.problems.some((p) => p.key === '') ? check.reply : dirty && c ? c.check : null;
   const close = () => setShown(null);
   const open = (what) => setShown({ what, id: c && c.id });
-  return html`<div class="ro-wrap"><${Modes} f=${f}/>
+  return html`<div class="ro-wrap" data-pad-group="roster">
     <div class=${cls('ro-tab', s.busy && 'busy')}>
     <${List} s=${s} sel=${picked ?? s.selected} onPick=${pick} open=${open}/>
     <${PlayerCard} c=${s.card} why=${s.count ? 'Pick a player in the list to see the card.' : 'Nobody is picked.'} busy=${s.busy} working=${working}
@@ -203,6 +242,7 @@ export default function Roster({ go }) {
     ${shown && shown.what === 'release' && html`<${ReleaseWindow} id=${shown.id} name=${c ? c.title : ''} onClose=${close}/>`}
     ${shown && shown.what === 'new' && html`<${NewPlayerWindow} team=${s.team.id} onClose=${close}/>`}
     ${shown && shown.what === 'check' && html`<${CheckWindow} onClose=${close}/>`}
+    ${sheetPath && html`<${PathWindow} name=${sheetPath} onClose=${() => setSheetPath(null)}/>`}
     <${SheetsWindow}/>
   </div></div>`;
 }

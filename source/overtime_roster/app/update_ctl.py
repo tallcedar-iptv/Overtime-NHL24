@@ -4,7 +4,7 @@ Only **published releases** count. A push to `main` does not reach users: the ne
 pre-release) that has `OvertimeNHL24.exe` attached is the offer. Releasing one is: bump the version, build the exe,
 commit and push, tag `vX.Y.Z`, then make a GitHub Release for that tag with `OvertimeNHL24.exe` attached.
 
-The button sits in the bottom bar on every tab (beside the version) and in the About window. When the release's
+The button sits in the header on every page, on Home and in the About window. When the release's
 version is newer than the running app, *Update* downloads that
 asset, checks its size and sha256 against the release's description (GitHub's API digest), and replaces only the
 running exe: builds, the game folder, saves, rosters, settings and backups are never touched. A small PowerShell

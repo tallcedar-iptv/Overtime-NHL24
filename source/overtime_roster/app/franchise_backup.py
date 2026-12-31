@@ -1,10 +1,10 @@
-"""Copies of Franchise saves (`BeAGM<n>`) before Play, listed in Setup and put back safely.
+"""Copies of Franchise saves (`BeAGM<n>`) before Play, listed in Settings and put back safely.
 
 A copy is the whole save folder (DATA, INDEX, NAME, sce_sys) plus `copy.json`, written whole to a temp folder and
 renamed in only when complete, so a power cut leaves no half copy that the list would show. Copies live under the
 app's backups folder, one folder per build and save folder, so two builds never share them. `Put back` uses
 nhl24_core.slots.swap_folder (the same lock, refusal while playing and swap as roster saves) and copies the save that
-is there now first, so it can itself be taken back. Setup's builder owns this module.
+is there now first, so it can itself be taken back. The Settings builder owns this module.
 """
 import hashlib
 import json

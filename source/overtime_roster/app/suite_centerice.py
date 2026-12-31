@@ -34,7 +34,7 @@ MSG_NOT_BC7 = 'This slot is not a BC7 texture, so this tool will not change it.'
 MSG_SLICES = 'Slot {slot} is not a single-slice center ice texture.'
 MSG_NO_CIRCLE = 'No blue center circle found in the image.'
 MSG_NO_RESULT = 'Build a center ice result first.'
-MSG_NO_GAME = 'No game folder was found. Set the game on Setup first.'
+MSG_NO_GAME = 'No game folder was found. Set the game in Settings first.'
 MSG_STOCK_NEEDED = "The slot's stock texture could not be read, so this needs a readable stock slot first."
 
 CREDIT = centerice_net.CREDIT

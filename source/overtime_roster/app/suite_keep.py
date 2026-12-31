@@ -28,6 +28,7 @@ WHY_TEXTURES = ('An older Overtime put these in and did not keep the pictures. Y
                 'Suite, Mods & restore.')
 WHY_DB = 'Make these changes again on Suite, Teams & DB.'
 WHY_OTHER = 'Overtime does not know how to make this change again.'
+WHY_GEAR = 'Set these glove and helmet colours again.'
 MSG_GONE = 'The picture or movie Overtime kept for this is missing or damaged.'
 
 
@@ -145,7 +146,8 @@ def for_textures(replacements):
         out = {}
         for slot, spec in replacements:
             out[slot] = {'source': keep(spec['source']) if spec.get('source') else '',
-                         'layers': {str(k): keep(p) for k, p in (spec.get('layers') or {}).items()}}
+                         'layers': {str(k): keep(p) for k, p in (spec.get('layers') or {}).items()},
+                         **({'keep_alpha': True} if spec.get('keep_alpha') else {})}
         return {'kind': TEXTURES, 'pictures': out}
     return _recipe(make)
 
@@ -267,7 +269,8 @@ def _item(entry, recipe):
     elif kind == UTAH:
         item.update(label='Utah team colours', recipe={'kind': UTAH})
     else:
-        item.update(label=entry.get('note') or 'Another Suite change', cannot=WHY_DB if kind == 'db' else WHY_OTHER)
+        item.update(label=entry.get('note') or 'Another Suite change',
+                    cannot=WHY_DB if kind == 'db' else WHY_GEAR if kind == 'gear-colours' else WHY_OTHER)
     return item
 
 
@@ -416,7 +419,7 @@ def again(root, recipe, *, get_index, style_dir=None, progress=None, cancelled=N
         image = suite_centerice.load_image_file(_kept(recipe['image']))
         return bool(suite_centerice.apply_centerice(root, backups, recipe['slot'], image, **tx).get('changed'))
     if recipe['kind'] == TEXTURES:
-        specs = [(slot, {'source': _kept(spec['source']) if spec['source'] else None,
+        specs = [(slot, {'source': _kept(spec['source']) if spec['source'] else None, 'keep_alpha': spec.get('keep_alpha'),
                          'layers': {int(k): _kept(name) for k, name in spec['layers'].items()}})
                  for slot, spec in recipe['pictures'].items()]
         return bool(suite_texture.apply_textures(root, backups, None, specs, note=f'Apply {len(specs)} replacement(s)', **tx)

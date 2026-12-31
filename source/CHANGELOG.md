@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.2.0
+
+### The new look
+- **One calm look, three colours.** Every page has the same header with **Play NHL 24**, its own dropdowns and one **Tools** menu. Choose **App
+  colour** Purple, Blue or Teal in Settings.
+- **Home** opens first: a large Play button, the build and roster in use, and a short list of things worth doing now. First start shows at most three steps.
+- **Settings** (the old Setup tab) is five short groups: Game, Picture, Performance, Controllers, App. Rows say **Recommended** where there is a best value for this PC.
+- **Window size and frame rate limit are lists to pick from.** A value you set by hand stays in the list.
+- **Frame generation can no longer be switched on.** Where it is on, its row stays in Settings until you switch it off.
+- **A weaker PC no longer means a blurrier game:** 720p is gone, and the button switches PS4 Pro mode off, takes the frame rate limit back to 60 and runs
+  cutscenes and menus at the game's own 30 FPS, which the new **Cutscenes and menus** row does too. Not yet seen in the game.
+- **Shorter sentences.** Warnings about a save, a game file or a build stay on the page.
+- **A setting's notes are behind its "?"** in Settings: point at it, or press Options on a controller while you are on the setting. A "!" marks one with a problem.
+
+### Play with a controller
+- **The whole app works with an Xbox or PlayStation controller.** A clear ring shows where you are; the bottom line shows the buttons. Overtime stops reading the
+  controller while NHL 24 runs. Typing and Windows' file windows still need a keyboard, a mouse or touch.
+
+### Roster, Lines, Strategy and Patch
+- **One team workspace.** Pick a team once and move between Roster, Lines, Strategy and Franchise for it.
+- **Unsaved changes in one place,** with **Save** and **Undo**. Leaving a page keeps what you typed.
+- **One Update button** for today's NHL rosters and prospects, with one list of every change before **Apply**.
+
+### Mods and Suite
+- **Prime scorebug:** the power play words should no longer sit too high when a penalty is called, and the "prime" smile no longer runs into
+  the opening badge. The power play now appears without the circle turning. Write the scorebug to the game again to get it. Not yet seen in the game.
+- **Mods:** see what a package changes as a ticked list, then **Install**.
+- **Mods on a folder a mod was in before:** new files the mod left there no longer stop **Install**, and **Revert to stock** takes them out. Files still changed are
+  explained in two sentences with what to do, the list opens with **Show files**, and the buttons no longer lie on the text.
+- **Mods: less waiting.** Checking and installing read several game files at once and do not read the same file again for nothing. Every check and backup stays.
+- **Suite:** one block for each picture: the one in the game, **Replace**, before and after, **Apply**.
+- **Tuner:** opens on Presets and plain names. The search also finds words such as "first stride".
+
+### Less waiting
+- **Roster update is faster:** working out and making the changes takes about half the time, and the download spends far less time on each page.
+- **Kit swaps and a second scorebug write no longer read the whole game again** after each step.
+
+### Design your own kit
+- **Jersey Studio** (Suite, Jerseys, **Design your own...**): stripes, parts of the cloth, side panels, crest and patches, name and numbers, and pants, socks and helmet with it.
+  The player in the middle changes with every click. Home, away and third can come from one design.
+- **It works with** jerseys that have a sheet without logos: 165 of the 279 Adidas jerseys of NHL teams, and some older ones.
+- **Design it yourself:** a folder opens with a picture at the right size and a faint guide, to paint on with any program.
+- **Drafts,** in Tools: new pictures beside the ones in the game, and the whole kit on the player in 3D. The game changes only when you say so.
+- **Put it in the game...:** swap a kit onto an outfit a team already has, or add it as a new jersey so that no team loses one. **Gloves and helmet** and **Place of name and
+  numbers** go in with it. **Restore** in **Your changes** takes all of it off again.
+- **Names are capitals only.** The game has no small letters for jerseys, so "McDavid" is written "MCDAVID".
+
+### An AI helper (only if you connect one)
+- **It drafts, you apply.** A helper can look at your builds, logs without your name, gameplay settings and the game's pictures, and leave drafts of gameplay changes or whole
+  kits, also from photos of a real jersey. It cannot change a save, a roster, a setting or a game file.
+- **TallCedar terminal** (Tools, Assistant, **Download**): Overtime's own helper in its own window. It needs pi, a free program, and an AI account of yours, which may cost money.
+- **Ask why, Help me tune, Design with AI:** buttons that open the terminal with the question filled in. They show only after you have set it up.
+- What you ask goes to the maker of the AI you chose. Overtime itself sends nothing.
+
+This ZIP holds emulator 1.1.7 from 0.1.43. The update button in the app does not replace the emulator, so use the whole ZIP if you come from 0.1.42 or older.
+Nothing new in this version has been checked in the game yet.
+
 ## 0.1.43
 
 ### Setup

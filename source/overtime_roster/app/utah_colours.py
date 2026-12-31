@@ -26,7 +26,7 @@ MSG_STADIUM = ('Utah arena lighting: the stadium lighting file is not the stock 
                '(it should hold the Arizona red exactly 3 times). Nothing was changed.')
 MSG_MISSING = ("Overtime's bundled Utah colour data is missing or damaged. Reinstall Overtime. "
                'Nothing was changed.')
-MSG_OWN = '{n} of this team that you set yourself on Suite, Teams {stay} as you set them.'
+MSG_OWN = '{n} of this team that you set yourself {stay} as you set them.'
 
 
 def load_patch(path=None):
@@ -84,8 +84,10 @@ def _cell_reader(db):
     which made the check of 1177 cells take most of its time there)."""
     from . import suite_t3db
     tables = suite_t3db._table_map(db)
+    at = _rows_of(db)
 
     def read(tag, row, field):
+        row = at(tag, row)
         table = tables.get(tag)
         info = suite_t3db._resolve_field(table, field, None) if table is not None else None
         if info is None or info['type'] != 3:
@@ -94,6 +96,23 @@ def _cell_reader(db):
         suite_t3db._check_bit_span(table, info['offset'], info['bits'])
         return suite_t3db._read_bits(record, info['offset'], info['bits']) + info['rangelow']
     return read
+
+
+def _rows_of(db):
+    """at(tag, row) -> where the game's own row `row` is now. Gloves and helmet colours add rows to hHbv in the middle of
+    the table (suite_gearcolours.py), each marked in its unused last bit: they are not counted."""
+    from . import suite_gearcolours, suite_t3db
+    table = suite_t3db._table_map(db).get(suite_gearcolours.TABLE)
+    own = None
+    if table is not None:
+        size, start = table.row_size, table.rows
+        own = [i for i in range(table.count) if not db[start + (i + 1) * size - 1] & 0x80]
+        if len(own) == table.count:
+            own = None
+
+    def at(tag, row):
+        return own[row] if own and tag == suite_gearcolours.TABLE and 0 <= row < len(own) else row
+    return at
 
 
 def plan_db(raw, edits, *, reverse=False, count_only=False):
@@ -107,7 +126,8 @@ def plan_db(raw, edits, *, reverse=False, count_only=False):
     suite_t3db.open_db(original)
     buf = bytearray(original)
     changed = 0
-    read = _cell_reader(original) if count_only else lambda *cell: suite_t3db.get_cell(buf, *cell)
+    at = _rows_of(original)
+    read = _cell_reader(original) if count_only else lambda tag, row, field: suite_t3db.get_cell(buf, tag, at(tag, row), field)
     for item in edits:
         tag = item.get('tag')
         row = item.get('row')
@@ -131,7 +151,7 @@ def plan_db(raw, edits, *, reverse=False, count_only=False):
                 f'has a value Overtime does not expect ({current}). Restore stock game files or undo the '
                 'other change first; nothing was changed.', 'utah_colours_conflict')
         if not count_only:
-            suite_t3db.set_cell(buf, tag, row, field, target_value)
+            suite_t3db.set_cell(buf, tag, at(tag, row), field, target_value)
         changed += 1
     if count_only:
         return original + trailer, changed, []
@@ -202,15 +222,17 @@ def check_game(root, index, *, oodle=None, step=None, own=None):
     'lighting': 'applied' | 'missing' | 'other', 'problem', 'own'}. 'other': a cell holds neither the stock nor the Utah value.
     `own`: as in apply_to_game; the answer's 'own' counts the cells left out for it.
     `step(done, of)` is called before each of the three files is read."""
-    from . import suite_legacy, suite_t3db
+    from . import suite_gearcolours, suite_legacy, suite_t3db
     patch = load_patch()
+    gear = suite_gearcolours.own_cells(root)
     left = total = kept = 0
     problem = ''
     for number, db_name in enumerate(GAME_DBS):
         if step:
             step(number, len(GAME_DBS) + 1)
         raw = suite_t3db.read_game_db(root, index, db_name, oodle=oodle)
-        edits, n = leave_own(raw, patch[db_name]['edits'], own if db_name == 'nhl_game' else None)
+        edits, n = leave_own(raw, patch[db_name]['edits'],
+                             {**gear.get(db_name, {}), **((own or {}) if db_name == 'nhl_game' else {})})
         kept += n
         total += sum(e['was'] != e['value'] for e in edits)      # one bundled cell is the same in both
         try:
@@ -232,11 +254,12 @@ def check_game(root, index, *, oodle=None, step=None, own=None):
 def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, cancelled=None, own=None, **tx):
     """Read both DBs, apply the bundled colour edits, and write them in one Suite transaction. `own` (suite_keep.own_cells): the
     colours the player set on the Teams page; they stay, and 'notes' says so."""
-    from . import suite_legacy, suite_t3db
+    from . import suite_gearcolours, suite_legacy, suite_t3db
     root = os.path.abspath(str(root))
     if suite_common.is_s_path(root):
         raise SuiteError(suite_common.MSG_S_DRIVE, 's_drive')
     patch = load_patch()
+    gear = suite_gearcolours.own_cells(root)
     originals = {}
     patched = {}
     counts = {}
@@ -246,7 +269,8 @@ def apply_to_game(root, index, *, oodle=None, backups_dir=None, progress=None, c
         raw = suite_t3db.read_game_db(root, index, db_name, oodle=oodle,
                                       progress=progress, cancelled=cancelled)
         originals[db_name] = raw
-        edits, n = leave_own(raw, patch[db_name]['edits'], own if db_name == 'nhl_game' else None)
+        edits, n = leave_own(raw, patch[db_name]['edits'],
+                             {**gear.get(db_name, {}), **((own or {}) if db_name == 'nhl_game' else {})})
         kept += n
         saved, changed, tags = plan_db(raw, edits)
         patched[db_name] = saved

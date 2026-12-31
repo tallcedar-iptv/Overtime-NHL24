@@ -87,11 +87,11 @@ def test_the_prime_circle_draws_its_power_play_again_when_the_face_shows_without
 
 
 def test_every_version_of_a_movie_is_known_and_the_other_style_has_no_circle():
-    first, held, turned, both = hold.versions(_movie('prime'))
-    assert len({sb.fingerprint(m) for m in (first, held, turned, both)}) == 4
-    assert hold.versions(both) == (both, both, both, both) and hold.redraw(first) != first
+    first, held, turned, both, newest = hold.versions(_movie('prime'))
+    assert len({sb.fingerprint(m) for m in (first, held, turned, both, newest)}) == 5
+    assert hold.versions(newest) == (newest,) * 5 and hold.redraw(first) != first
     assert hold.redraw(turned) == both                     # the 0.1.36 movie is offered Write it again
-    assert hold.versions(turned)[-1] == both and turned != both
+    assert hold.redraw(turned) == hold.versions(first)[3] != turned
     assert hold.redraw(_movie('espn')) == _movie('espn')
 
 

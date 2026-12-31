@@ -1,63 +1,127 @@
-// The frame around the tabs: the page, the header, the tab row, the Help bar, the Details drawer, questions.
+// The frame around the tabs (the second look): puck + OVERTIME header with build, roster and Play NHL 24, the page
+// bar with the page's dropdowns and one Tools menu, the bottom tabs and footer, Details, About, questions and toasts.
+// Tab modules stay in js/tabs/<id>.js.
 import { html, cls, useRef, useLayoutEffect, useState, useEffect } from './lib.js';
-import { ProgressBar, Button, Modal, Keycap } from './ui.js';
+import { ProgressBar, Button, Modal, Glyph, Dropdown, Switch } from './ui.js';
+import { usePageMore, usePageBar } from './pagemore.js';
 import { call } from './bridge.js';
 import { useLog, onEvent, useSlice, useMeta } from './store.js';
-import { LogsButton } from './logs.js';
+import { infoRow } from './pad.js';
 
-// Without the graphics card (no OT24_GPU=1) the band never moves: software drawing repaints it every frame.
-// The page behind everything: dark blue-black, a red-orange glow at the left, diagonal stripes and streaks. The slow
-// band of light (look.css) stands still while NHL 24 runs and while this window is not in front or is hidden: a moving
-// layer behind the cards is drawn again every frame, and the app sits open beside the game.
-export function Backdrop({ running }) {
-  const meta = useMeta();
-  const [away, setAway] = useState(() => document.hidden || !document.hasFocus());
-  useEffect(() => {
-    const look = () => setAway(document.hidden || !document.hasFocus());
-    window.addEventListener('focus', look);
-    window.addEventListener('blur', look);
-    document.addEventListener('visibilitychange', look);
-    return () => {
-      window.removeEventListener('focus', look);
-      window.removeEventListener('blur', look);
-      document.removeEventListener('visibilitychange', look);
-    };
-  }, []);
-  return html`<div class=${cls('backdrop', (running || away || !(meta && meta.gpu)) && 'bg-still')} aria-hidden="true">
-    <div class="dots"></div>
-    <div class="stripes"></div>
-    <div class="stripes low"></div>
-    <div class="streak s1"></div><div class="streak s2"></div><div class="streak s3"></div>
-  </div>`;
+// App colour: Purple is the default; bad or missing storage is Purple too. Kept in localStorage and on body[data-c].
+export const APP_COLOUR_KEY = 'overtime24.app.colour';
+export const APP_COLOURS = ['purple', 'blue', 'teal'];
+export function appColourIndex(name) {
+  const i = APP_COLOURS.indexOf(String(name || '').toLowerCase());
+  return i < 0 ? 0 : i;
+}
+export function readAppColour() {
+  try {
+    const saved = window.localStorage.getItem(APP_COLOUR_KEY);
+    return APP_COLOURS[appColourIndex(saved)];
+  } catch (err) { return 'purple'; }
+}
+export function setAppColour(name, store = true) {
+  const i = appColourIndex(name);
+  if (typeof document !== 'undefined' && document.body) document.body.dataset.c = String(i);
+  try { if (store) window.localStorage.setItem(APP_COLOUR_KEY, APP_COLOURS[i]); } catch (err) { /* memory only */ }
+  return APP_COLOURS[i];
 }
 
-// The green Play NHL 24 button, top right on every tab: grey until a build can start. play: {can, text, why, running,
-// progress} (launch.play_state, the `app` slice)
-function PlayButton({ play }) {
-  const p = play || { can: false, text: 'Play NHL 24', why: '' };
-  const part = typeof p.progress === 'number' ? Math.max(0, Math.min(1, p.progress)) : null;
-  return html`<button type="button" class=${cls('playnow', p.can && 'ready', part !== null && 'getting')}
-      disabled=${!p.can} title=${p.why || ''} onClick=${() => call('setup_play')}>
-    ${part !== null && html`<span class="fill" style=${{ width: `${part * 100}%` }}></span>`}
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg>
-    <span class="label">${p.text}</span>
-  </button>`;
+// The ground is one CSS gradient; the old backdrop layers stay as an empty node so nothing moves or repaints.
+export function Backdrop() {
+  return html`<div class="backdrop" aria-hidden="true"></div>`;
 }
 
-// the OVERTIME wordmark, the game line and the version; Logs and About top left, Play top right
-export function Header({ meta, play, onAbout }) {
-  const [name, game, version] = meta.title || ['', '', ''];
-  return html`<header class="header">
-    <div class="headtools"><${LogsButton}/>
-      <button type="button" class="htool" onClick=${onAbout}><span class="t">About</span></button></div>
-    <${PlayButton} play=${play}/>
-    <div class="brand"><div class="wordmark">${name}</div></div>
-    <div><div class="crumb"><span class="light">${game}</span>
-      <span class="sep">|</span><span class="ver">version ${version}</span></div></div>
+// the app's own update in the header: Check for updates asks GitHub (published releases only, app/update_ctl.py);
+// when a newer one is out the same control offers to install it.
+function UpdateButton() {
+  const u = useSlice('appupdate');
+  if (!u) return null;
+  return html`<span class="ts-update">
+    ${u.can_cancel
+      ? html`<${Button} small onClick=${() => call('appupdate_cancel')}>Cancel<//>`
+      : u.can_install
+      ? html`<${Button} small kind="pick" disabled=${u.busy} onClick=${() => call('appupdate_install')}
+          title=${`Downloads the newer app from ${u.repo} and starts it again. Only the app exe is replaced.`}>Update to ${u.latest}<//>`
+      : html`<${Button} small kind="link" disabled=${u.busy || !u.can_check} onClick=${() => call('appupdate_check')}
+          title=${`${u.text}${u.checked ? ` Checked ${u.checked}.` : ''} Repository: ${u.repo}. You have version ${u.version}.`}>${u.busy ? 'Checking…' : 'Check for updates'}<//>`}
+  </span>`;
+}
+
+// The header on every page: puck mark + OVERTIME wordmark, the build and roster in use, update control and Play NHL 24.
+export function TopStrip({ meta, go, tab }) {
+  const app = useSlice('app');
+  const save = useSlice('save');
+  const build = app && app.build;
+  const play = (app && app.play) || {};
+  const roster = save && save.roster;
+  const [name, game, version] = (meta && meta.title) || ['', '', ''];
+  const part = typeof play.progress === 'number' ? Math.max(0, Math.min(1, play.progress)) : null;
+  return html`<header class="topstrip" data-pad-group="top">
+    <button type="button" class="ts-brand" title=${[name, game, version && `v${version}`].filter(Boolean).join(' · ') || 'Overtime'}
+        onClick=${() => go('home')}>
+      <img class="ts-puck" src="brand/puck.png" alt=""/>
+      <span class="wordmark">OVERTIME</span>
+    </button>
+    <div class="ts-pills">
+      <button type="button" class=${cls('ts-pill', !build && 'quiet')}
+          title="Which build is in use. Opens Settings."
+          onClick=${() => go('setup')}><span class="ts-pill-k">Build</span><b>${build ? build.name || build.label : 'No build'}</b></button>
+      <button type="button" class=${cls('ts-pill', !roster && 'quiet')}
+          title=${`${roster ? roster.name : 'No roster'}. Opens Settings.`}
+          onClick=${() => go('setup')}><span class="ts-pill-k">Roster</span><b>${roster ? roster.name : 'No roster'}</b></button>
+    </div>
+    <div class="ts-tools">
+      <${UpdateButton}/>
+      <button type="button" class=${cls('cta', 'ts-play', play.can && 'ready')} data-pad-play
+          disabled=${!play.can} title=${play.why || 'Start NHL 24'} onClick=${() => call('setup_play')}>
+        ${part !== null && html`<span class="hm-fill" style=${{ width: `${part * 100}%` }}></span>`}
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg>
+        <span class="hm-play-label">${play.text || 'Play NHL 24'}</span>
+      </button>
+    </div>
   </header>`;
 }
 
-// whose work this is built on (Python: app/about.py, in `meta`) and the app's own update (app/update_ctl.py)
+// The page bar: the active page's own dropdowns (main with L2, second with R2) and one Tools menu (Options)
+// holding that page's more items, then Logs, About, Error log and Open backups folder.
+export function PageBar({ tab, onAbout }) {
+  const page = usePageMore(tab || '');
+  const bar = usePageBar(tab || '');
+  const drafts = useSlice('drafts');
+  const tools = [
+    ...page,
+    ...(page.length ? [{ sep: true }] : []),
+    ...(drafts && drafts.count ? [{ id: 'drafts', label: `Drafts (${drafts.count})`, run: () => call('drafts_open') }] : []),
+    { id: 'assistant', label: 'Assistant', run: () => call('assistant_open') },
+    { id: 'logs', label: 'Logs', run: () => call('logs_open') },
+    { id: 'about', label: 'About', run: onAbout },
+    { id: 'errlog', label: 'Error log', run: () => call('open_error_log') },
+    { id: 'backups', label: 'Open backups folder', run: () => call('open_path', 'backups') },
+  ];
+  return html`<div class="pagebar" id="pagebar" data-pad-group="bar">
+    ${bar && bar.lead}
+    ${bar && bar.main}
+    ${bar && bar.second}
+    <${Dropdown} key=${`tools-${tab || ''}`} which="tools" glyph="OPTIONS" label="Tools" items=${tools}/>
+  </div>`;
+}
+
+// The bottom tab shelf: the eight pages in order, active one a solid teal block, L1 / R1 at the ends.
+export function TabShelf({ tabs, tab, onTab }) {
+  return html`<nav class="tabshelf" aria-label="Pages" data-pad-group="shelf">
+    <${Glyph} k="L1" className="shelf-glyph shelf-l1"/>
+    <div class="shelflist" role="tablist">
+      ${tabs.map((t, k) => html`<button type="button" key=${t.id} role="tab" aria-selected=${t.id === tab}
+          class=${cls('shelf-tab', t.id === tab && 'on', `tab-${t.id}`)} title=${`${t.label} (Ctrl+${k + 1})`}
+          onClick=${() => onTab(t.id)}>${t.label}</button>`)}
+    </div>
+    <${Glyph} k="R1" className="shelf-glyph shelf-r1"/>
+  </nav>`;
+}
+
+// the app's own update, details ...
 export function AboutWindow({ meta, onClose }) {
   const u = useSlice('appupdate');
   return html`<${Modal} title="About" wide onClose=${onClose}
@@ -82,71 +146,37 @@ export function AboutWindow({ meta, onClose }) {
   <//>`;
 }
 
-// [L1] the tabs [R1]; the active one red-orange over a sliding bar
-export function TabBar({ tabs, tab, onTab }) {
-  const box = useRef(null);
-  const [thumb, setThumb] = useState(null);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const el = box.current && box.current.querySelector('button.on');
-      if (el) setThumb({ x: el.offsetLeft, w: el.offsetWidth });
-    };
-    measure();
-    const watch = new ResizeObserver(measure);     // fonts arriving, the window resized
-    watch.observe(box.current);
-    return () => watch.disconnect();
-  }, [tab]);
-  const index = tabs.findIndex((t) => t.id === tab);
-  const step = (d) => onTab(tabs[(index + d + tabs.length) % tabs.length].id);
-  return html`<nav class="tabs">
-    <${Keycap} k="L1" title="Ctrl+Page Up" onClick=${() => step(-1)}/>
-    <div class="tabset" ref=${box} role="tablist">
-      ${thumb && html`<span class="thumb" style=${{ width: thumb.w + 'px', transform: `translateX(${thumb.x}px)` }}></span>`}
-      ${tabs.map((t, k) => html`<button type="button" key=${t.id} role="tab" aria-selected=${t.id === tab}
-          class=${cls(t.id === tab && 'on', `tab-${t.id}`)} title=${`Ctrl+${k + 1}`} onClick=${() => onTab(t.id)}>${t.label}</button>`)}
-    </div>
-    <${Keycap} k="R1" title="Ctrl+Page Down" onClick=${() => step(1)}/>
-  </nav>`;
-}
-
-// the app's own update, in the bottom left of the window on every tab: Check for updates asks GitHub (published
-// releases only, app/update_ctl.py); when a newer one is out the same button offers to install it.
-function UpdateButton() {
-  const u = useSlice('appupdate');
-  if (!u) return null;
-  return html`<span class="help-update">
-    <span class="help-ver" title=${`You have version ${u.version}${u.checked ? `; last checked ${u.checked}` : ''}`}>v${u.version}</span>
-    ${u.can_cancel
-      ? html`<${Button} small onClick=${() => call('appupdate_cancel')}>Cancel<//>`
-      : u.can_install
-      ? html`<${Button} small kind="primary" disabled=${u.busy} onClick=${() => call('appupdate_install')}
-          title=${`Downloads the newer app from ${u.repo} and starts it again. Only the app exe is replaced.`}>Update to ${u.latest}<//>`
-      : html`<${Button} small disabled=${u.busy || !u.can_check} onClick=${() => call('appupdate_check')}
-          title=${`${u.text}${u.checked ? ` Checked ${u.checked}.` : ''} Repository: ${u.repo}`}>${u.busy ? 'Checking…' : 'Check for updates'}<//>`}
-  </span>`;
-}
-
-// progress, the status (its own slice, pushed first: it never waits for the others), the keys.
+// The footer: progress, the status (its own slice, pushed first: it never waits for the others), the keys.
 // status: {text, tone, busy, progress: 0..1 | < 0 (running, no end known) | null, amount: a short count beside the %, or
 // none}; tip: shown when the status is empty; enter: what Enter does on this tab, or null
-export function HelpBar({ status, tip, enter, detailsOpen, onDetails, onEnter }) {
+export function HelpBar({ status, tip, enter, detailsOpen, onDetails, onEnter, onStep }) {
+  const [info, setInfo] = useState(false);       // the focus is on a setting with a note: Options opens it
+  useEffect(() => {
+    const look = () => setInfo(!!infoRow(document));
+    document.addEventListener('focusin', look);
+    document.addEventListener('focusout', look);
+    return () => { document.removeEventListener('focusin', look); document.removeEventListener('focusout', look); };
+  }, []);
   const s = status || {};
   const p = s.progress;
   const has = p != null;
   const indeterminate = has && p < 0;
   const value = has && !indeterminate ? p : 0;
   const text = s.text || tip || '';
-  return html`<footer class="helpbar">
-    <${UpdateButton}/>
+  return html`<footer class="helpbar" data-pad-group="help">
     ${(s.busy || (has && value < 1)) && html`<${ProgressBar} value=${value} active=${!!s.busy && !indeterminate} indeterminate=${indeterminate}/>`}
     ${(s.busy || (has && value < 1)) && html`<span class="pct">${has && !indeterminate ? Math.round(value * 100) + '%' : ''}</span>`}
-    ${!s.busy && s.tone === 'good' && html`<span class="done-tick">✓</span>`}
+    ${!s.busy && s.tone === 'good' && html`<span class="done-dot" aria-hidden="true"></span>`}
     ${s.amount && html`<span class="amount">[${s.amount}]</span>`}
     <span class=${cls('status', s.text ? s.tone : 'tip')} title=${text}>${text}</span>
     <span class="keys">
-      ${enter && html`<span class="key" title="✕ or Enter" onClick=${onEnter}><${Keycap} k="✕"/><span class="or">/</span><${Keycap} k="Enter"/>${enter}</span>`}
-      ${detailsOpen && html`<span class="key" title="Esc" onClick=${onDetails}><${Keycap} k="○"/>Back</span>`}
-      <span class="key" title="D" onClick=${onDetails}><${Keycap} k="D"/>${detailsOpen ? 'Hide details' : 'Details'}</span>
+      <span class="key key-step" title="Ctrl+Page Up / Ctrl+Page Down"><${Glyph} k="L1" title="Previous page" onClick=${() => onStep && onStep(-1)}/><${Glyph} k="R1" title="Next page" onClick=${() => onStep && onStep(1)}/>Tabs</span>
+      <span class="key key-static" title="Select"><${Glyph} k="CROSS" round/>Select</span>
+      <span class="key key-static" title="Back"><${Glyph} k="CIRCLE" round/>Back</span>
+      ${info && html`<span class="key key-static" title="Info"><${Glyph} k="OPTIONS"/>Info</span>`}
+      ${enter && html`<span class="key" title="Enter" onClick=${onEnter}><${Glyph} k="Enter"/>${enter}</span>`}
+      ${detailsOpen && html`<span class="key" title="Esc" onClick=${onDetails}><${Glyph} k="CIRCLE" round/>Back</span>`}
+      <span class="key" title="D" onClick=${onDetails}><${Glyph} k="D"/>${detailsOpen ? 'Hide details' : 'Details'}</span>
     </span>
   </footer>`;
 }
@@ -160,7 +190,7 @@ export function Details({ open, onClose }) {
     const el = box.current;
     if (el && open && follow.current) el.scrollTop = el.scrollHeight;
   }, [lines, open]);
-  return html`<div class=${cls('details', open && 'open')} aria-hidden=${!open}>
+  return html`<div class=${cls('details', open && 'open')} aria-hidden=${!open} data-pad-group="details">
     <div class="d-head">Details<span class="sp"></span>
       <${Button} small onClick=${() => call('open_error_log')}>Error log<//>
       <${Button} small onClick=${onClose}>Close<//></div>
@@ -178,8 +208,11 @@ export function Question({ dialog, onAnswer }) {
   const cancel = plain.find((b) => b.answer === 'back' || b.answer === 'cancel') || plain[0]
     || (dialog.buttons.length === 1 ? dialog.buttons[0] : null);
   const kinds = { primary: 'pick', danger: 'danger', plain: 'ghost' };
+  const order = { plain: 0, primary: 1, danger: 1 };
+  const shown = dialog.buttons.map((b, k) => ({ b, k }))
+    .sort((a, c) => (order[a.b.style] ?? 0) - (order[c.b.style] ?? 0) || a.k - c.k).map((x) => x.b);
   return html`<${Modal} title=${dialog.title} tone=${dialog.tone} onClose=${cancel ? () => onAnswer(dialog.id, cancel.answer) : null}
-    buttons=${dialog.buttons.map((b, k) => html`<${Button} key=${k} kind=${kinds[b.style] || 'ghost'} big
+    buttons=${shown.map((b, k) => html`<${Button} key=${k} kind=${kinds[b.style] || 'ghost'} big
       onClick=${() => onAnswer(dialog.id, b.answer)}>${b.label}<//>`)}>
     ${dialog.lines.map((line, k) => html`<p key=${k}>${line}</p>`)}
   <//>`;
@@ -191,11 +224,15 @@ export function Toasts() {
   const [list, setList] = useState([]);
   useEffect(() => {
     let next = 0;
-    onEvent('toast', (t) => {
+    const add = (t) => {
       const id = next++;
       setList((l) => [...l.slice(-3), { ...t, id }]);
       setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), TOAST_MS);
-    });
+    };
+    onEvent('toast', add);
+    const local = (e) => { if (e.detail && e.detail.text) add(e.detail); };
+    window.addEventListener('ot-toast', local);
+    return () => window.removeEventListener('ot-toast', local);
   }, []);
   return html`<div class="toasts" role="status">${list.map((t) => html`<div key=${t.id} class=${cls('toast', t.tone)}>${t.text}</div>`)}</div>`;
 }

@@ -1,4 +1,4 @@
-"""Franchise copies (app/franchise_backup.py, nhl24_core.slots.swap_folder): copied before Play, listed in Setup, put back."""
+"""Franchise copies (app/franchise_backup.py, nhl24_core.slots.swap_folder): copied before Play, listed in Settings, put back."""
 import json
 import os
 import pathlib
@@ -8,6 +8,7 @@ import types
 import pytest
 
 from jobwait import settle
+import nhl24_core as core
 from nhl24_core import slots
 from overtime_roster.app import builds as B, franchise_backup as fb, launch, procs
 from overtime_roster.window import main as app_main
@@ -18,6 +19,7 @@ from setup_kit import install
 @pytest.fixture(autouse=True)
 def franchise_tests_do_not_ask_windows_about_nhl24(monkeypatch):
     monkeypatch.setattr(slots, 'game_running', lambda: False)
+    monkeypatch.setattr(core, 'game_running', lambda: False)
 
 
 def make_build(tmp_path, ident='hilals'):

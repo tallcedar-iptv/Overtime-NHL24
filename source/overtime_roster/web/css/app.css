@@ -1,10 +1,10 @@
-/* The window: Legacy's frame and parts in NHL 19's look. Only transform and opacity animate; only the dialogs' dim
-   uses backdrop-filter, so moving and resizing the window stays cheap. Tab styles live in css/tabs/<tab>.css,
-   each under its pane's class .tab-<id> and with its own prefix (docs/CONTRACT.md). */
+/* The 0.2.0 second look: one calm full-window gradient in the theme colour, white text, filled blocks with purple
+   heads, white fields, and a solid teal highlight for what is focused or picked. Tab styles live in
+   css/tabs/<tab>.css, each under its pane's class .tab-<id> (docs/DESIGN-SYSTEM.md, docs/CONTRACT.md). */
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--page); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--g3); }
 body {
-  font-family: var(--font); font-size: 14px; line-height: 1.35; color: var(--text-soft);
+  font-family: var(--font); font-size: var(--fs); line-height: 1.25; font-weight: 600; color: #FFFFFF;
   -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
 }
 input, textarea, select, .selectable { user-select: text; }
@@ -15,7 +15,8 @@ a:hover { color: var(--accent-hi); text-decoration: underline; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--steel); border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--text-3); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:focus-visible { outline: none; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { background: var(--teal); color: var(--ink); }
 
 /* NHL 19's heads: caps, bold, condensed, slanted. Write the text normally; this makes it caps. */
 .caps, .subhead, .card-head .title, .tabset button, .btn, .seg button, .th, .m-head, .d-head, .helpbar .key, .featured-tag,
@@ -98,35 +99,6 @@ a:hover { color: var(--accent-hi); text-decoration: underline; }
 .compact .headtools { top: 6px; height: 32px; }
 .compact .htool { font-size: 13px; padding: 0 12px; }
 
-/* --- tabs: [L1] Setup · Patch | Roster · Lines · Strategy | Mods | Suite [R1] --- */
-.tabs { position: relative; z-index: 1; display: flex; justify-content: center; align-items: center; gap: 14px;
-  margin: 10px 0 12px; flex: none; }
-.tabset { position: relative; display: flex; align-items: stretch; padding: 0 2px 5px; }
-.tabset button { position: relative; z-index: 1; border: 0; background: transparent; padding: 4px 13px 3px; font-size: 15.5px;
-  letter-spacing: .1em; color: var(--text-3); cursor: pointer; white-space: nowrap; transition: color .18s var(--ease); }
-.tabset button:hover { color: var(--text-soft); }
-.tabset button.on { color: var(--accent); }
-/* the line before ROSTER (Setup+Patch | Roster+Lines+Strategy), before MODS (| Mods) and before SUITE (| Suite) */
-.tabset button.tab-roster, .tabset button.tab-mods { margin-left: 15px; }
-.tabset button.tab-roster::before, .tabset button.tab-mods::before { content: ''; position: absolute; left: -8px;
-  top: 6px; bottom: 6px; width: 1px; background: var(--text-off); transform: skewX(var(--slant)); }
-.tabset button.tab-suite { margin-left: 15px; }
-.tabset button.tab-suite::before { content: ''; position: absolute; left: -8px;
-  top: 6px; bottom: 6px; width: 1px; background: var(--text-off); transform: skewX(var(--slant)); }
-.tabset .thumb { position: absolute; z-index: 0; bottom: 0; left: 0; height: var(--focus-bar); background: var(--accent);
-  box-shadow: 0 0 12px var(--glow); transition: transform .26s var(--ease), width .26s var(--ease); }
-@media (max-width: 1100px) {
-  .tabset button { padding: 4px 8px 3px; font-size: 14px; letter-spacing: .06em; }
-  .tabset button.tab-roster, .tabset button.tab-mods { margin-left: 11px; }
-  .tabset button.tab-roster::before, .tabset button.tab-mods::before { left: -6px; }
-  .tabset button.tab-suite { margin-left: 11px; }
-  .tabset button.tab-suite::before { left: -6px; }
-}
-@media (max-width: 1000px) {
-  .tabs .keycap { display: none; }
-  .card-head .featured-tag { display: none; }   /* narrow: the title needs the room; the red bottom bar stays */
-}
-
 /* PS4 button glyphs as NHL 19 draws them: L1 / R1 as outlined pills, ✕ ○ D as outlined circles, white glyphs */
 .keycap { display: inline-grid; place-items: center; flex: none; min-width: 32px; height: 20px; padding: 0 7px; border-radius: 10px;
   background: transparent; color: var(--text); font: 700 11.5px/1 var(--font); letter-spacing: 0; font-style: normal;
@@ -190,8 +162,8 @@ a:hover { color: var(--accent-hi); text-decoration: underline; }
 .btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 16px;
   border: 0; background: var(--tile); color: var(--text); font-size: 14.5px; letter-spacing: .05em; cursor: pointer; white-space: nowrap;
   box-shadow: inset 0 0 0 1px var(--line); transition: background-color .15s, box-shadow .15s, color .15s, transform .08s; }
-.btn:hover:not(:disabled), .btn:focus-visible { background: var(--tile-hi); outline: none;
-  box-shadow: inset 0 0 0 1px var(--line-hi), inset 0 calc(-1 * var(--focus-bar)) 0 var(--accent); }
+.btn:hover:not(:disabled), .btn:focus-visible { background: var(--tile-hi);
+  box-shadow: inset 0 0 0 1px var(--line-hi); }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled { color: var(--text-off); background: rgba(38, 42, 49, .6); cursor: default; }
 .btn.small { height: 26px; padding: 0 10px; font-size: 13px; }
@@ -351,6 +323,9 @@ select.field option { background: var(--panel); color: var(--text-soft); }
   border: 0; box-shadow: inset 0 0 0 1.5px var(--text-3); background: transparent; color: var(--text-2);
   font: 700 12px/1 var(--font); cursor: help; transition: background-color .15s, color .15s, box-shadow .15s; }
 .info-dot:hover, .info-dot.open, .info-dot:focus-visible { background: var(--text-soft); color: var(--black); box-shadow: none; outline: none; }
+.info-dot.warn { position: relative; }
+.info-mark { position: absolute; top: -6px; right: -7px; width: 13px; height: 13px; border-radius: 50%; background: var(--caution);
+  color: var(--black); font: 800 10px/13px var(--font); text-align: center; }
 .info-pop { position: fixed; z-index: 60; overflow-y: auto; padding: 12px 16px; background: var(--panel-deep);
   border-top: var(--focus-bar) solid var(--accent); box-shadow: 0 16px 44px rgba(0, 0, 0, .7); color: var(--text-soft);
   font-family: var(--font); animation: pop-in .14s var(--ease); }
@@ -374,6 +349,10 @@ select.field option { background: var(--panel); color: var(--text-soft); }
 .rteam.sel { background: var(--tile-hi); box-shadow: inset 0 calc(-1 * var(--focus-bar)) 0 var(--accent); }
 .rteam.extra { opacity: .78; }
 .rname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+@media (max-width: 1000px) {
+  .pane.teamstage { grid-template-columns: 208px minmax(0, 1fr); }
+  .rname { font-size: 12px; }
+}
 .rteam.sel .rname, .rteam:hover .rname { color: var(--text); }
 .rfarm { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--text-3); }
 .rnum { flex: none; font-size: 12px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
@@ -456,7 +435,7 @@ select.field option { background: var(--panel); color: var(--text-soft); }
 
 /* --- dialogs: the window dims and blurs behind them ------------------------------------------------------------------ */
 .modal-back { position: absolute; inset: 0 0 var(--help-h) 0; z-index: 10; display: flex; align-items: center; justify-content: center;
-  background: rgba(8, 10, 12, .62); backdrop-filter: blur(5px); animation: fade-in .18s ease-out both; }
+  background: rgba(6, 7, 13, .7); animation: fade-in .18s ease-out both; }
 .modal-back.full { position: fixed; inset: 0 0 var(--help-h) 0; z-index: 50; }
 .modal { width: min(560px, calc(100% - 48px)); max-height: calc(100% - 48px); display: flex; flex-direction: column;
   background: var(--panel); box-shadow: 0 30px 80px rgba(0,0,0,.75), inset 0 var(--focus-bar) 0 var(--accent);
@@ -491,8 +470,6 @@ select.field option { background: var(--panel); color: var(--text-soft); }
 
 /* --- small screens (768-line laptops, 940x640): .compact under 720 lines ---------------------------------------------- */
 @media (max-height: 720px) {
-  .tabs { margin: 5px 0 8px; }
-  .tabset button { font-size: 14px; padding-top: 2px; }
   .card-head { min-height: 30px; padding-top: 3px; padding-bottom: 3px; }
   .card-head .title { font-size: 14px; }
   .card-body { padding: 8px 10px; }
@@ -500,7 +477,6 @@ select.field option { background: var(--panel); color: var(--text-soft); }
   .btn { height: 30px; }
   .btn.big { height: 36px; font-size: 15.5px; }
   .item { padding: 6px 9px; }
-  .helpbar { margin-top: 8px; }
   .rteam { height: 26px; }
   .rname { font-size: 12.5px; }
   .code { height: 19px; min-width: 36px; font-size: 11px; }
@@ -528,6 +504,66 @@ select.field option { background: var(--panel); color: var(--text-soft); }
 .toast.good { --t: var(--good); }
 .toast.caution { --t: var(--caution); }
 .toast.bad { --t: var(--bad); }
+
+/* --- the Drafts window (drafts.js) --- */
+.dr-ask { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.dr-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.dr-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dr-left .dr-pair { margin-left: 0; }
+.dr-kit { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dr-kit .cm-view3d { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dr-kit .cm-stage { position: relative; height: min(52vh, 520px); overflow: hidden; background: var(--deep); }
+.dr-kit .cm-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.dr-kit .cm-stage canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dr-kit .cm-stage canvas.off { visibility: hidden; }
+.dr-kit .cm-stagenote { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 8px; }
+.dr-kit .cm-stagenote p { margin: 0; }
+.dr-kit .cm-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dr-kit .cm-view3d .switch-row { padding: 0; min-height: 0; gap: 8px; font-size: 14px; }
+.dr-warn { padding: 6px 10px; border-left: 4px solid var(--caution); background: rgba(248, 197, 58, .09); }
+.dr-list { display: flex; flex-direction: column; gap: 3px; }
+.dr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 12px; align-items: center; padding: 6px 8px;
+  background: var(--tile); }
+.dr-row.off { opacity: .8; }
+.dr-name { font-size: 15px; overflow-wrap: anywhere; }
+.dr-now { font-variant-numeric: tabular-nums; }
+.dr-pics { padding: 8px 0 12px; border-bottom: 1px solid var(--line, #FFFFFF1C); }
+.dr-pics i { font-style: normal; font-size: 14px; color: var(--text-2); }
+.dr-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 0 26px; max-width: 520px; }
+.dr-pair figure { margin: 0; }
+.dr-pair img { display: block; width: 100%; height: 180px; object-fit: contain; background: repeating-conic-gradient(#3a3f55 0 25%, #2a2e40 0 50%) 0 0 / 16px 16px; }
+.dr-pair figcaption { font-size: 14px; color: var(--text-2); }
+.dr-why { grid-column: 1 / -1; padding-left: 26px; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+.dr-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 10px; text-align: left; color: inherit;
+  background: var(--tile); border: 0; font: inherit; cursor: pointer; }
+.dr-pick b { font-size: 16px; overflow-wrap: anywhere; }
+.dr-pick i { grid-column: 1 / -1; font-style: normal; font-size: 14px; color: var(--text-2); }
+.nj-form { display: grid; grid-template-columns: 1.4fr 1.2fr 1fr; gap: 8px 12px; align-items: end; margin: 8px 0 12px; }
+.nj-form .check { grid-column: 1 / -1; }
+.nj-free { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 6px; }
+.nj-one { display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 0; background: var(--raised-lo); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nj-one.on { background: var(--raised); box-shadow: inset 4px 0 var(--white); }
+.nj-one img { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.nj-one b { font-size: 14px; overflow-wrap: anywhere; }
+.nj-one span { font-size: 14px; color: var(--text-2); }
+.nj-notes { margin: 8px 0; padding-left: 20px; font-size: 15px; }
+.nj-gear { margin-top: 14px; }
+.nj-colours { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 14px; align-items: end; margin-top: 8px; }
+.nj-colours > .field-label { grid-column: 1 / -1; }
+.nj-colour { display: grid; grid-template-columns: 44px 1fr; gap: 2px 6px; align-items: center; }
+.nj-colour > span { grid-column: 1 / -1; font-size: 14px; color: var(--text-2); }
+.nj-colour input[type=color] { width: 44px; height: 34px; padding: 2px; border: 0; background: var(--raised-lo); cursor: pointer; }
+.nj-colour .field { width: 100%; min-width: 0; }
+
+/* --- the Assistant window (assistant.js) --- */
+.as-line { display: block; padding: 8px 10px; background: var(--tile); font-size: 13.5px; overflow-wrap: anywhere; user-select: all; }
+.as-more summary { cursor: pointer; padding: 6px 0; }
+.as-more .tf, .as-more input { width: 100%; margin: 4px 0; }
+.as-logo { display: block; width: min(420px, 80%); margin: 10px 0; }
+.as-steps { margin: 8px 0; padding-left: 1.4em; font-size: 15px; }
+.as-steps li { padding: .27em 0; border-bottom: 1px solid var(--line-2); }
+.as-steps .cm-buttons { margin-top: 4px; }
+.as-quiet { color: var(--text-2); }
 
 /* --- the Logs window (logs.js) --- */
 .logs-win .m-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
@@ -561,3 +597,4 @@ select.field option { background: var(--panel); color: var(--text-soft); }
 .pb-note { font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
 .pb-problem { font-size: 12.5px; line-height: 1.4; color: var(--bad); overflow-wrap: anywhere; }
 .pb-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.nj-ways { display: flex; flex-wrap: wrap; gap: 8px; }

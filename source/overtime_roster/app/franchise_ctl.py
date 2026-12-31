@@ -452,15 +452,20 @@ class FranchiseCtl(Part):
             wanted = int(number)
         except (TypeError, ValueError):
             return
+        changed, move = False, False
         with c.lock:
             if self.fr is None or not any(x.number == wanted for x in self.fr.clubs):
                 return
-            if self.club == wanted and not self.query:
-                return
-            self.club = wanted
-            self.query = ''
-            self._cache = (None, [])
-        c.changed('franchise')
+            if self.club != wanted or self.query:
+                self.club = wanted
+                self.query = ''
+                self._cache = (None, [])
+                changed = True
+            move = c.team != wanted
+        if move:
+            c.rail.pick_team(wanted)
+        if changed:
+            c.changed('franchise')
 
     def search(self, text='', scope=None):
         c = self.ctl

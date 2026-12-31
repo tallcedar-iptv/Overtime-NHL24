@@ -1,4 +1,4 @@
-// Game settings, Controllers and Keyboard (Setup > Boost performance): the settings and input bindings of the build in use.
+// Game settings, Controllers and Keyboard (opened from Settings): the settings and input bindings of the build in use.
 // The Python side (emusettings.py, emuinput.py) reads and checks everything; these windows only show it and send what
 // changed, with the `rev` of the file they read: one changed outside the app meanwhile is loaded again, not written over.
 import { html, cls, useState, useEffect, useRef } from '../lib.js';
@@ -133,7 +133,7 @@ export function GameSettings({ onClose }) {
       </div>
       ${data.blocked && html`<div class="emu-banner">${data.blocked}</div>`}
       ${locked && html`<div class="emu-banner soft">${tabFields[0].lock}</div>`}
-      <div class="emu-groups">
+      <div class="emu-groups" data-pad-list="emu-groups">
         ${groups.map((g) => html`<section class="emu-group">
           <h4>${g.name}</h4>
           ${g.fields.map((f) => html`<div class=${cls('emu-row', f.kind === 'check' && 'check', tip === f.id && 'tip')}
@@ -173,7 +173,7 @@ function Lightbar({ c, data, set }) {
       onInput=${(e) => set((n) => { n.rgb = rgbOf(e.target.value); })}/></label>`}
     ${how === 'battery' && html`<div class="emu-levels">${padLevels(data.low).map(([k, label]) => html`<label key=${k}>${label}
         <input type="color" class="emu-color" value=${c.levels[k]} onInput=${(e) => set((n) => { n.levels[k] = e.target.value; })}/></label>`)}</div>
-      <p class="emu-small">While NHL 24 runs, the light on the controller has the colour of its battery's state. The battery line on Setup uses the same three colours: a change here changes both.</p>`}
+      <p class="emu-small">While NHL 24 runs, the light on the controller has the colour of its battery's state. The battery line in Settings uses the same three colours: a change here changes both.</p>`}
     ${data.light === 'later' && html`<p class="emu-small">From version 1.1.3 of this build on, the light can also follow the controller's battery.</p>`}
   </section>`;
 }
@@ -217,7 +217,7 @@ export function Controllers({ onClose }) {
       ${blocked && html`<div class="emu-banner">${data.blocked}</div>`}
       <p class="emu-file">For ${data.build} and any controller it sees (DualShock 4, DualSense, Xbox). Each PS4 button takes
         the button you pick on your controller. File: <code>${data.path}</code></p>
-      <div class="emu-cols">
+      <div class="emu-cols" data-pad-group="emu-columns">
         <section class="emu-group"><h4>Buttons</h4>
           <div class="emu-map">
             ${data.outputs.map(([o, label]) => html`<label class="emu-label">${label}</label>
@@ -428,7 +428,7 @@ export function Keyboard({ onClose }) {
       ${blocked && html`<div class="emu-banner">${data.blocked}</div>`}
       <p class="emu-file">Keys of ${data.build}. Click a slot, then press a key, a combination (up to 3 keys) or a mouse button.
         Right-click a slot to clear it. ${triggers(m)} File: <code>${data.path}</code></p>
-      <div class="emu-cols">
+      <div class="emu-cols" data-pad-group="emu-columns">
         <section class="emu-group"><h4>Buttons and sticks</h4>
           <div class="emu-keys">
             ${data.outputs.map(([o, label]) => {

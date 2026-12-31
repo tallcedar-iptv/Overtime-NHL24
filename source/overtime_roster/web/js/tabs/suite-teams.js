@@ -23,7 +23,7 @@ export default function SuiteTeams({ go, active }) {
   const [view, setView] = useState(shown);
   if (!u) return null;
   const pick = (v) => { shown = v; setView(v); };
-  return html`<div class="cm-teamsview">
+  return html`<div class="cm-teamsview" data-pad-group="teams-view">
     <div class="cm-inline"><${Segmented} options=${VIEWS} value=${view} onChange=${pick}/>
       ${view !== 'db' && u.dirty && html`<${Tag} tone="caution">The database has edits that are not saved yet<//>`}</div>
     ${view === 'db' ? html`<${Database} go=${go} active=${active}/>` : html`<${TeamPage} go=${go} active=${active}/>`}
@@ -69,8 +69,8 @@ function Database({ go, active }) {
   };
   const closeCsv = () => { csvRef.current = ''; setCsvPath(''); setCsvMode(''); };
   const dirtyText = (u.dirty_tables || []).length ? `Editing ${u.dirty_tables.join(', ')} — not saved yet.` : 'No changes yet.';
-  return html`<div class="columns cm">
-    <div class="col">
+  return html`<div class="columns cm" data-pad-group="teams">
+    <div class="col" data-pad-group="teams-db">
       <${Card} n="1" title="Database">
         <div class="card-body cm-body">
           <${PathText} path=${source.path} unset="No database open."/>

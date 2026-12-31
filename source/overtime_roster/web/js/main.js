@@ -1,21 +1,31 @@
-// The window: header, [L1] the tabs [R1], the stage, the Help bar (Setup, Patch | Roster, Lines, Strategy | Mods | Suite). Each tab is its own module (js/tabs/<id>.js, loaded
-// at start, drawn the first time it shows), so one tab's error never stops the others. docs/CONTRACT.md "A tab's page".
+// The window: the slim top status strip, the stage, the bottom tab shelf and help line. Each tab is its own module
+// (js/tabs/<id>.js, loaded at start, drawn the first time it shows), so one tab's error never stops the others.
+// docs/CONTRACT.md "A tab's page".
 import { html, useState, useEffect, useRef, cls } from './lib.js';
 import { useSlice, useMeta, onEvent } from './store.js';
 import { connect, call } from './bridge.js';
-import { Backdrop, Header, TabBar, HelpBar, Details, Question, Toasts, AboutWindow } from './shell.js';
+import { Backdrop, TopStrip, PageBar, TabShelf, HelpBar, Details, Question, Toasts, AboutWindow,
+  readAppColour, setAppColour } from './shell.js';
 import { Rail } from './rail.js';
 import { SaveBar, EditsWindow, saveRoster, cardDraft } from './savebar.js';
 import { LogsWindow } from './logs.js';
+import { DraftsWindow } from './drafts.js';
+import { NewJerseyWindow } from './newjersey.js';
+import { AssistantWindow } from './assistant.js';
+import { installPad, toggleInfo } from './pad.js';
 
 // Python moves to a tab itself (ctl.goto): the event 'goto' (tab id)
 const goto = { pick: null };
 onEvent('goto', (id) => goto.pick && goto.pick(id));
 
 const R = window.React;
+const params = new URLSearchParams(location.search);
+// the app colour from storage (bad or missing is Purple) goes on body[data-c] before the first draw
+setAppColour(readAppColour(), false);
 
 export const TABS = [
-  { id: 'setup', label: 'Setup' },
+  { id: 'home', label: 'Home' },
+  { id: 'setup', label: 'Settings' },
   { id: 'patch', label: 'Patch' },
   { id: 'roster', label: 'Roster', team: true },
   { id: 'lines', label: 'Lines', team: true },
@@ -26,7 +36,6 @@ export const TABS = [
 const IDS = TABS.map((t) => t.id);
 const TEAM = new Set(TABS.filter((t) => t.team).map((t) => t.id));
 const SHORT = 720;                 // window lines under which the compact layout is used
-const params = new URLSearchParams(location.search);
 
 // every tab module, imported once: {id: {mod} | {error}}
 const loading = Promise.all(IDS.map((id) => import(`./tabs/${id}.js`)
@@ -63,6 +72,11 @@ function useShort() {
 }
 
 const typingIn = (el) => el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+// controls on the page in front of the user: not disabled and not inside a hidden pane (an old tab stays mounted)
+const onPage = (el) => !!el && !el.disabled && el.getAttribute('aria-disabled') !== 'true'
+  && !(el.closest && el.closest('[hidden], [aria-hidden="true"]'))
+  && (typeof el.getClientRects !== 'function' || el.getClientRects().length > 0);
+const findOnPage = (sel) => Array.from(document.querySelectorAll(sel)).find(onPage);
 
 function App() {
   const meta = useMeta();
@@ -82,26 +96,41 @@ function App() {
   const [details, setDetails] = useState(params.get('details') === '1');
   const [about, setAbout] = useState(false);
   const state = useRef({});
+  const padRef = useRef(null);
+  const history = useRef([]);
 
   useEffect(() => { loading.then(setMods); }, []);
   useEffect(() => { if (!tab && app && app.start) pickTab(app.start); }, [app && app.start]);
   useEffect(() => { if (tab) call('tab', tab); }, [tab]);
 
   goto.pick = pickTab;
-  function pickTab(id) {
+  function pickTab(id, keep = true) {
     if (!IDS.includes(id) || id === state.current.tab) return;
+    if (keep && state.current.tab) history.current.push(state.current.tab);
     const from = IDS.indexOf(state.current.tab), to = IDS.indexOf(id);
     setDir(from < 0 ? '' : to > from ? 'from-right' : 'from-left');
     setTab(id);
     setSeen((s) => (s.has(id) ? s : new Set([...s, id])));
   }
+  const stepTab = (d) => {
+    const now = state.current.tab || tab;
+    pickTab(IDS[(IDS.indexOf(now) + d + IDS.length) % IDS.length]);
+  };
+  const back = () => {
+    if (state.current.details) { setDetails(false); return; }
+    const prev = history.current.pop();
+    pickTab(prev && prev !== state.current.tab ? prev : 'home', false);
+  };
 
   const mod = tab && mods[tab] && mods[tab].mod;
-  // what Enter does on this tab, with its word on the Help bar: {label, run} from the module's `enter(slice)`, or null
+  // what Enter does on this tab, with its word on the footer: {label, run} from the module's `enter(slice)`, or null
   const act = mod && mod.enter && own && !(status && status.busy) ? mod.enter(own) : null;
+  // the right stick changes the page's subpage: Roster/Franchise, Suite's ten pages
+  const subStep = mod && mod.subStep ? (d) => mod.subStep(d) : null;
   // Ctrl+S does what the Save button does: only while it is on (or the Roster card has typed values to apply)
   const canSave = !!(save && save.button && save.button.enabled && !save.busy);
-  state.current = { tab, act, details, canSave };
+  state.current = { tab, act, details, canSave, stepTab, back, subStep,
+    running: !!(app && app.play && app.play.running) };
 
   useEffect(() => {
     const key = (e) => {
@@ -128,6 +157,25 @@ function App() {
       const k = e.key.toLowerCase();
       if (k === 'd') { setDetails((v) => !v); return; }
       if (k === 'q' || k === 'e') { step(k === 'q' ? -1 : 1); return; }
+      // the mockup's keyboard mirror: Z L2, C R2, O Options, S Square, T Triangle, , / . subpages
+      const openDrop = (which) => { const b = findOnPage(`[data-drop="${which}"] .dd-btn`); if (b) b.click(); };
+      if (k === 'z') { openDrop('main'); return; }
+      if (k === 'c') { openDrop('second'); return; }
+      if (k === 'o') { if (!toggleInfo(window)) openDrop('tools'); return; }
+      if (k === 's') {
+        const sq = findOnPage('[data-pad-square]');
+        if (sq) sq.click();
+        return;
+      }
+      if (k === 't') {
+        const find = findOnPage('[data-pad-search]');
+        if (find) find.focus();
+        return;
+      }
+      if (e.key === ',' || e.key === '.') {
+        if (state.current.subStep) state.current.subStep(e.key === ',' ? -1 : 1);
+        return;
+      }
       if (e.key === 'Enter' && enter && !(e.target.closest && e.target.closest('button, a, [role=option], [tabindex]'))) {
         e.preventDefault(); enter.run();
       }
@@ -138,19 +186,43 @@ function App() {
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('contextmenu', menu); };
   }, [mods]);
 
+  const ready = !!(app && app.play);
+  useEffect(() => {
+    if (!ready) return undefined;
+    const pad = installPad({
+      getRunning: () => !!state.current.running,
+      getTab: () => state.current.tab || '',
+      onTab: (d) => state.current.stepTab && state.current.stepTab(d),
+      onBack: () => state.current.back && state.current.back(),
+      onSub: (d) => state.current.subStep && state.current.subStep(d),
+      onKind: (kind) => { document.documentElement.dataset.padKind = kind === 'xbox' ? 'xbox' : 'ps'; },
+    });
+    padRef.current = pad;
+    pad.start();
+    return () => { pad.destroy(); padRef.current = null; };
+  }, [ready]);
+  useEffect(() => { if (padRef.current) padRef.current.setRunning(!!(app && app.play && app.play.running)); },
+    [app && app.play && app.play.running]);
+  useEffect(() => {
+    if (!tab || !padRef.current) return;
+    if (document.documentElement.classList.contains('input-pad') || document.documentElement.classList.contains('input-key')) padRef.current.focusPage();
+  }, [tab]);
+
   const tip = (own && own.tip) || (mod && mod.tip);   // a tab's slice may say a tip for its state
   const teamTab = TEAM.has(tab);
 
   return html`<div id="app" class=${cls('app', short && 'compact', params.has('still') && 'still')}>
     <${Backdrop} running=${!!(app && app.play && app.play.running)}/>
-    <${Header} meta=${meta} play=${app && app.play} onAbout=${() => setAbout(true)}/>
-    <${TabBar} tabs=${TABS} tab=${tab} onTab=${pickTab}/>
-    <main class="stage">
+    <${TopStrip} meta=${meta} go=${pickTab} tab=${tab}/>
+    <${PageBar} tab=${tab} onAbout=${() => setAbout(true)}/>
+    <main class="stage" data-pad-group="stage">
       ${TABS.filter((t) => !t.team && seen.has(t.id)).map((t) => html`<section key=${t.id}
           class=${cls('pane', `tab-${t.id}`, 'enter')} hidden=${tab !== t.id}>
         <${TabPane} id=${t.id} entry=${mods[t.id]} active=${tab === t.id} go=${pickTab}/>
       </section>`)}
-      <section class=${cls('pane', 'teamstage', tab === 'roster' && franchise && franchise.view === 'franchise' && 'fr-mode')} hidden=${!teamTab}>
+      <section class=${cls('pane', 'teamstage', tab === 'roster' && franchise && franchise.view === 'franchise' && 'fr-mode',
+          (tab === 'lines' || tab === 'strategy'
+            || (tab === 'roster' && !(franchise && franchise.view === 'franchise'))) && 'rail-off')} hidden=${!teamTab}>
         <${Rail} s=${rail}/>
         <div class="tpanes">
           ${TABS.filter((t) => t.team && seen.has(t.id)).map((t) => html`<div key=${t.id}
@@ -161,13 +233,19 @@ function App() {
         <${SaveBar} s=${save}/>
       </section>
     </main>
+    <div class="bottomshelf">
+      <${TabShelf} tabs=${TABS} tab=${tab} onTab=${pickTab}/>
+      <${HelpBar} status=${status} tip=${tip} enter=${act && act.label} detailsOpen=${details}
+        onDetails=${() => setDetails((v) => !v)} onEnter=${() => act && act.run()} onStep=${stepTab}/>
+    </div>
     <${Details} open=${details} onClose=${() => setDetails(false)}/>
-    <${HelpBar} status=${status} tip=${tip} enter=${act && act.label} detailsOpen=${details}
-      onDetails=${() => setDetails((v) => !v)} onEnter=${() => act && act.run()}/>
     ${IDS.map((id) => mods[id] && mods[id].mod && mods[id].mod.Modals
       && html`<${Boundary} key=${id} name=${id}><${mods[id].mod.Modals}/><//>`)}
     <${EditsWindow}/>
     <${LogsWindow}/>
+    <${Boundary} name="Drafts"><${DraftsWindow}/><//>
+    <${Boundary} name="New jersey"><${NewJerseyWindow}/><//>
+    <${Boundary} name="Assistant"><${AssistantWindow}/><//>
     ${about && html`<${AboutWindow} meta=${meta} onClose=${() => setAbout(false)}/>`}
     <${Question} dialog=${question} onAnswer=${(id, answer) => call('answer', id, answer)}/>
     <${Toasts}/>

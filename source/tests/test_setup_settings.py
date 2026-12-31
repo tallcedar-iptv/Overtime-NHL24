@@ -56,6 +56,8 @@ def other_values(f, now):
         return [not now]
     if f['kind'] == 'select':
         return [o['value'] for o in f['options'] if o['value'] != now]
+    if f['kind'] == 'size':
+        return [v for v in ('1600x900', '3840x2160') if v != now]
     if f['kind'] in ('number', 'slider'):
         return [v for v in (f['min'], f['max'], (f['min'] + f['max']) // 2) if v != now]
     return [2] if f['kind'] == 'gpu' else ['Loudspeaker é (USB)']
@@ -66,7 +68,7 @@ def test_every_control_round_trips_and_every_other_key_stays(tmp_path, ident):
     b = build(tmp_path, ident)
     start = open(b.config, 'rb').read()
     tried = 0
-    card = {'size': ['2560x1440', '640x360'], 'vsync': [True]}
+    card = {'size': ['2560x1440', '640x360'], 'vsync': [True], 'GPU.window_width': [640, 7680], 'GPU.window_height': [360, 4320]}
     todo = [(E.field(b, i), v) for i, vs in card.items() for v in vs]
     todo += [(f, v) for f in E.fields(b) for v in other_values(f, f['read'](json.loads(start)))]
     for f, value in todo:
@@ -218,6 +220,30 @@ def test_a_build_that_never_ran_gets_the_games_own_resolution(tmp_path):
     assert (gpu['internal_screen_width'], gpu['internal_screen_height'], gpu['dlss_enabled']) == (1920, 1080, True)
 
 
+def test_window_size_and_frame_limit_are_lists_in_the_game_settings_window(tmp_path):
+    b = build(tmp_path, 'hilals')
+    E.save(b, {'size': '1920x1080', 'GPU.vblank_frequency': 60}, rev(b))
+    seen = {f['id']: f for f in E.view(b, {'w': 3840, 'h': 2400})['fields']}
+    assert not {'GPU.window_width', 'GPU.window_height'} & set(seen)
+    size, fps = seen['size'], seen['GPU.vblank_frequency']
+    assert size['kind'] == fps['kind'] == 'select' and size['value'] == '1920x1080' and fps['value'] == 60
+    assert {'1280x720', '1920x1080', '3840x2400'} <= {o['value'] for o in size['options']}
+    assert any(o['label'] == '1920 x 1080 (1080p)' for o in size['options'])
+    assert [o['value'] for o in fps['options']] == list(E.FRAME_RATES)
+    assert all(f['default'] in [o['value'] for o in f['options']] for f in (size, fps))
+    E.save(b, {'size': '2560x1440', 'GPU.vblank_frequency': 120}, rev(b))
+    gpu = E.read(b)['GPU']
+    assert (gpu['window_width'], gpu['window_height'], gpu['vblank_frequency']) == (2560, 1440, 120)
+
+
+def test_a_size_or_frame_limit_set_by_hand_stays_in_the_list(tmp_path):
+    b = build(tmp_path, 'hilals')
+    E.save(b, {'GPU.window_width': 1700, 'GPU.window_height': 1000, 'GPU.vblank_frequency': 75}, rev(b))
+    seen = {f['id']: f for f in E.view(b)['fields']}
+    assert {'value': '1700x1000', 'label': '1700 x 1000 (set by hand)'} in seen['size']['options']
+    assert {'value': 75, 'label': '75 FPS (set by hand)'} in seen['GPU.vblank_frequency']['options']
+
+
 def test_values_that_make_no_sense_are_refused(tmp_path):
     b = build(tmp_path, 'hilals')
     for ident, value in (('GPU.vblank_frequency', 500), ('GPU.window_width', 10), ('GPU.window_width', True), ('mode', 'tv'),
@@ -250,47 +276,30 @@ def test_a_settings_write_retries_when_another_program_holds_the_file(tmp_path, 
 FRAME_GEN_DLLS = ('sl.interposer.dll', 'sl.common.dll', 'sl.dlss_g.dll', 'nvngx_dlssg.dll', 'sl.reflex.dll', 'sl.pcl.dll')
 
 
-def test_frame_gen_card_only_for_a_1_1_6_exe_and_rtx_40_or_50(tmp_path, monkeypatch):
+def left_on(build):
+    """GPU.frame_gen "dlss" in the file, as an older version of the app or the emulator left it."""
+    cfg = E.read(build)
+    cfg.setdefault('GPU', {})['frame_gen'] = 'dlss'
+    configfile.write(build, build.config, E.dump(cfg), rev(build))
+
+
+def test_frame_gen_card_only_while_it_is_on_and_never_switched_on(tmp_path, monkeypatch):
     folder = B.read(str(install(tmp_path / 'v1.1.6', 'hilals')), 'hilals')   # its folder says 1.1.6, its exe does not
     assert folder.version == '1.1.6' and folder.version_from == 'folder'
     assert 'framegen' not in E.needs(folder)
-    right = {'name': 'NVIDIA GeForce RTX 5070', 'rtx': 50, 'dlss': True}
-    assert 'frame_gen' not in E.card(folder, None, right)
-    monkeypatch.setattr(B, '_file_version', lambda path: '1.1.5')
-    old = build(tmp_path / 'old', 'hilals')
-    assert old.version == '1.1.5' and old.version_from == 'exe'
-    assert 'framegen' not in E.needs(old)
-    assert 'frame_gen' not in E.card(old, None, right)
-    with pytest.raises(E.SettingsError, match='does not have'):
-        E.save(old, {'frame_gen': True}, rev(old))
     monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6')
     newer = build(tmp_path / 'new', B.VRAM)
-    assert newer.version == '1.1.6' and newer.version_from == 'exe' and 'framegen' in E.needs(newer)
-    for card in ({'name': 'AMD Radeon RX 7900', 'rtx': 0, 'dlss': False},
-                 {'name': 'NVIDIA GeForce RTX 3060', 'rtx': 30, 'dlss': True}):
-        assert 'frame_gen' not in E.card(newer, None, card)
-    for rtx, name in ((40, 'NVIDIA GeForce RTX 4070'), (50, 'NVIDIA GeForce RTX 5080')):
-        c = E.card(newer, None, {'name': name, 'rtx': rtx, 'dlss': True})
-        assert c['frame_gen'] is False and c['frame_gen_why'].startswith('Missing beside nhl24.exe:')
-        assert all(n in c['frame_gen_why'] for n in FRAME_GEN_DLLS)
-        assert c['frame_gen_why'] in c['frame_gen_note'] and '12 GB' in c['frame_gen_note']
-        assert 'six files do not come with Overtime' in c['frame_gen_note']
+    right = {'name': 'NVIDIA GeForce RTX 5070', 'rtx': 50, 'dlss': True}
     for name in FRAME_GEN_DLLS:
         with open(os.path.join(newer.root, name), 'wb') as f:
             f.write(b'MZ')
-    ready = E.card(newer, None, right)
-    assert ready['frame_gen'] is False and ready['frame_gen_why'] == ''
-    assert '12 GB' in ready['frame_gen_note'] and 'six files do not come with Overtime' in ready['frame_gen_note']
-    os.remove(os.path.join(newer.root, 'sl.common.dll'))
-    one = E.card(newer, None, right)
-    assert one['frame_gen_why'] == 'Missing beside nhl24.exe: sl.common.dll'
-    with open(os.path.join(newer.root, 'sl.common.dll'), 'wb') as f:
-        f.write(b'MZ')
-    E.save(newer, {'frame_gen': True}, rev(newer))
-    on = E.card(newer, None, right)
-    assert on['frame_gen'] is True and 'V-Sync goes off' in on['frame_gen_note']
+    assert 'frame_gen' not in E.card(newer, None, right)
+    with pytest.raises(E.SettingsError):
+        E.save(newer, {'frame_gen': True}, rev(newer))
+    left_on(newer)
+    assert E.card(newer, None, right)['frame_gen'] is True
     E.save(newer, {'frame_gen': False}, rev(newer))
-    assert E.card(newer, None, right)['frame_gen'] is False
+    assert 'frame_gen' not in E.card(newer, None, right)
 
 
 @pytest.mark.parametrize('ident', ('hilals', 'hajdeo'))
@@ -302,15 +311,15 @@ def test_frame_gen_is_refused_on_other_builds_but_off_stays_possible(tmp_path, m
     assert b.version_from == 'exe' and b.version == version
     assert 'framegen' not in E.needs(b)
     assert 'frame_gen' not in E.card(b, None, right)
-    with pytest.raises(E.SettingsError, match='does not have'):
+    with pytest.raises(E.SettingsError):
         E.save(b, {'frame_gen': True}, rev(b))
     # when an older/copied file says dlss, the row stays only so Off can be chosen
     cfg = E.read(b)
     cfg.setdefault('GPU', {})['frame_gen'] = 'dlss'
     configfile.write(b, b.config, E.dump(cfg), rev(b))
     card = E.card(b, None, right)
-    assert card['frame_gen'] is True and 'V-Sync goes off' in card['frame_gen_note']
-    with pytest.raises(E.SettingsError, match='does not have'):
+    assert card['frame_gen'] is True and 'V-Sync comes back' in card['frame_gen_note']
+    with pytest.raises(E.SettingsError):
         E.save(b, {'frame_gen': True}, rev(b))
     E.save(b, {'frame_gen': False}, rev(b))
     assert E.get(E.read(b), 'GPU', 'frame_gen', '') == 'off'
@@ -323,33 +332,21 @@ def test_frame_gen_note_names_missing_files_while_it_is_on(tmp_path, monkeypatch
     for name in FRAME_GEN_DLLS:
         with open(os.path.join(newer.root, name), 'wb') as f:
             f.write(b'MZ')
-    E.save(newer, {'frame_gen': True}, rev(newer))
+    left_on(newer)
     os.remove(os.path.join(newer.root, 'sl.pcl.dll'))
     on = E.card(newer, None, right)
     assert on['frame_gen'] is True and on['frame_gen_why'] == 'Missing beside nhl24.exe: sl.pcl.dll'
-    assert on['frame_gen_why'] in on['frame_gen_note'] and 'V-Sync goes off' in on['frame_gen_note']
+    assert on['frame_gen_why'] in on['frame_gen_note'] and 'V-Sync comes back' in on['frame_gen_note']
 
 
-def test_frame_generation_is_called_experimental_and_its_files_do_not_come_with_overtime(tmp_path, monkeypatch):
-    import pathlib
+def test_frame_generation_that_is_on_says_to_switch_it_off(tmp_path, monkeypatch):
     monkeypatch.setattr(B, '_file_version', lambda path: '1.1.6')
     newer = build(tmp_path / 'newer', B.VRAM)
-    right = {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True}
-    for name in FRAME_GEN_DLLS:
-        with open(os.path.join(newer.root, name), 'wb') as f:
-            f.write(b'MZ')
-    ready = E.card(newer, None, right)
-    assert 'Use it with 12 GB or more of graphics memory' in ready['frame_gen_note']
-    assert "NVIDIA's six files do not come with Overtime" in ready['frame_gen_note']
-    E.save(newer, {'frame_gen': True}, rev(newer))
-    on = E.card(newer, None, right)
-    assert 'Use it with 12 GB or more of graphics memory' in on['frame_gen_note']
-    assert "NVIDIA's six files do not come with Overtime" in on['frame_gen_note']
-    os.remove(os.path.join(newer.root, 'sl.common.dll'))
-    missing = E.card(newer, None, right)
-    assert 'Missing beside nhl24.exe: sl.common.dll' in missing['frame_gen_note']
-    assert 'Use it with 12 GB or more of graphics memory' in missing['frame_gen_note']
-    js = (pathlib.Path(E.__file__).parents[1] / 'web' / 'js' / 'tabs' / 'setup.js').read_text(encoding='utf-8')
-    assert 'label="Experimental frame generation"' in js
-    assert "head: 'Experimental frame generation'" in js
-    assert 'six files do not come with Overtime' in js
+    left_on(newer)
+    on = E.card(newer, None, {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True})
+    assert 'no longer offered' in on['frame_gen_note'] and '12 GB' not in on['frame_gen_note']
+
+
+@pytest.mark.parametrize('kept, times', [(None, 2), (1, 2), (2, 3), (3, 4), (0, 2), (9, 4), ('x', 2)])
+def test_frame_generation_says_its_multiple(kept, times):
+    assert E.frame_gen_times({} if kept is None else {'GPU': {'frame_gen_frames': kept}}) == times

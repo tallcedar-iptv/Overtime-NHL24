@@ -15,15 +15,15 @@ from .server import PREVIEW_PREFIX, QUEUE, WEB, keep_image, start_preview_server
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(PACKAGE, 'assets')
 ICON = os.path.join(ASSETS, 'app.ico')
-TABS = ('setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite')   # web/js/main.js
+TABS = ('home', 'setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite')   # web/js/main.js
 NEEDED = [os.path.join(WEB, *p) for p in (
     ('index.html',), ('css', 'app.css'), ('css', 'tokens.css'), ('css', 'look.css'),
-    *(('js', f'{name}.js') for name in ('boot', 'main', 'bridge', 'store', 'lib', 'ui', 'shell', 'rail', 'savebar', 'logs', 'echo', 'putback')),
+    *(('js', f'{name}.js') for name in ('boot', 'main', 'bridge', 'store', 'lib', 'ui', 'shell', 'home-rules', 'pagemore', 'setup-rules', 'update-rules', 'pad', 'rail', 'savebar', 'logs', 'drafts', 'newjersey', 'jersey-paint', 'jersey-make', 'assistant', 'echo', 'putback')),
     *(('js', 'tabs', f'{name}.js') for name in TABS + ('emusettings', 'roster-dialogs', 'roster-card', 'roster-table',
                                                         'roster-sheets', 'roster-franchise', 'suite-textures', 'suite-texbrowse',
                                                         'suite-centerice',
                                                         'suite-scorebug', 'suite-teams', 'suite-team', 'suite-tuner', 'suite-mods',
-                                                        'suite-package', 'suite-jerseys', 'jersey-view')),
+                                                        'suite-package', 'suite-jerseys', 'suite-picture', 'jersey-view', 'jersey-studio')),
     *(('css', 'tabs', f'{name}.css') for name in TABS),
     ('vendor', 'react.production.min.js'), ('vendor', 'react-dom.production.min.js'), ('vendor', 'htm.module.js'))]
 NEEDED += [os.path.join(ASSETS, 'scorebug', name) for name in (
@@ -490,10 +490,13 @@ def selftest_window(timeout=120.0):
 
 
 def entry(argv=None):
-    """The exe's entry: --selftest, --selftest-window, or the app (`python -m overtime_roster` arguments)."""
+    """The exe's entry: --selftest, --selftest-window, --bridge, or the app (`python -m overtime_roster` arguments)."""
     argv = sys.argv[1:] if argv is None else list(argv)
-    if any(a in argv for a in ('--selftest', '--selftest-window')):
+    if any(a in argv for a in ('--selftest', '--selftest-window', '--bridge')):
         startup.close_splash()          # no window comes: the splash goes now
+    if '--bridge' in argv:              # an agent's helper over standard input and output: ai/mcp.py, docs/DRAFTS.md
+        from ..ai import mcp
+        return mcp.main()
     if '--selftest-window' in argv:
         return selftest_window()
     if '--selftest' in argv:

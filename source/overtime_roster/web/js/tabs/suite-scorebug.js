@@ -4,7 +4,7 @@
 import { html, cls, useState, useRef, useEffect } from '../lib.js';
 import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
-import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select } from '../ui.js';
+import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select, Info } from '../ui.js';
 
 const SHOW_OPTIONS = [
   ['pp', 'Power play'],
@@ -86,8 +86,7 @@ function TemplateInfo({ u, isDefault }) {
     </div>`}
     ${u.template && u.template.note && html`<div class="cm-note" role="status">${u.template.note}</div>`}
     ${u.template && u.template.problem && html`<div class="cm-note" role="status">${u.template.problem}</div>`}
-    <div class="cm-note">The ESPN+ and NHL on Prime Video style movies are included with Overtime and used automatically;
-      no mod package is needed. An optional style folder or the game's own scoreclock movie can override them. Nothing is downloaded.</div>`;
+    <div class="cm-note">Style movies come with Overtime.<${Info} title="Style movies" text="The ESPN+ and NHL on Prime Video style movies are included with Overtime and used automatically; no mod package is needed. An optional style folder or the game's own scoreclock movie can override them. Nothing is downloaded."/></div>`;
 }
 
 export default function SuiteScorebug({ go, active }) {
@@ -214,7 +213,7 @@ export default function SuiteScorebug({ go, active }) {
   const isDefault = u.style === 'ea';
   const older = !isDefault && inGame.state === 'custom' && inGame.current === false && inGame.style === u.style
     && inGame.settings === u.settings_string && u.can.apply;
-  return html`<div class="cm-scorebug-page">
+  return html`<div class="cm-scorebug-page" data-pad-group="scorebug" data-pad-list="scorebug">
     <${Card} n="1" title="Scorebug">
       <div class="card-body cm-body">
         <div class="cm-inline cm-topbar">
@@ -229,7 +228,7 @@ export default function SuiteScorebug({ go, active }) {
               title=${isDefault ? "Replaces both scoreclock movies with the game's original EA default scorebug that Overtime saved before its first scorebug write. The game must be closed." : "Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie)."}>${isDefault ? 'Restore EA default' : (older ? 'Write it again' : 'Write to game')}<//>
           </div>
         </div>
-        ${isDefault ? html`<div class="cm-note">EA's default scorebug is the game's original scorebug. There are no layout or colour settings to edit; choose ESPN+ or NHL on Prime Video to customise a style, or press Restore EA default to put the original scorebug back.</div>` : html`
+        ${isDefault ? html`<div class="cm-note">The game's original scorebug, with nothing to set. Pick ESPN+ or NHL on Prime Video to customise.</div>` : html`
         <div class="cm-chips">
           <${Tag}>${u.changed_count} setting(s) changed<//>
         </div>
@@ -247,7 +246,7 @@ export default function SuiteScorebug({ go, active }) {
           <${Button} small disabled=${!expPath.trim()} onClick=${useExportPath}>Export to this folder<//>
           <${Button} small onClick=${closeExp}>Close<//>
         </div>`}
-        <div class="cm-note" role="status">${inGame.text || inGame.problem || (inGame.state === 'none' ? 'Nothing custom is written in the game yet.' : (inGame.state === 'unknown' ? 'Read the scorebug from the game to see what is written now.' : ''))}</div>
+        <div class="cm-note" role="status">${inGame.text || inGame.problem || (inGame.state === 'none' ? 'Nothing custom is written in the game yet.' : (inGame.state === 'unknown' ? 'Press Read from game to see it.' : ''))}</div>
         ${u.pack && u.pack.problem && html`<${Why} text=${u.pack.problem}/>`}
         ${u.pack && u.pack.note && html`<div class="cm-note" role="status">${u.pack.note}</div>`}
       </div>
@@ -307,7 +306,7 @@ export default function SuiteScorebug({ go, active }) {
       </div>
     <//>
 
-    ${!isDefault ? html`<div class="cm-scorebug-cols">
+    ${!isDefault ? html`<div class="cm-scorebug-cols" data-pad-group="scorebug-cols">
       <${Card} n="3" title="Scorebug settings">
         <div class="card-body cm-body">
           <div class="cm-folds">

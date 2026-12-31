@@ -54,7 +54,7 @@ PICTURE_FILES = ('Pictures (*.png;*.dds;*.bmp;*.tga)', 'All files (*.*)')
 
 MSG_READ_FIRST = "Read the game's jerseys first."
 MSG_CHANGED = "The game's files changed since its jerseys were read. Read them again."
-MSG_NO_ROSTER = 'Pick a roster in Setup first.'
+MSG_NO_ROSTER = 'Pick a roster in Settings first.'
 MSG_NOT_THERE = 'That jersey is not on this page any more.'
 MSG_NO_ART = "Overtime cannot tell which team's art this is, so it cannot be added to a team."
 MSG_LAYERS = 'This file holds several pictures. Replace it on the Textures page.'
@@ -179,6 +179,7 @@ class JerseysPage:
         self.jersey_writing = False         # our own write is running: the page keeps what it shows
         self._jersey_replaced = (None, {})  # the undo list -> the pictures that are replaced in the game now
         self.jersey_off = set()             # (team, style) of new jerseys the player does not want
+        self._new_jersey_edits = {}         # change id -> (session, roster edit id) of a new jersey (suite_newjersey.py)
         self._jersey_kept = (None, None)    # the roster's lists -> what they mean, until an edit changes them
 
     def _clear_jerseys_locked(self):
@@ -435,6 +436,12 @@ class JerseysPage:
         game, refused = self._jersey_ready(need_roster=True)
         if refused:
             return refused
+        made = self._give_jersey(game, ident, team, kind, light)
+        return made if 'error' in made else None
+
+    def _give_jersey(self, game, ident, team, kind, light, in_job=False):
+        """jerseys_give once the page may change things, also from inside a job (in_job). Returns the Edit, or {'error'}."""
+        c = self.ctl
         with c.lock:
             found = self._jersey_found(str(ident or ''))
             if found is None:
@@ -449,7 +456,7 @@ class JerseysPage:
             made = c.edit(lambda roster: roster.add_jersey(
                 team, found['art'], found['make'], found['look'], kind=kind, light=None if light is None else bool(light),
                 source=found['team'], game=base, name=self._jersey_team_name(game, team)),
-                team=team, tab='suite', slices=('suite_jerseys',))
+                team=team, tab='suite', slices=('suite_jerseys',), in_job=in_job)
             if 'error' in made:
                 return made
             new = {jerseys.key(e) for e in jerseys.entries(c.session.roster.jersey_lists())} - before
@@ -463,7 +470,7 @@ class JerseysPage:
         self._load_files(found['slot'])
         c.say(made['message'] + MSG_NEXT, 'good')
         c.changed('suite_jerseys')
-        return None
+        return made
 
     def jerseys_remove(self, team, style):
         """Take a jersey the player added off its team's list: one edit."""

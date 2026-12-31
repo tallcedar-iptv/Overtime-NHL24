@@ -922,6 +922,13 @@ def _chunk(ctype, payload):
 FLAT = 6                                    # a channel that moves less than this is one plain value
 
 
+def solid(rgba):
+    """The same picture with nothing see-through."""
+    out = bytearray(rgba)
+    out[3::4] = b'\xff' * (len(out) // 4)
+    return bytes(out)
+
+
 def is_flat(rgba):
     """True when an RGBA picture is one plain colour: nothing to recognise in it."""
     return all(max(plane) - min(plane) <= FLAT for plane in (rgba[c::4] for c in range(4)))

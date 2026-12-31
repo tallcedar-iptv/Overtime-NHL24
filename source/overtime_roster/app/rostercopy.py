@@ -1,6 +1,6 @@
 """Copying a custom roster from one build's saves to another's. The roster core does the writing: the slot that is there is
 backed up, the copy is written beside it, read back and swapped in, and never while NHL 24 runs. The original is only read.
-Setup's builder owns this module."""
+The Settings builder owns this module."""
 import os
 
 import nhl24_core as core

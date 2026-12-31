@@ -1,5 +1,5 @@
 """Playing NHL 24: what the green button in the header says, the checks before the start, starting the current build as its own
-launcher does, and what happened when the game closes. Setup's builder owns this module. docs/SETUP.md "Starting the game".
+launcher does, and what happened when the game closes. The Settings builder owns this module. docs/SETUP.md "Starting the game".
 
 As the builds' launchers do (launcher/Launcher.cs, RunGame): nhl24.exe without arguments, in its own folder. hilals' launcher
 adds three environment variables; `build_env` adds the same.
@@ -119,7 +119,7 @@ def in_words(code, seconds):
 
 
 class Game:
-    """The one game this app may have started. Setup's part keeps it (ctl.parts['setup'].game)."""
+    """The one game this app may have started. The Settings part keeps it (ctl.parts['setup'].game)."""
 
     def __init__(self, ctl):
         self.ctl = ctl
@@ -308,10 +308,14 @@ class Game:
             except OSError:
                 fresh = False
             c.say(text, 'bad')
+            buttons, answers = [('Open the log', 'log', 'primary')] if fresh else [], {'log': lambda: c.host.open_path(path)}
+            helper = c.parts.get('assistant')
+            if helper is not None and helper.helper_ready():        # only once the TallCedar terminal was set up
+                buttons.append(('Ask why', 'why', 'plain'))
+                answers['why'] = lambda: helper.ask_crash(build, text, path if fresh else '')
             c.shell.ask('NHL 24 closed by itself', [text, "The end of the game's log usually says why." if fresh else
                                                     'The game wrote no log this time.'],
-                        ([('Open the log', 'log', 'primary')] if fresh else []) + [('OK', 'ok', 'plain')],
-                        {'log': lambda: c.host.open_path(path)}, tone='bad')
+                        buttons + [('OK', 'ok', 'plain')], answers, tone='bad')
         c.changed('app', 'setup', 'rosters', 'save')
 
     def _session(self):
