@@ -98,7 +98,7 @@ def test_the_options_wait_while_something_runs(app):
 
 
 def test_the_card_has_both_options_in_plain_words_with_help():
-    js = PATCH_JS.read_text(encoding='utf-8')
+    js = ''.join(p.read_text(encoding='utf-8') for p in sorted(PATCH_JS.parent.glob('patch*.js')))
     assert 'Order real prospects by public rankings' in js and 'Make the strongest first-rounders surer' in js
     assert "call('prospectupdate_board', 'order', on)" in js and "call('prospectupdate_board', 'certainty', on)" in js
     assert 'It adds no potential' in js

@@ -1,56 +1,129 @@
-// The Patch tab's pure rules: one primary Update button, a combined change count, and quiet notes.
-export const STEPS = ['Check', 'Apply', 'Save'];
+// The Patch page's pure rules: what the one main button says, where a run is saved, the line on each of the four cards
+// and the banner after a run. No DOM here (tests/test_update_rules.py runs it in node).
+export const STEPS = ['roster', 'ratings', 'ages', 'prospects'];
+export const WHAT = {
+  roster: "Today's NHL clubs, numbers and lines",
+  ratings: 'New ratings for NHL and AHL players',
+  ages: 'Right ages in a new Franchise',
+  prospects: 'Junior, college and European players',
+};
+export const PICK_FIRST = 'Patched before. Pick a new roster or one to replace.';
 
 export function count(n, one, many) {
   return `${Number(n || 0).toLocaleString('en')} ${Number(n || 0) === 1 ? one : (many || one + 's')}`;
 }
 
-export function hasChanges(u, together) {
-  return Number(u && u.chosen_all) > 0 || Number(together && together.chosen) > 0;
+export function ticked(pa) {
+  return ((pa && pa.steps) || []).filter((s) => s.ticked).map((s) => s.id);
 }
 
-export function primary(u, together) {
-  if (!u || !u.roster) return null;
-  if (u.run && u.run.can_cancel) {
-    return { id: 'cancel', call: ['rosterupdate_cancel'], label: 'Cancel', kind: 'secondary', disabled: false };
+// the choices of the Save to row, and the one that stands. `pick`: what the player chose ('' nothing yet). A roster
+// patched before has nothing picked until the player picks.
+export function saveChoice(pa, pick) {
+  const targets = (pa && pa.targets) || [];
+  const names = targets.map((t) => t.name);
+  const options = targets.map((t) => ({ value: t.slot, label: names.indexOf(t.name) !== names.lastIndexOf(t.name)
+    ? `${t.name} (${t.label})` : t.name }));
+  if (pa && pa.can_new) options.push({ value: 'new', label: 'New roster' });
+  const has = (v) => options.some((o) => o.value === v);
+  let value = has(pick) ? pick : '';
+  if (!value && pa && !pa.patched_before) {
+    const open = targets.find((t) => t.open);
+    value = open ? open.slot : has('new') ? 'new' : '';
   }
-  const n = Number(u.chosen_all != null ? u.chosen_all : (u.chosen || 0) + Number((together || {}).chosen || 0));
-  if (hasChanges(u, together)) {
-    const args = together ? ['rosterupdate_apply', 'all'] : ['rosterupdate_apply'];
-    return { id: 'apply', call: args, label: `Apply ${count(n, 'change')}`, kind: 'primary', disabled: !!u.busy };
+  if (!value) options.unshift({ value: '', label: 'Choose...' });
+  const at = options.find((o) => o.value === value);
+  const note = !value ? PICK_FIRST
+    : value === 'new' ? 'A new roster. The ones you have are not touched.'
+    : `Replaces ${at.label}. A backup is made first.`;
+  return { value, options, note };
+}
+
+export function target(value, name) {
+  if (!value) return null;
+  return value === 'new' ? { new: name || '' } : { slot: value };
+}
+
+// the one button. `u`: slice rosterupdate, `pr`: slice prospectupdate (their own checks can be cancelled here too)
+export function mainButton(pa, u, pr, value) {
+  if (!pa) return null;
+  if (pa.running) return { id: 'cancel', call: 'patchall_cancel', label: 'Cancel', disabled: false };
+  if (u && u.run && u.run.can_cancel) return { id: 'cancel', call: 'rosterupdate_cancel', label: 'Cancel', disabled: false };
+  if (pr && pr.can && pr.can.cancel) return { id: 'cancel', call: 'prospectupdate_cancel', label: 'Cancel', disabled: false };
+  const n = ticked(pa).length;
+  const label = pa.failed ? 'Try again' : n === STEPS.length ? 'Update all' : 'Update selected';
+  return { id: 'run', call: 'patchall_run', label, disabled: !!pa.busy || !n || !value };
+}
+
+const nothing = (s) => !s.rows.length;
+
+// what one card says: {text, tone: '' | 'good' | 'bad' | 'busy', changes: whether View changes has something to show}
+export function cardLine(step, pa) {
+  const plain = { text: WHAT[step.id], tone: '', changes: false };
+  const bad = pa && pa.failed;
+  if (pa && pa.running) {
+    if (step.status === 'running') return { text: 'Working...', tone: 'busy', changes: false };
+    if (step.status === 'done') return { text: 'Ready, not saved yet', tone: 'busy', changes: false };
+    if (step.status === 'waiting') return { text: 'Waiting', tone: '', changes: false };
+    return plain;
   }
-  if (u.plan && u.plan.old) {
-    return { id: 'check', call: ['rosterupdate_check', 'all'], label: 'Check again', kind: 'primary',
-             disabled: !!u.busy };
+  if (step.status === 'failed') return { text: `Failed: ${bad ? bad.why : 'it could not be done'}`, tone: 'bad', changes: false };
+  if (bad) {
+    if (step.status === 'done') return { text: 'Worked, not saved', tone: '', changes: false };
+    return step.ticked ? { text: 'Not run', tone: '', changes: false } : plain;
   }
-  if (u.plan && u.done) {
-    return { id: 'done', call: null, label: 'Up to date', kind: 'primary', disabled: true };
+  if (step.status !== 'done') return plain;
+  const some = !nothing(step) || (step.conflicts || []).length > 0;
+  if (nothing(step)) {
+    return { text: step.all_in ? 'Every prospect is already in this roster' : 'Done: nothing to change', tone: 'good',
+             changes: some };
   }
-  return { id: 'check', call: ['rosterupdate_check', 'all'], label: 'Update', kind: 'primary', disabled: !!u.busy };
+  const many = step.id === 'ages' ? count(step.count, 'birth date') : step.summary || count(step.count, 'change');
+  if (pa.kind === 'check') {
+    const to = step.id === 'ages' ? `${many} to move` : step.summary ? `To make: ${many}` : `${many} to make`;
+    return { text: to, tone: 'good', changes: true };
+  }
+  return { text: `Done: ${many}${step.id === 'ages' ? ' moved' : ''}`, tone: 'good', changes: true };
 }
 
-export function checkButton(u) {
-  if (!u || !u.roster || u.busy) return null;
-  if (u.run && u.run.can_cancel) return null;
-  if (u.plan) return { call: ['rosterupdate_check', 'all'], label: u.file ? "Check for today's update" : 'Check again' };
-  return null;
+// the words over the cards after a run: {tone: 'good' | 'bad' | '', head, text} or null
+export function banner(pa) {
+  if (!pa || pa.running) return null;
+  if (pa.failed) {
+    const n = STEPS.indexOf(pa.failed.step) + 1;
+    return { tone: 'bad', head: `${n ? `Step ${n}, ${pa.failed.title},` : pa.failed.title} failed. Nothing was saved.`,
+             text: `Why: ${pa.failed.why} Your roster is as it was.` };
+  }
+  if (pa.cancelled) return { tone: '', head: 'Cancelled. Nothing was changed.', text: '' };
+  const n = (pa.steps || []).reduce((a, s) => a + (s.count || 0), 0);
+  if (pa.kind === 'check') {
+    if (pa.old) return { tone: '', head: 'The roster was changed after this check.', text: 'Update checks again first.' };
+    return { tone: '', head: n ? `Checked: ${count(n, 'change')} to make. Nothing is saved yet.` : 'Checked: nothing to change.',
+             text: n ? 'Press View changes to see them or untick some.' : '' };
+  }
+  if (pa.kind !== 'run') return null;
+  if (!pa.saved) return { tone: 'good', head: 'Nothing had to be changed.', text: '' };
+  const where = pa.saved.backup ? `Saved to ${pa.saved.name}. The one before is in the backups folder.`
+    : `Saved to a new roster, ${pa.saved.name}.`;
+  return { tone: 'good', head: where, text: 'Load it in NHL 24: Customize Rosters.' };
 }
 
-export function changeTitle(u, together) {
-  const roster = Number((u && u.chosen) || 0);
-  const prospects = Number((together && together.chosen) || 0);
-  const bits = [];
-  if (roster) bits.push(count(roster, 'roster change'));
-  if (prospects) bits.push(count(prospects, 'prospect'));
-  return bits.join(', ');
+// left-out players and notes of a step, one quiet line: {text, people} or null
+export function warningLine(step) {
+  const list = (step && step.warnings) || [];
+  if (!list.length) return null;
+  const people = list.reduce((a, w) => a + (w.count || 0), 0);
+  if (list.length === 1) return { text: list[0].count ? `${list[0].text}: ${count(list[0].count, 'name')}` : list[0].text, people };
+  return { text: `${count(list.length, 'note')}${people ? `, ${count(people, 'name')}` : ''}. Nothing is wrong: press to read`, people };
 }
 
-export function quietWarnings(plan) {
-  return ((plan && plan.sources) || []).filter((x) => x && x.problem && !x.saved);
+export function agesText(text) {
+  return String(text || '').replace(/Check, then Apply\./, 'Tick Ages and update.')
+    .replace(/^Not applied yet:/, 'Not moved yet:');
 }
 
-export function conflictCount(plan) {
-  return ((plan && plan.conflicts) || []).filter((x) => x.on).length;
+export function conflictCount(list) {
+  return (list || []).filter((x) => x.on).length;
 }
 
 export function ratingLine(counts) {
@@ -61,14 +134,4 @@ export function ratingLine(counts) {
     `(${Number(counts.nhl || 0)} NHL, ${Number(counts.ahl || 0)} AHL), ` +
     `${Number(counts.outside || 0).toLocaleString('en')} other leagues unchanged`;
   return by ? `${count(by, 'rating')} would change · ${scope}` : `already applied · ${scope}`;
-}
-
-export function canChoose(u) {
-  return !!(u && u.roster && !u.busy);
-}
-
-export function moreBadge(u, together, pr) {
-  const n = ((u && u.switches) || []).filter((w) => w.on).length;
-  const prospects = pr && pr.enabled ? 1 : 0;
-  return `${n + prospects} on`;
 }

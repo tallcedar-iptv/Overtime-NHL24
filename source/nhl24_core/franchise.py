@@ -112,6 +112,7 @@ class Player:
     draft_club: Fact            # Club or None, sure/unknown
     rights: Fact                # Club or None, likely/unknown
     id: Fact                    # int or None, sure/unknown
+    position: Fact = field(default_factory=lambda: Fact(None, 'unknown'))    # C LW RW LD RD G or None, sure/unknown
 
 
 # --- LZ4 frames (adapted from nhl27-save-editor / nhl_lz4.py) ---------------------------------------
@@ -814,6 +815,11 @@ def _i8(stream: bytes, at: int) -> int:
     return struct.unpack_from('<b', stream, at)[0]
 
 
+# The position byte of a record. Matched against a roster's players by name in four real saves: at least 99.8% agree.
+POSITION_OFFSET = 399
+POSITIONS = ('C', 'LW', 'RW', 'LD', 'RD', 'G')
+
+
 def _build_player(stream: bytes, p: int, index: int, season_date: datetime.date,
                   clubs_by_code: dict[int, Club], roster: dict[int, Club]) -> Player:
     city = _padded_text(stream, p, 40, empty=True)
@@ -870,6 +876,10 @@ def _build_player(stream: bytes, p: int, index: int, season_date: datetime.date,
     else:
         draft_year = draft_round = draft_pick = draft_club = Fact(None, 'unknown')
 
+    position_raw = stream[p + POSITION_OFFSET]
+    position_fact = (Fact(POSITIONS[position_raw], 'sure') if position_raw < len(POSITIONS)
+                     else Fact(None, 'unknown'))
+
     rights_raw = _i8(stream, base + 336)
     if 0 <= rights_raw < 32 and rights_raw in clubs_by_code:
         rights = Fact(clubs_by_code[rights_raw], 'likely')
@@ -878,7 +888,7 @@ def _build_player(stream: bytes, p: int, index: int, season_date: datetime.date,
 
     return Player(index, first, last, Fact(f'{first} {last}'.strip(), 'sure'), club_fact, age_fact,
                   overall_fact, contract_years, contract_amount, draft_year, draft_round, draft_pick,
-                  draft_club, rights, id_fact)
+                  draft_club, rights, id_fact, position_fact)
 
 
 @dataclass

@@ -22,6 +22,7 @@ PARTS = (
     ('rosterupdate', 'rosterupdate_ctl', 'RosterUpdateCtl'),
     ('prospectupdate', 'prospectupdate_ctl', 'ProspectUpdateCtl'),
     ('ages', 'ages_ctl', 'AgesCtl'),
+    ('patchall', 'patchall_ctl', 'PatchAllCtl'),
     ('jerseys', 'jerseys_ctl', 'JerseysCtl'),
     ('roster', 'roster_ctl', 'RosterCtl'),
     ('franchise', 'franchise_ctl', 'FranchiseCtl'),
@@ -102,10 +103,10 @@ def part_classes():
     """[(key, class)] of every part. The modules are imported here, not at the top (each imports Part from this
     module), and by name (not importlib): the exe's builder must see them."""
     from . import (ages_ctl, assistant_ctl, changes_ctl, design_ctl, drafts_ctl, franchise_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, studio_ctl, newjersey_ctl, newplayer_ctl, patch_ctl,
-                   prospectupdate_ctl, putback_ctl, rail, roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell,
+                   patchall_ctl, prospectupdate_ctl, putback_ctl, rail, roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell,
                    strategy_ctl, suite_ctl, teams_ctl, trade_ctl, tuner_ctl, update_ctl)
     modules = {m.__name__.rsplit('.', 1)[-1]: m for m in (
-        ages_ctl, franchise_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, studio_ctl, newjersey_ctl, newplayer_ctl, patch_ctl, prospectupdate_ctl,
+        ages_ctl, franchise_ctl, jerseys_ctl, lines_ctl, logs_ctl, mods_ctl, studio_ctl, newjersey_ctl, newplayer_ctl, patch_ctl, patchall_ctl, prospectupdate_ctl,
         putback_ctl, rail, roster_ctl, rosterupdate_ctl, save_ctl, setup_ctl, sheets_ctl, shell, strategy_ctl, suite_ctl,
         trade_ctl, tuner_ctl, update_ctl, changes_ctl, teams_ctl, drafts_ctl,
         assistant_ctl, design_ctl)}

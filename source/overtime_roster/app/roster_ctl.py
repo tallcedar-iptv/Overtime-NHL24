@@ -7,13 +7,14 @@ nothing, and Save asks about it. Every change of the roster goes through ctl.edi
 
 The windows are trade_ctl, newplayer_ctl and sheets_ctl; checks of typed values are in roster_check.
 """
+import threading
 import unicodedata
 
 import nhl24_core as core
 from nhl24_core import players as core_players
 from nhl24_core.world import ROW_LIMIT      # how many players fit on a team
 
-from . import roster_check as check, teamlook
+from . import paths, player_faces, roster_check as check, roster_jersey, suite_gen4b, suite_image, teamlook
 from .ages_ctl import reword
 from .registry import Part
 
@@ -70,13 +71,17 @@ class RosterCtl(Part):
     CALLS = {'roster_rows': 'rows', 'roster_search': 'search', 'roster_pick': 'pick', 'roster_typed': 'keep_typed',
              'roster_apply': 'apply', 'roster_undo': 'undo', 'roster_check': 'problems', 'roster_show': 'show',
              'roster_warm': 'warm', 'roster_chips': 'chips', 'roster_franchise_fix': 'franchise_fix',
-             'roster_utah_colours': 'utah_colours'}
+             'roster_utah_colours': 'utah_colours', 'roster_face': 'face'}
     TAB = 'roster'
 
     def __init__(self, ctl):
         super().__init__(ctl)
         self.reset = 0          # counts up when the page must drop what it holds
         self.seq = 0            # the newest message of the page: one that was overtaken on the way is left out
+        oodle = lambda: ctl.parts['suite']._ensure_oodle_job()
+        self.faces = player_faces.Faces(self._face_index, oodle)
+        self.jerseys = roster_jersey.Jerseys(self._face_index, oodle)
+        self._index_lock, self._index = threading.Lock(), (None, None)
         self._fresh()
 
     def _fresh(self):
@@ -258,6 +263,56 @@ class RosterCtl(Part):
     @staticmethod
     def values(p):
         return {**{f['key']: f['value'] for f in p['fields']}, 'gold': p['gold'], 'silver': list(p['silver'])}
+
+    # --- faces ---------------------------------------------------------------------------------------------------------
+    def _face_index(self, root):
+        """The suite's index when it holds this state of the game, else the one kept on disk (built when there is none). The
+        face and the jersey threads share it."""
+        with self._index_lock:
+            known = self.ctl.parts['suite']._known_index(root)
+            key = suite_gen4b.index_key(root)
+            if known and known[1] == key:
+                return known[0]
+            if self._index[0] != (root, key):
+                self._index = (root, key), suite_gen4b.load_or_build_index(
+                    root, cache_dir=paths.app_path(paths.CACHE, 'suite', 'index'))
+            return self._index[1]
+
+    def face(self, pid):
+        """{state: 'ready', url} | {state: 'none', why, jersey: {key, name, number} or None} | {state: 'loading'}: ask again.
+        It never waits for the game files. Without a face the page draws the back of the team's jersey: `key` is what
+        jersey-3d/<key>.bin answers."""
+        c = self.ctl
+        with c.lock:
+            world = getattr(c.session.roster, '_world', None) if c.session is not None else None      # a made-up roster has none
+            if world is None or pid not in world.at:
+                return {'state': 'none', 'why': player_faces.NO_PORTRAIT, 'jersey': None}
+            player = {'id': pid, 'name': world.name(pid), 'number': world.bio(pid, 'lOnr'), 'flag': world.bio(pid, 'SvcL')}
+            root = (c.parts['suite'].facts or {}).get('root', '')
+            busy = bool(c.busy)                 # a job may be writing the game files: nothing new is read meanwhile
+        why = player_faces.NO_PORTRAIT if not player['flag'] else player_faces.NOT_IN_GAME
+        if player['flag'] and root:
+            answer = self.faces.ask(root, player, read=not busy)
+            if answer is None:
+                return {'state': 'loading'}
+            if answer['png'] is not None:
+                return {'state': 'ready', 'url': suite_image.png_data_url(answer['png'])}
+            why = answer['why']
+        jersey = self._jersey_back(root, pid, read=not busy) if root else ''
+        return {'state': 'loading'} if jersey is None else {'state': 'none', 'why': why, 'jersey': jersey or None}
+
+    def _jersey_back(self, root, pid, read=True):
+        """{key, name, number} of the player's team jersey; '' when there is none; None while it is looked up."""
+        c = self.ctl
+        with c.lock:
+            p = self._player(pid) if c.session is not None else None
+            if p is None or not p['team']:
+                return ''                       # a free agent has no team jersey
+            chip = c.rail.chip(p['team'])
+            team = (p['team'], chip['name'] if chip else p['team_name'], c.rail.league_of(p['team']))
+            values = self.values(p)
+        key = self.jerseys.ask(root, *team, read=read)
+        return key and {'key': key, 'name': values.get('last') or p['name'], 'number': values.get('number', p['number'])}
 
     # --- typed values --------------------------------------------------------------------------------------------------
     def _differs(self, p, typed):

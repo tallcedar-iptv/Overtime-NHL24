@@ -11,6 +11,7 @@ list of places on the jersey's sheet. NHL 24's older kits have the same list as 
 then the ones nearly every stamp has (`TURNS`).
 """
 import array
+import hashlib
 import json
 import math
 import re
@@ -32,6 +33,7 @@ FORMATS = ('bc1', 'bc3', 'bc7')
 MEMORY = 24 * 1024 * 1024      # of the jerseys kept
 MAX_FILE = 16 * 1024 * 1024    # stored bytes of one model or list: real ones are far under 1 MB
 MAGIC = b'OTJ1'
+OFFERED = 64                   # jerseys held for offer()
 LETTERS = ('name', 'number_back', 'number_arm_left', 'number_arm_right', 'number_front')
 TURNS = {'number_arm_left': 270.0, 'number_arm_right': 90.0}
 MSG_NONE = 'This jersey has no 3D view.'
@@ -228,6 +230,7 @@ class Service:
         self._one = threading.Lock()            # one jersey is read at a time
         self._lock = threading.Lock()
         self._kept = OrderedDict()              # (index key, slot) -> bytes, the last used at the end
+        self._offered = OrderedDict()           # key -> what `lookup` would say, of jerseys that are on no list (offer)
         self._models = (None, {})               # index key -> the read models
         self._waiting = 0
 
@@ -236,10 +239,24 @@ class Service:
         with self._lock:
             self._source = lookup
 
+    def offer(self, found):
+        """A key for a jersey that is on no list (the Roster card): get(key) answers it. `found`: as `lookup` answers."""
+        root, _index, slot, index_key = found
+        key = hashlib.sha1(f'{root}|{slot}|{index_key}'.encode('utf-8')).hexdigest()[:16]
+        with self._lock:
+            self._offered[key] = found
+            self._offered.move_to_end(key)
+            while len(self._offered) > OFFERED:
+                self._offered.popitem(last=False)
+        return key
+
     def source_of(self, key):
         """What `lookup` says of a key: (root, index, colour sheet's name, index key), or None."""
-        source = self._source
-        return source(str(key)) if source is not None and KEY_NAME.fullmatch(str(key)) else None
+        if not KEY_NAME.fullmatch(str(key)):
+            return None
+        with self._lock:
+            source, offered = self._source, self._offered.get(str(key))
+        return offered or (source(str(key)) if source is not None else None)
 
     def clear(self):
         with self._lock:

@@ -836,7 +836,7 @@ TEMPLATE_NOTE_GAME = ('No custom style movie file was found; Overtime will try t
 def template(style, style_dir=None, *, dirs=None, env=None):
     """{'path', 'exists', 'ok', 'problem', 'note'} for the user's own style movie source.
 
-    Checks the chosen style folder first, then the cache, env paths, the bundled style movie, fixed Centre Ice/app
+    Checks the chosen style folder first, then env paths, the bundled style movie, the cache, fixed Centre Ice/app
     source folders and finally the game legacy movie (read-only, nothing is written or hashed here)."""
     info = style_info(style)
     sid = info['id']
@@ -851,7 +851,7 @@ def template(style, style_dir=None, *, dirs=None, env=None):
     folder = os.fspath(style_dir) if style_dir else paths.app_path('suite', 'scorebug')
     path = os.path.join(folder, info['movie'])
     result['path'] = path
-    if os.path.isfile(path):
+    if style_dir and os.path.isfile(path):
         result['exists'] = True
         result['source'] = 'folder'
         try:
@@ -867,12 +867,6 @@ def template(style, style_dir=None, *, dirs=None, env=None):
             result['problem'] = MSG_TEMPLATE_NO_BLOCK.format(name=info['name'], id=sid)
         return result
     # Not in the chosen folder: report whether the automatic sources will find it (without caching/writing).
-    cache_path = _cache_movie_path(sid)
-    cache_data = _read_movie_file(cache_path)
-    if cache_data is not None and _valid_style_movie(cache_data):
-        result.update(path=cache_path, exists=True, ok=True, problem='',
-                      note=TEMPLATE_NOTE_OK.format(id=sid), source='cache')
-        return result
     environment = os.environ if env is None else env
     explicit_values = [environment.get(name, '') for name in ENV_NAMES if environment.get(name, '')]
     for value in explicit_values:
@@ -892,6 +886,12 @@ def template(style, style_dir=None, *, dirs=None, env=None):
         else:
             result.update(path=bundled_path, exists=True, ok=False,
                           problem=MSG_TEMPLATE_NO_BLOCK.format(name=info['name'], id=sid), source='bundled')
+        return result
+    cache_path = _cache_movie_path(sid)
+    cache_data = _read_movie_file(cache_path)
+    if cache_data is not None and _valid_style_movie(cache_data):
+        result.update(path=cache_path, exists=True, ok=True, problem='',
+                      note=TEMPLATE_NOTE_OK.format(id=sid), source='cache')
         return result
     folders = _default_suite_dirs() if dirs is None else list(dirs)
     for value in folders:
@@ -1334,8 +1334,8 @@ def source_style_movie(style, *, explicit=None, dirs=None, env=None, cache_dir=N
                        style_dir=None, game_root=None, index=None, oodle=None):
     """Source the style movie (bundled by default; user-supplied movies are cached in app data).
 
-    Search order: style folder, cache, explicit path(s), env path(s), bundled ESPN+/Prime movie,
-    fixed app dirs/app home/sibling Centre Ice Mods folder, then the game's legacy scoreclock files
+    Search order: style folder, explicit path(s), env path(s), bundled ESPN+/Prime movie, cache (only reached when
+    no bundled movie exists), fixed app dirs/app home/sibling Centre Ice Mods folder, then the game's legacy scoreclock files
     when game_root is given. Returns {ok, style, path, source, problem, exe, entry}; never downloads.
     """
     sid = style_info(style)['id']
@@ -1354,11 +1354,6 @@ def source_style_movie(style, *, explicit=None, dirs=None, env=None, cache_dir=N
         data = _read_movie_file(direct)
         if data is not None and _valid_style_movie(data):
             return ok(direct, 'folder')
-
-    cached = _cache_movie_path(sid, cache_dir)
-    data = _read_movie_file(cached)
-    if data is not None and _valid_style_movie(data):
-        return ok(cached, 'cache')
 
     # Explicit paths first, then env paths; each may be an exe, a folder, or a .gfx file.
     explicit_values = explicit if isinstance(explicit, (list, tuple)) else ([explicit] if explicit else [])
@@ -1381,6 +1376,12 @@ def source_style_movie(style, *, explicit=None, dirs=None, env=None, cache_dir=N
     data = _bundled_movie(sid)
     if data is not None:
         return ok(_bundled_movie_path(sid), 'bundled')
+
+    # A movie saved earlier: only for a style with no bundled movie, so an old copy never replaces a newer bundled one.
+    cached = _cache_movie_path(sid, cache_dir)
+    data = _read_movie_file(cached)
+    if data is not None and _valid_style_movie(data):
+        return ok(cached, 'cache')
 
     # Optional fixed folders: app dir, app home, sibling Centre Ice Mods folder (no drive scanning).
     folders = _default_suite_dirs() if dirs is None else list(dirs)
@@ -1413,6 +1414,12 @@ def source_style_movie(style, *, explicit=None, dirs=None, env=None, cache_dir=N
 
 
 ensure_style_movie = source_style_movie
+
+
+def is_saved_copy(style, data, cache_dir=None):
+    """True when `data` is the saved copy of a style that has a bundled movie: an older Overtime wrote from that copy."""
+    sid = style_info(style)['id']
+    return _bundled_movie(sid) is not None and _read_movie_file(_cache_movie_path(sid, cache_dir)) == data
 
 
 def load_style_movie(style, **kwargs):
@@ -1695,8 +1702,8 @@ def read_game(root, index, styles=None, style_dir=None, oodle=None, progress=Non
         candidates = []
         if style_dir:
             candidates.append(os.path.join(os.fspath(style_dir), style_movie_name(sid)))
-        candidates.append(_cache_movie_path(sid))
         candidates.append(_bundled_movie_path(sid))
+        candidates.append(_cache_movie_path(sid))
         seen = set()
         for path in candidates:
             key = os.path.normcase(os.path.abspath(path))
@@ -1709,7 +1716,8 @@ def read_game(root, index, styles=None, style_dir=None, oodle=None, progress=Non
             try:
                 made = [fingerprint(m) for m in versions(data)]
                 if got_fp in made:                  # written by an older Overtime, or by this one
-                    matched, current = sid, got_fp == made[-1]
+                    stale = path == _cache_movie_path(sid) and _bundled_movie(sid) is not None
+                    matched, current = sid, got_fp == made[-1] and not stale
                     break
             except SuiteError:
                 continue

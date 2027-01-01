@@ -14,9 +14,19 @@ import TeamsPage from './suite-teams.js';
 import ModsPage from './suite-mods.js';
 import PackagePage from './suite-package.js';
 
-export const tip = 'Suite: textures, jerseys, scorebug, roster databases, gameplay tuner, mod list, package builder and the US 1.60 update helper for your own NHL 24 game folder.';
+export const tip = 'Suite: textures, jerseys, scorebug, tuner, package builder and game updates.';
 
 const WRITE_PAGES = new Set(['textures', 'centerice', 'scorebug', 'teams', 'mods']);
+
+// The bar's three headings, every page one press. A page no heading names goes under Manage, so none can drop out.
+const GROUPS = [['Create', ['textures', 'jerseys', 'centerice', 'scorebug', 'teams']], ['Gameplay', ['tuner']],
+  ['Manage', ['game', 'settings', 'mods', 'package']]];
+const grouped = (pages) => {
+  const named = GROUPS.flatMap(([, ids]) => ids);
+  return GROUPS.map(([label, ids]) => ({ label, pages: [
+    ...ids.map((id) => pages.find((p) => p.id === id)).filter(Boolean),
+    ...(label === 'Manage' ? pages.filter((p) => !named.includes(p.id)) : [])] })).filter((g) => g.pages.length);
+};
 
 let pageNow = 'game';
 let pagesNow = [];
@@ -254,14 +264,18 @@ export default function Suite({ active, go }) {
   const page = u.page || 'game';
   const pages = u.pages || [];
   pageNow = page;
-  pagesNow = pages;
+  const groups = grouped(pages);
+  pagesNow = groups.flatMap((g) => g.pages);
   return html`<div class="cm-suite" data-pad-group="suite-root">
     <nav class="cm-subnav" aria-label="Suite pages" data-pad-group="suite-nav" data-pad-list="suite-nav">
-      ${pages.map((p) => {
-        const on = p.id === page;
-        return html`<button key=${p.id} type="button" class=${cls('cm-subpage', on && 'on')}
-            aria-current=${on ? 'page' : null} onClick=${() => call('suite_page', p.id)}>${p.label}</button>`;
-      })}
+      ${groups.map((g) => html`<div key=${g.label} class="cm-subgroup" role="group" aria-label=${g.label}>
+        <h4>${g.label}</h4>
+        <div>${g.pages.map((p) => {
+          const on = p.id === page;
+          return html`<button key=${p.id} type="button" class=${cls('cm-subpage', on && 'on')}
+              aria-current=${on ? 'page' : null} onClick=${() => call('suite_page', p.id)}>${p.label}</button>`;
+        })}</div>
+      </div>`)}
     </nav>
     <div class="cm-strip">
       ${u.busy && html`<span class="cm-busy" role="status"><${ProgressBar} active=${true} indeterminate=${true} label=${u.run || 'Suite step running'}/> ${u.run || 'Working…'}</span>

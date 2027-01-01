@@ -18,8 +18,8 @@ ICON = os.path.join(ASSETS, 'app.ico')
 TABS = ('home', 'setup', 'patch', 'roster', 'lines', 'strategy', 'mods', 'suite')   # web/js/main.js
 NEEDED = [os.path.join(WEB, *p) for p in (
     ('index.html',), ('css', 'app.css'), ('css', 'tokens.css'), ('css', 'look.css'),
-    *(('js', f'{name}.js') for name in ('boot', 'main', 'bridge', 'store', 'lib', 'ui', 'shell', 'home-rules', 'pagemore', 'setup-rules', 'update-rules', 'pad', 'rail', 'savebar', 'logs', 'drafts', 'newjersey', 'jersey-paint', 'jersey-make', 'assistant', 'echo', 'putback')),
-    *(('js', 'tabs', f'{name}.js') for name in TABS + ('emusettings', 'roster-dialogs', 'roster-card', 'roster-table',
+    *(('js', f'{name}.js') for name in ('boot', 'main', 'bridge', 'store', 'lib', 'ui', 'shell', 'home-rules', 'pagemore', 'setup-rules', 'update-rules', 'pad', 'rail', 'savebar', 'logs', 'drafts', 'newjersey', 'jersey-paint', 'jersey-make', 'assistant', 'echo', 'putback', 'terminal')),
+    *(('js', 'tabs', f'{name}.js') for name in TABS + ('emusettings', 'setup-builds', 'patch-cards', 'patch-windows', 'roster-dialogs', 'roster-card', 'roster-table',
                                                         'roster-sheets', 'roster-franchise', 'suite-textures', 'suite-texbrowse',
                                                         'suite-centerice',
                                                         'suite-scorebug', 'suite-teams', 'suite-team', 'suite-tuner', 'suite-mods',

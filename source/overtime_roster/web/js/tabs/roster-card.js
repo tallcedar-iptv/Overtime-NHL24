@@ -1,8 +1,10 @@
 // The Roster tab's player card: his overall and rating groups, the windows' buttons, and every field nhl24_core can write.
-// c: the slice's card (roster_ctl.py card()). What is typed is kept by roster.js until Apply.
-import { html, cls, useEffect, useRef } from '../lib.js';
+// c: the slice's card (roster_ctl.py card()). It opens read only; Edit opens the boxes. What is typed is kept by roster.js
+// until Apply, and a closed card says what is typed and not applied.
+import { html, cls, useState, useEffect, useRef } from '../lib.js';
 import { Button, Empty } from '../ui.js';
 import { Code } from '../rail.js';
+import { Face } from './roster-face.js';
 
 const digits = (text) => String(text).replace(/[^0-9]/g, '');
 const feet = (inches) => { const n = Number(inches); return n > 0 ? `${Math.floor(n / 12)}'${n % 12}"` : ''; };
@@ -42,6 +44,7 @@ function ChooseRow({ fieldKey, label, value, options, onChange, disabled, typed,
   </div>`;
 }
 
+const LETTERS = { C: 'Captain', A: 'Alternate' };
 const LABELS = { height: 'Height (in)', weight: 'Weight (lb)', birth: 'Born' };
 const COMMON = ['first', 'last', 'number', 'position', 'hand', 'letter'];
 const EXTRA = ['birth', 'height', 'weight', 'type', 'role', 'potential'];
@@ -52,7 +55,18 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
   ((check && check.problems) || []).forEach((p) => { problems[p.key] = p.text; });
   const wrong = Object.keys(problems).join(' ');
   const id = c ? c.id : null;
-  useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [id]);
+  const [openFor, setOpenFor] = useState(null);                  // the player whose boxes are open
+  const editing = id !== null && openFor === id;
+  const box = useRef(null);
+  const toFocus = useRef('');
+  useEffect(() => { if (body.current) body.current.scrollTop = 0; setOpenFor((was) => (was === id ? was : null)); }, [id]);
+  useEffect(() => { if (wrong && id !== null) setOpenFor(id); }, [wrong, id]);      // a red field is never hidden
+  useEffect(() => {
+    const what = toFocus.current;
+    toFocus.current = '';
+    const el = what && box.current && box.current.querySelector(what);
+    if (el) el.focus();
+  }, [editing]);
   if (!c || c.why) {
     return html`<section class="card ro-card"><div class="card-body fill"><${Empty}>${(c && c.why) || why}<//></div></section>`;
   }
@@ -63,6 +77,7 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
   const apply = () => {
     onApply().then((ok) => {            // what is wrong comes into view, ready to type
       if (ok || !body.current) return;
+      setOpenFor(c.id);
       const el = body.current.querySelector('.bad input, .bad select, .bad .ro-choice');
       if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); }
     });
@@ -106,12 +121,32 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
 
   const status = dirty ? html`<span class="pill" title="Press Apply or Enter">not applied</span>`
     : c.edited ? html`<span class="ro-unsaved" title="Applied. Save writes it to the roster.">edited</span>` : '';
-  const line = [c.note, c.sub, c.status].filter(Boolean).join(' · ');
-  return html`<section class="card ro-card">
+  const line = [c.values.position, c.sub, LETTERS[c.values.letter], c.status].filter(Boolean).join(' \u00b7 ');
+  const shownValue = (k) => {
+    const f = row[k], v = c.values[k];
+    if (f.kind !== 'choice') return v === null || v === undefined || v === '' ? '-' : String(v);
+    return ((f.options || []).find((o) => String(o.value) === String(v)) || { label: String(v ?? '-') }).label;
+  };
+  const size = () => [feet(c.values.height), kilos(c.values.weight)].filter(Boolean).join(' \u00b7 ') || '-';
+  const facts = [['hand', 'Shoots'], ['birth', 'Born'], ['height', 'Size'], ['role', 'Role'], ['type', 'Type'], ['potential', 'Potential']]
+    .filter(([k]) => row[k]);
+  const ability = (code) => (xf.options.find((o) => o.code === code) || { name: `Ability ${code}` }).name;
+  const typedNames = Object.keys(typed).map((k) => LABELS[k] || (row[k] && row[k].label)
+    || (c.groups.flatMap((g) => g.fields).find((f) => f.key === k) || {}).label || (k === 'gold' || k === 'silver' ? 'X-Factors' : k));
+  const open = () => { toFocus.current = 'input[data-k="first"], input.field'; setOpenFor(c.id); };
+  const shut = () => { toFocus.current = '.ro-edit'; setOpenFor(null); };
+  return html`<section class=${cls('card', 'ro-card', editing && 'editing')} ref=${box}>
     <div class="ro-card-in" data-pad-group="roster-card">
     <div class="card-body scroll ro-card-body" data-pad-list="card" ref=${body}
-      onKeyDown=${(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (dirty) apply(); } }}>
+      onKeyDown=${(e) => {
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (dirty) apply(); }
+        if (e.key === 'Escape' && editing) { e.stopPropagation(); shut(); }
+      }}>
       <div class="ro-hero">
+        <div class="ro-portrait">
+          <${Face} id=${c.id} version=${c.version} title=${c.title}/>
+          <div class="ro-num" title="Player number"><span>No.</span><b>${c.values.number}</b></div>
+        </div>
         <div class="ro-who">
           <h1 class="ro-name">${c.title}</h1>
           <div class="ro-line">${line}</div>
@@ -129,6 +164,27 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
       </div>
       ${problems[''] && html`<div class="ro-problem" role="alert">${problems['']}</div>`}
 
+      ${!editing && html`
+      ${dirty && html`<div class="ro-kept" role="status">Typed and not applied: ${typedNames.join(', ')}. It is kept: Apply writes it, Edit shows it.</div>`}
+      ${!dirty && c.overall_check && html`<div class="small-note ro-hint">${c.overall_check}</div>`}
+      <div class="ro-facts">${facts.map(([k, label]) => html`<div class="ro-fact" key=${k}>
+        <span>${label}</span><b>${k === 'height' ? size() : shownValue(k)}</b></div>`)}</div>
+      ${c.groups.map((g) => {
+        const nums = g.fields.map((f) => Number(c.values[f.key])).filter((n) => !Number.isNaN(n));
+        return html`<details class="ro-fold ro-vfold" key=${`${c.id} ${g.title}`}>
+          <summary><span>${g.title}</span><span class="faint">${nums.length ? `${Math.round(nums.reduce((a, b) => a + b, 0) / nums.length)} average` : `${g.fields.length} ratings`}</span></summary>
+          <div class="ro-ratings">${g.fields.map((f) => html`<div key=${f.key} class="ro-rt" title=${f.label}>
+            <span>${f.label}</span><b>${c.values[f.key]}</b></div>`)}</div></details>`;
+      })}
+      <details class="ro-fold ro-vfold" key=${`${c.id} x`}>
+        <summary><span>X-Factors</span><span class="faint">${c.values.gold && c.values.silver.length ? 'Gold and silver'
+          : c.values.gold ? 'Gold' : c.values.silver.length ? 'Silver' : 'None set'}</span></summary>
+        <div class="ro-facts one">
+          ${c.values.gold ? html`<div class="ro-fact"><span>Gold</span><b title=${about(c.values.gold)}>${ability(c.values.gold)}</b></div>` : null}
+          ${c.values.silver.map((code, i) => html`<div class="ro-fact" key=${i}><span>Silver ${i + 1}</span><b title=${about(code)}>${ability(code)}</b></div>`)}
+        </div></details>`}
+
+      ${editing && html`
       <div class="ro-block ro-selfold">
         <div class="ro-block-h"><span>Player</span></div>
         <div class="ro-form ro-common">
@@ -174,13 +230,15 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
               onChange=${(v) => setSilver(i, v)} disabled=${busy} typed=${isTyped('silver')}
               problem=${i === Math.min(xf.slots, silver.length + 1) - 1 ? problems.silver : ''} title=${about(silver[i])}/>`)}
         </div>
-      </details>
+      </details>`}
     </div>
     <div class="card-foot ro-foot">
-      <${Button} className="ro-apply" disabled=${busy || working || !dirty} onClick=${apply}
+      ${!editing && html`<${Button} className="ro-edit" disabled=${busy} onClick=${open}>Edit<//>`}
+      ${(editing || dirty) && html`<${Button} className="ro-apply" disabled=${busy || working || !dirty} onClick=${apply}
         title=${wrong ? 'Something typed is wrong: it is marked red' : undefined}>Apply<//>
       <${Button} className="ro-undo" disabled=${busy || working || !(dirty || c.can_undo)} onClick=${onUndo}
-        title=${dirty ? 'Forget what you typed' : c.undo_label || 'Nothing on this card was changed'}>Undo my edit<//>
+        title=${dirty ? 'Forget what you typed' : c.undo_label || 'Nothing on this card was changed'}>Undo my edit<//>`}
+      ${editing && html`<${Button} className="ro-close" onClick=${shut}>Close edit<//>`}
     </div>
     </div>
   </section>`;

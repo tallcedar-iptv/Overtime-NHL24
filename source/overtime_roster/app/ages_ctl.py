@@ -106,6 +106,15 @@ def reword(roster, made, message, changes):
     return {**made, 'message': message, 'changes': changes}
 
 
+def _said(target):
+    """The words of the edit that moves to `target` years back."""
+    def words(out):
+        n = _count(out['shift']['count'])
+        return (f'Franchise ages: birth dates of {n} moved to the calendar {target} years back.' if target
+                else f'Real birth dates again for {n}.')
+    return words
+
+
 def _names(rows):
     more = f' and {len(rows) - SHOWN} more' if len(rows) > SHOWN else ''
     return ', '.join(rows[:SHOWN]) + more
@@ -139,10 +148,9 @@ class AgesCtl(Part):
         s = self.ctl.session
         if s is None:
             return Calendar()
-        folder = str((self.ctl.prefs.get('prospectupdate') or {}).get('csv_folder') or '')
-        key = self._version(), folder
+        key = self._version(), self._folder()
         if self._measured[0] is not s or self._measured[1] != key:
-            self._measured = (s, key, self._with_known(measure(getattr(s.roster, '_world', None), self._refs(folder))))
+            self._measured = (s, key, self.calendar_of(getattr(s.roster, '_world', None)))
         return self._measured[2]
 
     def remember(self, w):
@@ -151,6 +159,13 @@ class AgesCtl(Part):
         cal = self.calendar()
         if cal.state != 'unknown':
             self._known[w] = cal.offset, cal.years(w)
+
+    def _folder(self):
+        return str((self.ctl.prefs.get('prospectupdate') or {}).get('csv_folder') or '')
+
+    def calendar_of(self, world):
+        """The Calendar of any roster world (a trial copy too), with what is remembered here. Under ctl.lock."""
+        return self._with_known(measure(world, self._refs(self._folder())))
 
     def _with_known(self, cal):
         for w, (offset, years) in self._known.items():
@@ -220,12 +235,25 @@ class AgesCtl(Part):
     def _target(self):
         return timeshift.default_offset()
 
-    def _plan(self, target):
-        """The engine's plan to `target` years back. Under ctl.lock."""
-        cal = self.calendar()
+    def _plan(self, target, world=None, cal=None):
+        """The engine's plan to `target` years back, for the open roster or for a copy of it (`world` with its own
+        `cal`). Under ctl.lock."""
+        cal = cal or self.calendar()
         if cal.state == 'unknown':
             raise core.EditError('The app cannot tell which calendar this roster is on, so nothing is moved.')
-        return timeshift.plan(self.ctl.session.roster._world, target, refs=cal.refs, known=self._overrule(cal))
+        return timeshift.plan(world or self.ctl.session.roster._world, target, refs=cal.refs, known=self._overrule(cal))
+
+    def move_on(self, roster, target):
+        """Move the birth dates of `roster` (the open one or a trial copy) as one edit: (the plan, the Edit). A player
+        whose dates do not fit the save keeps his (the plan's 'blocked'); 'changes' has those who moved. EditError when
+        the calendar cannot be told. Under ctl.lock."""
+        world = roster._world
+        cal = self.calendar_of(world)
+        plan = self._plan(target, world, cal)
+        made = timeshift.apply_to_roster(roster, target, prospects=False, refs=cal.refs, known=self._overrule(cal),
+                                         partial=True, message=_said(target))
+        kept = {b['id'] for b in plan['blocked']}
+        return {**plan, 'changes': [x for x in plan['changes'] if x['id'] not in kept]}, made
 
     def check(self):
         c = self.ctl
@@ -346,13 +374,8 @@ class AgesCtl(Part):
                     raise core.EditError(self._report(plan, target)['warnings'][0])
                 cal = self.calendar()
                 refs, known = cal.refs, self._overrule(cal)
-
-                def words(out):
-                    n = _count(out['shift']['count'])
-                    return (f'Franchise ages: birth dates of {n} moved to the calendar {target} years back.' if target
-                            else f'Real birth dates again for {n}.')
                 return c.edit(lambda r: timeshift.apply_to_roster(r, target, prospects=False, refs=refs, known=known,
-                                                                   message=words),
+                                                                   message=_said(target)),
                               tab='patch', in_job=True)
 
         def done(made):

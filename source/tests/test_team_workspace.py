@@ -30,7 +30,7 @@ def read(name):
 def test_card_puts_common_fields_first_and_rare_fields_in_folds():
     card = read('roster-card.js')
     assert 'const COMMON' in card and 'const EXTRA' in card
-    assert card.index('ro-common') < card.index('class="ro-fold')
+    assert card.index('ro-common') < card.index('class="ro-fold ro-biofold')
     for needle in ('ro-fold', 'ro-rfold', 'ro-xfold', '<summary>', 'EXTRA.some((k) => problems[k])', 'bad.length > 0',
                    'problems.gold || problems.silver'):
         assert needle in card, needle

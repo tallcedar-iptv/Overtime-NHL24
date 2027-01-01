@@ -1,5 +1,5 @@
 # Builds nhl24.exe from a source checkout (the standalone tallcedar-iptv/NHL24-TallCedar-Native repository, or HajDEO/nhl24pc
-# v0.9.5 with emulator/dist/nhl24-tallcedar-native.patch applied). This repository no longer holds a source copy, so pass
+# v0.9.5 with emulator/Tallcedar-native/nhl24-tallcedar-native.patch applied). This repository no longer holds a source copy, so pass
 # -Source with the folder of your checkout (a full path, or one relative to this folder).
 # Changes nothing outside this folder: PATH and the Visual Studio variables are set for this process only.
 #   pwsh -NoProfile -File build.ps1 -Source ..\..\NHL24-TallCedar-Native    # checkout -> build\patched

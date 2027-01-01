@@ -440,8 +440,7 @@ def test_only_two_modes_and_no_ratings_file_feed(app):
     for bad in ('ratings.json', 'Ratings file', 'ratings file', 'rosterupdate_ci', 'rosterupdate_feed', 'cifeed',
                 'preview_ratings_feed', 'load_ratings_feed'):
         assert bad not in src, bad
-    js = (pathlib.Path(__file__).parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'patch.js').read_text(
-        encoding='utf-8')
+    js = ''.join(p.read_text(encoding='utf-8') for p in sorted((pathlib.Path(__file__).resolve().parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs').glob('patch*.js')))
     for bad in ('CiFeed', 'CiRow', 'rosterupdate_ci', 'ratings.json', 'ratings file', 'Ratings file', 'rosterupdate_feed'):
         assert bad not in js, bad
     assert "value: 'ci'" not in js
@@ -632,7 +631,7 @@ def test_the_bar_of_check_and_of_update_and_save_only_moves_forward(app, web, mo
 
 def test_the_patch_tab_keeps_its_notes_short():
     """Yellow is for problems only, and no line under a button is a paragraph (those are behind the ? buttons)."""
-    js = (pathlib.Path(__file__).parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'patch.js').read_text('utf-8')
+    js = ''.join(p.read_text(encoding='utf-8') for p in sorted((pathlib.Path(__file__).resolve().parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs').glob('patch*.js')))
     notes = re.findall(r'<\$\{Note\}([^>]*)>(.*?)<//>', js)
     assert len(notes) >= 8
     for _props, text in notes:

@@ -47,12 +47,12 @@ await wait(500);
 
 // Text the player can see (a closed list's rows have no box), and every button lying on any of it.
 const look = () => js(`(() => {
-  const card = document.querySelector('.tab-mods .md-changes');
-  const buttons = [...card.querySelectorAll('.card-foot button')].map((b) => b.getBoundingClientRect());
+  const card = document.querySelector('.tab-mods .md-center');
+  const buttons = [...card.querySelectorAll('button.md-main')].map((b) => b.getBoundingClientRect());
   const seen = [], under = [];
-  const walk = document.createTreeWalker(card.querySelector('.md-body'), NodeFilter.SHOW_TEXT);
+  const walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
   for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-    if (!t.textContent.trim() || !t.parentElement.checkVisibility()) continue;
+    if (!t.textContent.trim() || !t.parentElement.checkVisibility() || t.parentElement.closest('button.md-main')) continue;
     const range = document.createRange();
     range.selectNodeContents(t);
     for (const r of range.getClientRects()) {
@@ -79,7 +79,7 @@ for (const [w, h] of [[1440, 900], [940, 640], [1280, 560]]) {
   const open = await look();
   await shoot(`open-${w}x${h}`);
   check(/\.cas/.test(open.text), `${w}x${h}: "Show files" shows no files`);
-  check(!/\binstalled\b/i.test(open.text.split('Show files')[1] || ''), `${w}x${h}: a file is still called "installed"`);
+  check(!/\binstalled\b/i.test(await js(`document.querySelector('.tab-mods .md-files').textContent`)), `${w}x${h}: a file is still called "installed"`);
   check(!open.under.length, `${w}x${h}, list open: a button lies on: ${open.under.slice(0, 3).join(' | ')}`);
 }
 check(!bad, 'the page raised errors');

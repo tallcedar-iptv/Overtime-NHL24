@@ -1,7 +1,8 @@
 """Centre Ice mod packages (`.cimspkg`, CIMSPKG1): strict reader, validator and our own manifest snapshot.
 
 Stdlib + `durable` only: no nhl24_core, no Controller, no Part. Reads the user's local package header, manifest and
-trailer only; blobs are checked for tiling here and inflated only at apply. No payload bytes are copied into the
+trailer only; blobs are checked for tiling here and inflated only at apply. Format 2 (mods_slim.py) copies from the
+player's own game what it can and may bring one file outside the game folders: user\\patches\\nhl24.xml. No payload bytes are copied into the
 snapshot. docs/CONTRACT.md "Mods"; credit: Centre Ice Mods for the package format.
 """
 import hashlib
@@ -26,6 +27,15 @@ ENTRY_KEYS = {'Path', 'Action', 'StockSize', 'StockSha256', 'ModSize', 'ModSha25
 ACTIONS = ('patch', 'add', 'put', 'delete')
 RESERVED = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
 SUFFIXES = ('eboot.bin', '.orig', '.ot24-mod-new', '.ot24-mod-restore')
+PATCH_FILE = 'user\\patches\\nhl24.xml'          # the gameplay values a format 2 package may bring
+PATCH_FOLDERS = ('user', 'user\\patches')
+TOP_KEYS_2 = TOP_KEYS | {'Sources', 'Streams', 'OpList'}
+ENTRY_KEYS_2 = (ENTRY_KEYS - {'BlobOffset', 'BlobLength'}) | {'Ops'}
+SOURCE_KEYS = {'Path', 'Size', 'Sha256', 'UsedSha256'}
+PART_KEYS = {'Offset', 'Length', 'Size'}
+MAX_STREAMS = 4096
+OP_SIZE = 15                        # bytes of one step of a format 2 package
+MAX_OP_LIST = 256 * 1024 * 1024
 
 
 class ModsError(Exception):
@@ -72,6 +82,8 @@ def check_rel_path(path, *, folder=False):
         if seg.split('.')[0].upper() in RESERVED:
             raise ModsError(f'This mod package has an unsafe path: {original}.')
     low = norm.lower()
+    if low == PATCH_FILE or (folder and low in PATCH_FOLDERS):
+        return norm
     if not (low.startswith('game\\') or low.startswith('game-update\\')):
         raise ModsError(f'This mod package has an unsafe path: {original}.')
     if low.endswith(SUFFIXES):
@@ -156,10 +168,10 @@ def _parse_manifest(manifest):
         _bad('not JSON')
     if not isinstance(raw, dict):
         _bad('not an object')
-    unknown = set(raw) - TOP_KEYS
+    unknown = set(raw) - (TOP_KEYS_2 if raw.get('Format') == 2 else TOP_KEYS)
     if unknown:
         _bad(f'unknown key {sorted(unknown)[0]}')
-    for key in TOP_REQUIRED:
+    for key in TOP_REQUIRED | (TOP_KEYS_2 - TOP_KEYS if raw.get('Format') == 2 else set()):
         if key not in raw:
             _bad(f'missing {key}')
     fmt = raw['Format']
@@ -167,7 +179,7 @@ def _parse_manifest(manifest):
         _bad('Format is not an integer')
     if fmt < 1:
         _bad('format')
-    if fmt != 1:
+    if fmt not in (1, 2):
         _newer()
     if not isinstance(raw['Name'], str) or not isinstance(raw['Version'], str):
         _bad('name or version is not text')
@@ -220,8 +232,11 @@ def _check_ranges_rules(entry, path_message):
     return total
 
 
-def _validate_entry(raw, index, normal_paths, original_paths):
-    if not isinstance(raw, dict) or set(raw) != ENTRY_KEYS:
+def _validate_entry(raw, index, normal_paths, original_paths, fmt=1):
+    keys = None
+    if isinstance(raw, dict):
+        keys = set(raw) if fmt == 1 else set(raw) - {'KeepSha256'}
+    if keys != (ENTRY_KEYS if fmt == 1 else ENTRY_KEYS_2):
         _bad('wrong entry keys')
     p = raw['Path']
     if not isinstance(p, str):
@@ -235,6 +250,14 @@ def _validate_entry(raw, index, normal_paths, original_paths):
     action = raw['Action']
     if not isinstance(action, str) or action not in ACTIONS:
         raise ModsError(f'This mod package has a bad manifest (unknown action {action} for {p}).')
+    if norm.lower() == PATCH_FILE and (fmt == 1 or action not in ('add', 'put')):
+        raise ModsError(f'This mod package has an unsafe path: {p}.')
+    if fmt == 2:
+        if not _is_int(raw['Ops']) or not 0 <= raw['Ops'] <= MAX_OP_LIST // OP_SIZE:
+            _bad('Ops is not a count')
+        _norm_hash(raw.get('KeepSha256'), 'KeepSha256', p)
+        # the data is not one blob per file: nominal values that keep the blob rules true
+        raw = dict(raw, BlobOffset=8, BlobLength=1 if raw['Ranges'] else 0)
     for key in ('StockSize', 'ModSize', 'BlobOffset', 'BlobLength'):
         if not _is_int(raw[key]):
             _bad(f'{key} is not an integer')
@@ -281,11 +304,63 @@ def _validate_entry(raw, index, normal_paths, original_paths):
     if action == 'delete' and (ranges != [] or mod_size != 0):
         raise ModsError(f'This mod package has overlapping or out-of-range file data: {p}.')
     entry['range_bytes'] = range_bytes
+    if fmt == 2:
+        entry['blob_length'] = range_bytes
+        entry['ops'] = raw['Ops']
     if action == 'put':
         entry['backup_bytes'] = None
     else:
         entry['backup_bytes'] = saved_bytes(entry)
     return entry
+
+
+def _part(value, start, end):
+    """One packed stretch of a format 2 package, inside [start, end)."""
+    if not isinstance(value, dict) or set(value) != PART_KEYS or not all(_is_int(value[k]) for k in PART_KEYS):
+        _bad('packed data')
+    out = {k.lower(): value[k] for k in PART_KEYS}
+    if out['offset'] < start or out['length'] <= 0 or out['offset'] + out['length'] > end \
+            or not 0 < out['size'] <= MAX_ENTRY_SIZE:
+        _bad('packed data')
+    return out
+
+
+def _slim_parts(raw, entries, manifest_start):
+    """Sources, streams and step list of a format 2 manifest; the packed stretches tile [8, manifest_start)."""
+    streams_raw, sources_raw = raw['Streams'], raw['Sources']
+    if not isinstance(streams_raw, list) or len(streams_raw) > MAX_STREAMS:
+        _bad('packed data')
+    if not isinstance(sources_raw, list) or len(sources_raw) > MAX_FILES:
+        _bad('Sources is not a list')
+    streams = [_part(s, 8, manifest_start) for s in streams_raw]
+    op_list = _part(raw['OpList'], 8, manifest_start)
+    expected = 8
+    for part in streams + [op_list]:
+        if part['offset'] != expected:
+            raise ModsError('This mod package has overlapping or out-of-range file data: packed data.')
+        expected += part['length']
+    if expected != manifest_start:
+        raise ModsError('This mod package has overlapping or out-of-range file data: packed data.')
+    if op_list['size'] != OP_SIZE * sum(e['ops'] for e in entries) or op_list['size'] > MAX_OP_LIST:
+        _bad('step list size')
+    if sum(s['size'] for s in streams) > sum(e['range_bytes'] for e in entries):
+        _bad('packed data size')
+    written_whole = {e['path'].lower() for e in entries if e['action'] in ('add', 'put')}
+    sources, seen = [], set()
+    for item in sources_raw:
+        if not isinstance(item, dict) or set(item) != SOURCE_KEYS:
+            _bad('wrong source keys')
+        norm = check_rel_path(item['Path'])
+        low = norm.lower()
+        if low == PATCH_FILE or low in seen or low in written_whole:
+            raise ModsError(f'This mod package has an unsafe path: {item["Path"]}.')
+        seen.add(low)
+        sha = _norm_hash(item['Sha256'], 'Sha256', norm)
+        used = _norm_hash(item['UsedSha256'], 'UsedSha256', norm)
+        if not _is_int(item['Size']) or not 0 <= item['Size'] <= MAX_ENTRY_SIZE or sha is None or used is None:
+            _bad(f'bad source {norm}')
+        sources.append({'path': norm, 'size': item['Size'], 'sha256': sha, 'used_sha256': used})
+    return {'sources': sources, 'streams': streams, 'op_list': op_list}
 
 
 def read_package(path):
@@ -296,15 +371,19 @@ def read_package(path):
     normal_paths, original_paths = {}, {}
     entries = []
     for i, item in enumerate(files):
-        entries.append(_validate_entry(item, i, normal_paths, original_paths))
-    # blob region tiling: entries in manifest order exactly cover [8, manifest_start)
-    expected = 8
-    for e in entries:
-        if e['blob_offset'] != expected:
+        entries.append(_validate_entry(item, i, normal_paths, original_paths, raw['Format']))
+    slim = None
+    if raw['Format'] == 2:
+        slim = _slim_parts(raw, entries, manifest_start)
+    else:
+        # blob region tiling: entries in manifest order exactly cover [8, manifest_start)
+        expected = 8
+        for e in entries:
+            if e['blob_offset'] != expected:
+                raise ModsError(f'This mod package has overlapping or out-of-range file data: {path}.')
+            expected += e['blob_length']
+        if expected != manifest_start:
             raise ModsError(f'This mod package has overlapping or out-of-range file data: {path}.')
-        expected += e['blob_length']
-    if expected != manifest_start:
-        raise ModsError(f'This mod package has overlapping or out-of-range file data: {path}.')
     try:
         st = os.stat(path)
     except OSError:
@@ -322,13 +401,19 @@ def read_package(path):
         'blob_bytes': sum(e['blob_length'] for e in entries),
         'range_bytes': sum(e['range_bytes'] for e in entries),
     }
-    return {
-        'format': 1, 'name': raw['Name'], 'version': raw['Version'],
+    if slim:
+        totals['fresh_bytes'] = sum(s['size'] for s in slim['streams'])      # unpacked beside the backup
+        totals['blob_bytes'] = sum(s['length'] for s in slim['streams']) + slim['op_list']['length']
+    package = {
+        'format': raw['Format'], 'name': raw['Name'], 'version': raw['Version'],
         'created': texts['Created'], 'notes': texts['Notes'], 'requires': texts['Requires'],
         'package': {'path': path, 'size': size, 'mtime_ns': st.st_mtime_ns,
                     'manifest_sha256': _manifest_sha(manifest), 'file_sha256': None},
         'entries': entries, 'totals': totals,
     }
+    if slim:
+        package['slim'] = slim
+    return package
 
 
 IDENTITY_MESSAGE = 'The mod package changed or is no longer there. Pick it again in the Mods tab.'
@@ -352,7 +437,7 @@ def verify_package_identity(path, package_or_snapshot):
 
 def snapshot_model(package):
     """Our own JSON-able manifest snapshot from a Package: no payload bytes."""
-    return {
+    out = {
         'schema': 1,
         'name': package['name'],
         'version': package['version'],
@@ -363,6 +448,9 @@ def snapshot_model(package):
         'entries': [dict(e, ranges=[list(r) for r in e['ranges']]) for e in package['entries']],
         'totals': dict(package.get('totals') or {}),
     }
+    if package.get('format') == 2:
+        out['format'] = 2
+    return out
 
 
 SNAPSHOT_BAD = 'The saved mod package information could not be read. Pick the package again.'

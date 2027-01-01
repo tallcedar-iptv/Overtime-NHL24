@@ -188,6 +188,7 @@ def make_record_stream(players=None):
         rec[303] = spec.get('years', 0)
         struct.pack_into('<b', rec, 401, spec.get('rights', -1))
         overall = spec.get('overall', 50)
+        rec[399] = spec.get('position', 0)
         rec[423] = overall
         rec[465] = overall
         rec[502] = overall
@@ -969,3 +970,10 @@ def test_open_folder_wraps_unexpected_errors(monkeypatch, tmp_path):
     with pytest.raises(franchise.FranchiseError) as err:
         franchise.open_folder(folder)
     assert_one_sentence(err.value)
+
+
+def test_the_position_is_read_and_a_value_outside_the_six_is_unknown(tmp_path):
+    stream = make_record_stream([dict(first='A', last='One', position=5), dict(first='B', last='Two', position=9)])
+    positions = franchise._record_positions(stream)
+    got = [franchise._build_player(stream, p, i, datetime.date(2024, 1, 15), {}, {}).position for i, p in enumerate(positions)]
+    assert got == [franchise.Fact('G', 'sure'), franchise.Fact(None, 'unknown')]

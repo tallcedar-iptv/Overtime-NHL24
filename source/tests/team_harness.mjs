@@ -131,6 +131,9 @@ await js(`(() => {
 try {
   await step('Roster: three parts, folds, common fields first', async () => {
     await js(`window.__tab('roster')`);
+    await waitFor('!!document.querySelector(".tab-roster .ro-card .ro-edit")');
+    must(await js(`!document.querySelector('.tab-roster .ro-card input')`), 'the card opens with no boxes');
+    await js(`document.querySelector('.tab-roster .ro-edit').click()`);
     await waitFor('!!document.querySelector(".tab-roster .ro-card .ro-common")');
     await wait(400);
     const info = await js(`(() => {

@@ -14,7 +14,7 @@ import { MoveWindow, ReleaseWindow, NewPlayerWindow } from './roster-dialogs.js'
 import { PathWindow, SheetsWindow, CheckWindow } from './roster-sheets.js';
 import Franchise, { franchiseMore } from './roster-franchise.js';
 
-export const tip = 'Pick a player, change the card, then Apply. Ctrl+F finds a player.';
+export const tip = 'Pick a player. Edit opens the boxes. Ctrl+F finds a player.';
 let viewNow = null;                    // which subpage of the team tab is showing (Roster / Franchise)
 export const subStep = () => call('franchise_view', viewNow === 'franchise' ? 'roster' : 'franchise');
 
@@ -24,7 +24,10 @@ export const enter = (s) => (s.card && s.drafts && s.drafts.includes(s.card.id) 
 
 const searchBox = () => document.querySelector('.tab-roster .fr-search, .tab-roster .ro-search');
 const focusRows = () => { const el = document.querySelector('.tab-roster .ro-rows'); if (el) el.focus(); };
-const focusCard = () => { const el = document.querySelector('.tab-roster .ro-card input.field'); if (el) { el.focus(); el.select(); } };
+const focusCard = () => {                       // the first box when the card is open, else its Edit button
+  const el = document.querySelector('.tab-roster .ro-card input.field') || document.querySelector('.tab-roster .ro-card .ro-edit');
+  if (el) { el.focus(); if (el.select) el.select(); }
+};
 
 export function onKey(e) {
   if (!(e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'f')) return false;
@@ -57,6 +60,9 @@ function Search({ s }) {
 
 const SCOPES = [['team', 'This team', "The team's players"], ['league', 'This league', 'Every player of this league'], ['all', 'Everyone', 'Every player of the roster']];
 const NOBODY = { key: null, teams: {}, rows: [] };
+const sortOf = (key, dir) => ({ key, dir });
+const PROSPECT_SORTS = [['name', 'Name', 1], ['position', 'Position', 1], ['club', 'Team', 1], ['overall', 'Overall', -1],
+  ['draft', 'Draft', 1], ['age', 'Age', 1], ['amount', 'Contract', -1], ['years', 'Years', -1]];
 
 function List({ s, sel, onPick, open }) {
   const [list, setList] = useState(NOBODY);
@@ -84,6 +90,11 @@ function List({ s, sel, onPick, open }) {
       <span class="ro-count">${count}</span>
       <${Button} small className="ro-new-btn" disabled=${!!s.busy} onClick=${() => open('new')}
         title="Make a new player for any club or the free agents">New player...<//>
+    </div>
+    <div class="ro-scope" role="group" aria-label="Show">
+      ${SCOPES.map(([value, label, title]) => html`<button type="button" key=${value} data-scope=${value} title=${title}
+        aria-pressed=${s.scope === value} class=${cls(s.scope === value && 'on')} disabled=${!!s.busy}
+        onClick=${() => call('roster_search', (searchBox() || {}).value || '', value)}>${label}</button>`)}
     </div>
     ${s.trouble.length > 0 && html`<button type="button" class="note caution ro-trouble" title=${s.trouble.join('\n')}
       onClick=${() => open('check')}>${s.trouble[0]}</button>`}
@@ -114,6 +125,7 @@ export default function Roster({ active, go }) {
   const [shown, setShown] = useState(null);             // the window open: {what, id}
   const [sheetPath, setSheetPath] = useState(null);     // the browser typed-path window: 'sheets_export' | 'sheets_import'
   const [sent, setSent] = useState(null);               // the card's reset when Apply or Undo was pressed: until Python fills it again
+  const [sort, setSort] = useState(sortOf('overall', -1));     // Franchise: Sort by, in Tools and on the headings
   const timer = useRef(null);
   const waiting = useRef(null);                         // typed and not sent yet: {id, typed}
 
@@ -184,7 +196,9 @@ export default function Roster({ active, go }) {
   viewNow = fr ? 'franchise' : 'roster';
   const blocked = !s || !!s.why || !!s.busy;
   const more = fr
-    ? [{ id: 'csv', label: 'Export CSV...', title: 'Write every player of this Franchise to a CSV file in a folder you pick',
+    ? [{ head: 'Sort by' }, ...PROSPECT_SORTS.map(([key, label, dir]) => ({
+        id: `sort-${key}`, label: html`<span>${label}</span><span>${sort.key === key ? '\u2713' : ''}</span>`, run: () => setSort(sortOf(key, dir)) })),
+      { sep: true }, { id: 'csv', label: 'Export CSV...', title: 'Write every player of this Franchise to a CSV file in a folder you pick',
         disabled: !f || !f.loaded || !!(f.busy || f.saving), run: () => franchiseMore.exportCsv && franchiseMore.exportCsv() }]
     : [
       { id: 'check', label: 'Check roster...', title: 'What is wrong in this roster, and what the game accepts but looks odd',
@@ -205,24 +219,28 @@ export default function Roster({ active, go }) {
   </div>`;
   const trows = rail && rail.rows ? rail.rows : [];
   const leagues = rail && rail.leagues ? rail.leagues : [];
-  const teamHeader = leagues.length > 1 ? html`<${StepRow} label="League" value=${rail.league} options=${leagues}
-    disabled=${!rail || !rail.loaded} onChange=${(v) => call('rail_league', v)}/>` : null;
-  const teamMain = html`<${Dropdown} which="main" glyph="L2" value=${rail && rail.team != null ? rail.team : null}
-    options=${trows.map((r) => ({ value: r.id, label: r.name }))} header=${teamHeader} big
-    disabled=${!rail || !rail.loaded || trows.length === 0} title="Team" onChange=${(v) => call('rail_team', v)}/>`;
-  const scope = fr ? ((f && f.scope) || 'club') : ((s && s.scope) || 'team');
-  const scopeOpts = fr
-    ? [['club', 'Club', "This club's current players"], ['prospects', 'Prospects', 'Drafted by this club, not on its roster'],
-        ['rights', 'Rights', 'Players whose rights this club holds']].map(([value, label, title]) => ({ value, label, title }))
-    : SCOPES.map(([value, label, title]) => ({ value, label, title }));
-  const showSecond = html`<${Dropdown} which="second" glyph="R2" label="Show" value=${scope} options=${scopeOpts}
-    disabled=${fr ? !(f && f.loaded) || !!(f && f.query) : !s || !!s.busy}
-    onChange=${(v) => fr ? call('franchise_search', '', v) : call('roster_search', (searchBox() || {}).value || '', v)}/>`;
-  useRegisterBar('roster', { lead: sub, main: teamMain, second: showSecond });
+  const noRail = !rail || !rail.loaded;
+  const teamOptions = trows.map((r) => ({ value: r.id, label: r.name }));
+  const team = rail && rail.team != null ? rail.team : null;
+  // Roster: L2 every league at once, R2 the team. Franchise: L2 the team (its league inside), R2 what to show
+  const leagueDrop = html`<${Dropdown} which="main" glyph="L2" label="League" className="ro-leagues"
+    value=${rail && rail.league != null ? rail.league : null} options=${leagues} disabled=${noRail || leagues.length === 0}
+    title="League" onChange=${(v) => call('rail_league', v)}/>`;
+  const teamDrop = (which, glyph, header) => html`<${Dropdown} which=${which} glyph=${glyph} label="Team" value=${team}
+    options=${teamOptions} header=${header} disabled=${noRail || trows.length === 0} title="Team" onChange=${(v) => call('rail_team', v)}/>`;
+  const leagueRow = leagues.length > 1 ? html`<${StepRow} label="League" value=${rail.league} options=${leagues}
+    disabled=${noRail} onChange=${(v) => call('rail_league', v)}/>` : null;
+  const frScope = (f && f.scope) || 'club';
+  const showDrop = html`<${Dropdown} which="second" glyph="R2" label="Show" value=${frScope}
+    options=${[['club', 'Club', "This club's current players"], ['prospects', 'Prospects', 'Drafted by this club, not on its roster'],
+      ['rights', 'Rights', 'Players whose rights this club holds']].map(([value, label, title]) => ({ value, label, title }))}
+    disabled=${!(f && f.loaded) || !!(f && f.query)} onChange=${(v) => call('franchise_search', '', v)}/>`;
+  useRegisterBar('roster', { lead: sub, main: fr ? teamDrop('main', 'L2', leagueRow) : leagueDrop,
+    second: fr ? showDrop : teamDrop('second', 'R2', null) });
   useRegisterMore('roster', more);
 
   if (fr) {
-    return html`<div class="ro-wrap" data-pad-group="roster"><${Franchise}/></div>`;
+    return html`<div class="ro-wrap" data-pad-group="roster"><${Franchise} sort=${sort} onSort=${setSort}/></div>`;
   }
   if (!s) return null;
   if (s.why) {

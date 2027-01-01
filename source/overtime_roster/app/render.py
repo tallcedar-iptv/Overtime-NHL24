@@ -73,6 +73,8 @@ def weaker_plan(build):
     # below a limit of 60, half of it is under 30 frames a second: left alone
     if limit == 60:
         keys = {'GPU.ignore_flip_rate': (True, False), 'GPU.flip_when_ready': (False, True)}   # (not set, wanted)
+        if 'auto_rate' in emusettings.needs(build):
+            keys['GPU.flip_rate_auto'] = (None, False)      # absent: write its off value out loud so Put back can remove it
         todo = {k: want for k, (unset, want) in keys.items() if emusettings.get(cfg, 'GPU', k[4:], unset) is not want}
         if todo:
             lines.append("Menus and cutscenes: the game's own 30 FPS instead of full speed; late frames are shown at once "
@@ -94,7 +96,8 @@ def weaker_put_back(build, kept):
     if 'GPU.vblank_frequency' in kept and emusettings.get(cfg, 'GPU', 'vblank_frequency', 60) == 60:
         emusettings.put(cfg, 'GPU', 'vblank_frequency', kept['GPU.vblank_frequency'])
         changed = True
-    for key, unset, set_to in (('ignore_flip_rate', True, False), ('flip_when_ready', False, True)):
+    for key, unset, set_to in (('ignore_flip_rate', True, False), ('flip_when_ready', False, True),
+                               ('flip_rate_auto', None, False)):
         name = f'GPU.{key}'
         if name in kept and emusettings.get(cfg, 'GPU', key, unset) is set_to:
             if kept[name] is None:

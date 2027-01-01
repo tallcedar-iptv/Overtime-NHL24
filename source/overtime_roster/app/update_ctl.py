@@ -286,7 +286,7 @@ class UpdateCtl(Part):
         def done(info):
             self.info, self.checked = info, time.time()
             c.changed('appupdate')
-            c.say(f'Version {info["version"]} is out.' if _newer(info) else f'You have the newest version ({VERSION}).',
+            c.say(f'Version {info["version"]} is out. Install it on Home.' if _newer(info) else f'You have the newest version ({VERSION}).',
                   'good' if not _newer(info) else 'caution')
 
         def failed(message):

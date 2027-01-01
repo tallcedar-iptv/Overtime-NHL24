@@ -1,11 +1,12 @@
-// Suite - Teams & DB page. One team's pictures and colours (suite-team.js), or the database editor below: the generic T3DB roster database editor: loose .db files always; any of the five game databases
+// Suite - Teams & DB page. One team's pictures and colours (suite-team.js), or (Tools, Database) the database editor below: the generic T3DB roster database editor: loose .db files always; any of the five game databases
 // read from the game (saves gated to US 01.00 + US 1.60, game closed). CSV export/import and copy from nhl_game into
 // the other four. Slice `suite_teams`.
 import { html, cls, useState, useEffect, useRef } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
-import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select, Segmented } from '../ui.js';
+import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select } from '../ui.js';
 import TeamPage from './suite-team.js';
+import { useSuiteBar } from './suite-picture.js';
 
 const GAME_DBS = [
   { value: 'nhl_game', label: 'nhl_game' },
@@ -15,7 +16,6 @@ const GAME_DBS = [
   { value: 'threes_campaign', label: 'threes_campaign' },
 ];
 
-const VIEWS = [{ value: 'team', label: 'Teams' }, { value: 'db', label: 'Database' }];
 let shown = 'team';             // remembered while the app is open
 
 export default function SuiteTeams({ go, active }) {
@@ -24,13 +24,12 @@ export default function SuiteTeams({ go, active }) {
   if (!u) return null;
   const pick = (v) => { shown = v; setView(v); };
   return html`<div class="cm-teamsview" data-pad-group="teams-view">
-    <div class="cm-inline"><${Segmented} options=${VIEWS} value=${view} onChange=${pick}/>
-      ${view !== 'db' && u.dirty && html`<${Tag} tone="caution">The database has edits that are not saved yet<//>`}</div>
-    ${view === 'db' ? html`<${Database} go=${go} active=${active}/>` : html`<${TeamPage} go=${go} active=${active}/>`}
+    ${view === 'db' ? html`<${Database} go=${go} active=${active} onTeams=${() => pick('team')}/>`
+      : html`<${TeamPage} go=${go} active=${active} onDatabase=${() => pick('db')}/>`}
   </div>`;
 }
 
-function Database({ go, active }) {
+function Database({ go, active, onTeams }) {
   const u = useSlice('suite_teams');
   const [gameDb, setGameDb] = useState('nhl_game');
   const [rowSel, setRowSel] = useState(null);
@@ -44,6 +43,9 @@ function Database({ go, active }) {
   const [csvPath, setCsvPath] = useState('');
   const csvRef = useRef('');
   const table = u ? u.table : null;
+  const page = {};
+  useSuiteBar(page);
+  page.items = [{ id: 't-teams', label: "Back to the team's pictures", run: onTeams }];
   useEffect(() => { setRowSel(null); }, [table && table.tag]);
   if (!u) return null;
   const busy = !!u.busy;
@@ -69,7 +71,8 @@ function Database({ go, active }) {
   };
   const closeCsv = () => { csvRef.current = ''; setCsvPath(''); setCsvMode(''); };
   const dirtyText = (u.dirty_tables || []).length ? `Editing ${u.dirty_tables.join(', ')} — not saved yet.` : 'No changes yet.';
-  return html`<div class="columns cm" data-pad-group="teams">
+  return html`<div class="cm-buttons"><${Button} small onClick=${onTeams}>Back to the team's pictures<//></div>
+  <div class="columns cm" data-pad-group="teams">
     <div class="col" data-pad-group="teams-db">
       <${Card} n="1" title="Database">
         <div class="card-body cm-body">

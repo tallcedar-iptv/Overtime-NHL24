@@ -11,6 +11,8 @@
   #bg { position: absolute; inset: 0; background: linear-gradient(#cfe3ef, #e9f3f8 55%, #b9cfdb); }
   #bg.dark { background: #2b2f38; }
   ruffle-player { position: absolute; left: 0; top: 0; width: 100vw; height: calc(100vw * 0.5625); }
+  /* The band is drawn larger: the right of the stage is empty there. suite.css .cm-bug-band has the same 1.4. */
+  #wrap:not(.full) ruffle-player { width: 140vw; height: calc(140vw * 0.5625); }
 </style>
 <script src="ruffle/ruffle.js"></script>
 </head>
@@ -40,7 +42,7 @@
   let shown = null, busy = false, pending = null, lastQuery = null, idle = false;
   function layout(q) {
     wrap.className = q.get("view") === "full" ? "full" : "";
-    wrap.style.height = q.get("view") === "full" ? "" : "calc(100vw * " + (parseFloat(q.get("band")) || 0.135) + ")";
+    wrap.style.height = q.get("view") === "full" ? "" : "calc(140vw * " + (parseFloat(q.get("band")) || 0.135) + ")";
     bg.className = q.get("bg") === "dark" ? "dark" : "";
   }
   function config(q) {

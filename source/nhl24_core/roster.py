@@ -684,6 +684,7 @@ class Roster:
             | ({'ahl'} if on['ahl'] or on['releases'] else set())
         data = sources.gather(parts, clubs, refresh, progress, cache=cache, used=used)
         sources.check_clubs(data['nhl'])
+        data['left_out'] = sources.leave_out_undated(data)
         self._update = data, on, clubs
         self._update_today = today
         if bases is not None:
@@ -697,7 +698,9 @@ class Roster:
             counts['ratings_total'] = int(scope.get('total', 0) or 0)
             counts['ratings_outside'] = int(scope.get('outside', 0) or 0)
         return {'options': on, 'sources': data['sources'], 'changes': run.sorted_changes(), 'conflicts': run.conflicts,
-                'notes': run.notes + run.failed, 'teams': run.teams(), 'counts': counts, 'ratings': run.ratings}
+                'notes': run.notes + run.failed + [f"{text}: {', '.join(names)}." for text, names in getattr(run, 'warnings', ())],
+                'warnings': [{'text': text, 'names': names} for text, names in getattr(run, 'warnings', ())],
+                'teams': run.teams(), 'counts': counts, 'ratings': run.ratings}
 
     def _plan(self, world, skip=(), take=()):
         data, on, clubs = self._update

@@ -1,4 +1,4 @@
-# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.7)
+# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.8)
 
 A native Windows emulator build for **NHL 24 (CUSA37933)** that combines three lines of work into
 one Tallcedar-native build:
@@ -9,13 +9,13 @@ one Tallcedar-native build:
 | **VRAM reclaim memory fix** | stops VRAM creeping over 2–3 full-game sessions |
 | **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
 
-**Current build:** `NHL24 PC v1.1.7`, included with Overtime NHL 24 from `v0.1.43`. The emulator has its own version series, separate from the Overtime app versions.
+**Current build:** `NHL24 PC v1.1.8`, included with Overtime NHL 24 from `v0.2.1`. The emulator has its own version series, separate from the Overtime app versions.
 
-**New in v1.1.7:** when video memory is full, game buffers go to system memory (slower) instead of ending the game. The game closes with a reason in the log when the graphics card finishes nothing for 30 seconds, and after a fatal error the program ends within 5 seconds. `NHLPORT_RENDER_RES` draws the game at another size (experimental). Ideas and parts of the code come from NHL24PC V3.2 by LEVASTAK. None of this has been checked in the game yet.
+**New in v1.1.8:** automatic frame rate, off by default: with a limit of 60, light menus run at full speed and heavy cutscenes at a steady 30. Not checked in the game yet. Everything from v1.1.7 is still in: when video memory is full, game buffers go to system memory (slower) instead of ending the game, and the game closes with a reason in the log when the graphics card hangs. `NHLPORT_RENDER_RES` draws the game at another size (experimental). Ideas and parts of that code come from NHL24PC V3.2 by LEVASTAK.
 
 ## What is in this folder
 
-- `nhl24.exe` — **NHL24 PC v1.1.7**, 61,322,240 bytes, SHA-256 `b135df39637fa4aa950bb698b89b2ee233404be2d49535724f80491cdcc3f724` (FileVersion 1.1.7.0)
+- `nhl24.exe` — **NHL24 PC v1.1.8**, 61,346,816 bytes, SHA-256 `9f59bd57a4917edad97badd47c2566286745622ff82e90f7715a782af0e1408a` (FileVersion 1.1.8.0)
 - `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
 - `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
 - `LICENSE`, `LICENSES\`, `README.md`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`
@@ -60,7 +60,7 @@ Requires the Windows toolchain (LLVM clang-cl + CMake + Ninja) and populated `ex
 
 ## Related project
 
-Overtime NHL 24 (`https://github.com/tallcedar-iptv/Overtime-NHL24`) bundles this emulator build in its `emulator\dist\` folder and adds roster/ratings editing, Suite tools and Scorebug previews. The emulator is also maintained standalone here:
+Overtime NHL 24 (`https://github.com/tallcedar-iptv/Overtime-NHL24`) bundles this emulator build in its `emulator\Tallcedar-native\` folder and adds roster/ratings editing, Suite tools and Scorebug previews. The emulator is also maintained standalone here:
 `https://github.com/tallcedar-iptv/NHL24-TallCedar-Native`.
 
 ## Credits & licence

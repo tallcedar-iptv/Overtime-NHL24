@@ -58,7 +58,7 @@ function Show-Report([string]$Log) {
 
 if ($Report) { Show-Report (Resolve-Path -LiteralPath $Report).Path; return }
 
-$dist = Join-Path $PSScriptRoot 'dist'
+$dist = Join-Path $PSScriptRoot 'Tallcedar-native'
 if (Get-Process nhl24 -ErrorAction SilentlyContinue) { throw 'NHL 24 is already running. Close it first.' }
 if (-not (Test-Path -LiteralPath $Game)) { throw "Game not found: $Game" }
 # The emulator keeps saves, settings and the shader cache in user\ beside the exe.

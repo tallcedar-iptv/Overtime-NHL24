@@ -1,4 +1,4 @@
-// Settings (0.2.0): five short groups — Game, Picture, Performance, Controllers, App — one shown at a time. Every
+// Settings (0.2.0; game builds since 0.2.1, setup-builds.js): five short groups — Game, Picture, Performance, Controllers, App — one shown at a time. Every
 // setting row keeps its existing call; rows with a best value for this PC show Recommended and no paragraph below.
 // The Settings builder owns this file and emusettings.js. Slices: `setup` (app/setup_ctl.py, docs/SETUP.md), `rosters`.
 import { html, cls, useState, useEffect, useRef } from '../lib.js';
@@ -6,6 +6,7 @@ import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
 import { Button, PathText, Empty, Modal, Segmented, Select, Switch, Checkbox, Tag, StepRow, Dropdown, Info } from '../ui.js';
 import { readAppColour, setAppColour } from '../shell.js';
+import { BuildsCard, useBuildItems } from './setup-builds.js';
 import { GameSettings, Controllers, Keyboard, padLevels, GEAR_ICON, PAD_ICON, KEYS_ICON } from './emusettings.js';
 import { GROUPS, recommendation, rowNote, labelOf } from '../setup-rules.js';
 import { useRegisterMore, useRegisterBar } from '../pagemore.js';
@@ -110,6 +111,7 @@ function GameGroup({ s, view, setView }) {
   const u = s.utah || {};
   return html`<div class="su-panel" data-pad-group="setup-game" data-pad-list="setup-game">
     <div class="su-cols">
+     <div class="su-col">
       <section class="sec su-sec">
         <h2>Game and build</h2>
         <div class="su-rows">
@@ -130,6 +132,10 @@ function GameGroup({ s, view, setView }) {
           ${!b && html`<div class="su-note caution">No build yet.</div>`}
           ${s.problems.map((p) => html`<div key=${p.text} class=${cls('su-note', p.tone)} role=${p.stop ? 'alert' : undefined}>${p.text}</div>`)}
           ${s.ram && s.ram_low && html`<div class="su-note caution">${s.ram}</div>`}
+          <div class="su-rrow"><div class="su-rline"><span class="su-ready">${s.running ? 'NHL 24 is running.' : (b && !s.problems.some((p) => p.stop)
+            ? html`<span class="su-good-dot" aria-hidden="true"></span>Ready to play.` : '')}</span>
+            <span class="su-rc"><${Button} small disabled=${s.busy} onClick=${() => call('setup_refresh')}>Check again<//>
+              <${Button} small disabled=${!s.card || !!s.card.error} onClick=${() => setView('game')}>${GEAR_ICON}Game settings<//></span></div></div>
         </div>
       </section>
       <section class="sec su-sec">
@@ -149,12 +155,12 @@ function GameGroup({ s, view, setView }) {
               <span class="su-rc"><span class="su-val">${utahExeNote(u.exe)}</span></span></div></div>`}
           </div>`}
           ${b && html`<${Folders} b=${b} busy=${off}/>`}
-          <div class="su-rrow"><div class="su-rline"><span class="su-ready">${s.running ? 'NHL 24 is running.' : (b && !s.problems.some((p) => p.stop)
-            ? html`<span class="su-good-dot" aria-hidden="true"></span>Ready to play.` : '')}</span>
-            <span class="su-rc"><${Button} small disabled=${s.busy} onClick=${() => call('setup_refresh')}>Check again<//></span></div></div>
-          <div class="su-emu"><${Button} small disabled=${!s.card || !!s.card.error} onClick=${() => setView('game')}>${GEAR_ICON}Game settings<//></div>
         </div>
       </section>
+     </div>
+     <div class="su-col">
+      <${BuildsCard}/>
+     </div>
     </div>
     ${view === 'game' && html`<${GameSettings} onClose=${() => setView(null)}/>`}
   </div>`;
@@ -369,7 +375,8 @@ const onKey = (run) => (e) => {
   if (e.target === e.currentTarget && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); run(); }
 };
 
-const APP_COLOUR_OPTIONS = [{ value: 'purple', label: 'Purple' }, { value: 'blue', label: 'Blue' }, { value: 'teal', label: 'Teal' }];
+const APP_COLOUR_OPTIONS = [{ value: 'purple', label: 'Purple' }, { value: 'blue', label: 'Blue' }, { value: 'teal', label: 'Teal' },
+  { value: 'slate', label: 'Slate' }, { value: 'plum', label: 'Plum' }];
 
 function AppGroup({ s, r, colour, onColour }) {
   const f = s.franchise || { rows: [] };
@@ -520,6 +527,8 @@ export default function Settings() {
       title: 'Reads the game files of every build and says whether the Utah team colours are in them. It changes nothing.',
       run: () => call('setup_utah_check') });
   }
+  const buildItems = useBuildItems();
+  if (s && group === 'game') items.push(...buildItems);
   if (s && group === 'controllers' && pads.length > 0) {
     items.push({ id: 'pad-colours', label: 'Battery colours...', disabled: off,
       run: () => openWindow({ padcolours: true }) });

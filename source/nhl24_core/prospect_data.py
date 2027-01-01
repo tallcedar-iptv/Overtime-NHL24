@@ -1713,6 +1713,63 @@ def import_csv_folder(folder, base_dataset=None):
     return out
 
 
+def clean_csv_folder(folder, dest, base_dataset=None):
+    """Copy the four CSV files of `folder` into the empty folder `dest` without the rows import_csv_folder refuses, so
+    that one bad row does not stop an update. Returns what was left out, as import_csv_folder words it. CsvImportError
+    when the folder cannot be used at all (a file that cannot be read, a column missing)."""
+    folder, dest = pathlib.Path(folder), pathlib.Path(dest)
+    for name in CSV_TEMPLATES:
+        if (folder / name).is_file():
+            (dest / name).write_bytes((folder / name).read_bytes())
+    if not any(dest.iterdir()):
+        import_csv_folder(folder, base_dataset)         # says why
+    left = []
+    while True:
+        try:
+            import_csv_folder(dest, base_dataset)
+            return left
+        except CsvImportError as err:
+            lines, ids = {}, set()
+            for problem in err.problems:
+                if m := re.match(r'([\w]+\.csv):(\d+):', problem):
+                    lines.setdefault(m[1], set()).add(int(m[2]))
+                elif m := re.match(r'([a-z0-9][a-z0-9-]*): ', problem):
+                    ids.add(m[1])
+            if not sum([_drop_rows(dest / name, lines.get(name, ()), ids) for name in CSV_TEMPLATES]):
+                raise
+            left += err.problems
+
+
+def _drop_rows(path, lines, ids):
+    """Take the records that start on `lines`, or are of a prospect in `ids`, out of a CSV file. The header stays.
+    Returns how many went."""
+    if not path.is_file() or not (lines or ids):
+        return 0
+    text = _decode(path.read_bytes())
+    skipped = 0
+    first, _, rest = text.partition('\n')
+    if first.strip().lower().startswith('sep='):
+        text, skipped = rest, 1
+        first = text.partition('\n')[0]
+    delimiter = next((d for d in (',', ';', '\t')
+                      if 'prospect_id' in [_header_key(c) for c in next(csv.reader([first], delimiter=d), [])]), None)
+    if delimiter is None:
+        return 0
+    reader = csv.reader(io.StringIO(text, newline=''), delimiter=delimiter)
+    keep, gone, line, at_id = [], 0, skipped + 1, None
+    for cells in reader:
+        at, line = line, skipped + reader.line_num + 1
+        if at_id is None:
+            at_id = [_header_key(c) for c in cells].index('prospect_id')
+        elif at in lines or len(cells) > at_id and cells[at_id].strip() in ids:
+            gone += 1
+            continue
+        keep.append(cells)
+    with path.open('w', encoding='utf-8', newline='') as fh:
+        csv.writer(fh, delimiter=delimiter).writerows(keep)
+    return gone
+
+
 def dataset_summary(dataset):
     counts = {'prospects': len(dataset.get('prospects', []))}
     for p in dataset.get('prospects', []):

@@ -322,8 +322,8 @@ def test_node_syntax_check_if_available():
 
 
 def test_stage04_typed_path_enter_uses_refs_and_ui_fixes_are_present():
-    for name in ('mods.js', 'suite.js', 'suite-textures.js', 'suite-centerice.js', 'suite-scorebug.js',
-                 'suite-teams.js', 'suite-team.js', 'suite-package.js'):
+    for name in ('mods.js', 'suite.js', 'suite-picture.js', 'suite-scorebug.js',
+                 'suite-teams.js', 'suite-package.js'):     # the other pages type paths in PathAsk
         path = JS / name if name != 'mods.js' else WEB / 'js' / 'tabs' / 'mods.js'
         text = path.read_text(encoding='utf-8')
         assert 'useRef' in text, name
@@ -338,7 +338,7 @@ def test_stage04_typed_path_enter_uses_refs_and_ui_fixes_are_present():
     assert 'aria-label=${item.label}' in scorebug and 'ariaLabel=${item.label}' in scorebug
     suite = (JS / 'suite.js').read_text(encoding='utf-8')
     assert 'Backups are in the Suite backups folder' in suite
-    patch = (WEB / 'js' / 'tabs' / 'patch.js').read_text(encoding='utf-8')
+    patch = ''.join(p.read_text(encoding='utf-8') for p in sorted((WEB / 'js' / 'tabs').glob('patch*.js')))
     assert "Ratings Model" in patch and "Centre Ice" not in patch
     assert "ratings file" not in patch and "ratings.json" not in patch
 
@@ -350,9 +350,11 @@ def test_docs_describe_two_modes_raw_stat_model_and_calibration_only_ratings_jso
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
     root_readme = (ROOT.parent / 'README.md').read_text(encoding='utf-8')
-    for text in (core24, contract, setup, readme, changelog, root_readme):
+    for text in (core24, contract, setup, readme, changelog):
         assert 'Roster + ratings' in text and 'Roster update' in text
         assert 'MoneyPuck.com' in text and 'AHL' in text
+    # a player sees one button since 0.2.1, not the two modes inside
+    assert 'Update all' in root_readme and 'MoneyPuck.com' in root_readme and 'AHL' in root_readme
     # the public root README no longer carries the developer note about ratings.json
     for text in (core24, contract, setup, readme, changelog):
         assert 'ratings.json' in text

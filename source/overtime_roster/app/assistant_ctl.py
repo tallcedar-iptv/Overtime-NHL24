@@ -156,6 +156,7 @@ class AssistantCtl(Part):
         self.pi, self.set_up, self.key = {'state': '', 'text': ''}, None, False
         self._pi_turn = 0       # the newest look at pi; an older one that ends later is dropped
         self._helper = None     # True once the terminal was set up (launch.ready); None: not looked at yet
+        self._got = False       # the terminal's files are downloaded: Tools and the pages open it, else offer to get it
 
     def view(self):
         if not self.shown:
@@ -169,10 +170,17 @@ class AssistantCtl(Part):
 
     # --- the three buttons of 02_context-buttons: only once the terminal was set up -----------------------------------
     def helper(self):
-        """The one fact the pages get about the terminal. Not set up: nothing of it shows anywhere."""
+        """What the pages get about the terminal. ready: it answered once, so the page buttons show. downloaded: its files
+        are here, so "TallCedar Terminal" opens it (else it reads "Get TallCedar Terminal")."""
         if self._helper is None:
-            self._helper = self.helper_ready()
-        return {'ready': self._helper}
+            self._helper, self._got = self.helper_ready(), self.downloaded()
+        return {'ready': self._helper, 'downloaded': self._got}
+
+    def downloaded(self):
+        try:
+            return bool(self._terminal()[0].installed())
+        except OSError:
+            return False
 
     def helper_ready(self):
         try:
@@ -182,11 +190,11 @@ class AssistantCtl(Part):
 
     def look(self):
         """Looks again (local files only), when a page with a button is shown: the terminal may have been set up meanwhile."""
-        now = self.helper_ready()
-        if now != self._helper:
-            self._helper = now
+        now, got = self.helper_ready(), self.downloaded()
+        if (now, got) != (self._helper, self._got):
+            self._helper, self._got = now, got
             self.ctl.changed('helper')
-        return {'ready': now}
+        return {'ready': now, 'downloaded': got}
 
     def ask(self, kind, picture=''):
         """Help me tune (kind 'tune') or Design with AI ('team'): opens the terminal with the facts in its input line, not sent."""
@@ -328,14 +336,25 @@ class AssistantCtl(Part):
         def done(_path):
             self.terminal = True
             self._set('good', 'The terminal is ready. Press Open.')
+            self.look()
         self._job('Downloading the TallCedar terminal...', fetch.install, done)
 
     def start_terminal(self):
         _fetch, launch = self._terminal()
         build, session = self.ctl.builds.current, self.ctl.session
-        self._job('Opening the TallCedar terminal...',
-                  lambda: launch.start(game=build.name if build else '', roster=session.name if session else ''),
-                  lambda _r: self._set('good', 'The terminal is opening in its own window.'))
+        work = lambda: launch.start(game=build.name if build else '', roster=session.name if session else '')
+        said = 'The terminal is opening in its own window.'
+        if self.shown:
+            return self._job('Opening the TallCedar terminal...', work, lambda _r: self._set('good', said))
+
+        def failed(why):            # pressed in Tools or on a page: the window opens to say why and to fix it
+            self.open()
+            self._set('bad', why)
+        try:
+            self.ctl.job('Opening the TallCedar terminal...', work, lambda _r: self.ctl.say(said, 'good'), failed,
+                         expected=(ValueError, OSError))
+        except Busy:
+            self.ctl.say('Another step is still running. Try again when it is done.', 'bad')
 
     @staticmethod
     def _painter():

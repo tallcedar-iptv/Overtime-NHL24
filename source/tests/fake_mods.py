@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import pathlib
+import lzma
 import struct
 import zlib
 
@@ -187,3 +188,105 @@ def tree_hashes(root):
 def read_snapshot(path):
     with open(path, encoding='utf-8') as f:
         return json.load(f)
+
+
+OP = struct.Struct('<BHQI')
+
+
+def make_slim(path, files, sources=(), mutate=None, streams_of=1 << 20, name='Center Ice mod', version='2026.12.22'):
+    """A real small format 2 package. `files`: [{path, action, stock_bytes, mod_bytes, ranges, steps}]; steps are
+    ('fresh', n), ('stock', source path, at, n) or ('done', file path, at, n), together the bytes of the ranges.
+    `sources`: [(path, stock bytes)]. A file without steps is all fresh."""
+    path = os.path.abspath(str(path))
+    numbers = {p.lower(): i for i, (p, _b) in enumerate(sources)}
+    index = {f['path'].lower(): i for i, f in enumerate(files)}
+    used = {i: [] for i in range(len(sources))}
+    ops, fresh, entries, stock_map = [], bytearray(), [], {}
+    for f in files:
+        action, stock, mod = f.get('action', 'patch'), f.get('stock_bytes', b''), f.get('mod_bytes', b'')
+        ranges = [list(r) for r in f.get('ranges', _default_ranges(stock, mod, action))]
+        data = b''.join(mod[a:a + n] for a, n in ranges)
+        steps = f.get('steps') or ([('fresh', len(data))] if data else [])
+        at = 0
+        for step in steps:
+            n = step[-1]
+            if step[0] == 'fresh':
+                ops.append((0, 0, 0, n))
+                fresh += data[at:at + n]
+            elif step[0] == 'stock':
+                which = numbers[step[1].lower()]
+                used[which].append((step[2], step[2] + n))
+                ops.append((1, which, step[2], n))
+            else:
+                ops.append((2, index[step[1].lower()], step[2], n))
+            at += n
+        entry = {'Path': f['path'], 'Action': action, 'StockSize': len(stock) if action in ('patch', 'delete') else 0,
+                 'StockSha256': sha(stock) if action in ('patch', 'delete') else None,
+                 'ModSize': 0 if action == 'delete' else len(mod), 'ModSha256': None if action == 'delete' else sha(mod),
+                 'Ranges': ranges, 'Ops': len(steps)}
+        if action == 'patch':
+            entry['KeepSha256'] = sha(b'')
+        entries.append(entry)
+        stock_map[f['path'].replace('/', '\\')] = stock if action in ('patch', 'delete') else None
+    listed = []
+    for i, (p, data) in enumerate(sources):
+        spans = []
+        for a, b in sorted(used[i]):
+            if spans and a <= spans[-1][1]:
+                spans[-1][1] = max(spans[-1][1], b)
+            else:
+                spans.append([a, b])
+        listed.append({'Path': p, 'Size': len(data), 'Sha256': sha(data),
+                       'UsedSha256': sha(b''.join(data[a:b] for a, b in spans))})
+        stock_map.setdefault(p.replace('/', '\\'), data)
+    body, streams = bytearray(), []
+    for at in range(0, len(fresh), streams_of):
+        part = bytes(fresh[at:at + streams_of])
+        small = lzma.compress(part)
+        streams.append({'Offset': 8 + len(body), 'Length': len(small), 'Size': len(part)})
+        body += small
+    raw = b''.join(OP.pack(*o) for o in ops)
+    small = lzma.compress(raw)
+    op_list = {'Offset': 8 + len(body), 'Length': len(small), 'Size': len(raw)}
+    body += small
+    manifest = {'Format': 2, 'Name': name, 'Version': version, 'Created': '2026-12-22 10:00:00Z', 'Notes': 'Test.',
+                'Requires': 'NHL 24 1.00 and 1.60', 'Files': entries, 'Sources': listed, 'Streams': streams,
+                'OpList': op_list}
+    if mutate is not None:
+        mutate(manifest)
+    listing = json.dumps(manifest).encode('utf-8')
+    with open(path, 'wb') as out:
+        out.write(MAGIC + bytes(body) + listing + struct.pack('<q', len(listing)) + MAGIC)
+    _STOCK[path] = stock_map
+    return path
+
+
+def to_format2(src, dst, root, piece=32):
+    """The same package as `src` (format 1) in format 2: stock bytes copied where they are the same, earlier ones too."""
+    from overtime_roster.app import mods_pkg, mods_scan
+    package = mods_pkg.read_package(str(src))
+    root = pathlib.Path(root)
+    files, sources, seen = [], {}, {}
+    for e in package['entries']:
+        where = root.joinpath(*e['path'].split('\\'))
+        stock = where.read_bytes() if e['action'] in ('patch', 'delete') else b''
+        mod = bytearray(stock[:e['mod_size']].ljust(e['mod_size'], b'\0'))
+        for off, data in mods_scan.inflate(str(src), e):
+            mod[off:off + len(data)] = data
+        steps = []
+        for off, length in e['ranges']:
+            for at in range(off, off + length, piece):
+                n = min(piece, off + length - at)
+                bit = bytes(mod[at:at + n])
+                if e['action'] == 'patch' and stock[at:at + n] == bit:
+                    sources[e['path']] = stock
+                    steps.append(('stock', e['path'], at, n))
+                elif bit in seen:
+                    steps.append(('done', *seen[bit], n))
+                else:
+                    steps.append(('fresh', n))
+                    seen[bit] = e['path'], at
+        files.append({'path': e['path'], 'action': e['action'], 'stock_bytes': stock, 'mod_bytes': bytes(mod),
+                      'ranges': e['ranges'], 'steps': steps})
+    return make_slim(dst, files, list(sources.items()), streams_of=4096, name=package['name'],
+                     version=package['version'])

@@ -212,6 +212,7 @@ class Run:
         self.blocked = []                # moves into a full club: (player id, team number, change key, why)
         self.missing, self.farm_missing = [], []    # real players not in the game yet
         self.hurt = {}                  # club number -> ids out hurt
+        self.warnings = []              # (what was left out, [names]): never a reason to stop
         self.ratings = []               # raw-stat rows the ratings model looked at
         self.rating_counts = {}         # plan_estimated scope counts: change/same/skipped/unmatched/outside/total/nhl_ahl
         self.ahl_team_numbers = set()   # game AHL clubs that a real AHL list was read for
@@ -315,6 +316,7 @@ class Run:
                 farm_missing.append((p, number))
             else:
                 self.farm[w] = (p, number)
+        self._leave_alone(missing, farm_missing)
         self.missing, self.farm_missing = missing, farm_missing
         self._real_dates()
         self._hurt()
@@ -347,6 +349,34 @@ class Run:
         self._lines(numbers)
         return self
 
+    def _leave_alone(self, missing, farm_missing):
+        """Players nobody can match for want of a birth date, on the lists or in the roster: they stay where they are,
+        none is made a second time, and they are named."""
+        world = self.world
+        left = self.data.get('left_out') or []
+        listed = {norm(first + last) for _club, first, last in left}
+        if left:
+            self.warnings.append(('NHL.com or theahl.com gives no birth date for these, so they were left as they are',
+                                  [f'{first} {last} ({club})' for club, first, last in left]))
+        undated = {w for w in world.named() if not players.known_birth(players.birth(world, w))}
+        by_name = {norm(world.name(w)) for w in undated}
+        twice = []
+        for rows in (missing, farm_missing):
+            twice += [f"{p['first']} {p['last']}" for p, _n in rows if norm(p['first'] + p['last']) in by_name]
+            rows[:] = [(p, n) for p, n in rows if norm(p['first'] + p['last']) not in by_name]
+        kept = []
+        for w, number in sorted((w, n) for n in (*range(1, 33), *range(37, 69)) for w in world.members(n)):
+            if w in self.place or w in self.farm:
+                continue
+            if w in undated or norm(world.name(w)) in listed:      # as with the hurt: the club's, whatever the list says
+                (self.place if number <= 32 else self.farm)[w] = (None, number)
+                if w in undated:
+                    kept.append(world.name(w))
+        if kept:
+            self.warnings.append(('These have no birth date in the roster, so their club was not changed', kept))
+        if twice:
+            self.warnings.append(('Not added: the roster has a player of the same name with no birth date', twice))
+
     def _real_dates(self):
         """A prospect who has signed: the prospects update gave him the birth date his draft class needs, and he gets
         his real one back with his years, so that he has his real age and is not made a second time."""
@@ -358,8 +388,12 @@ class Run:
             if not self._go('moves' if number <= 32 else 'ahl', 'birth', w, number, f"Birth date {old} -> {p['birth']}",
                             reason='He is no longer a draft prospect'):
                 continue
-            year, by = int(p['birth'][:4]), int(p['birth'][:4]) - int(old[:4])
-            players.set_birth(world, w, p['birth'])
+            try:
+                year, by = int(p['birth'][:4]), int(p['birth'][:4]) - int(old[:4])
+                players.set_birth(world, w, p['birth'])
+            except (EditError, ValueError) as e:
+                self._fail(w, e, key=f'birth:{w}')
+                continue
             if world.bio(w, 'vgWu'):
                 for tag in ('YKzW', 'oENT', 'GKKz'):
                     world.set_bio(w, tag, max(0, min(255, world.bio(w, tag) + by)))
@@ -527,7 +561,7 @@ class Run:
             if hasattr(self, '_names'):
                 self._names.setdefault(norm(p['last']), []).append(w)
             (self.farm if number > 32 else self.place)[w] = (p, number)
-        except EditError as e:
+        except (EditError, ValueError, KeyError, TypeError) as e:
             self._fail(None, e, name, key)
 
     def _create(self, missing, numbers):
@@ -670,13 +704,17 @@ class Run:
     def _contracts(self):
         world, mine = self.world, {NUMBERS[c] for c in self.clubs}
         for w in sorted(world.at):
-            if contracts.needs(world, w, today=self.today):
+            try:
+                if not contracts.needs(world, w, today=self.today):
+                    continue
                 club = world.club(w) if world.club(w) <= 32 else world.bio(w, 'dbBW')     # in the AHL: whose he is
                 if club not in mine:
                     continue
                 values, text = contracts.estimate(players.birth(world, w), today=self.today)
                 if self._go('contracts', 'contract', w, club, text):
                     contracts.write(world, w, values)
+            except (EditError, ValueError, KeyError, TypeError) as e:
+                self._fail(w, e, key=f'contract:{w}')
 
     def _letters(self):
         world = self.world
@@ -742,27 +780,36 @@ class Run:
     def _lines(self, numbers):
         world = self.world
         for code in self.clubs if self.on['lines'] else ():
-            number = NUMBERS[code]
-            old, bad = lineups.read(world, number)
-            hurt = self.hurt.get(number, ())
-            page = self.data['lines'].get(code)
-            if page:
-                units = {**old, **self._page_lines(code)}       # the units the site does not list stay, or are dealt
-            else:
-                units = old if number not in self.touched else {}
-            done = lineups.Dealer(world, number, hurt).complete(units, lineups.heirs_of(old, units) if units else None)
-            spots = sum(a != b for k in done for a, b in zip(old[k], done[k])) + len(bad)
-            if not spots:
-                continue
-            where = f"as of {page['updated']}" if page else 'dealt: Daily Faceoff has nothing usable'
-            if self._go('lines', 'lines', None, number, f'{spots} spots change ({where})', key=f'lines:{code}',
-                        name=self._where(number), position='',
-                        by_hand='You set the lines of this club.' if number in self.hand['lines'] else ''):
-                lineups.write(world, number, done)
-                self.unhand['lines'].add(number)
-                self.touched.discard(number)
+            try:
+                self._club_lines(world, code)
+            except (EditError, ValueError, KeyError, TypeError, IndexError) as e:
+                self._fail(None, e, f'{self._where(NUMBERS[code])} lines', f'lines:{code}')
         for number in sorted(self.touched - {0}):   # whoever lost or won somebody still needs 20 men on the lines
-            lineups.refill(world, number, self.hurt.get(number, ()))
+            try:
+                lineups.refill(world, number, self.hurt.get(number, ()))
+            except (EditError, ValueError, KeyError, TypeError, IndexError) as e:
+                self._fail(None, e, f'{self._where(number)} lines')
+
+    def _club_lines(self, world, code):
+        number = NUMBERS[code]
+        old, bad = lineups.read(world, number)
+        hurt = self.hurt.get(number, ())
+        page = self.data['lines'].get(code)
+        if page:
+            units = {**old, **self._page_lines(code)}       # the units the site does not list stay, or are dealt
+        else:
+            units = old if number not in self.touched else {}
+        done = lineups.Dealer(world, number, hurt).complete(units, lineups.heirs_of(old, units) if units else None)
+        spots = sum(a != b for k in done for a, b in zip(old[k], done[k])) + len(bad)
+        if not spots:
+            return
+        where = f"as of {page['updated']}" if page else 'dealt: Daily Faceoff has nothing usable'
+        if self._go('lines', 'lines', None, number, f'{spots} spots change ({where})', key=f'lines:{code}',
+                    name=self._where(number), position='',
+                    by_hand='You set the lines of this club.' if number in self.hand['lines'] else ''):
+            lineups.write(world, number, done)
+            self.unhand['lines'].add(number)
+            self.touched.discard(number)
 
     def _ratings(self):
         """Raw-stat ratings model (centre_ice.plan_estimated). Every NHL and AHL player in the open roster is

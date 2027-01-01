@@ -288,7 +288,8 @@ def _bio_of(world, w, p):
         try:
             for key, value in (('birth', players.birth(world, w)), ('height', world.bio(w, 'ypBQ') + 54),
                                ('weight', world.bio(w, 'sNZW') + 120)):
-                bio.setdefault(key, value)
+                if key != 'birth' or players.known_birth(value):     # a blank date is no age at all
+                    bio.setdefault(key, value)
         except (AttributeError, KeyError, TypeError, ValueError):
             pass
     return bio
@@ -389,276 +390,279 @@ def _plan_estimated(world, placed, data, bases, edited, today, grow_default):
     out_rows, outside, total = [], 0, 0
     probe = []
     for w in world_ids:
-        if rated and w not in rated:
-            continue
-        total += 1
-        entry = placed.get(w)
-        if isinstance(entry, (tuple, list)) and len(entry) == 2 and isinstance(entry[0], dict):
-            p, number = entry
-        elif isinstance(entry, dict):
-            p, number = entry, None
-        else:
-            p, number = None, None
         try:
-            pos = world.position(w)
-        except Exception:
-            pos = (p or {}).get('pos') or (p or {}).get('position') or 'C'
-        try:
-            full_group = world.group(w)
-        except Exception:
-            full_group = 'G' if pos == 'G' else 'D' if pos in ('LD', 'RD', 'D') else 'F'
-        grp = full_group if full_group in ('F', 'D', 'G') else (
-            'G' if pos == 'G' else 'D' if pos in ('LD', 'RD', 'D') else 'F')
-        club_number = number if number is not None else (world.club(w) if hasattr(world, 'club') else None)
-        league = ''
-        if isinstance(club_number, int) and not isinstance(club_number, bool):
-            if 1 <= club_number <= 32:
-                league = 'NHL'
-            elif 37 <= club_number <= 68:
-                league = 'AHL'
-        if not league:
-            outside += 1
-            continue
-        try:
-            team_name = world.team_name(club_number) if (club_number is not None and hasattr(world, 'team_name')) else ''
-        except Exception:
-            team_name = ''
-        team = codes.get(club_number, '') if club_number is not None else ''
-        try:
-            style = _style_code(world, w, full_group) if hasattr(world, 'rating') else ''
-        except Exception:
-            style = ''
-        try:
-            overall_now = world.overall(w) if hasattr(world, 'overall') else None
-        except Exception:
-            overall_now = None
-        try:
-            player_name = world.name(w) if hasattr(world, 'name') else (p or {}).get('name', '')
-        except Exception:
-            player_name = (p or {}).get('name', '')
-        nhl_id = None
-        if league == 'NHL' and isinstance(p, dict):
-            for key in ('nhl', 'id', 'nhl_id'):
-                if isinstance(p.get(key), int) and not isinstance(p.get(key), bool) and p[key] > 0:
-                    nhl_id = p[key]
-                    break
-        base = {
-            'id': w, 'nhl_id': nhl_id, 'name': player_name, 'team': team, 'team_name': team_name,
-            'position': pos, 'league': league, 'type': style,
-            'overall': overall_now, 'new_overall': overall_now, 'groups': {}, 'weeks': [],
-            'status': 'skipped', 'confidence': 'low', 'reason': '', 'attrs': [], 'notes': [],
-            'tier': '', 'S': None, 'season': season,
-        }
-        # Start rating / stored prior / picked rule.
-        start = overall_now if isinstance(overall_now, (int, float)) else 82
-        base_entry = bases.get(str(w))
-        stored_groups, picked, stored_ovr, gp_override, frozen_S = None, False, None, None, None
-        start_known = overall_now if isinstance(overall_now, (int, float)) and not isinstance(overall_now, bool) else None
-        start_grow, start_since, own_start, moved, held = grow_default, season, False, False, False
-        if isinstance(base_entry, dict):
-            who_ok = base_entry.get('who', base_tag(nhl_id, player_name)) == base_tag(nhl_id, player_name)
-            # the first-seen start and its growth decision belong to the player, not to the rating he has now
-            if who_ok and isinstance(base_entry.get('start'), (int, float)) and not isinstance(base_entry.get('start'), bool):
-                start = int(round(base_entry['start']))
-                start_known = start
-                start_grow, own_start = bool(base_entry.get('grow', True)), True
-                start_since = base_entry.get('since') or season
-                try:        # his rating is not what was written: a hand edit, Franchise progression, a restored save
-                    moved = 'written' in base_entry and int(base_entry['written']) != int(round(_num(overall_now)))
-                except (TypeError, ValueError):
-                    moved = False
-            entry_ok = who_ok
-            if entry_ok and 'written' in base_entry:
-                try:
-                    entry_ok = int(base_entry['written']) == int(round(_num(overall_now)))
-                except (TypeError, ValueError):
-                    entry_ok = True
-            if entry_ok:
-                if isinstance(base_entry.get('S'), (int, float)) and not isinstance(base_entry.get('S'), bool) \
-                        and base_entry.get('season') == season and season:
-                    frozen_S = float(base_entry['S'])
-                if isinstance(base_entry.get('prior_g'), dict):
-                    stored_groups = base_entry['prior_g']
-                elif isinstance(base_entry.get('groups'), dict):
-                    stored_groups = base_entry['groups']
-                picked = bool(base_entry.get('picked'))
-                held = bool(base_entry.get('held'))        # the last update kept his own rating: so does the next one
-                if isinstance(base_entry.get('ovr'), (int, float)):
-                    stored_ovr = int(round(base_entry['ovr']))
-                if isinstance(base_entry.get('gp'), (int, float)) and not isinstance(base_entry.get('gp'), bool):
-                    gp_override = base_entry['gp']
-        elif isinstance(base_entry, (list, tuple)) and len(base_entry) == 2:
+            if rated and w not in rated:
+                continue
+            total += 1
+            entry = placed.get(w)
+            if isinstance(entry, (tuple, list)) and len(entry) == 2 and isinstance(entry[0], dict):
+                p, number = entry
+            elif isinstance(entry, dict):
+                p, number = entry, None
+            else:
+                p, number = None, None
             try:
-                if int(base_entry[1]) == int(round(_num(overall_now))):
-                    start = int(round(_num(base_entry[0], start)))
-            except (TypeError, ValueError):
-                pass
-        if isinstance(p, dict):
-            if isinstance(p.get('start'), (int, float)) and not isinstance(p.get('start'), bool):
-                start = int(round(p['start']))
-                start_known = start
-                start_grow, own_start = True, True
-            if isinstance(p.get('picked'), bool):
-                picked = p['picked']
-            if isinstance(p.get('groups'), dict):
-                stored_groups = p['groups']
-            if isinstance(p.get('ovr'), (int, float)) and not isinstance(p.get('ovr'), bool):
-                stored_ovr = int(round(p['ovr']))
-            if isinstance(p.get('gp'), (int, float)) and not isinstance(p.get('gp'), bool):
-                gp_override = p['gp']
-        if picked:
-            groups = stored_groups
-            want = GOALIE_GROUPS if grp == 'G' else SKATER_GROUPS
-            if isinstance(groups, dict) and set(groups) == set(want):
-                groups = {g: max(1, min(99, int(round(_num(groups[g]))))) for g in want}
+                pos = world.position(w)
+            except Exception:
+                pos = (p or {}).get('pos') or (p or {}).get('position') or 'C'
+            try:
+                full_group = world.group(w)
+            except Exception:
+                full_group = 'G' if pos == 'G' else 'D' if pos in ('LD', 'RD', 'D') else 'F'
+            grp = full_group if full_group in ('F', 'D', 'G') else (
+                'G' if pos == 'G' else 'D' if pos in ('LD', 'RD', 'D') else 'F')
+            club_number = number if number is not None else (world.club(w) if hasattr(world, 'club') else None)
+            league = ''
+            if isinstance(club_number, int) and not isinstance(club_number, bool):
+                if 1 <= club_number <= 32:
+                    league = 'NHL'
+                elif 37 <= club_number <= 68:
+                    league = 'AHL'
+            if not league:
+                outside += 1
+                continue
+            try:
+                team_name = world.team_name(club_number) if (club_number is not None and hasattr(world, 'team_name')) else ''
+            except Exception:
+                team_name = ''
+            team = codes.get(club_number, '') if club_number is not None else ''
+            try:
+                style = _style_code(world, w, full_group) if hasattr(world, 'rating') else ''
+            except Exception:
+                style = ''
+            try:
+                overall_now = world.overall(w) if hasattr(world, 'overall') else None
+            except Exception:
+                overall_now = None
+            try:
+                player_name = world.name(w) if hasattr(world, 'name') else (p or {}).get('name', '')
+            except Exception:
+                player_name = (p or {}).get('name', '')
+            nhl_id = None
+            if league == 'NHL' and isinstance(p, dict):
+                for key in ('nhl', 'id', 'nhl_id'):
+                    if isinstance(p.get(key), int) and not isinstance(p.get(key), bool) and p[key] > 0:
+                        nhl_id = p[key]
+                        break
+            base = {
+                'id': w, 'nhl_id': nhl_id, 'name': player_name, 'team': team, 'team_name': team_name,
+                'position': pos, 'league': league, 'type': style,
+                'overall': overall_now, 'new_overall': overall_now, 'groups': {}, 'weeks': [],
+                'status': 'skipped', 'confidence': 'low', 'reason': '', 'attrs': [], 'notes': [],
+                'tier': '', 'S': None, 'season': season,
+            }
+            # Start rating / stored prior / picked rule.
+            start = overall_now if isinstance(overall_now, (int, float)) else 82
+            base_entry = bases.get(str(w))
+            stored_groups, picked, stored_ovr, gp_override, frozen_S = None, False, None, None, None
+            start_known = overall_now if isinstance(overall_now, (int, float)) and not isinstance(overall_now, bool) else None
+            start_grow, start_since, own_start, moved, held = grow_default, season, False, False, False
+            if isinstance(base_entry, dict):
+                who_ok = base_entry.get('who', base_tag(nhl_id, player_name)) == base_tag(nhl_id, player_name)
+                # the first-seen start and its growth decision belong to the player, not to the rating he has now
+                if who_ok and isinstance(base_entry.get('start'), (int, float)) and not isinstance(base_entry.get('start'), bool):
+                    start = int(round(base_entry['start']))
+                    start_known = start
+                    start_grow, own_start = bool(base_entry.get('grow', True)), True
+                    start_since = base_entry.get('since') or season
+                    try:        # his rating is not what was written: a hand edit, Franchise progression, a restored save
+                        moved = 'written' in base_entry and int(base_entry['written']) != int(round(_num(overall_now)))
+                    except (TypeError, ValueError):
+                        moved = False
+                entry_ok = who_ok
+                if entry_ok and 'written' in base_entry:
+                    try:
+                        entry_ok = int(base_entry['written']) == int(round(_num(overall_now)))
+                    except (TypeError, ValueError):
+                        entry_ok = True
+                if entry_ok:
+                    if isinstance(base_entry.get('S'), (int, float)) and not isinstance(base_entry.get('S'), bool) \
+                            and base_entry.get('season') == season and season:
+                        frozen_S = float(base_entry['S'])
+                    if isinstance(base_entry.get('prior_g'), dict):
+                        stored_groups = base_entry['prior_g']
+                    elif isinstance(base_entry.get('groups'), dict):
+                        stored_groups = base_entry['groups']
+                    picked = bool(base_entry.get('picked'))
+                    held = bool(base_entry.get('held'))        # the last update kept his own rating: so does the next one
+                    if isinstance(base_entry.get('ovr'), (int, float)):
+                        stored_ovr = int(round(base_entry['ovr']))
+                    if isinstance(base_entry.get('gp'), (int, float)) and not isinstance(base_entry.get('gp'), bool):
+                        gp_override = base_entry['gp']
+            elif isinstance(base_entry, (list, tuple)) and len(base_entry) == 2:
+                try:
+                    if int(base_entry[1]) == int(round(_num(overall_now))):
+                        start = int(round(_num(base_entry[0], start)))
+                except (TypeError, ValueError):
+                    pass
+            if isinstance(p, dict):
+                if isinstance(p.get('start'), (int, float)) and not isinstance(p.get('start'), bool):
+                    start = int(round(p['start']))
+                    start_known = start
+                    start_grow, own_start = True, True
+                if isinstance(p.get('picked'), bool):
+                    picked = p['picked']
+                if isinstance(p.get('groups'), dict):
+                    stored_groups = p['groups']
+                if isinstance(p.get('ovr'), (int, float)) and not isinstance(p.get('ovr'), bool):
+                    stored_ovr = int(round(p['ovr']))
+                if isinstance(p.get('gp'), (int, float)) and not isinstance(p.get('gp'), bool):
+                    gp_override = p['gp']
+            if picked:
+                groups = stored_groups
+                want = GOALIE_GROUPS if grp == 'G' else SKATER_GROUPS
+                if isinstance(groups, dict) and set(groups) == set(want):
+                    groups = {g: max(1, min(99, int(round(_num(groups[g]))))) for g in want}
+                else:
+                    groups = None
+                if groups:
+                    ovr = int(round(_num(stored_ovr if stored_ovr is not None else overall_now,
+                                         overall_of(grp, groups))))
+                    base.update(status='skipped', confidence='low', reason='set by hand; kept as it is',
+                                groups=groups, weeks=[ovr], new_overall=ovr, attrs=[],
+                                notes=['set by hand; kept as it is'])
+                else:
+                    base.update(status='skipped', confidence='low', reason='set by hand; kept as it is', notes=[])
+                out_rows.append(base)
+                continue
+            notes = []
+            keep_skate = False       # True: no NHL Edge row, so the skating attributes on the card are left as they are
+            bio = _bio_of(world, w, p)
+            if league == 'NHL':
+                if nhl_id is None or not isinstance(p, dict):
+                    base.update(status='skipped', confidence='low', reason='not on an NHL list today; prior rating kept')
+                    out_rows.append(base)
+                    continue
+                pid = str(nhl_id)
+                kind = 'goalies' if grp == 'G' else 'skaters'
+                mp_rows = [_mp_players(data, years[i] if len(years) > i else None, kind).get(pid) for i in range(3)]
+                by = club_players.get(pid) if isinstance(club_players.get(pid), dict) else {}
+                club_rows = []
+                for i, yr in enumerate(years[:3]):
+                    row = None
+                    if i < len(club_seasons):
+                        try:
+                            row = by.get(int(club_seasons[i])) or by.get(str(int(club_seasons[i])))
+                        except (TypeError, ValueError):
+                            row = by.get(club_seasons[i])
+                    if row is None and yr is not None:
+                        try:
+                            row = by.get(int(yr) * 10000 + int(yr) + 1)
+                        except (TypeError, ValueError):
+                            row = None
+                    club_rows.append(row if isinstance(row, dict) else None)
+                while len(club_rows) < 3:
+                    club_rows.append(None)
+                if gp_override is not None:
+                    gp = _num(gp_override)
+                elif mp_rows[0] is not None:
+                    gp = _num(mp_rows[0].get('games_played'))
+                elif club_rows[0] is not None:
+                    gp = _num(club_rows[0].get('gamesPlayed'))
+                else:
+                    gp = 0.0
+                edge = edge_all.get(pid) if grp != 'G' else None
+                rec = {'role': grp, 'pos': pos, 'gp': gp, 'mp': mp_rows, 'club': club_rows, 'edge': edge, 'bio': bio,
+                       'ahl': _ahl_rows(world, w, player_name, grp, pos, club_number, ahl_seasons, ahl_by_season,
+                                        ahl_club_codes)[0] if grp == 'G' else [],
+                       'start': start_known, 'start_grow': start_grow, 'start_shift': _years_between(start_since, season),
+                       'mp_down': mp_down,
+                       'hold': overall_now if (moved or held or (not own_start and not start_grow)) else None}
+                rating = ratings_model.rate(rec, ref, S=frozen_S)
+                base['held'] = rec['hold'] is not None and rating.groups is None and rating.ovr == overall_now
+                keep_skate = grp != 'G' and bool(rating.groups) and not ratings_model.has_edge(rec)
+                if grp != 'G' and not own_start and rating.model_ovr is not None and start_known is not None \
+                        and (rating.hours or 0) >= ratings_model.ROSTER_MIN_HOURS:
+                    probe.append(rating.model_ovr - start_known)
             else:
-                groups = None
+                if not ahl_seasons:
+                    base.update(status='skipped', confidence='low',
+                                reason='no AHL statistics were loaded; prior rating kept')
+                    out_rows.append(base)
+                    continue
+                rows, ambiguous = _ahl_rows(world, w, player_name, grp, pos, club_number, ahl_seasons, ahl_by_season,
+                                            ahl_club_codes)
+                if not any(isinstance(r, dict) for r in rows):
+                    base.update(status='skipped', confidence='low',
+                                reason=(ambiguous + '; prior rating kept' if ambiguous
+                                        else 'no AHL statistics found for this player; prior rating kept'))
+                    out_rows.append(base)
+                    continue
+                rec = {'role': grp, 'pos': pos, 'ahl': rows, 'bio': bio, 'start': overall_now if (moved and start_known is not None) else start_known,
+                       'start_grow': start_grow and not moved}
+                rating = ratings_model.rate_ahl(rec, ref)
+                base['restart'] = moved and start_known is not None      # rated from the rating he has now, not from his first
+            if rating.ovr is None:
+                base.update(status='skipped', confidence='low',
+                            reason=((rating.reasons[0] if rating.reasons else 'no usable statistics') + '; prior rating kept'))
+                out_rows.append(base)
+                continue
+            ovr, groups, confidence = rating.ovr, rating.groups, rating.confidence
+            notes.extend(rating.reasons)
+            reason_text = '; '.join(notes)
+            base['tier'] = rating.tier
+            base['S'] = rating.S
+            base['grow'] = start_grow     # growth was added to the start (False: it was already a current rating)
+            if keep_skate:
+                skate = card_groups(full_group, players.attrs_of(world, w), pos).get('skate')
+                if skate is not None:
+                    groups = ratings_model.shift_groups(grp, dict(groups, skate=skate), ovr, fixed=('skate',))
+                    notes = [n + '; skating kept from the card' if n == 'no NHL Edge numbers' else n for n in notes]
+                    reason_text = '; '.join(notes)
+                else:
+                    keep_skate = False
+            base['groups'] = groups or {}
+            base['confidence'] = confidence
+            reason = reason_text
+            tags = players.tags(full_group)
             if groups:
-                ovr = int(round(_num(stored_ovr if stored_ovr is not None else overall_now,
-                                     overall_of(grp, groups))))
-                base.update(status='skipped', confidence='low', reason='set by hand; kept as it is',
-                            groups=groups, weeks=[ovr], new_overall=ovr, attrs=[],
-                            notes=['set by hand; kept as it is'])
+                # the player's own shape, read only from the attributes the overall solve may write (the others keep
+                # their card values anyway), so a second Check on the written card asks for no change
+                writable = overall.default_movable(overall.kind_of(full_group), world.position(w))
+                current = {k: v for k, v in players.attrs_of(world, w).items() if k in writable}
+                target_attrs, labels = attribute_targets(full_group, pos, groups, current)
+                if keep_skate:     # not even the overall solve moves them: a second Check would read the moved card back
+                    target_attrs = {k: v for k, v in target_attrs.items() if _SKATER_ATTR_GROUP.get(k) != 'skate'}
+            else:      # only an overall could be worked out: move the player's own attributes, keep their shape
+                target_attrs = {}
+                labels = {key: label for _title, names in players.card(full_group) for key, label in names}
+            # the model's attribute shape, shifted so NHL 24's own formula (Franchise recomputes from attributes) gives ovr
+            target_attrs = {k: v for k, v in target_attrs.items() if k in tags}
+            kind = overall.kind_of(full_group)
+            if groups:
+                movable = [k for k in target_attrs if k in overall.default_movable(kind, world.position(w))]
             else:
-                base.update(status='skipped', confidence='low', reason='set by hand; kept as it is', notes=[])
+                movable = list(overall.default_movable(kind, world.position(w)))
+            target_attrs, achieved = overall.solve(kind, {**players.attrs_of(world, w), **{k: target_attrs[k] for k in movable if k in target_attrs}},
+                                                   int(ovr), movable=movable)
+            target_attrs = {k: v for k, v in target_attrs.items() if k in labels}
+            ovr = achieved
+            if (groups and PROFILE_KEEP and overall_now == int(ovr) == overall.value(kind, players.attrs_of(world, w))
+                    and groups_already_on_card(full_group, current, target_attrs)):
+                target_attrs = {}      # same overall, same group levels: the difference is only his own profile
+            base['new_overall'] = int(ovr)
+            base['weeks'] = [int(ovr)]
+            changed = []
+            for key, value in target_attrs.items():
+                old = world.rating(w, tags[key])
+                if old != value:
+                    changed.append({'key': key, 'label': labels[key], 'old': old, 'new': value})
+            if changed or overall_now != int(ovr):
+                base['status'] = 'change'
+                base['reason'] = reason if confidence != 'high' else ''
+                base['attrs'] = changed
+            else:
+                base['status'] = 'same'
+                base['reason'] = 'the roster matches these ratings already'
+                base['attrs'] = []
+            if reason:
+                notes = [reason] + [n for n in notes if n != reason]
+            if w in edited:
+                notes.append('you changed this player by hand in this roster; tick him off to leave him alone')
+            base['notes'] = notes
             out_rows.append(base)
-            continue
-        notes = []
-        keep_skate = False       # True: no NHL Edge row, so the skating attributes on the card are left as they are
-        bio = _bio_of(world, w, p)
-        if league == 'NHL':
-            if nhl_id is None or not isinstance(p, dict):
-                base.update(status='skipped', confidence='low', reason='not on an NHL list today; prior rating kept')
-                out_rows.append(base)
-                continue
-            pid = str(nhl_id)
-            kind = 'goalies' if grp == 'G' else 'skaters'
-            mp_rows = [_mp_players(data, years[i] if len(years) > i else None, kind).get(pid) for i in range(3)]
-            by = club_players.get(pid) if isinstance(club_players.get(pid), dict) else {}
-            club_rows = []
-            for i, yr in enumerate(years[:3]):
-                row = None
-                if i < len(club_seasons):
-                    try:
-                        row = by.get(int(club_seasons[i])) or by.get(str(int(club_seasons[i])))
-                    except (TypeError, ValueError):
-                        row = by.get(club_seasons[i])
-                if row is None and yr is not None:
-                    try:
-                        row = by.get(int(yr) * 10000 + int(yr) + 1)
-                    except (TypeError, ValueError):
-                        row = None
-                club_rows.append(row if isinstance(row, dict) else None)
-            while len(club_rows) < 3:
-                club_rows.append(None)
-            if gp_override is not None:
-                gp = _num(gp_override)
-            elif mp_rows[0] is not None:
-                gp = _num(mp_rows[0].get('games_played'))
-            elif club_rows[0] is not None:
-                gp = _num(club_rows[0].get('gamesPlayed'))
-            else:
-                gp = 0.0
-            edge = edge_all.get(pid) if grp != 'G' else None
-            rec = {'role': grp, 'pos': pos, 'gp': gp, 'mp': mp_rows, 'club': club_rows, 'edge': edge, 'bio': bio,
-                   'ahl': _ahl_rows(world, w, player_name, grp, pos, club_number, ahl_seasons, ahl_by_season,
-                                    ahl_club_codes)[0] if grp == 'G' else [],
-                   'start': start_known, 'start_grow': start_grow, 'start_shift': _years_between(start_since, season),
-                   'mp_down': mp_down,
-                   'hold': overall_now if (moved or held or (not own_start and not start_grow)) else None}
-            rating = ratings_model.rate(rec, ref, S=frozen_S)
-            base['held'] = rec['hold'] is not None and rating.groups is None and rating.ovr == overall_now
-            keep_skate = grp != 'G' and bool(rating.groups) and not ratings_model.has_edge(rec)
-            if grp != 'G' and not own_start and rating.model_ovr is not None and start_known is not None \
-                    and (rating.hours or 0) >= ratings_model.ROSTER_MIN_HOURS:
-                probe.append(rating.model_ovr - start_known)
-        else:
-            if not ahl_seasons:
-                base.update(status='skipped', confidence='low',
-                            reason='no AHL statistics were loaded; prior rating kept')
-                out_rows.append(base)
-                continue
-            rows, ambiguous = _ahl_rows(world, w, player_name, grp, pos, club_number, ahl_seasons, ahl_by_season,
-                                        ahl_club_codes)
-            if not any(isinstance(r, dict) for r in rows):
-                base.update(status='skipped', confidence='low',
-                            reason=(ambiguous + '; prior rating kept' if ambiguous
-                                    else 'no AHL statistics found for this player; prior rating kept'))
-                out_rows.append(base)
-                continue
-            rec = {'role': grp, 'pos': pos, 'ahl': rows, 'bio': bio, 'start': overall_now if (moved and start_known is not None) else start_known,
-                   'start_grow': start_grow and not moved}
-            rating = ratings_model.rate_ahl(rec, ref)
-            base['restart'] = moved and start_known is not None      # rated from the rating he has now, not from his first
-        if rating.ovr is None:
-            base.update(status='skipped', confidence='low',
-                        reason=((rating.reasons[0] if rating.reasons else 'no usable statistics') + '; prior rating kept'))
-            out_rows.append(base)
-            continue
-        ovr, groups, confidence = rating.ovr, rating.groups, rating.confidence
-        notes.extend(rating.reasons)
-        reason_text = '; '.join(notes)
-        base['tier'] = rating.tier
-        base['S'] = rating.S
-        base['grow'] = start_grow     # growth was added to the start (False: it was already a current rating)
-        if keep_skate:
-            skate = card_groups(full_group, players.attrs_of(world, w), pos).get('skate')
-            if skate is not None:
-                groups = ratings_model.shift_groups(grp, dict(groups, skate=skate), ovr, fixed=('skate',))
-                notes = [n + '; skating kept from the card' if n == 'no NHL Edge numbers' else n for n in notes]
-                reason_text = '; '.join(notes)
-            else:
-                keep_skate = False
-        base['groups'] = groups or {}
-        base['confidence'] = confidence
-        reason = reason_text
-        tags = players.tags(full_group)
-        if groups:
-            # the player's own shape, read only from the attributes the overall solve may write (the others keep
-            # their card values anyway), so a second Check on the written card asks for no change
-            writable = overall.default_movable(overall.kind_of(full_group), world.position(w))
-            current = {k: v for k, v in players.attrs_of(world, w).items() if k in writable}
-            target_attrs, labels = attribute_targets(full_group, pos, groups, current)
-            if keep_skate:     # not even the overall solve moves them: a second Check would read the moved card back
-                target_attrs = {k: v for k, v in target_attrs.items() if _SKATER_ATTR_GROUP.get(k) != 'skate'}
-        else:      # only an overall could be worked out: move the player's own attributes, keep their shape
-            target_attrs = {}
-            labels = {key: label for _title, names in players.card(full_group) for key, label in names}
-        # the model's attribute shape, shifted so NHL 24's own formula (Franchise recomputes from attributes) gives ovr
-        target_attrs = {k: v for k, v in target_attrs.items() if k in tags}
-        kind = overall.kind_of(full_group)
-        if groups:
-            movable = [k for k in target_attrs if k in overall.default_movable(kind, world.position(w))]
-        else:
-            movable = list(overall.default_movable(kind, world.position(w)))
-        target_attrs, achieved = overall.solve(kind, {**players.attrs_of(world, w), **{k: target_attrs[k] for k in movable if k in target_attrs}},
-                                               int(ovr), movable=movable)
-        target_attrs = {k: v for k, v in target_attrs.items() if k in labels}
-        ovr = achieved
-        if (groups and PROFILE_KEEP and overall_now == int(ovr) == overall.value(kind, players.attrs_of(world, w))
-                and groups_already_on_card(full_group, current, target_attrs)):
-            target_attrs = {}      # same overall, same group levels: the difference is only his own profile
-        base['new_overall'] = int(ovr)
-        base['weeks'] = [int(ovr)]
-        changed = []
-        for key, value in target_attrs.items():
-            old = world.rating(w, tags[key])
-            if old != value:
-                changed.append({'key': key, 'label': labels[key], 'old': old, 'new': value})
-        if changed or overall_now != int(ovr):
-            base['status'] = 'change'
-            base['reason'] = reason if confidence != 'high' else ''
-            base['attrs'] = changed
-        else:
-            base['status'] = 'same'
-            base['reason'] = 'the roster matches these ratings already'
-            base['attrs'] = []
-        if reason:
-            notes = [reason] + [n for n in notes if n != reason]
-        if w in edited:
-            notes.append('you changed this player by hand in this roster; tick him off to leave him alone')
-        base['notes'] = notes
-        out_rows.append(base)
+        except (ArithmeticError, AttributeError, IndexError, KeyError, TypeError, ValueError) as e:
+            out_rows.append(_unread(world, w, e))
     counts = {'change': 0, 'same': 0, 'skipped': 0, 'unmatched': 0,
               'outside': outside, 'total': total, 'nhl_ahl': len(out_rows)}
     for row in out_rows:
@@ -789,6 +793,21 @@ def attribute_targets(group, pos, groups, current=None, keep=None):
     labels = {key: label for _title, names in players.card(group) for key, label in names}
     order = [key for _title, names in players.card(group) for key, _label in names]
     return {key: raw[key] for key in order if key in raw}, labels
+
+
+def _unread(world, w, why):
+    """The row of a player whose record could not be read: he keeps his rating, the others are rated."""
+    def of(get, other):
+        try:
+            return get()
+        except Exception:  # noqa: BLE001 (this is what could not be read)
+            return other
+    club, overall_now = of(lambda: world.club(w), 0), of(lambda: world.overall(w), None)
+    return {'id': w, 'nhl_id': None, 'name': of(lambda: world.name(w), str(w)), 'team': CODES.get(club, ''),
+            'team_name': '', 'position': of(lambda: world.position(w), ''), 'league': 'AHL' if club >= 37 else 'NHL',
+            'type': '', 'overall': overall_now, 'new_overall': overall_now, 'groups': {}, 'weeks': [],
+            'status': 'skipped', 'confidence': 'low', 'reason': f'his record could not be read ({type(why).__name__}); '
+            'prior rating kept', 'attrs': [], 'notes': [], 'tier': '', 'S': None, 'season': ''}
 
 
 def _style_code(world, w, group):

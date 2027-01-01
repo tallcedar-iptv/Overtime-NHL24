@@ -439,10 +439,15 @@ def _duplicates(world, changes):
 
 
 # --- applying ------------------------------------------------------------------------------------------------------
-def apply(world, plan_or_offset=None, **kw):
+def apply(world, plan_or_offset=None, partial=False, **kw):
     """Apply a plan (or plan first: `plan_or_offset` is then the offset). Returns {'changed','ids','count','notes'}.
-    Refuses a blocked plan, and a stale one (a value changed since it was planned), before writing anything."""
+    Refuses a blocked plan, and a stale one (a value changed since it was planned), before writing anything.
+    `partial`: a player whose dates do not fit the save keeps his, and everybody else moves (the plan's 'blocked' says
+    who)."""
     p = plan_or_offset if isinstance(plan_or_offset, dict) else plan(world, plan_or_offset, **kw)
+    if p['blocked'] and partial:
+        out = {b['id'] for b in p['blocked']}
+        p = {**p, 'changes': [c for c in p['changes'] if c['id'] not in out], 'blocked': []}
     if p['blocked']:
         first = p['blocked'][0]
         raise EditError(f"The time shift was not applied: {len(p['blocked'])} value"
@@ -495,7 +500,7 @@ def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current
                 world.set_bio(w, tag, value)
     still = {w: _born(world, w) for w in before if w not in moved}
     out = work(world)
-    repaired = 0
+    repaired, unfit = 0, []
     for w in sorted(world.named()):
         if w in moved:
             was, real = moved[w]
@@ -512,16 +517,17 @@ def run_on_real_calendar(world, work, *, refs=None, dataset=None, assume_current
         move = _move(world, w, current, det, real=w in still and _born(world, w) != still[w])
         if move is None:
             continue
-        if move['blocked']:
-            first = move['blocked'][0]
-            raise EditError(f"Nothing was changed: {first['name']} cannot be put on the roster's calendar "
-                            f"({first['reason']}).")
+        if move['blocked']:                 # he stays on the date he has; the others go on
+            unfit.append(move['blocked'][0]['name'])
+            continue
         for tag, value in move['bio'].items():
             world.set_bio(w, tag, value)
     if repaired and isinstance(getattr(out, 'notes', None), list):
         out.notes.append(f'{repaired} player{"s" if repaired != 1 else ""} with a real birth date on this '
                          f'time-shifted roster {"were" if repaired != 1 else "was"} moved back {current} years, like '
                          'the rest.')
+    if unfit and isinstance(getattr(out, 'warnings', None), list):
+        out.warnings.append(("These birth dates do not fit the roster's calendar, so they were left as they are", unfit))
     return out
 
 
@@ -666,7 +672,7 @@ def _copy(world):
 
 
 def apply_all(world, offset=None, *, dataset=None, prospects=True, refs=None, assume_current=None, today=None,
-              known=None):
+              known=None, partial=False):
     """Shift, then add/update the prospects. Returns {'shift': ..., 'prospects': ...}."""
     if dataset is None and (prospects or refs is None):
         from . import prospect_data
@@ -674,7 +680,7 @@ def apply_all(world, offset=None, *, dataset=None, prospects=True, refs=None, as
     prospects = _with_prospects(offset, dataset, prospects)
     refs = references(dataset if dataset is not None else False) if refs is None else refs
     p = plan(world, offset, refs=refs, dataset=dataset, assume_current=assume_current, today=today, known=known)
-    shift = apply(world, p)
+    shift = apply(world, p, partial=partial)
     target = p['target_offset']
     pros = import_prospects(world, dataset, offset=target, refs=refs,
                             assume_current=None if p['measured'] else target) if prospects else None

@@ -1,10 +1,11 @@
-// Suite - Scorebug page. ESPN+ / NHL on Prime Video settings, .nhl24bug packs, team colours from the open roster,
-// the bundled Ruffle live preview with Show controls, in-game readout and the gated write through both scoreclock
-// legacy movies. Slice `suite_scorebug`.
+// Suite - Scorebug page. A big live preview (the bundled Ruffle), the style on L2, one group of settings at a time on R2
+// (the style's groups, team colours, what the preview shows, the style movie) and one button that writes the scorebug into
+// the game. Packs, Reset and Read from game are in Tools. Slice `suite_scorebug`.
 import { html, cls, useState, useRef, useEffect } from '../lib.js';
 import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
-import { Card, Button, Field, PathText, Why, Empty, Tag, ProgressBar, TextField, Select, Info } from '../ui.js';
+import { Button, Dropdown, PathText, Why, Empty, Tag, TextField, Select, SwitchRow, Info } from '../ui.js';
+import { PathAsk, useSuiteBar } from './suite-picture.js';
 
 const SHOW_OPTIONS = [
   ['pp', 'Power play'],
@@ -15,19 +16,14 @@ const SHOW_OPTIONS = [
   ['popup', 'Message'],
 ];
 
+const TEAMS = 'Teams and colours', SHOWS = 'Preview shows', MOVIE = 'Style movie';
+let picked = '';            // the group of settings stays while the app is open
 const PREVIEW_START_MS = 10000;
 const LOCAL_HOLD_MS = 2000;     // how long a local value waits for the slice after the reply
 const LOCAL_WAIT_MS = 15000;    // ... and for the reply itself
 const PREVIEW_FAILED = 'The live preview could not start. Restart Overtime; if it keeps happening, reinstall it.';
 
 const norm = (v) => String(v === undefined || v === null ? '' : v).trim().toUpperCase();
-
-function ShowCheck({ label, on, disabled, onChange }) {
-  return html`<label class=${cls('cm-check', disabled && 'disabled')}>
-    <input type="checkbox" checked=${!!on} disabled=${!!disabled} onChange=${(e) => onChange(e.target.checked)} />
-    <span>${label}</span>
-  </label>`;
-}
 
 function ColourRow({ row }) {
   const onChange = (primary, secondary) => call('suite_scorebug_colour', row.abbr, primary, secondary);
@@ -165,13 +161,12 @@ export default function SuiteScorebug({ go, active }) {
     const win = frameRef.current && frameRef.current.contentWindow;
     if (frameReady && win) win.postMessage({ type: 'ot24-preview-idle', idle: !active }, previewOrigin);
   }, [frameReady, active]);
-  if (!u) return null;
-  const busy = !!u.busy;
-  const styleOptions = (u.styles || []).map((s) => ({ value: s.id, label: s.name }));
-  const teamOptions = (u.teams && u.teams.list ? u.teams.list : []).map((t) => ({ value: t.abbr, label: t.name && t.name !== t.abbr ? `${t.abbr} — ${t.name}` : t.abbr }));
-  const away = u.teams ? u.teams.away : '';
-  const home = u.teams ? u.teams.home : '';
-  const options = u.preview_options || { show: {}, animate: false, whole_screen: false, dark: false,
+  const busy = !!(u && u.busy);
+  const styleOptions = ((u && u.styles) || []).map((s) => ({ value: s.id, label: s.name }));
+  const teamOptions = (u && u.teams && u.teams.list ? u.teams.list : []).map((t) => ({ value: t.abbr, label: t.name && t.name !== t.abbr ? `${t.abbr} — ${t.name}` : t.abbr }));
+  const away = u && u.teams ? u.teams.away : '';
+  const home = u && u.teams ? u.teams.home : '';
+  const options = (u && u.preview_options) || { show: {}, animate: false, whole_screen: false, dark: false,
     away_score: '2', home_score: '3', period: '2ND', clock: '12:34', zoom: '1.6' };
   const show = options.show || {};
   // Local-first: a control shows the player's change at once. It drops that value when the slice confirms it, at once
@@ -193,149 +188,94 @@ export default function SuiteScorebug({ go, active }) {
   };
   const editRows = [];
   const seen = new Set();
-  for (const c of (u.colours || [])) {
+  for (const c of ((u && u.colours) || [])) {
     if (!seen.has(c.abbr)) { seen.add(c.abbr); editRows.push({ abbr: c.abbr, primary: c.primary, secondary: c.secondary }); }
   }
   for (const abbr of [away, home]) {
     if (seen.has(abbr)) continue;
-    const t = (u.teams && u.teams.list ? u.teams.list : []).find((x) => x.abbr === abbr);
+    const t = (u && u.teams && u.teams.list ? u.teams.list : []).find((x) => x.abbr === abbr);
     if (t) { seen.add(abbr); editRows.push({ abbr: t.abbr, primary: t.primary, secondary: t.secondary }); }
   }
-  const changePackPath = (t) => { packRef.current = t; setPackPath(t); };
-  const changeExpPath = (t) => { expRef.current = t; setExpPath(t); };
-  const pickPack = () => call('suite_scorebug_pack_pick').then((r) => { if (r && r.type) { packRef.current = ''; setPackTyping(true); setPackPath(''); } });
-  const usePackPath = () => { const v = packRef.current.trim(); if (v) call('suite_scorebug_pack_import', v); };
-  const closePack = () => { packRef.current = ''; setPackPath(''); setPackTyping(false); };
-  const doExport = () => call('suite_scorebug_pack_export').then((r) => { if (r && r.type) { expRef.current = ''; setExpTyping(true); setExpPath(''); } });
-  const useExportPath = () => { const v = expRef.current.trim(); if (v) call('suite_scorebug_pack_export', v); };
-  const closeExp = () => { expRef.current = ''; setExpPath(''); setExpTyping(false); };
+  const [groupName, setGroupName] = useState(picked);
+  picked = groupName;
+  const [ask, setAsk] = useState('');
+  const page = {};
+  useSuiteBar(page);
+  if (!u) return null;
+  const doExport = () => call('suite_scorebug_pack_export').then((r) => { if (r && r.type) setAsk('export'); });
+  const pickPack = () => call('suite_scorebug_pack_pick').then((r) => { if (r && r.type) setAsk('pack'); });
   const inGame = u.in_game || { state: 'unknown' };
   const isDefault = u.style === 'ea';
   const older = !isDefault && inGame.state === 'custom' && inGame.current === false && inGame.style === u.style
     && inGame.settings === u.settings_string && u.can.apply;
+  const groups = u.groups || [];
+  const names = [...groups.map((g) => g.group), TEAMS, SHOWS, MOVIE];
+  const at = names.includes(groupName) ? groupName : names[0];
+  const group = groups.find((g) => g.group === at);
+  page.main = html`<${Dropdown} which="main" glyph="L2" label="Style" value=${u.style} options=${styleOptions}
+    onChange=${(v) => call('suite_scorebug_style', v)}/>`;
+  page.second = html`<${Dropdown} which="second" glyph="R2" label="Settings" value=${isDefault ? undefined : at} disabled=${isDefault}
+    options=${names.map((n) => ({ value: n, label: n }))} onChange=${setGroupName}/>`;
+  page.items = [
+    { id: 'sb-import', label: 'Import pack…', disabled: !u.can.import || busy, run: pickPack },
+    { id: 'sb-export', label: 'Export pack…', disabled: !u.can.export || busy, run: doExport },
+    { id: 'sb-reset', label: 'Reset to defaults', disabled: !u.can.reset || busy, run: () => call('suite_scorebug_reset') },
+    { id: 'sb-read', label: 'Read from game', disabled: !u.can.read || busy, run: () => call('suite_scorebug_read') },
+  ];
+  const note = inGame.text || inGame.problem || (inGame.state === 'none' ? 'Nothing custom is written in the game yet.' : (inGame.state === 'unknown' ? 'Choose Read from game in Tools to see what is in it.' : ''));
   return html`<div class="cm-scorebug-page" data-pad-group="scorebug" data-pad-list="scorebug">
-    <${Card} n="1" title="Scorebug">
-      <div class="card-body cm-body">
-        <div class="cm-inline cm-topbar">
-          <span class="field-label">Style</span>
-          <${Select} value=${u.style} options=${styleOptions} onChange=${(v) => call('suite_scorebug_style', v)}/>
-          <div class="cm-buttons">
-            <${Button} small disabled=${!u.can.reset || busy} onClick=${() => call('suite_scorebug_reset')}>Reset to defaults<//>
-            <${Button} small disabled=${!u.can.import || busy} onClick=${pickPack}>Import pack…<//>
-            <${Button} small disabled=${!u.can.export || busy} onClick=${doExport}>Export pack…<//>
-            <${Button} small disabled=${!u.can.read || busy} onClick=${() => call('suite_scorebug_read')}>Read from game<//>
-            <${Button} small kind="primary" disabled=${!u.can.apply || busy} onClick=${() => call('suite_scorebug_apply')}
-              title=${isDefault ? "Replaces both scoreclock movies with the game's original EA default scorebug that Overtime saved before its first scorebug write. The game must be closed." : "Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie)."}>${isDefault ? 'Restore EA default' : (older ? 'Write it again' : 'Write to game')}<//>
-          </div>
-        </div>
-        ${isDefault ? html`<div class="cm-note">The game's original scorebug, with nothing to set. Pick ESPN+ or NHL on Prime Video to customise.</div>` : html`
-        <div class="cm-chips">
-          <${Tag}>${u.changed_count} setting(s) changed<//>
-        </div>
-        <code class="cm-code">${u.settings_string || '(defaults)'}</code>`}
-        ${u.write_note && html`<div class="cm-note" role="status">${u.write_note}</div>`}
-        ${packTyping && html`<div class="cm-typed">
-          <${TextField} value=${packPath} placeholder="Full path to a .nhl24bug pack"
-            onChange=${changePackPath} onEnter=${usePackPath} ariaLabel="Full path to a .nhl24bug pack"/>
-          <${Button} small disabled=${!packPath.trim()} onClick=${usePackPath}>Import this pack<//>
-          <${Button} small onClick=${closePack}>Close<//>
-        </div>`}
-        ${expTyping && html`<div class="cm-typed">
-          <${TextField} value=${expPath} placeholder="Full path to an existing folder"
-            onChange=${changeExpPath} onEnter=${useExportPath} ariaLabel="Full path to an existing folder"/>
-          <${Button} small disabled=${!expPath.trim()} onClick=${useExportPath}>Export to this folder<//>
-          <${Button} small onClick=${closeExp}>Close<//>
-        </div>`}
-        <div class="cm-note" role="status">${inGame.text || inGame.problem || (inGame.state === 'none' ? 'Nothing custom is written in the game yet.' : (inGame.state === 'unknown' ? 'Press Read from game to see it.' : ''))}</div>
-        ${u.pack && u.pack.problem && html`<${Why} text=${u.pack.problem}/>`}
-        ${u.pack && u.pack.note && html`<div class="cm-note" role="status">${u.pack.note}</div>`}
-      </div>
-    <//>
+    <div class="cm-ice">
+      ${previewer.available ? html`
+        <div class=${cls('cm-bugbox', shownView === 'full' ? 'cm-bug-full' : 'cm-bug-band')}>
+          <iframe ref=${frameRef} class="cm-bugframe" title="Scorebug preview" src=${frameSrc} tabIndex=${-1}></iframe>
+          ${!firstShown && html`<div class="cm-bugplaceholder" role="status">${failed ? PREVIEW_FAILED : 'Loading preview…'}</div>`}
+        </div>` : (u.preview && u.preview.url
+        ? html`<img class="cm-preview cm-band" alt="Rough scorebug preview" src=${u.preview.url}/>`
+        : html`<${Empty} small>${isDefault ? 'No preview for EA default.' : (previewer.note || 'No preview yet.')}<//>`)}
+    </div>
+    ${failed && firstShown && html`<div class="cm-note" role="status">The preview stopped updating. Change something to try again; if it keeps happening, restart Overtime.</div>`}
 
-    <${Card} n="2" title="Live preview" aside=${!isDefault && previewer.available ? html`<${Tag} tone="good">Ruffle preview<//>` : null}>
-      <div class="card-body cm-body">
-        ${previewer.available ? html`
-          <div class=${cls('cm-bugbox', shownView === 'full' ? 'cm-bug-full' : 'cm-bug-band')}>
-            <iframe ref=${frameRef} class="cm-bugframe" title="Scorebug preview" src=${frameSrc} tabIndex=${-1}></iframe>
-            ${!firstShown && html`<div class="cm-bugplaceholder" role="status">${failed ? PREVIEW_FAILED : 'Loading preview…'}</div>`}
-          </div>
-          ${failed && firstShown && html`<div class="cm-note" role="status">The preview stopped updating. Change something to try again; if it keeps happening, restart Overtime.</div>`}` : (u.preview && u.preview.url
-          ? html`<img class="cm-preview cm-band" alt="Rough scorebug preview" src=${u.preview.url}/>`
-          : html`<${Empty} small>${isDefault ? 'No preview for EA default.' : (previewer.note || 'No preview yet.')}<//>`)}
-        ${!isDefault && html`
-        <div class="cm-showrow">
-          <span class="field-label">Show</span>
-          ${SHOW_OPTIONS.map(([key, label]) => html`<${ShowCheck} key=${key} label=${label}
-            on=${!!shown(key)} onChange=${(on) => setOption(key, on)}/>`)}
-          <${ShowCheck} label="Animate" on=${!!shown('animate')} onChange=${(on) => setOption('animate', on)}/>
-          <${ShowCheck} label="Whole screen" on=${!!shown('whole_screen')} onChange=${(on) => setOption('whole_screen', on)}/>
-          <${ShowCheck} label="Dark background" on=${!!shown('dark')} onChange=${(on) => setOption('dark', on)}/>
-        </div>
-        <div class="cm-showrow cm-gamerow">
-          <div class="cm-pickfield">
-            <span class="field-label">Away</span>
-            <${Select} className="cm-teampick" value=${away} options=${teamOptions}
-              onChange=${(v) => call('suite_scorebug_teams', v, home)}/>
-          </div>
-          <div class="cm-numfield">
-            <span class="field-label">Score</span>
-            <${TextField} className="cm-numinput" value=${shown('away_score')}
-              onChange=${(v) => setOption('away_score', v)} ariaLabel="Away score"/>
-          </div>
-          <div class="cm-pickfield">
-            <span class="field-label">Home</span>
-            <${Select} className="cm-teampick" value=${home} options=${teamOptions}
-              onChange=${(v) => call('suite_scorebug_teams', away, v)}/>
-          </div>
-          <div class="cm-numfield">
-            <span class="field-label">Score</span>
-            <${TextField} className="cm-numinput" value=${shown('home_score')}
-              onChange=${(v) => setOption('home_score', v)} ariaLabel="Home score"/>
-          </div>
-          <div class="cm-numfield cm-numwide">
-            <span class="field-label">Period</span>
-            <${TextField} className="cm-numinput" value=${shown('period')}
-              onChange=${(v) => setOption('period', v)} ariaLabel="Period"/>
-          </div>
-          <div class="cm-numfield cm-numwide">
-            <span class="field-label">Clock</span>
-            <${TextField} className="cm-numinput" value=${shown('clock')}
-              onChange=${(v) => setOption('clock', v)} ariaLabel="Clock"/>
-          </div>
-        </div>`}
-      </div>
-    <//>
-
-    ${!isDefault ? html`<div class="cm-scorebug-cols" data-pad-group="scorebug-cols">
-      <${Card} n="3" title="Scorebug settings">
-        <div class="card-body cm-body">
-          <div class="cm-folds">
-            ${(u.groups || []).map((group, gi) => html`<details key=${group.group} class="cm-fold" open=${gi === 0}>
-              <summary>${group.group}</summary>
-              ${(group.items || []).map((item) => html`<${SettingRow} key=${item.key} item=${item}/>`)}
-            </details>`)}
-          </div>
-        </div>
-      <//>
-      <div class="cm-side">
-        <${Card} n="4" title="Teams & colours">
-          <div class="card-body cm-body">
-            <div class="cm-colours">
+    <div class="cm-scorebug-cols" data-pad-group="scorebug-cols">
+      <section class="card">
+        <header class="card-head"><span class="title">${isDefault ? 'EA default' : at}</span>
+          ${!isDefault && html`<span class="aside">${u.changed_count ? `${u.changed_count} setting(s) changed` : 'Nothing changed'}</span>`}</header>
+        <div class="card-body cm-body cm-group-body" key=${isDefault ? 'ea' : at}>
+          ${isDefault && html`<div class="cm-note">The game's original scorebug, with nothing to set. Pick ESPN+ or NHL on Prime Video on L2 to customise.</div>`}
+          ${!isDefault && group && (group.items || []).map((item) => html`<${SettingRow} key=${item.key} item=${item}/>`)}
+          ${!isDefault && at === TEAMS && html`<div class="cm-colours">
               ${editRows.map((row) => html`<${ColourRow} key=${row.abbr} row=${row}/>`)}
             </div>
-            <div class="cm-note">Team names and colours come from your open roster. Colours can be changed here.</div>
-          </div>
-        <//>
-        <${Card} n="5" title="Style movie">
-          <div class="card-body cm-body">
-            <${TemplateInfo} u=${u} isDefault=${isDefault}/>
-          </div>
-        <//>
-      </div>
-    </div>` : html`<${Card} n="3" title="Style movie">
-      <div class="card-body cm-body">
-        <${TemplateInfo} u=${u} isDefault=${isDefault}/>
-      </div>
-    <//>`}
+            <div class="cm-note">Team names and colours come from your open roster. Colours can be changed here.</div>`}
+          ${!isDefault && at === SHOWS && html`
+            ${SHOW_OPTIONS.map(([key, label]) => html`<${SwitchRow} key=${key} label=${label} on=${!!shown(key)} onChange=${(on) => setOption(key, on)}/>`)}
+            <${SwitchRow} label="Animate" on=${!!shown('animate')} onChange=${(on) => setOption('animate', on)}/>
+            <${SwitchRow} label="Whole screen" on=${!!shown('whole_screen')} onChange=${(on) => setOption('whole_screen', on)}/>
+            <${SwitchRow} label="Dark background" on=${!!shown('dark')} onChange=${(on) => setOption('dark', on)}/>
+            <div class="cm-showrow cm-gamerow">
+              <div class="cm-pickfield"><span class="field-label">Away</span>
+                <${Select} className="cm-teampick" value=${away} options=${teamOptions} onChange=${(v) => call('suite_scorebug_teams', v, home)}/></div>
+              <div class="cm-pickfield"><span class="field-label">Home</span>
+                <${Select} className="cm-teampick" value=${home} options=${teamOptions} onChange=${(v) => call('suite_scorebug_teams', away, v)}/></div>
+              ${[['away_score', 'Away score'], ['home_score', 'Home score'], ['period', 'Period'], ['clock', 'Clock']].map(([key, label]) => html`<div key=${key} class="cm-numfield">
+                <span class="field-label">${label}</span>
+                <${TextField} className="cm-numinput" value=${shown(key)} onChange=${(v) => setOption(key, v)} ariaLabel=${label}/>
+              </div>`)}
+            </div>`}
+          ${(isDefault || at === MOVIE) && html`<${TemplateInfo} u=${u} isDefault=${isDefault}/>`}
+        </div>
+      </section>
+    </div>
+
+    ${ask === 'pack' && html`<${PathAsk} label="Full path to a .nhl24bug pack" use="Import this pack" onUse=${(v) => call('suite_scorebug_pack_import', v)} onClose=${() => setAsk('')}/>`}
+    ${ask === 'export' && html`<${PathAsk} label="Full path to an existing folder" use="Export to this folder" onUse=${(v) => call('suite_scorebug_pack_export', v)} onClose=${() => setAsk('')}/>`}
+    ${u.pack && u.pack.problem && html`<${Why} text=${u.pack.problem}/>`}
+    ${u.pack && u.pack.note && html`<div class="cm-note" role="status">${u.pack.note}</div>`}
+    ${!isDefault && u.changed_count > 0 && html`<code class="cm-code">${u.settings_string}</code>`}
+    <div class="cm-write">
+      ${u.write_note && html`<div class="cm-note" role="status">${u.write_note}</div>`}
+      <div class="cm-note" role="status">${note}</div>
+      <${Button} kind="primary" big className="cm-main" disabled=${!u.can.apply || busy} onClick=${() => call('suite_scorebug_apply')}
+        title=${isDefault ? "Replaces both scoreclock movies with the game's original EA default scorebug that Overtime saved before its first scorebug write. The game must be closed." : "Replaces both scoreclock movies after a backup. The game must be closed; Overtime uses its bundled style movie (or an optional style folder, your own CenterIceModdingSuite.exe or the game's own scoreclock movie)."}>${isDefault ? 'Restore EA default' : (older ? 'Write it again' : 'Write to game')}<//>
+    </div>
   </div>`;
 }

@@ -1,15 +1,15 @@
-// Suite - Jerseys page. Left the teams and "Unused", then a team's jerseys as cards, the picked one large, and its pictures with
-// Replace, Export and Restore. Jerseys go into the open roster (one edit each); only the pictures change the game's files, and
-// the backend asks before that. Slice `suite_jerseys` (suite_jerseys.py). The team list and the cards follow Hockey Modding
-// Suite's Uniforms and Unused pages.
-import { html, cls, useState, useRef, useEffect } from '../lib.js';
+// Suite - Jerseys page. The team on L2 and its jersey on R2, the picked jersey large in the middle, the picture that Replace
+// changes, one main button, and Details. Adding jerseys to the roster, the Studio, Export and Restore are in Tools. Jerseys go
+// into the open roster (one edit each); only the pictures change the game's files, and the backend asks before that. Slice
+// `suite_jerseys` (suite_jerseys.py). The team list and the jerseys follow Hockey Modding Suite's Uniforms and Unused pages.
+import { html, cls, useState, useEffect } from '../lib.js';
 import { useSlice, useMeta } from '../store.js';
 import { call } from '../bridge.js';
-import { Card, Button, Checkbox, Empty, Modal, ProgressBar, Select, Tag, TextField } from '../ui.js';
-import { Thumb, browseFor, step } from './suite-texbrowse.js';
+import { Card, Button, Checkbox, Dropdown, Modal, ProgressBar, Select, StepRow, Tag, TextField } from '../ui.js';
+import { Thumb, browseFor } from './suite-texbrowse.js';
 import { JerseyView } from './jersey-view.js';
 import { JerseyStudio } from './jersey-studio.js';
-import { PictureChange } from './suite-picture.js';
+import { Details, PathAsk, PictureChange, TerminalSlot, useSuiteBar } from './suite-picture.js';
 
 const UNUSED = 0;                    // the id of "Unused" in the list of teams
 const num = (n) => Number(n || 0).toLocaleString('en-US');
@@ -27,19 +27,6 @@ const GROUPS = {
 };
 
 const Flat = ({ pic, src }) => (pic ? html`<${Thumb} row=${NO_PICTURE} src=${src}/>` : html`<span class="cm-noimg">${NO_PICTURE.none}</span>`);
-
-function JerseyCard({ j, team, on, src, busy }) {
-  return html`<div class=${cls('cm-jersey', on && 'on')}>
-    <button type="button" data-nav class="cm-jerseypick" aria-pressed=${on} onClick=${() => call('suite_jerseys_pick', j.id)}>
-      <span class="cm-picbox"><${Flat} pic=${j.pic} src=${src(j.pic)}/></span>
-      <b>${j.title}</b>
-      ${j.sub && html`<i>${j.sub}</i>`}
-    </button>
-    ${j.status === 'new' && html`<${Checkbox} on=${j.on} disabled=${j.fixed || busy}
-      title=${j.fixed ? 'A home or away jersey always comes in: a team must never be without one.' : ''}
-      onChange=${(on2) => call('suite_jerseys_tick', team, j.style, on2)}>${j.fixed ? 'Always added' : 'Add'}<//>`}
-  </div>`;
-}
 
 // Which team, and as what: the one question before a jersey goes on a team's list.
 function AddDialog({ u, jersey, leagues, onClose }) {
@@ -64,46 +51,8 @@ function AddDialog({ u, jersey, leagues, onClose }) {
   <//>`;
 }
 
-// A path typed by hand, where Windows shows no file window.
-function Typed({ label, onUse, onClose }) {
-  const [text, setText] = useState('');
-  const use = (value) => { if (value.trim()) { onClose(); onUse(value.trim()); } };
-  return html`<div class="cm-typed"><${TextField} value=${text} placeholder=${label} ariaLabel=${label} delay=${0} onChange=${setText} onEnter=${use}/>
-    <${Button} small disabled=${!text.trim()} onClick=${() => use(text)}>Use<//><${Button} small onClick=${onClose}>Cancel<//></div>`;
-}
-
-function PictureRow({ f, u, src }) {
-  const [typing, setTyping] = useState('');
-  const off = u.busy || !!u.write_problem;
-  const run = (what, path) => call(`suite_jerseys_${what}`, f.slot, path || '').then((r) => { if (r && r.type) setTyping(what); });
-  const pic = html`<${Flat} pic=${f.pic} src=${src(f.pic)}/>`;
-  return html`<div class="cm-jerseyfile" title=${f.slot}>
-    <${PictureChange} title=${f.label} before=${pic} after=${f.changed ? pic : html`<span class="cm-note">Your new picture</span>`}
-      beforeLabel=${f.changed ? 'The game now has your picture' : 'In the game now'} afterLabel=${f.changed ? 'Replaced' : 'After Replace'}
-      note=${html`<span>${f.size}${f.changed ? html` <${Tag} tone="good">Replaced<//>` : ''}</span>`}
-      replace=${html`<${Button} small disabled=${off || !!f.why} title=${f.why || u.write_problem || 'Put your own picture into the game'} onClick=${() => run('replace')}>Replace<//>`}
-      extra=${html`<${Button} small disabled=${u.busy} title="Save this picture as a file" onClick=${() => run('export')}>Export<//>
-        ${f.changed && html`<${Button} small disabled=${off} title=${u.write_problem || 'Put the old picture back'} onClick=${() => run('restore')}>Restore<//>`}`}/>
-    ${typing && html`<${Typed} label=${typing === 'replace' ? 'Path of your picture' : 'Folder to save it in'} onUse=${(path) => run(typing, path)} onClose=${() => setTyping('')}/>`}
-  </div>`;
-}
-
-function Pictures({ u, src, onTextures }) {
-  const p = u.picked;
-  const files = (p && p.files) || [];
-  const rest = files.filter((f) => !f.main);
-  const row = (f) => html`<${PictureRow} key=${f.slot} f=${f} u=${u} src=${src}/>`;
-  if (!p) return html`<${Empty} small>Pick a jersey to see its pictures.<//>`;
-  if (!files.length) return html`<${Empty} small>Overtime found no pictures of this jersey in the game.<//>`;
-  return html`${u.write_problem && html`<div class="cm-problem" role="status">${u.write_problem}</div>`}
-    ${files.filter((f) => f.main).map(row)}
-    ${rest.length > 0 && html`<details key=${p.folder} class="cm-fold"><summary>More files (${num(rest.length)})</summary><div class="cm-jerseyfiles">${rest.map(row)}</div></details>`}
-    <div class="cm-note">Every team that wears this jersey shows the picture you put in.</div>
-    <div class="cm-buttons"><${Button} small onClick=${() => onTextures(p.folder)} title="The Textures page with only this jersey's files">Open in Textures<//></div>`;
-}
-
-// Everything about the open roster: what is new in the game, and what adding it means.
-function RosterBar({ u, match, shown, go }) {
+// Everything about the open roster: what is new in the game and what adding it means. The buttons are in Tools.
+function RosterNote({ u, match, go }) {
   const total = u.total || {}, other = u.other || {};
   const old = total.gone > 0 || other.changed > 0;
   const follows = [
@@ -113,32 +62,19 @@ function RosterBar({ u, match, shown, go }) {
     'Gear colours come from the game. Jerseys you added stay, unless the game lists the same one.',
   ].filter(Boolean);
   if (!u.roster) {
-    return html`<div class="cm-jerseybar"><span class="cm-note">No roster is open, so there is nothing to add jerseys to. Pick one in Settings.</span>
+    return html`<div class="cm-said"><span class="cm-note">No roster is open, so there is nothing to add jerseys to. Pick one in Settings.</span>
       <${Button} small onClick=${() => go('setup')}>Go to Settings<//></div>`;
   }
-  if (u.problem) return html`<div class="cm-jerseybar"><div class="cm-problem" role="status">${u.problem}</div></div>`;
-  return html`<div class="cm-jerseybar">
-    <div class="cm-jerseysay" role="status">
-      <b>${total.new > 0 ? `${many(total.new, 'jersey', 'jerseys')} in the game ${total.new === 1 ? 'is' : 'are'} not in ${u.roster}.`
-        : `${u.roster} has every jersey of the installed game.`}</b>
-      ${total.new > 0 ? html`<span class="cm-note">${total.ticked > 0 ? `With either button: ${follows.join(' ')}` : 'None is ticked.'}</span>`
-        : old ? html`<span class="cm-note">${total.gone > 0
-            ? `${many(total.gone, 'jersey', 'jerseys')} in this roster ${total.gone === 1 ? 'is' : 'are'} not in the game's list any more.`
-            : `The game changed ${many(other.changed, 'jersey', 'jerseys')} of this roster.`} <b>Match the game's jerseys</b> puts that right.</span>`
-          : html`<span class="cm-note">New ones come with a mod package that has jerseys: install it on the Mods tab, then press Read again.</span>`}
-      ${match && match.problem && total.new === 0 && html`<span class="cm-note cm-bad" role="alert">${match.problem}</span>`}
-      <span class="cm-note">Only the open roster changes: <b>Save</b> on the Roster tab keeps it, Undo there takes it back. A Franchise you already started keeps its old list, so start a new one after saving.</span>
-    </div>
-    <div class="cm-buttons">
-      ${total.new > 0 && html`<${Button} small kind="primary" disabled=${!u.can.add} onClick=${() => call('suite_jerseys_add')}
-          title=${shown ? `Only the new jerseys of ${shown.name}` : ''}>Add ticked jerseys (${num(u.ticked)})<//>
-        <${Button} small disabled=${!u.can.all} onClick=${() => call('suite_jerseys_add', true)}
-          title="The new jerseys of every team, without the ones you unticked">Add all teams' new jerseys (${num(total.ticked)})<//>`}
-      ${total.new === 0 && old && html`<${Button} small kind="primary" disabled=${!match || match.busy} onClick=${() => call('suite_jerseys_match')}
-        title="Copies the installed game's whole jersey list into the open roster">Match the game's jerseys<//>`}
-      ${total.new === 0 && !old && html`<${Button} small onClick=${() => go('mods')}>Go to Mods<//>`}
-      <${Button} small onClick=${() => go('roster')}>Go to Roster<//>
-    </div>
+  if (u.problem) return html`<div class="cm-problem" role="status">${u.problem}</div>`;
+  if (!(total.new > 0) && !old) return null;
+  return html`<div class="cm-said" role="status">
+    <b>${total.new > 0 ? `${many(total.new, 'jersey', 'jerseys')} in the game ${total.new === 1 ? 'is' : 'are'} not in ${u.roster}. Tools adds them.`
+      : total.gone > 0 ? `${many(total.gone, 'jersey', 'jerseys')} in this roster ${total.gone === 1 ? 'is' : 'are'} not in the game's list any more.`
+        : `The game changed ${many(other.changed, 'jersey', 'jerseys')} of this roster.`}</b>
+    ${total.new > 0 ? html`<span class="cm-note">${total.ticked > 0 ? `With either button: ${follows.join(' ')}` : 'None is ticked.'}</span>`
+      : html`<span class="cm-note"><b>Match the game's jerseys</b> in Tools puts that right.</span>`}
+    ${match && match.problem && total.new === 0 && html`<span class="cm-note cm-bad" role="alert">${match.problem}</span>`}
+    <span class="cm-note">Only the open roster changes: <b>Save</b> on the Roster tab keeps it, Undo there takes it back. A Franchise you already started keeps its old list, so start a new one after saving.</span>
   </div>`;
 }
 
@@ -152,17 +88,17 @@ export default function SuiteJerseys({ go }) {
   const [adding, setAdding] = useState(false);
   const [studio, setStudio] = useState(null);                // the jersey the Studio is open on
   const [letters, setLetters] = useState(true);
-  const root = useRef(null), cards = useRef(null);
-  const team = u && u.team, picked = u && u.picked;
-  useEffect(() => { if (cards.current) cards.current.scrollTop = 0; }, [team, league, text]);
-  useEffect(() => {                                     // a jersey that was just added is further down
-    const on = cards.current && cards.current.querySelector('.cm-jersey.on');
-    if (on) on.scrollIntoView({ block: 'nearest' });
-  }, [picked && picked.id]);
+  const [slot, setSlot] = useState('');                      // the picture Replace changes
+  const [typing, setTyping] = useState('');                  // 'replace' | 'export': no file window, the path is typed
+  const picked = u && u.picked;
+  useEffect(() => { setSlot(''); setTyping(''); }, [picked && picked.id]);
+  const page = {};
+  useSuiteBar(page);
   if (!u) return null;
 
   const previewBase = String((meta && meta.preview_base) || '/scorebug-preview/');
   const src = (key) => `${previewBase}tex-thumb/${key}.png?v=${encodeURIComponent(u.key || '')}`;
+  const team = u.team;
   const teams = u.teams || [];
   const shown = teams.find((t) => t.id === team);
   const leagues = [];
@@ -171,7 +107,7 @@ export default function SuiteJerseys({ go }) {
     if (!one) { one = { value: t.league, name: t.league_name, fresh: 0 }; leagues.push(one); }
     one.fresh += t.new;
   });
-  const options = [{ value: '', label: 'All leagues' }, ...leagues.map((l) => ({ value: l.value, label: l.fresh ? `${l.name} (${num(l.fresh)} new)` : l.name }))];
+  const leagueOptions = [{ value: '', label: 'All leagues' }, ...leagues.map((l) => ({ value: l.value, label: l.fresh ? `${l.name} (${num(l.fresh)} new)` : l.name }))];
   const fits = (name, of) => (!league || of === league) && plain(name).includes(plain(text.trim()));
   // a search looks in every league when the chosen one has no such team
   let list = teams.filter((t) => fits(t.name, t.league));
@@ -179,22 +115,16 @@ export default function SuiteJerseys({ go }) {
   if (wide) list = teams.filter((t) => plain(t.name).includes(plain(text.trim())));
   const all = u.groups || [];
   const groups = team !== UNUSED ? all : all.filter((g) => (g.id === 'other' ? !league && !text.trim() : wide ? plain(g.name).includes(plain(text.trim())) : fits(g.name, g.league)));
+  const groupTitle = (g) => (g.id in GROUPS ? GROUPS[g.id][0] : g.name);
+  const jerseys = [];
+  groups.forEach((g, i) => {
+    if (i) jerseys.push({ sep: true });
+    g.jerseys.forEach((j) => jerseys.push({ value: j.id, label: j.title + (j.status === 'new' ? ' (new)' : ''), title: groupTitle(g) }));
+  });
   const toTextures = (folder) => {                      // that page needs its own list: asked for here
     browseFor(folder);
     call('suite_page', 'textures');
     if (textures && textures.can.scan && textures.scan.state !== 'ready') call('suite_tex_list');
-  };
-  const onKey = (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || !e.key.startsWith('Arrow')) return;
-    if (e.target.tagName === 'INPUT') {
-      const first = e.key === 'ArrowDown' && e.target.closest('.cm-jerseyteams') && root.current.querySelector('.cm-teamlist [data-nav]');
-      if (first) { e.preventDefault(); first.focus(); }
-      return;
-    }
-    if (!e.target.closest('[data-nav]')) return;
-    const next = step(root.current, e.target, e.key);
-    e.preventDefault();
-    if (next) { next.focus(); next.scrollIntoView({ block: 'nearest' }); }
   };
 
   if (u.state !== 'ready') {
@@ -205,71 +135,86 @@ export default function SuiteJerseys({ go }) {
         ${u.game ? html`<${Button} kind="primary" disabled=${!u.can.read} onClick=${() => call('suite_jerseys_read')}>Read the game's jerseys<//>
           <div class="cm-note">The first time can take about a minute. Nothing in the game is changed.</div>`
           : html`<${Button} onClick=${() => go('setup')}>Go to Settings<//>`}
+        <${TerminalSlot}/>
       </div>`}
       ${u.state === 'reading' && html`<div class="cm-texstart" role="status">
         <p>Reading the game's jerseys…</p>
         <${ProgressBar} active=${true} indeterminate=${true} label="Reading the game's jerseys"/>
         <div class="cm-note">This can take about a minute the first time.</div>
+        <${TerminalSlot}/>
       </div>`}
       ${u.state === 'error' && html`<div class="cm-texstart">
         <div class="cm-problem" role="status">${u.error || 'The jerseys could not be read.'}</div>
         <div class="cm-buttons"><${Button} disabled=${!u.can.read} onClick=${() => call('suite_jerseys_read')}>Try again<//>
           <${Button} onClick=${() => call('suite_page', 'settings')}>Open Suite settings<//></div>
+        <${TerminalSlot}/>
       </div>`}
     </div><//>`;
   }
 
   if (studio) return html`<${JerseyStudio} key=${studio.pic} jersey=${studio} base=${previewBase} version=${u.key || ''} onClose=${() => setStudio(null)}/>`;
 
+  const files = (picked && picked.files) || [];
+  const file = files.find((f) => f.slot === slot) || files.find((f) => f.main) || files[0] || null;
+  const off = u.busy || !!u.write_problem;
+  const run = (what, path) => file && call(`suite_jerseys_${what}`, file.slot, path || '').then((r) => { if (r && r.type) setTyping(what); });
   const canGive = u.roster && !u.problem && picked && picked.give;
-  return html`<div class="cm-jerseys" data-pad-group="jerseys" ref=${root} onKeyDown=${onKey}>
-    <${Card} title="Teams" className="cm-jt">
-      <div class="card-body cm-jerseyteams">
-        <${TextField} value=${text} placeholder="Search teams" ariaLabel="Search teams" delay=${120} onChange=${setText}/>
-        <${Select} value=${league} options=${options} title="League" onChange=${setLeague}/>
-        <button type="button" data-nav data-zone="teams" class=${cls('cm-team cm-unused', team === UNUSED && 'on')} aria-pressed=${team === UNUSED}
-          onClick=${() => call('suite_jerseys_team', UNUSED)}><span>Unused</span><i>${num(u.unused)}</i></button>
-        <div class="cm-teamlist" data-zone="teams" role="group" aria-label="Team" data-pad-list="teams">
-          ${list.map((t) => html`<button key=${t.id} type="button" data-nav class=${cls('cm-team', t.id === team && 'on')} aria-pressed=${t.id === team}
-              onClick=${() => call('suite_jerseys_team', t.id)}>
-            <span>${t.name}</span>${t.new > 0 && html`<i>${num(t.new)} new</i>`}</button>`)}
-          ${list.length === 0 && html`<div class="cm-note">No team has that name.</div>`}
-        </div>
-        <${Button} small disabled=${!u.can.read} title="Reads the list of jerseys from the game again." onClick=${() => call('suite_jerseys_read')}>Read again<//>
-      </div>
-    <//>
-    <${Card} title=${team === UNUSED ? 'Unused jerseys' : shown ? shown.name : 'Jerseys'} className="cm-jc">
-      <div class="card-body cm-texmain" data-zone="cards" data-pad-list="jerseys" ref=${cards}>
-        ${team === UNUSED && html`<div class="cm-note">${GROUPS.unused[1]} Pick one, then add it to a team.</div>`}
-        ${groups.map((g) => {
-          const [title, note] = g.id in GROUPS ? GROUPS[g.id] : [g.name, ''];
-          return html`<section key=${g.id} class="cm-jerseygroup">
-            <div class="field-label">${title} (${num(g.jerseys.length)})</div>
-            ${note && html`<div class="cm-note">${note}</div>`}
-            <div class="cm-grid">${g.jerseys.map((j) => html`<${JerseyCard} key=${j.id} j=${j} team=${team} on=${!!picked && picked.id === j.id} busy=${u.busy} src=${src}/>`)}</div>
-          </section>`;
-        })}
-        ${groups.length === 0 && html`<${Empty} small>${team === UNUSED ? 'No unused jersey fits this league and search.' : 'This team has no jerseys in the list.'}<//>`}
-      </div>
-    <//>
-    <${Card} title=${picked ? [picked.team_name, picked.title].filter(Boolean).join(': ') : 'Jersey'} className="cm-jl">
-      <div class="card-body cm-jerseylarge">
-        <div class="cm-jerseystage">${picked ? html`<${JerseyView} jersey=${picked} base=${previewBase} version=${u.key || ''}
-            lettersOn=${letters} onLetters=${setLetters}><${Flat} key=${picked.pic} pic=${picked.pic} src=${src(`${picked.pic}-l`)}/><//>`
-          : html`<span class="cm-note">Pick a jersey.</span>`}</div>
-        ${picked && html`<div class="cm-jerseyacts">
-          <div class="cm-buttons">
-            <${Button} small kind="primary" disabled=${!canGive || u.busy} title=${picked.why || (!u.roster ? 'Open a roster in Settings first.' : '')} onClick=${() => setAdding(true)}>Add to a team…<//>
-            <${Button} small disabled=${u.busy} onClick=${() => setStudio(picked)}>Design your own…<//>
-            ${picked.status === 'own' && html`<${Button} small disabled=${u.busy} onClick=${() => call('suite_jerseys_remove', team, picked.style)}>Remove from this team<//>`}
-            ${picked.sub && html`<span class="cm-note">${picked.sub}</span>`}
-          </div>
-          ${picked.why && html`<div class="cm-note">${picked.why}</div>`}
-        </div>`}
-      </div>
-    <//>
-    <${Card} title="Its pictures" className="cm-jp"><div class="card-body cm-jerseyfiles"><${Pictures} u=${u} src=${src} onTextures=${toTextures}/></div><//>
-    <${RosterBar} u=${u} match=${match} shown=${shown} go=${go}/>
+  const total = u.total || {}, other = u.other || {};
+  const old = total.gone > 0 || other.changed > 0;
+  const fresh = groups.flatMap((g) => g.jerseys).filter((j) => j.status === 'new');
+
+  page.main = html`<${Dropdown} which="main" glyph="L2" label="Team" value=${team}
+    options=${[...list.map((t) => ({ value: t.id, label: t.name + (t.new > 0 ? ` (${num(t.new)} new)` : '') })),
+      { sep: true }, { value: UNUSED, label: `Unused (${num(u.unused)})` }]}
+    onChange=${(id) => call('suite_jerseys_team', id)}
+    header=${html`<${StepRow} label="League" value=${league} options=${leagueOptions} onChange=${setLeague}/>
+      <${TextField} value=${text} placeholder="Search teams" ariaLabel="Search teams" delay=${120} onChange=${setText}/>`}/>`;
+  page.second = html`<${Dropdown} which="second" glyph="R2" label="Jersey" value=${picked ? picked.id : ''} options=${jerseys}
+    disabled=${!jerseys.length} onChange=${(id) => call('suite_jerseys_pick', id)}/>`;
+  page.items = [
+    ...fresh.map((j) => ({ id: `tick-${j.style}`, switch: true, label: j.fixed ? `${j.title} (always added)` : `Add ${j.title}`, on: j.on,
+      disabled: j.fixed || u.busy, run: (on) => call('suite_jerseys_tick', team, j.style, on) })),
+    total.new > 0 && { id: 'j-add', label: `Add ticked jerseys (${num(u.ticked)})`, disabled: !u.can.add, run: () => call('suite_jerseys_add') },
+    total.new > 0 && { id: 'j-all', label: `Add all teams' new jerseys (${num(total.ticked)})`, disabled: !u.can.all, run: () => call('suite_jerseys_add', true) },
+    total.new === 0 && old && { id: 'j-match', label: "Match the game's jerseys", disabled: !match || match.busy, run: () => call('suite_jerseys_match') },
+    { id: 'j-give', label: 'Add to a team…', disabled: !canGive || u.busy, run: () => setAdding(true) },
+    picked && picked.status === 'own' && { id: 'j-remove', label: 'Remove from this team', disabled: u.busy, run: () => call('suite_jerseys_remove', team, picked.style) },
+    { id: 'j-studio', label: 'Design your own…', disabled: !picked || u.busy, run: () => setStudio(picked) },
+    { id: 'j-export', label: 'Export this picture…', disabled: !file || u.busy, run: () => run('export') },
+    { id: 'j-restore', label: 'Restore this picture', disabled: !file || !file.changed || off, run: () => run('restore') },
+    { id: 'j-textures', label: 'Open in Textures', disabled: !picked || !picked.folder, run: () => toTextures(picked.folder) },
+    { id: 'j-read', label: 'Read again', disabled: !u.can.read, run: () => call('suite_jerseys_read') },
+    { id: 'j-mods', label: 'Go to Mods', run: () => go('mods') },
+    { id: 'j-roster', label: 'Go to Roster', run: () => go('roster') },
+  ];
+
+  const pic = file && html`<${Flat} pic=${file.pic} src=${src(file.pic)}/>`;
+  return html`<div class="cm-view cm-jerseys" data-pad-group="jerseys">
+    <div class="cm-center" data-pad-list="jerseys">
+      <div class="cm-stagebox">${picked ? html`<${JerseyView} jersey=${picked} base=${previewBase} version=${u.key || ''}
+          lettersOn=${letters} onLetters=${setLetters}><${Flat} key=${picked.pic} pic=${picked.pic} src=${src(`${picked.pic}-l`)}/><//>`
+        : html`<span class="cm-note">${groups.length ? 'Pick a jersey on R2.' : team === UNUSED ? 'No unused jersey fits this league and search.' : 'This team has no jerseys in the list.'}</span>`}</div>
+      ${files.length > 0 && html`<${StepRow} label="Picture" value=${file.slot} options=${files.map((f) => ({ value: f.slot, label: f.label }))} onChange=${setSlot}/>`}
+      ${picked && !files.length && html`<div class="cm-note">Overtime found no pictures of this jersey in the game.</div>`}
+      ${file && html`<${Button} kind="primary" big className="cm-main" disabled=${off || !!file.why} title=${file.why || u.write_problem || 'Put your own picture into the game'}
+        onClick=${() => run('replace')}>Replace picture…<//>`}
+      <${TerminalSlot}/>
+      ${typing && html`<${PathAsk} label=${typing === 'replace' ? 'Path of your picture' : 'Folder to save it in'} use="Use"
+        onUse=${(path) => { setTyping(''); run(typing, path); }} onClose=${() => setTyping('')}/>`}
+      ${u.write_problem && html`<div class="cm-problem" role="status">${u.write_problem}</div>`}
+      ${picked && picked.why && html`<div class="cm-note">${picked.why}</div>`}
+      <${RosterNote} u=${u} match=${match} go=${go}/>
+      <${Details}>
+        <div class="cm-note">${picked ? [picked.team_name, picked.title, picked.sub].filter(Boolean).join(' · ') : 'No jersey is picked.'}</div>
+        ${file && html`<${PictureChange} title=${file.label} before=${pic} after=${file.changed ? pic : html`<span class="cm-note">Your new picture</span>`}
+          beforeLabel=${file.changed ? 'The game now has your picture' : 'In the game now'} afterLabel=${file.changed ? 'Replaced' : 'After Replace'}
+          note=${html`<span title=${file.slot}>${file.size}${file.changed ? html` <${Tag} tone="good">Replaced<//>` : ''}</span>`}/>
+          <div class="cm-note">Every team that wears this jersey shows the picture you put in.</div>`}
+        ${picked && team === UNUSED && html`<div class="cm-note">${GROUPS.unused[1]} Pick one, then Add to a team in Tools.</div>`}
+        ${picked && picked.status === 'new' && GROUPS.new && html`<div class="cm-note">${GROUPS.new[1]}</div>`}
+        ${!(total.new > 0) && !old && u.roster && !u.problem && html`<div class="cm-note">${u.roster} has every jersey of the installed game. New ones come with a mod package that has jerseys: install it on the Mods tab, then Read again in Tools.</div>`}
+      <//>
+    </div>
     ${adding && picked && html`<${AddDialog} key=${picked.id} u=${u} jersey=${picked} leagues=${leagues.map((l) => ({ value: l.value, label: l.name }))} onClose=${() => setAdding(false)}/>`}
   </div>`;
 }

@@ -17,9 +17,10 @@
 
 ## Where the builds are
 
-Only inside the app's own folder: the subfolders beside `OvertimeNHL24.exe` (or beside `source` when run from source). The
+Only inside the app's own folder: the subfolders beside `OvertimeNHL24.exe` (or beside `source` when run from source) and
+the downloaded ones in its `emulator` folder (`Hilals-v*`, `Hajdeo-v*`, where downloads go since 0.2.1). The
 newest version of each kind is taken (hilals: a `bbport_dlss.dll` beside `nhl24.exe`; HajDEO: no such DLL); `hajdeo-vram` is
-the Tallcedar-native build, marked by `tallcedar-native.txt` beside `nhl24.exe`, and `emulator\dist` of the same folder. Nothing above
+the Tallcedar-native build, marked by `tallcedar-native.txt` beside `nhl24.exe`, and `emulator\Tallcedar-native` of the same folder (below). Nothing above
 or beside that folder is searched, so the app stays self-contained if other folders move or go. A folder picked in Settings
 (`setup_find_set`) is remembered in `settings.json` and used before the search.
 
@@ -75,7 +76,7 @@ launcher's controls and calls its `SaveConfig()` on copies of real files: `tests
 | Sharpness (DLSS) | `GPU.dlss_sharpness` and `Launcher.builtin_sharpness` 0 to 1000 | hilals, Tallcedar-native |
 | DLSS sharpening by ReShade | `Launcher.sharpen_mode` 1, `GPU.dlss_sharpness` 0; the built-in value stays in `Launcher.builtin_sharpness` | hilals, Tallcedar-native |
 | Frame rate | `GPU.vblank_frequency` 30 to 240 | hilals, Tallcedar-native (HajDEO's launcher always writes 60) |
-| Cutscenes and menus | Full speed: `GPU.ignore_flip_rate` true, `GPU.flip_when_ready` back to what it was (false). Steady 30: false and true | all |
+| Cutscenes and menus | Full speed: `GPU.ignore_flip_rate` true, `GPU.flip_when_ready` back to what it was (false). Steady 30: false and true. Automatic (Tallcedar-native from 1.1.8): `GPU.flip_rate_auto` true, `GPU.ignore_flip_rate` true, `GPU.flip_when_ready` back to what it was | all; Automatic only Tallcedar-native from 1.1.8 |
 | Stretch to fill | `GPU.stretch_to_fill` | hilals, Tallcedar-native |
 | Textures | `GPU.mip_lod_bias` and `Launcher.mip_lod_bias`: 0, -0.1, -0.25 | hilals, Tallcedar-native |
 | 16x filtering | `GPU.anisotropic_filtering` and `Launcher.anisotropic_filtering`: 16 or 0 | hilals, Tallcedar-native |
@@ -95,7 +96,17 @@ every second tick: 30 FPS at a limit of 60, 45 at 90, 60 at 120. The row says wh
 `GPU.flip_when_ready` true: without it a frame that just misses its tick waits for the next second one (up to 66 ms); with
 it the frame is shown as soon as it is ready, never sooner than the interval allows. It works in play too (play asks for
 every frame and keeps the frame rate limit). Full speed puts `flip_when_ready` back to what it was (kept under
-`setup.flip_before.<build>`; false when nothing is kept). Game settings' own switch does the same. Not yet seen in the game.
+`setup.flip_before.<build>`; false when nothing is kept).
+
+**Automatic** is a third choice only in the Tallcedar-native build whose own `nhl24.exe` says 1.1.8 or newer
+(`emusettings.AUTO_FROM`). It writes `GPU.flip_rate_auto` true (the emulator's own key, off when absent, so nothing turns it
+on by itself) and `GPU.ignore_flip_rate` true, and puts `GPU.flip_when_ready` back to what it was like Full speed. The
+emulator runs light menus at full speed and heavy cutscenes at 30, with late frames shown at once while it picks 30; play is
+untouched. Choosing Full speed or Steady 30 again puts `GPU.flip_rate_auto` back as it was before Automatic (off, or
+absent when the file had no such key). Older and other
+builds do not offer Automatic, do not show it in Settings or Game settings, and no new key is written into their config.
+Game settings' Graphics page shows the same three choices and labels as the Settings row (its `GPU.ignore_flip_rate` field
+is the same setting). Automatic has not been checked in the game yet.
 
 **Render resolution** (`app/render.py`) is kept in Overtime's `settings.json` as `setup.render_res` (`auto` or a size) and handed
 to the emulator at the start as `NHLPORT_RENDER_RES`; at 1920x1080 nothing is handed over. The emulator changes the size in
@@ -104,9 +115,11 @@ newer. Automatic is 1920x1080 on every card. 1440p is offered from 8 GB, 4K from
 0.1.43 offered, is read as Automatic.
 
 **Settings for a weaker PC** never changes a resolution. It sets `General.neo_mode` off, a `GPU.vblank_frequency` above 60
-back to 60, and, at a limit of 60, `GPU.ignore_flip_rate` off with `GPU.flip_when_ready` on. It keeps what it changed under
-`setup.weaker.<build>`; **Put my settings back** restores exactly that, except what the player changed since. After 0.1.43's
-button it also brings back the render resolution from before (never 720p) and leaves frame generation off. Before Play,
+back to 60, and, at a limit of 60, `GPU.ignore_flip_rate` off with `GPU.flip_when_ready` on and `GPU.flip_rate_auto` off
+written out even when it was absent (Tallcedar-native from 1.1.8). It keeps what it changed under
+`setup.weaker.<build>`; **Put my settings back** restores exactly that, except what the player changed since: all three
+cutscene keys come back to their values, and keys that were not there before are taken out again. After 0.1.43's button it
+also brings back the render resolution from before (never 720p) and leaves frame generation off. Before Play,
 `pcinfo.overlays` names a running overlay or recording program once (`setup.overlays_told`).
 
 Where this app differs on purpose:
@@ -392,7 +405,7 @@ editor (loose `.db` files always; the five game databases read from the game, CS
 `nhl_game` to the other four), the Suite mod list with apply/undo/restore stock, and a `.cimspkg` builder + read-only
 inspect. It also includes the **US 1.60 update helper**: choose your own fake-signed US 1.60 PKG (CUSA37933, patch
 01.60) or an extracted `game-UPDATE` folder (Overtime also looks in its `updates` folder and your Centre Ice folder).
-For a PKG Overtime runs the bundled `emulator\dist\nhl24.exe --extract-pkg ... --pkg-info`, extracts to a temporary
+For a PKG Overtime runs the bundled `emulator\Tallcedar-native\nhl24.exe --extract-pkg ... --pkg-info`, extracts to a temporary
 staging folder on the game drive, checks every one of the 24 stock `game-UPDATE` targets (21 patch hashes/sizes plus 3
 absent add paths), requires the game closed and about 6 GB free, swaps `game-UPDATE` atomically and keeps a rollback;
 `game\` is never edited. Install and roll back both ask for confirmation first and use the same US write gates (EU,
@@ -433,19 +446,26 @@ bundled scorebug style movies are credited in `NOTICE.md`).
 
 ## The Tallcedar-native build (`hajdeo-vram`)
 
-`emulator\dist`, when its `nhl24.exe` is there: HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + the VRAM
+`emulator\Tallcedar-native` (called `emulator\dist` up to 0.2.0), when its `nhl24.exe` is there: HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + the VRAM
 reclaim memory fix, with hilals' DLSS/FPS/Pro options, Utah Mammoth branding and `user\texture_override` loader.
 Because it has the same `bbport_dlss.dll` as hilals' build, `tallcedar-native.txt` beside `nhl24.exe` marks it as the
 Tallcedar-native build. Its set-up
 writes `user\game_path.txt` with the game folder the player picks, and copies HajDEO's (or hilals') settings, controls and
 rosters when ticked. Nothing is moved. No other folder under `emulator` is ever taken for a build, not even when picked by
-hand: `emulator\records` holds an unsafe old exe.
+hand (only `Tallcedar-native`, `dist` and the downloaded `Hilals-v*` and `Hajdeo-v*`): `emulator\records` holds an unsafe
+old exe. The folder has no version in its name: a newer release is unpacked over it and its saves are inside.
+
+**Both folders** (a 0.2.1 ZIP unpacked over 0.2.0): `dist` stays in use while it has saves (or only it has a chosen game or
+textures) until they were copied over. `setup` `move` says so and `setup_move` copies `dist\user` (not the logs, and not
+over the new release's `patches\nhl24.xml`) into `Tallcedar-native\user`, after backing up what was there to
+`backups\tallcedar-move`, and copies the list of Franchise copies. `dist` is only read. Refused while NHL 24 runs. The
+marker `user\ot24-moved.json` is written last, so a copy that stops half way changes nothing the app uses.
 
 The **Memory fix** switch sets `NHLPORT_VRAM_GC` to `1` (on) or `0` (off). `0` turns the superseded-image
 reclaim and the backported tiled-image download-back GC (and its edge hashes and 60-tick aggressive pass)
 off, so the texture cache uses the v0.9.5 GC/download paths for an A/B comparison; the other fork
 features are not gated by the variable. The experimental arena reclaim (bit 2, value `4`) is opt-in
-only and not part of the default mask (`1`). See `docs/PERF.md` and `emulator\dist\README.md`.
+only and not part of the default mask (`1`). See `docs/PERF.md` and `emulator\Tallcedar-native\README.md`.
 
 `game_path.txt` is read by the emulator in Windows' own code page and by the launchers as UTF-8, so only plain letters work in both;
 other paths are refused.

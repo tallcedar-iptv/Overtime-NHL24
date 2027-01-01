@@ -22,19 +22,21 @@ APP_CSS = WEB / 'css' / 'app.css'
 SHELL_JS = WEB / 'js' / 'shell.js'
 
 
-def test_registry_has_mods_part_slice_and_nine_calls():
+def test_registry_has_mods_part_slices_and_calls():
     slices = registry.slices()
     assert slices.get('mods') == 'mods'
     assert len(slices) == len(registry.slices())          # no slice claimed twice (attach raises otherwise)
     mod_keys = {k for k, _m in registry.calls().items() if k.startswith('mods')}
     assert mod_keys == {'mods_pick', 'mods_import', 'mods_check', 'mods_apply', 'mods_revert', 'mods_cancel',
-                        'mods_open_backup', 'mods_scan', 'mods_choose', 'mods_even_portraits'}
+                        'mods_open_backup', 'mods_scan', 'mods_choose', 'mods_even_portraits',
+                        'mods_download_start', 'mods_download_pause', 'mods_download_resume', 'mods_download_cancel',
+                        'mods_download_add'}
     parts = {key: (module, name) for key, module, name in registry.PARTS}
     assert parts['mods'] == ('mods_ctl', 'ModsCtl')
     classes = dict(registry.part_classes())
     assert 'mods' in classes and classes['mods'].__name__ == 'ModsCtl'
     assert classes['mods'].TAB == 'mods'
-    assert classes['mods'].SLICES == {'mods': 'view'}
+    assert classes['mods'].SLICES == {'mods': 'view', 'mods_download': 'download_view'}
 
 
 def test_tabs_order_labels_and_shortcuts():
@@ -58,7 +60,9 @@ def test_mods_js_uses_its_slice_and_calls_and_names_no_package():
     calls = set(re.findall(r"\bcall\('(\w+)'", text))
     assert calls and all(c.startswith('mods_') for c in calls)
     assert calls <= {'mods_pick', 'mods_import', 'mods_check', 'mods_apply', 'mods_revert', 'mods_cancel',
-                     'mods_open_backup', 'mods_scan', 'mods_choose', 'mods_even_portraits'}
+                     'mods_open_backup', 'mods_scan', 'mods_choose', 'mods_even_portraits',
+                     'mods_download_start', 'mods_download_pause', 'mods_download_resume', 'mods_download_cancel',
+                     'mods_download_add'}
     code = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
     code = '\n'.join(line for line in code.splitlines() if not line.strip().startswith('//'))
     assert not re.search(r'\bteam\s*[:=]', code)
@@ -70,7 +74,7 @@ def test_mods_js_uses_its_slice_and_calls_and_names_no_package():
     assert 'centre ice' not in text.lower() and 'centericemodding' not in text.lower()   # any package, no maker named
     assert 'Game checked' in text and 'Suite synced to the current game files.' in text
     assert "call('mods_check')" in text and text.count("call('mods_check')") == 1
-    assert text.index('<${PackageCard}') < text.index('<${GameCard}') < text.index('<${ChangesCard}')
+    assert text.index('title="Installed now"') < text.index('<${Facts} u=${u}/>')        # one column, Details last
     assert 'Toggle' not in text and 'role="checkbox"' not in text                    # ui.js has the checkbox
     assert 'useSlice(\'status\')' not in text
 

@@ -172,7 +172,7 @@ def test_manifest_schema_rejections(tmp_path):
     expect_msg(lambda m: m.pop('Name'), r'bad manifest \(missing Name\)')
     expect_msg(lambda m: m.update(Name='  '), r'bad manifest \(no name or version\)')
     expect_msg(lambda m: m.update(Version=''), r'bad manifest \(no name or version\)')
-    expect_msg(lambda m: m.update(Format=2), r'newer format than this app can read')
+    expect_msg(lambda m: m.update(Format=3), r'newer format than this app can read')
     expect_msg(lambda m: m.update(Format=0), r'bad manifest \(format\)')
     expect_msg(lambda m: m.update(Format=True), r'bad manifest \(Format is not an integer\)')
     expect_msg(lambda m: m.update(Files=[]), r'bad manifest \(no files\)')

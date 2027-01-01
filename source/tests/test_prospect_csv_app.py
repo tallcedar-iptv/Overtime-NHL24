@@ -141,5 +141,5 @@ def test_the_card_does_not_say_every_prospect_is_in_when_some_were_skipped(app, 
     api.prospectupdate_check()
     settle(ctl)
     assert ctl.host.sources['prospectupdate']()['all_in'] is True
-    js = (pathlib.Path(__file__).resolve().parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs' / 'patch.js').read_text(encoding='utf-8')
+    js = ''.join(p.read_text(encoding='utf-8') for p in sorted((pathlib.Path(__file__).resolve().parents[1] / 'overtime_roster' / 'web' / 'js' / 'tabs').glob('patch*.js')))
     assert 'u.all_in' in js and 'every prospect is in this roster' in js

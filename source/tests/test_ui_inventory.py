@@ -139,7 +139,7 @@ def test_page_tables_verdicts_and_rows():
         ('Page: Setup', 'Colours button', 'Tools'),
         ('Page: Setup', 'Output size control', 'Picture'),
         ('Page: Patch', 'Save this update as a file button', 'Tools'),
-        ('Page: Patch', 'Enable prospects update switch', 'Prospects'),
+        ('Page: Patch', 'Check prospects button', 'card 4'),
         ('Page: Roster', 'Button "Check roster..."', 'Tools'),
         ('Page: Roster - Franchise view', 'Button "Export CSV..." (only when a save is loaded)', 'Tools'),
         ('Page: Lines', 'Page switcher (when s.shown)', 'R2'),
@@ -168,7 +168,10 @@ def test_calls_by_name_index_matches_registry():
     for name, (part, method) in reg.items():
         assert index[name][0] == part, f'{name}: part {index[name][0]} is not {part}'
     no_page = set(reg) - _js_calls()
-    assert no_page == {'rosters_refresh', 'prospectupdate_save_file', 'prospectupdate_use_file'}
+    assert no_page == {'rosters_refresh', 'prospectupdate_save_file', 'prospectupdate_use_file',
+                       # the Patch page runs one engine (patchall), so the single parts' own buttons are gone
+                       'ages_apply', 'prospectupdate_apply', 'rosterupdate_apply', 'rosterupdate_check',
+                       'rosterupdate_mode', 'rosterupdate_run'}
     for name in no_page:
         assert 'no page caller' in index[name][1], f'{name} is not marked no page caller'
     for name, (part, where) in index.items():

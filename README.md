@@ -4,7 +4,7 @@ Play NHL 24 on PC, bring its rosters up to date, and change how it looks and pla
 
 **[Download the latest release](https://github.com/tallcedar-iptv/Overtime-NHL24/releases/latest)** · [First-time setup](#first-time-setup) · [Guide](docs/GUIDE.md) · [Report a problem](https://github.com/tallcedar-iptv/Overtime-NHL24/issues)
 
-Current version: **0.2.0** · [What's new in 0.2.0](https://github.com/tallcedar-iptv/Overtime-NHL24/releases/tag/v0.2.0)
+Current version: **0.2.1** · [What's new in 0.2.1](https://github.com/tallcedar-iptv/Overtime-NHL24/releases/tag/v0.2.1)
 
 ## Screenshots
 
@@ -26,7 +26,7 @@ Click a picture to see it full size.
 
 You need Windows 10 or 11 (64-bit) and your own NHL 24 files. **No game files are included.**
 
-**1. Download.** Get `Overtime-NHL24-0.2.0.zip` from [Releases](https://github.com/tallcedar-iptv/Overtime-NHL24/releases) and extract it to a folder you can write to, such as `C:\Games\Overtime`.
+**1. Download.** Get `Overtime-NHL24-0.2.1.zip` from [Releases](https://github.com/tallcedar-iptv/Overtime-NHL24/releases) and extract it to a folder you can write to, such as `C:\Games\Overtime`.
 
 **2. Add your files** next to `OvertimeNHL24.exe`:
 
@@ -44,7 +44,7 @@ You need Windows 10 or 11 (64-bit) and your own NHL 24 files. **No game files ar
 
 **5. Make a roster.** Press **Play NHL 24**. In the game, open **Customize Rosters**, save a custom roster, and close the game.
 
-**6. Update it to today's NHL.** In Overtime, select that roster on **Home**. Open **Patch**, press **Update**, then **Apply**, then **Save**.
+**6. Update it to today's NHL.** In Overtime, open that roster. Go to **Patch** and press **Update all**. It makes a backup and saves by itself.
 
 **7. Load it.** In the game: **Customize Rosters**, **Load Custom Roster**. Then start a new Franchise or Season.
 
@@ -54,20 +54,20 @@ You need Windows 10 or 11 (64-bit) and your own NHL 24 files. **No game files ar
 - **Change the presentation.** ESPN+ or Prime Video scorebug with a live preview, center ice logos, team logos and any other texture. All of this is in the **Suite** tab.
 - **Tune the gameplay.** Search the game's own settings in plain words, or switch on a ready-made preset.
 - **Edit your roster.** Players, trades, lines and strategies, with undo and a backup before every save.
-- **Update to today's NHL.** **Roster update** brings in moves, numbers, captains, lines and AHL clubs. **Roster + ratings** also rates players from real stats with the Ratings Model, using data from MoneyPuck.com, the NHL and the AHL.
-- **Improve Franchise.** Add real draft prospects, and change contracts and rights in a copy of your save.
-- **Install mods.** Add a `.cimspkg` package you already have, and take it out again.
+- **Update to today's NHL with one button.** Moves, numbers, captains, lines and AHL clubs; ratings from real stats with the Ratings Model (data from MoneyPuck.com, the NHL and the AHL); right ages and real draft prospects for Franchise. Tick what you want.
+- **Improve Franchise.** Change contracts and rights in a copy of your save.
+- **Install mods.** Add a `.cimspkg` package from a link or a file, and take it out again.
 - **Use a controller, or an AI helper.** Both are optional. The AI only makes drafts; you decide what goes in the game.
 
 ## Updating
 
-Press **Check for updates** in the app. This replaces the app only. When a release has a newer emulator, its notes say so: download the ZIP and copy `emulator\dist\nhl24.exe` over yours. Keep the `user` folder beside it, because it holds your saves.
+Press **Check for updates** in the app. This replaces the app only. When a release has a newer emulator, its notes say so: download the ZIP and copy `emulator\Tallcedar-native\nhl24.exe` over yours (`emulator\dist` if your folder still has that). Keep the `user` folder beside it, because it holds your saves.
 
 ## Good to know
 
 - Suite changes need the US version with the 1.60 update. European copies can be viewed but not changed.
 - Roster changes go into your custom roster. A Franchise you already started keeps its old players.
-- 0.2.0 has not been tested in the game yet. If something looks wrong, please [report it](https://github.com/tallcedar-iptv/Overtime-NHL24/issues) with the log from **Tools**, **Logs**.
+- 0.2.1 and its emulator 1.1.8 have not been tested in the game yet. If something looks wrong, please [report it](https://github.com/tallcedar-iptv/Overtime-NHL24/issues) with the log from **Tools**, **Logs**.
 - More limits and details are in the [Guide](docs/GUIDE.md).
 
 ## Related

@@ -10,7 +10,7 @@ export const FAST_RATE = 160;
 export const TOUCH_NOTE_KEY = 'overtime24.pad.touchnote';
 export const TOUCH_NOTE = 'Use the Windows touch keyboard to type.';
 
-const PICK = 0, BACK = 1, SQUARE = 2, TRIANGLE = 3, L1 = 4, R1 = 5, L2 = 6, R2 = 7, OPTIONS = 9;
+const PICK = 0, BACK = 1, SQUARE = 2, TRIANGLE = 3, L1 = 4, R1 = 5, L2 = 6, R2 = 7, SHARE = 8, OPTIONS = 9, L3 = 10, R3 = 11;
 const DUP = 12, DDOWN = 13, DLEFT = 14, DRIGHT = 15;
 
 const btn = (b) => !!(b && (typeof b === 'object' ? (b.pressed || (b.value || 0) > 0.5) : b));
@@ -44,7 +44,7 @@ export function readPad(pad) {
   const rv = rlive && Math.abs(ry) > Math.abs(rx);
   return {
     pick: b(PICK), back: b(BACK), square: b(SQUARE), triangle: b(TRIANGLE),
-    l1: b(L1), r1: b(R1), l2: b(L2), r2: b(R2), options: b(OPTIONS),
+    l1: b(L1), r1: b(R1), l2: b(L2), r2: b(R2), options: b(OPTIONS), share: b(SHARE), l3: b(L3), r3: b(R3),
     up: b(DUP) || (vertical && y < 0),
     down: b(DDOWN) || (vertical && y > 0),
     left: b(DLEFT) || (horizontal && x < 0),
@@ -56,13 +56,13 @@ export function readPad(pad) {
 
 export function neutral(input) {
   return !input || !(input.pick || input.back || input.square || input.triangle || input.l1 || input.r1
-    || input.l2 || input.r2 || input.options || input.up || input.down || input.left || input.right
+    || input.l2 || input.r2 || input.options || input.share || input.l3 || input.r3 || input.up || input.down || input.left || input.right
     || input.rleft || input.rright || input.rup || input.rdown);
 }
 
 export function initialPadState() {
   return { wait: false, pick: false, back: false, square: false, triangle: false, l1: false, r1: false,
-    l2: false, r2: false, options: false, rleft: false, rright: false,
+    l2: false, r2: false, options: false, share: false, sticks: false, rleft: false, rright: false,
     dir: '', dirAt: 0, fast: '', fastAt: 0 };
 }
 
@@ -85,7 +85,11 @@ export function stepPad(state, input, now) {
   };
   edge('pick', 'pick'); edge('back', 'back'); edge('square', 'square'); edge('triangle', 'triangle');
   edge('l1', 'l1'); edge('r1', 'r1'); edge('l2', 'l2'); edge('r2', 'r2'); edge('options', 'options');
+  edge('share', 'share');
   edge('rleft', 'rside:left'); edge('rright', 'rside:right');
+  // L3 and R3 together, once: both must be let go before the pair can fire again
+  if (!state.sticks && input.l3 && input.r3) { actions.push('play'); next.sticks = true; }
+  else next.sticks = !!(state.sticks && (input.l3 || input.r3));
 
   const dir = input.up ? 'up' : input.down ? 'down' : input.left ? 'left' : input.right ? 'right' : '';
   if (dir) {
@@ -221,6 +225,9 @@ function usable(el) {
   const shut = el.closest && el.closest('details:not([open])');
   if (shut && !(el.tagName === 'SUMMARY' && el.parentElement === shut)) return false;
   if (el.tabIndex < 0 && !el.hasAttribute('data-pad')) return false;
+  const win = el.ownerDocument && el.ownerDocument.defaultView;
+  const view = win && win.getComputedStyle ? win.getComputedStyle(el) : null;
+  if (view && (view.visibility === 'hidden' || view.visibility === 'collapse')) return false;
   return typeof el.getClientRects === 'function' ? el.getClientRects().length > 0 : true;
 }
 
@@ -295,6 +302,7 @@ export function installPad(options = {}) {
   const doc = win.document;
   const nav = options.navigator || win.navigator;
   const getRunning = options.getRunning || (() => false);
+  const getBusy = options.getBusy || (() => false);
   const getTab = options.getTab || (() => '');
   const remembered = new Map();
   let phase = null;                    // last modal/scope remembered
@@ -390,6 +398,13 @@ export function installPad(options = {}) {
       return;
     }
     const items = controls(doc, scope);
+    if (!modal && dir === 'down' && active.closest && active.closest('.pagebar')) {
+      const page = pageRoot(doc, getTab());
+      const curItem = items.find((i) => i.el === cur);
+      const inner = page && curItem ? controls(doc, page) : [];
+      const into = inner.length ? nextInDirection([curItem, ...inner], cur, dir) : null;
+      if (into) { focusEl(into); return; }
+    }
     const next = nextInDirection(items, cur, dir);
     if (next) focusEl(next);
     else if (doc.activeElement !== cur) focusEl(cur);
@@ -447,6 +462,8 @@ export function installPad(options = {}) {
     for (const action of actions) {
       const modal = topModal(doc);
       if (modal && (action === 'l1' || action === 'r1')) continue;   // a dialog holds focus until it closes
+      const typing = isText(doc.activeElement);
+      if ((modal || getBusy() || typing) && (action === 'share' || action === 'play')) continue;   // nothing starts behind a window, during a job or while text is typed
       if (action.startsWith('move:')) move(action.slice(5));
       else if (action.startsWith('fast:')) fastMove(action.slice(5));
       else if (action.startsWith('rside:')) { const d = action.slice(6) === 'left' ? -1 : 1; if (options.onSub) options.onSub(d); }
@@ -459,6 +476,8 @@ export function installPad(options = {}) {
       else if (action === 'options') { if (!toggleInfo(win)) openDrop('tools'); }
       else if (action === 'square') squareAct();
       else if (action === 'triangle') focusSearch();
+      else if (action === 'share') { if (options.onShare) options.onShare(); }
+      else if (action === 'play') { if (options.onPlay) options.onPlay(); }
     }
   }
   const loop = createPadLoop({

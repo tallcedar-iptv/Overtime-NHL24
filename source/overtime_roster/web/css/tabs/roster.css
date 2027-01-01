@@ -172,6 +172,58 @@
 .tab-roster .fr-saved { margin: 0; padding: 6px 10px; background: rgba(61, 214, 140, .08); border-left: 4px solid var(--good); }
 .tab-roster .fr-page .card-head .title { font-size: 1em; }
 
+/* every league in view, in two columns */
+.tab-roster .ro-leagues .pan, .ro-leagues .pan { display: grid; grid-auto-flow: column; grid-template-rows: repeat(9, auto);
+  column-gap: 18px; max-height: none; }
+
+.tab-roster .ro-scope, .ro-scope { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; flex: none; margin: 0 12px 8px; }
+.tab-roster .ro-scope button { min-height: 30px; padding: 0 .4em; border: 0; border-radius: 0; background: rgba(0, 0, 0, .12);
+  color: #fff; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.tab-roster .ro-scope button.on { background: #fff; color: var(--ink-dark); }
+.tab-roster .ro-scope button:disabled { cursor: default; }
+
+/* the card's picture, numbers and read-only rows */
+.tab-roster .ro-portrait { position: relative; flex: none; }
+.tab-roster .ro-face { flex: none; width: 118px; height: 118px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.tab-roster .ro-face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.tab-roster .ro-face img.back { object-fit: contain; }
+.tab-roster .ro-outline { display: block; width: 100%; height: 100%; fill: rgba(255, 255, 255, .38); }
+.tab-roster .ro-num { position: absolute; left: 4px; bottom: 4px; display: flex; align-items: baseline; gap: 3px;
+  padding: 1px 5px; background: var(--ink-dark); color: #fff; line-height: 1.2; white-space: nowrap; }
+.tab-roster .ro-num b { font-size: 16px; font-weight: 800; line-height: 1; color: #fff; }
+.tab-roster .ro-num span { font-size: 11px; font-weight: 600; color: #fff; }
+.tab-roster .ro-kept { flex: none; padding: .35em .6em; border-left: 4px solid var(--caution); background: rgba(248, 197, 58, .09);
+  font-size: 15px; color: #fff; }
+.tab-roster .ro-facts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; flex: none; }
+.tab-roster .ro-facts.one { grid-template-columns: 1fr; }
+.tab-roster .ro-fact { display: flex; justify-content: space-between; gap: 10px; align-items: center; min-height: 32px; padding: 0 .55em;
+  border-bottom: 1px solid var(--line-2); font-size: 15px; color: #fff; }
+.tab-roster .ro-fact b { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-roster .ro-vfold .ro-rt > b { text-align: right; font-weight: 800; }
+.tab-roster .ro-foot .ro-edit { flex: 0 1 220px; background: #fff; color: var(--ink-dark); font-weight: 800; }
+.tab-roster .ro-card.editing .ro-foot .ro-close { background: rgba(0, 0, 0, .20); color: #fff; }
+
+/* Franchise: short rows, the rest on the card beside them */
+.tab-roster .fr-two { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: clamp(22px, 3vw, 48px); align-items: stretch; }
+.tab-roster .fr-two > * { min-width: 0; min-height: 0; }
+.tab-roster .fr-two .fr-bar { padding: 8px 12px 0; }
+.tab-roster .fr-two .fr-bar > * { flex: 1 1 180px; }
+.tab-roster .fr-two .fr-bar select.field { min-width: 0; width: 100%; }
+.tab-roster .fr-two { container-type: inline-size; }
+.tab-roster .fr-one { align-self: start; background: rgba(255, 255, 255, .07); display: flex; flex-direction: column; max-height: 100%;
+  overflow-y: auto; }
+.tab-roster .fr-one-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 36px; padding: 0 .7em;
+  background: var(--head); font-weight: 800; text-transform: uppercase; color: #fff; }
+.tab-roster .fr-one-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-roster .fr-one-body { padding: 8px 12px 12px; display: flex; flex-direction: column; }
+.tab-roster .fr-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 34px;
+  border-bottom: 1px solid var(--line-2); color: #fff; }
+.tab-roster .fr-line b { display: inline-flex; justify-content: flex-end; min-width: 0; font-weight: 800; }
+.tab-roster .fr-line .fr-draft { align-items: flex-end; }
+.tab-roster .fr-one .fr-change-open { align-self: flex-start; margin-top: 10px; background: #fff; color: var(--ink-dark);
+  font-weight: 800; text-transform: uppercase; }
+
 /* the save bar on team tabs: filled block, white Save, quiet text */
 .savebar .sb-state { color: #fff; font-size: 16px; }
 .savebar .sb-state.unsaved, .savebar .sb-roster .unsaved { color: #fff; }
@@ -209,6 +261,17 @@
   .tab-roster .fr-change { gap: 6px; }
 }
 @media (max-width: 1000px) {
+  .tab-roster .ro-face { width: 80px; height: 80px; }
+  .tab-roster .ro-ovr b { font-size: 34px; }
+  .tab-roster .ro-num b { font-size: 14px; }
+  .tab-roster .ro-num { left: 3px; bottom: 3px; padding: 1px 4px; }
+  .tab-roster .ro-facts { grid-template-columns: 1fr; }
+  .tab-roster .ro-scope button { font-size: 14px; }
+  .tab-roster .fr-two { gap: 10px; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .tab-roster .fr-list .tbl-head, .tab-roster .fr-list .tbl-row { gap: .3em; }
+  .tab-roster .fr-two .fr-bar { gap: 6px; }
+  .tab-roster .fr-one-head { flex-direction: column; align-items: flex-start; padding: 4px .7em; gap: 0; }
+  .tab-roster .fr-one-body { padding: 4px 8px 8px; }
   .savebar .keycap { display: none; }
 }
 

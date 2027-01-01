@@ -42,7 +42,7 @@ def test_footer_enter_hint_does_not_promise_square():
 def test_patch_save_row_is_marked_for_square():
     patch = read(JS / 'tabs' / 'patch.js')
     start = patch.index('function SaveRow(')
-    end = patch.index('function Clubs(', start)
+    end = patch.index('function Banner(', start)
     row = patch[start:end]
     assert 'data-pad-square' in row
     assert "onClick=${saveRoster}" in row

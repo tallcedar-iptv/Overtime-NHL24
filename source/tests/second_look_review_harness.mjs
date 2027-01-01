@@ -225,6 +225,25 @@ try {
   try {
     await clickTab('Roster');
     await wait(300);
+    const nums = await js(`(() => {
+      const face = document.querySelector('.tab-roster .ro-face');
+      const num = document.querySelector('.tab-roster .ro-num');
+      const ovr = document.querySelector('.tab-roster .ro-ovr');
+      if (!face || !num || !ovr) return { error: 'missing number, face or overall on the player card' };
+      const f = face.getBoundingClientRect(), n = num.getBoundingClientRect(), o = ovr.getBoundingClientRect();
+      const size = (el) => parseFloat(getComputedStyle(el.querySelector('b') || el).fontSize);
+      return { nf: size(num), of: size(ovr), n: [n.left, n.top, n.right, n.bottom], f: [f.left, f.top, f.right, f.bottom],
+        insideFace: n.left >= f.left - 4 && n.right <= f.right + 4 && n.top >= f.top - 4 && n.bottom <= f.bottom + 4,
+        awayFromOvr: n.right <= o.left || n.bottom <= o.top || n.top >= o.bottom,
+        text: window.__norm(num.textContent), ovrText: window.__norm(ovr.textContent) };
+    })()`);
+    check(!nums.error, 'player card numbers check: ' + JSON.stringify(nums));
+    if (!nums.error) {
+      check(/\d/.test(nums.text) && /\d/.test(nums.ovrText), 'player card number or overall text missing: ' + JSON.stringify(nums));
+      check(nums.nf <= 22 && nums.nf <= nums.of * 0.5, 'player number is not clearly smaller than the overall: ' + JSON.stringify(nums));
+      check(nums.insideFace, 'player number is not next to the player\'s face: ' + JSON.stringify(nums));
+      check(nums.awayFromOvr, 'player number overlaps the overall: ' + JSON.stringify(nums));
+    }
     await js(`(() => { const s = window.OT.state.slices.save; window.OT.receive({ slices: { save: { ...s, edits_count: 1, button: { text: 'Save', enabled: true } } } }); return 1; })()`);
     await wait(300);
     let before = await js('window.__called.length');

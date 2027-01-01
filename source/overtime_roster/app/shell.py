@@ -10,7 +10,7 @@ import threading
 import time
 import webbrowser
 
-from . import about, launch, paths
+from . import about, builds, launch, paths
 from .registry import Part
 
 TEAM_TABS = ('roster', 'lines', 'strategy')
@@ -166,7 +166,7 @@ class Shell(Part):
         given. Programs are never opened."""
         c = self.ctl
         build = c.builds.current
-        named = {'home': paths.app_home(), 'backups': paths.app_dir(paths.BACKUPS),
+        named = {'app': builds.app_folder(), 'home': paths.app_home(), 'backups': paths.app_dir(paths.BACKUPS),
                  'saves': build.save_dir if build else '', 'build': build.root if build else ''}
         path = named.get(what)
         if path is None:

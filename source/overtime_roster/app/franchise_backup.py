@@ -139,6 +139,19 @@ def list_copies(build):
     return rows
 
 
+def adopt(old, new):
+    """The copies of `old`'s saves are listed for `new` too, whose save folder is another one (tallmove). Copied, not moved."""
+    for _created, name, note, folder in _rows(root(old), old):
+        home = paths.app_dir(paths.BACKUPS, 'franchises', new.id, _key(new))
+        final, temp = os.path.join(home, name), os.path.join(home, TEMP + uuid.uuid4().hex[:12])
+        if os.path.lexists(final):
+            continue
+        shutil.copytree(folder, temp)
+        with open(os.path.join(temp, NOTE), 'w', encoding='utf-8') as f:
+            json.dump({**note, 'savedata': slots._home(new.save_dir)}, f)
+        os.rename(temp, final)
+
+
 def _prune(root_dir, slot, protect=None):
     """Drop copies of `slot` above KEEP, newest kept; never `protect` (the copy just made) or the last one."""
     # prune by reading notes directly for this slot

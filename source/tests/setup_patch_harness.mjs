@@ -61,6 +61,7 @@ const STUB = [
   'ages_check', 'ages_apply', 'ages_back',
   'patch_check', 'patch_auto', 'patch_notes', 'patch_versions', 'patch_rollback', 'patch_update',
   'patch_repair', 'patch_cancel',
+  'patchall_step', 'patchall_check', 'patchall_run', 'patchall_cancel', 'patchall_undo',
 ];
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `
   window.__called = [];
@@ -485,166 +486,94 @@ try {
     await waitFor(`!document.querySelector('.modal-back')`);
   });
 
-  await step('Patch: words, closed Choose/More, one Update and combined Apply', async () => {
+  await step('Patch: words, four closed cards, one Update all', async () => {
     await js(`window.__tab('patch')`);
     await waitFor('!!document.querySelector(".tab-patch .gp-patch")');
     await wait(300);
     const words = await js(`window.__words('.tab-patch')`);
-    must(words <= 224, `Patch has ${words} words, over 224`);
-    must(await js(`!document.querySelector('.tab-patch .gp-choose-body')`), 'Choose what should start closed');
-    must(await js(`!document.querySelector('.ts-more-menu')`), 'More should start closed');
-    must(await js(`window.__norm(document.querySelector('.tab-patch .gp-patch').textContent) === 'Update'`), 'first primary button should be Update');
+    must(words <= 160, `Patch has ${words} words, over 160`);
+    must(await js(`document.querySelectorAll('.tab-patch .gp-card').length === 4 && !document.querySelector('.tab-patch .fold-body')`), 'four cards with Settings closed');
+    must(await js(`!document.querySelector('.ts-more-menu')`), 'Tools should start closed');
+    must(await js(`window.__norm(document.querySelector('.tab-patch .gp-patch').textContent) === 'Update all'`), 'the one button is Update all');
     await js(`window.__called = []; 1`);
-    await js(`window.__click('Update', '.tab-patch')`);
+    await js(`window.__click('Update all', '.tab-patch')`);
     await wait(150);
-    let c = await last('rosterupdate_check');
-    must(c && JSON.stringify(c.args) === JSON.stringify(['all']), 'Update should call rosterupdate_check all: ' + JSON.stringify(c));
-    // draw one combined plan with a club, a prospect and a rating row
+    const c = await last('patchall_run');
+    must(c && c.args[0] === null && c.args[1] && c.args[1].slot === 'RosterCustom0', 'Update all should run into the open roster: ' + JSON.stringify(c));
+  });
+
+  await step('Patch: Settings of each card, the result, View changes and Tools', async () => {
+    await js(`[...document.querySelectorAll('.tab-patch .gp-card .fold > button')].forEach((b) => b.click()); 1`);
+    await wait(250);
+    await js(`window.__called = []; 1`);
+    await js(`window.__click('Check again', '.tab-patch [data-step-card=roster]')`);
+    await wait(150);
+    must((await last('patchall_check')) !== null, 'Check again should call patchall_check');
+    await js(`window.__click('Check prospects', '.tab-patch [data-step-card=prospects]')`);
+    await wait(250);
+    must((await last('prospectupdate_check')) !== null, 'Check prospects should call prospectupdate_check');
     await js(`(() => {
-      const s = window.OT.state.slices.rosterupdate;
-      const plan = { total: 2, when: 'today', old: false,
-        clubs: [{ code: 'ANA', name: 'Anaheim Ducks', on: 1, total: 1, text: '1 move' }],
-        counts: [{ key: 'moves', n: 1, title: 'Moves' }],
-        conflicts: [{ key: 'c1', name: 'Made-up Player', team: 'ANA', text: 'Changed by you', reason: 'NHL says otherwise', on: false }],
-        notes: [], sources: [], rating_counts: { total: 700, modeled: 400, nhl: 300, ahl: 100, outside: 300,
-          changed: 2, high: 1, medium: 1, low: 0, skipped: 0 } };
-      const together = { chosen: 1, changes: [{ key: 'p1', action: 'add', name: 'Made-up Prospect', position: 'C', team: 'ANA', text: 'New prospect' }], skipped: [], classes: [{ year: 2009, game_year: 2009, add: 1, update: 0, same: 2, skip: 0 }], warnings: ['Drafted players are with the club that drafted them, even if they were traded since. Check again later.'] };
-      window.OT.receive({ slices: { rosterupdate: { ...s, plan, together, chosen: 2, chosen_all: 3,
-        state: { tone: 'good', text: '1 roster change, 1 prospect ready.' } } } });
+      const a = window.OT.state.slices.ages;
+      window.OT.receive({ slices: { ages: { ...a, can: { check: true, apply: true, back: true } } } });
+      return 1;
+    })()`);
+    await wait(150);
+    await js(`window.__click('Check ages', '.tab-patch [data-step-card=ages]')`);
+    await wait(100);
+    must((await last('ages_check')) !== null, 'Check ages should call ages_check');
+    await js(`window.__click('Back to real birth dates', '.tab-patch [data-step-card=ages]')`);
+    await wait(100);
+    must((await last('ages_back')) !== null, 'Back to real birth dates should call ages_back');
+    // a finished run: one line a card, a quiet warning with its names, the changes, Copy and Undo
+    await js(`(() => {
+      const s = window.OT.state.slices.patchall;
+      const rows = [{ name: 'Made-up Player', team: 'ANA', text: 'to Anaheim', reason: '' }];
+      const steps = s.steps.map((x) => ({ ...x, status: 'done', count: 1, rows, text: 'x',
+        warnings: x.id === 'ages' ? [{ text: 'These have no birth date', count: 2, names: ['No Date One', 'No Date Two'] }] : [] }));
+      window.OT.receive({ slices: { patchall: { ...s, steps, kind: 'run', saved: { name: 'Made-up new', backup: null }, can_undo: true, text: 'x' } } });
       return 1;
     })()`);
     await wait(250);
-    must(await js(`window.__norm(document.querySelector('.tab-patch .gp-patch').textContent) === 'Apply 3 changes'`), 'the one button should become Apply 3 changes');
-    must(await js(`/Made-up Prospect/.test(document.querySelector('.tab-patch .gp-changes')?.innerText || '')`), 'one combined list should show the prospect');
-    must(await js(`/Drafted players are with the club/.test(document.querySelector('.tab-patch .gp-changes')?.textContent || '')`), 'one combined list should show the prospect warning');
-    must(await js(`/2009 draft/.test(document.querySelector('.tab-patch .gp-changes')?.textContent || '')`), 'one combined list should show the prospect draft classes');
-    must(await js(`!document.querySelector('.tab-patch .gp-choose-body') && !document.querySelector('.ts-more-menu')`), 'the lists should not open Choose/More');
-    await js(`window.__click('Apply 3 changes', '.tab-patch')`);
-    await wait(150);
-    c = await last('rosterupdate_apply');
-    must(c && JSON.stringify(c.args) === JSON.stringify(['all']), 'Apply should call rosterupdate_apply all: ' + JSON.stringify(c));
-    const order = await js(`window.__called.map((x) => x.name).filter((x) => x === 'rosterupdate_check' || x === 'rosterupdate_apply')`);
-    must(JSON.stringify(order) === JSON.stringify(['rosterupdate_check', 'rosterupdate_apply']), 'combined calls in order: ' + JSON.stringify(order));
-  });
-
-  await step('Patch: each part alone and More', async () => {
-    await js(`window.__called = []; 1`);
-    await js(`window.__click('Choose what', '.tab-patch')`);
-    await waitFor('!!document.querySelector(".tab-patch .gp-choose-body")');
-    await js(`window.__click('Check again', '.tab-patch .gp-choose-body')`);
+    must(await js(`/Saved to a new roster, Made-up new/.test(document.querySelector('.tab-patch .gp-banner')?.textContent || '')`), 'the banner says where it was saved');
+    must(await js(`!document.querySelector('.tab-patch [data-step-card=ages].bad') && /2 names/.test(document.querySelector('.tab-patch .gp-warn')?.textContent || '')`), 'left-out players are a quiet warning');
+    await js(`document.querySelector('.tab-patch .gp-warn').click()`);
+    await waitFor('!!document.querySelector(".modal-back")', 6000);
+    must(await js(`/No Date Two/.test(document.querySelector('.modal-back').textContent)`), 'the warning names who');
+    await js(`window.__modalBtn('Close')`);
+    await waitFor(`!document.querySelector('.modal-back')`);
+    await js(`window.__click('View changes', '.tab-patch [data-step-card=roster]')`);
+    await waitFor('!!document.querySelector(".modal-back")', 6000);
+    must(await js(`/Made-up Player/.test(document.querySelector('.modal-back').textContent) && !!window.__norm(document.querySelector('.modal-back').textContent).match(/Copy text/i)`), 'View changes lists them and copies');
+    await js(`window.__modalBtn('Close')`);
+    await waitFor(`!document.querySelector('.modal-back')`);
+    await js(`window.__click('Undo', '.tab-patch .gp-banner')`);
     await wait(100);
-    let c = await last('rosterupdate_check');
-    must(c && JSON.stringify(c.args) === JSON.stringify([]), 'standalone roster Check should send no all: ' + JSON.stringify(c));
-    await js(`window.__click('Apply 2 roster changes', '.tab-patch .gp-choose-body')`);
-    await wait(100);
-    c = await last('rosterupdate_apply');
-    must(c && JSON.stringify(c.args) === JSON.stringify([]), 'standalone roster Apply should send no all: ' + JSON.stringify(c));
-    // prospects alone
-    await js(`(() => {
-      const s = window.OT.state.slices.prospectupdate;
-      window.OT.receive({ slices: { prospectupdate: { ...s, enabled: true, checked: false,
-        counts: { add: 0, update: 0, same: 0, skip: 0 }, changes: [], skipped: [], classes: [],
-        can: { check: true, apply: false, undo: false, cancel: false } } } });
-      return 1;
-    })()`);
-    await wait(150);
-    await js(`window.__click('Check prospects', '.tab-patch .gp-prospects')`);
-    await wait(100);
-    c = await last('prospectupdate_check');
-    must(c && JSON.stringify(c.args) === JSON.stringify([]), 'standalone Check prospects should call prospectupdate_check: ' + JSON.stringify(c));
-    await js(`(() => {
-      const s = window.OT.state.slices.prospectupdate;
-      window.OT.receive({ slices: { prospectupdate: { ...s, checked: true,
-        counts: { add: 1, update: 0, same: 2, skip: 0 },
-        changes: [{ key: 'p1', action: 'add', name: 'Made-up Prospect', position: 'C', team: 'ANA', text: 'New prospect' }],
-        classes: [{ year: 2009, game_year: 2009, add: 1, update: 0, same: 2, skip: 0 }],
-        can: { check: true, apply: true, undo: false, cancel: false } } } });
-      return 1;
-    })()`);
-    await wait(150);
-    must(await js(`/2009 draft/.test(document.querySelector('.tab-patch .gp-prospects')?.textContent || '')`), 'the prospects chooser should show the draft classes');
-    await js(`window.__click('Apply 1 change', '.tab-patch .gp-prospects')`);
-    await wait(100);
-    c = await last('prospectupdate_apply');
-    must(c && JSON.stringify(c.args) === JSON.stringify([]), 'standalone Apply prospects should call prospectupdate_apply: ' + JSON.stringify(c));
-    // Ages alone
-    await js(`(() => {
-      const s = window.OT.state.slices.ages;
-      window.OT.receive({ slices: { ages: { ...s, can: { check: true, apply: true, back: true } } } });
-      return 1;
-    })()`);
-    await wait(150);
-    await js(`window.__click('Check ages', '.tab-patch .gp-ages')`);
-    await wait(100);
-    must((await last('ages_check')) !== null, 'Check ages should call ages_check');
-    await js(`window.__click('Apply...', '.tab-patch .gp-ages')`);
-    await wait(100);
-    must((await last('ages_apply')) !== null, 'Apply ages should call ages_apply');
-    await js(`window.__click('Back to real birth dates', '.tab-patch .gp-ages')`);
-    await wait(100);
-    must((await last('ages_back')) !== null, 'Back to real birth dates should call ages_back');
-    // More: update files, ratings model window, conflicts, builds and auto-check
+    must((await last('patchall_undo')) !== null, 'Undo should call patchall_undo');
+    // Tools: check first, update files, changed by you
     await js(`(() => {
       const s = window.OT.state.slices.rosterupdate;
-      const p = window.OT.state.slices.patch;
-      window.OT.receive({ slices: {
-        rosterupdate: { ...s, can_undo: true },
-        patch: { ...p, auto: false, builds: p.builds.map((b, i) => i === 0 ? { ...b, notes: true, rollback: { version: '1.0.1' }, can_update: true, newest: '1.0.3' } : b) },
-      } });
+      window.OT.receive({ slices: { rosterupdate: { ...s, can_undo: true, can_save_file: true, plan: { when: 'today', old: false, clubs: [], counts: [], notes: [], sources: [],
+        conflicts: [{ key: 'c1', name: 'Made-up Player', team: 'ANA', text: 'Changed by you', reason: 'NHL says otherwise', on: false }] } } } });
       return 1;
     })()`);
     await wait(150);
+    for (const [label, name] of [['Check first (nothing is saved)', 'patchall_check'], ['Save this update as a file', 'rosterupdate_save_file'],
+                                 ['Use an update file', 'rosterupdate_use_file'], ['Undo the update', 'patchall_undo']]) {
+      await js(`window.__called = []; window.__openMore()`);
+      await waitFor('!!document.querySelector(".ts-more-menu")');
+      await js(`window.__menu(${JSON.stringify(label)})`);
+      await wait(120);
+      must((await last(name)) !== null, `${label} should call ${name}`);
+    }
     await js(`window.__openMore()`);
     await waitFor('!!document.querySelector(".ts-more-menu")');
-    const moreText = await js(`document.querySelector('.ts-more-menu').innerText`);
-    must(/Ratings Model/i.test(moreText) && /Changed by you/i.test(moreText) && /Game builds/i.test(moreText), 'More should hold Ratings Model, conflicts and build extras');
-    await js(`window.__menu('Save this update as a file')`);
-    await wait(100);
-    must((await last('rosterupdate_save_file')) !== null, 'Save update file should call rosterupdate_save_file');
-    await js(`window.__openMore()`);
-    await waitFor('!!document.querySelector(".ts-more-menu")');
-    await js(`window.__menu('Use an update file')`);
-    await wait(100);
-    must((await last('rosterupdate_use_file')) !== null, 'Use update file should call rosterupdate_use_file');
-    await js(`window.__openMore()`);
-    await waitFor('!!document.querySelector(".ts-more-menu")');
-    await js(`window.__menu('Undo the update')`);
-    await wait(100);
-    must((await last('rosterupdate_undo')) !== null, 'Undo update should call rosterupdate_undo');
-    await js(`window.__openMore()`);
-    await waitFor('!!document.querySelector(".ts-more-menu")');
-    await js(`window.__menu("See every NHL/AHL player's old and new overall")`);
-    await wait(100);
-    must((await last('rosterupdate_ratings')) !== null, 'See every overall should call rosterupdate_ratings');
-    await js(`window.__openMore()`);
-    await waitFor('!!document.querySelector(".ts-more-menu")');
-    await js(`window.__menu('Changed by you', false)`);
+    await js(`window.__menu('Changed by you')`);
     await waitFor('!!document.querySelector(".modal-back")', 6000);
     await js(`(() => { const b = [...document.querySelectorAll('.modal-back [role=checkbox]')].find((x) => window.__norm(x.textContent).includes('Change it')); if (!b) return null; b.click(); return 1; })()`);
     await wait(100);
     must((await last('rosterupdate_take')) !== null, 'Change it should call rosterupdate_take');
     await js(`window.__modalBtn('Close')`);
     await waitFor(`!document.querySelector('.modal-back')`);
-    await js(`window.__openMore()`);
-    await waitFor('!!document.querySelector(".ts-more-menu")');
-    await js(`window.__menu('Versions for Hilals...')`);
-    await wait(100);
-    must((await last('patch_versions')) !== null, 'Versions should call patch_versions');
-    await js(`window.__openMore()`);
-    await waitFor('!!document.querySelector(".ts-more-menu")');
-    await js(`window.__menu('What is new in Hilals')`);
-    await wait(100);
-    must((await last('patch_notes')) !== null, 'What is new should call patch_notes');
-    await js(`window.__openMore()`);
-    await waitFor('!!document.querySelector(".ts-more-menu")');
-    await js(`window.__menu('Roll back Hilals to 1.0.1')`);
-    await wait(100);
-    must((await last('patch_rollback')) !== null, 'Roll back should call patch_rollback');
-    await js(`window.__openMore()`);
-    await waitFor('!!document.querySelector(".ts-more-menu")');
-    await js(`window.__menu('Check once a day')`);
-    await wait(100);
-    must((await last('patch_auto')) !== null, 'Auto-check switch should call patch_auto');
   });
 
   must(bad === 0, `${bad} page or console problem(s)`);

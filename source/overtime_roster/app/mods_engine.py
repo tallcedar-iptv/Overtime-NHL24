@@ -5,6 +5,7 @@ call at call time, so tests can monkeypatch `shutil.disk_usage`, `procs.processe
 `builds.game_info` or `mods_engine.hash_file` after import. docs/CONTRACT.md "Mods".
 """
 import concurrent.futures
+import contextlib
 import datetime
 import hashlib
 import inspect
@@ -16,7 +17,7 @@ import threading
 import time
 import zlib
 
-from . import builds as builds_mod, durable, patch_ctl, paths, pcinfo, procs, suite_engine
+from . import builds as builds_mod, durable, mods_slim, patch_ctl, paths, pcinfo, procs, suite_engine
 from .mods_pkg import (
     HASH_RE, ModsError, check_rel_path, saved_bytes, verify_package_identity,
 )
@@ -36,6 +37,7 @@ MSG_CENTRE_ICE_BACKUP = ("Centre Ice's own installer has a backup in this game f
                          "use Centre Ice's Uninstall first or leave it alone.")
 MSG_NO_GAME = 'No game folder was found. Set the game in Settings first.'
 MSG_BAD_SHAPE = 'This folder is not an NHL24PC game folder (no game\\eboot.bin).'
+MSG_BAD_SHAPE_DATA = 'This folder is not an NHL24PC game folder (no game\\Data).'
 MSG_GAME_RUNNING = 'NHL 24 is running. Close it first, then try again.'
 MSG_LAUNCHER = "The game's launcher is open. Close it first, then try again."
 MSG_LAUNCHER_UNKNOWN = 'A program named launcher.exe is running and Windows does not say whose it is. Close it first.'
@@ -346,9 +348,21 @@ def _remove_created_dirs(root, state):
 
 
 # --- root detection and facts ------------------------------------------------------------------------------------------
+def shape_problem(root):
+    """Why `root` is not an NHL24PC game folder, or '' when it is one."""
+    if not root:
+        return MSG_NO_GAME
+    eboot = os.path.isfile(os.path.join(root, 'game', 'eboot.bin'))
+    data = os.path.isdir(os.path.join(root, 'game', 'Data'))
+    if eboot and data:
+        return ''
+    if not eboot:
+        return MSG_BAD_SHAPE
+    return MSG_BAD_SHAPE_DATA
+
+
 def _shape(root):
-    return bool(root) and os.path.isfile(os.path.join(root, 'game', 'eboot.bin')) \
-        and os.path.isdir(os.path.join(root, 'game', 'Data'))
+    return shape_problem(root) == ''
 
 
 def _map_root(folder):
@@ -394,7 +408,7 @@ def find_game_root(builds, setup_root):
             root = cand
             break
     if not root:
-        problem = MSG_BAD_SHAPE if candidates else MSG_NO_GAME
+        problem = (shape_problem(candidates[0]) or MSG_BAD_SHAPE) if candidates else MSG_NO_GAME
         return {'root': '', 'candidates': candidates, 'problem': problem, 'warnings': warnings}
     if setup_candidate and os.path.normcase(root) == os.path.normcase(setup_candidate):
         for name, mapped in build_candidates:
@@ -432,7 +446,7 @@ def game_facts(root, game_info=None):
     if not root:
         return {**empty, 'problem': MSG_NO_GAME}
     if not _shape(root):
-        return {**empty, 'problem': MSG_BAD_SHAPE}
+        return {**empty, 'problem': shape_problem(root) or MSG_BAD_SHAPE}
     fn = game_info if game_info is not None else builds_mod.game_info
     info = fn(os.path.join(root, 'game', 'eboot.bin')) or {}
     mft = _read_package_mft(os.path.join(root, 'game', 'package.mft'))
@@ -456,7 +470,8 @@ def gate(root, facts, state_info=None):
     if not root:
         return {'gate': 'refuse', 'code': 'no-root', 'message': MSG_NO_GAME}
     if not facts or not facts.get('shape_ok'):
-        return {'gate': 'refuse', 'code': 'shape', 'message': MSG_BAD_SHAPE}
+        return {'gate': 'refuse', 'code': 'shape',
+                'message': shape_problem(root) or (facts or {}).get('problem') or MSG_BAD_SHAPE}
     title = (facts.get('title') or '').upper()
     region = (facts.get('region') or '').upper()
     product = (facts.get('product_code') or '').upper()
@@ -711,7 +726,8 @@ def _actual_size(root, rel):
         return None
 
 
-def disk_plan(root, entries, backups_dir, actual_sizes=None, disk_usage=None):
+def disk_plan(root, entries, backups_dir, actual_sizes=None, disk_usage=None, work=0):
+    """`work`: bytes a format 2 package unpacks beside the backup while it installs."""
     rows = []
     growth = largest = backup_bytes = 0
     for entry in entries:
@@ -724,7 +740,7 @@ def disk_plan(root, entries, backups_dir, actual_sizes=None, disk_usage=None):
         backup_bytes += per['saved']
         largest = max(largest, per['peak_temp'])
     need_game = growth + largest + SAFETY
-    need_backup = backup_bytes + BACKUP_SAFETY
+    need_backup = backup_bytes + BACKUP_SAFETY + work
     same = _same_volume(root, backups_dir)
     free_game = _free_space(root, disk_usage)
     free_backup = _free_space(backups_dir, disk_usage)
@@ -928,6 +944,31 @@ def sets_teams(root):
                for s in found['states'])
 
 
+# --- format 2 ------------------------------------------------------------------------------------------------------------
+def check_sources(root, package, cancelled=None, under=None):
+    """[{path, state}] of the files a format 2 package copies from, and does not write itself, that are not as it needs
+    them. `package` is a fresh read_package(). Those it does write are covered by the stock check of the entries."""
+    if package.get('format') != 2:
+        return []
+    written = {e['path'].lower() for e in package['entries']}
+    ops, out = None, []
+    for i, source in enumerate(package['slim']['sources']):
+        if source['path'].lower() in written:
+            continue
+        target, exists = _check_target_plain(root, source['path'], check_temps=False)
+        if not exists:
+            out.append({'path': source['path'], 'state': 'missing'})
+            continue
+        copy = (under or {}).get(source['path'].lower())
+        target = copy[0] if copy else target
+        if os.path.getsize(target) == source['size'] and hash_file(target, cancelled=cancelled) == source['sha256']:
+            continue
+        ops = ops or mods_slim.Ops(package, cancelled)      # only the places it copies from need to be right
+        if mods_slim.used_hash(target, ops.used(i), cancelled) != source['used_sha256']:
+            out.append({'path': source['path'], 'state': 'different'})
+    return out
+
+
 # --- apply / rollback / revert -----------------------------------------------------------------------------------------
 def _write_ranges_from_inflate(package_path, entry, temp_f, cancelled):
     path = entry['path']
@@ -1101,7 +1142,7 @@ def _still_stock(root, rec, hashfn):
         and _call_hash(hashfn, target) == rec['stock_sha256']
 
 
-def _keep_added(root, entry, package_path, hashfn):
+def _keep_added(root, entry, fill, hashfn):
     """A new file that was there before this install stays, with the content it had: the package's."""
     target, exists = _check_target_plain(root, entry['path'])
     size, sha = entry['mod_size'], entry['mod_sha256']
@@ -1112,7 +1153,7 @@ def _keep_added(root, entry, package_path, hashfn):
         _remove_temp(temp)
         with open(temp, 'wb') as out:
             out.truncate(size)
-            _write_ranges_from_inflate(package_path, entry, out, None)
+            fill(entry, out, None)
         durable.flush(temp)
         if _call_hash(hashfn, temp) != sha:
             raise ModsError(f'The restored file did not verify: {entry["path"]}.')
@@ -1121,13 +1162,13 @@ def _keep_added(root, entry, package_path, hashfn):
         _remove_temp(temp)
 
 
-def _rollback(root, state_entries, state, backup_dir, data_path, hashfn, package):
+def _rollback(root, state_entries, state, backup_dir, data_path, hashfn, package, fill):
     failures = []
     there = {e['path']: e for e in package['entries']}
     for rec in reversed(list(state_entries)):
         try:
             if rec.get('was_there'):
-                _keep_added(root, there[rec['path']], package['package']['path'], hashfn)
+                _keep_added(root, there[rec['path']], fill, hashfn)
                 continue
             if _still_stock(root, rec, hashfn):
                 continue                    # copying it again needs its size free, and another program may hold it
@@ -1208,7 +1249,15 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
         problems = [{'path': r['path'], 'state': r['state']} for r in checked['entries']
                     if r['state'] in ('missing', 'different')]
         raise ModsError(_stock_mismatch_message(snapshot, problems), code='stock')
-    plan = disk_plan(root, entries, backups_dir)
+    slim = package.get('format') == 2
+    if slim:
+        try:
+            problems = check_sources(root, package, is_cancelled)
+        except Cancelled as err:
+            raise Cancelled('Cancelled. Nothing was changed.') from err
+        if problems:
+            raise ModsError(_stock_mismatch_message(snapshot, problems), code='stock')
+    plan = disk_plan(root, entries, backups_dir, work=package['totals'].get('fresh_bytes', 0))
     if not plan['ok']:
         raise ModsError(plan['message'], code='disk')
     msg = gp()
@@ -1226,6 +1275,17 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
     reader = concurrent.futures.ThreadPoolExecutor(HASHERS - 1)
     reading = []                                    # read-backs under way, oldest first
     verified = {}                                   # target -> (size, mtime_ns, digest) as read back
+    unpacked = None                                 # format 2: the package's own bytes, unpacked
+
+    def fill(entry, out, stop_now):
+        """Writes the package's ranges of one file into `out`."""
+        if unpacked is None:
+            return _write_ranges_from_inflate(package['package']['path'], entry, out, stop_now)
+        before = mods_slim.Files(root, records=state_entries, data_path=data_path)
+        with contextlib.closing(unpacked.ranges(entry['id'], before, stop_now)) as parts:
+            for off, data in parts:
+                out.seek(off)
+                out.write(data)
 
     def read_back(target, rec):
         halt = lambda: halted.is_set() or is_cancelled()  # noqa: E731
@@ -1247,6 +1307,9 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
 
     try:
         os.makedirs(backups_dir, exist_ok=True)
+        if slim:
+            say('Unpacking the package...', -1, '')
+            unpacked = mods_slim.Reader(package, backups_dir, cancelled=is_cancelled)
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')
         backup_dir = os.path.join(backups_dir, stamp)
         suffix = 1
@@ -1359,7 +1422,7 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
                                         break
                                     out.write(chunk)
                         out.truncate(mod_size_rec)
-                        _write_ranges_from_inflate(package['package']['path'], entry, out, is_cancelled)
+                        fill(entry, out, is_cancelled)
                         out.truncate(mod_size_rec)
                     durable.flush(temp)
                     if is_cancelled():
@@ -1397,7 +1460,7 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
                 raise Cancelled(_join_sentence('Cancelled.', 'Nothing was changed.')) from err
             why = str(err) or 'The install failed.'
             raise ModsError(_join_sentence(why, 'Nothing was changed.'), code=getattr(err, 'code', '')) from err
-        failures = _rollback(root, state_entries, state or {}, backup_dir, data_path, hashfn, package)
+        failures = _rollback(root, state_entries, state or {}, backup_dir, data_path, hashfn, package, fill)
         if not failures:
             _drop_backup(backup_dir)
             if isinstance(err, Cancelled):
@@ -1411,6 +1474,8 @@ def apply(root, package, snapshot, backups_dir, *, report=None, cancelled=None, 
     finally:
         halted.set()
         reader.shutdown(wait=True, cancel_futures=True)
+        if unpacked is not None:
+            unpacked.close()
 
 
 def _incomplete_backup_paths(state, backup_dir):
@@ -1454,7 +1519,7 @@ def revert(root, state, backup_dir, *, report=None, cancelled=None, game_problem
     if not state or not isinstance(state, dict):
         raise ModsError(MSG_NO_OVERTIME_STATE, code='no-state')
     if not root or not _shape(root):
-        raise ModsError(MSG_BAD_SHAPE, code='shape')
+        raise ModsError(shape_problem(root) or MSG_BAD_SHAPE, code='shape')
     why = _validate_state_payload(root, state, backup_dir)
     if why:
         if why == 'entry:path':

@@ -36,9 +36,11 @@ the Save bar sits above the tabs. **My edits** lists every change and can undo i
 | **D** | Open the Details drawer (session log) |
 | **Ctrl+S** | Save |
 | **F9** (in the game) | Cycle the performance overlay |
+| **Share** (controller) | Check for updates |
+| **L3 + R3** (controller) | Start the game, from any page |
 
 ### Home
-- A large **Play NHL 24** button, **Check for updates**, what is worth doing now, first-start steps, and a list of every
+- A large **Play NHL 24** button, what is worth doing now, first-start steps, and a list of every
   page under **Everything else**.
 
 ### Settings
@@ -48,7 +50,10 @@ Five groups, picked from the **Group** menu: Game, Picture, Performance, Control
 - Pick the game folder, the build and the roster you work on.
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
 - **Cutscenes and menus** (group Performance): full speed, or half the frame rate limit as the game asks (30 FPS at a limit of 60).
-  The slower choice also shows a late frame as soon as it is ready. Not yet seen in the game.
+  The slower choice also shows a late frame as soon as it is ready. With the included emulator (1.1.8) there is a third choice,
+  **Automatic**: menus at full speed, heavy cutscenes at 30. It needs a limit of 60 and is off until you pick it. Not yet seen in the game.
+- **App colour** (group App): Purple, Blue, Teal, Slate or Plum.
+- **Game builds** (group Game) checks for newer hilals and HajDEO builds.
 - **Hide Overtime while you play** (on by default, in **Settings**, group App) steps the app aside once NHL 24's window is there and
   brings it back when the game closes.
 - **Franchise copies** (group App) lists changed `BeAGM` Franchise saves copied before Play. **Put back** for each one is
@@ -61,24 +66,25 @@ Five groups, picked from the **Group** menu: Game, Picture, Performance, Control
 
 ### Patch
 
-- Pick the mode from the **What to patch** menu. **Roster update** brings the open roster to today's NHL: moves, new players, who left, jersey numbers, captains,
-  Daily Faceoff lines and AHL clubs. Each part has a switch under **Choose what**.
-- **Roster + ratings** adds the Ratings Model, which rates NHL and AHL players from raw stats.
-- Press **Update** to see what would change. Nothing is written until you press **Apply N changes**, then **Save**.
-  **Update & save** does it all in one go for the roster. After a check, **Tools** has **Save this update as a file**, which
-  writes an `.otroster` file, and **Use an update file**, which opens it on another folder or PC without internet;
-  **Check for today's update** goes back to live sites.
-- **Franchise ages** moves birth dates 3 years back, because Franchise starts in 2023. Players then have their real ages
-  in a new Franchise. The app goes on showing real ages, and **Back to real birth dates** takes it back.
-- **Prospects update:** switch on **Enable prospects update** to add real draft prospects and keep drafted players with
-  the NHL club that holds them today. Those no club keeps go into the 2024 draft. **Add a CSV folder** adds your own, and **Save CSV templates** gives you
-  the files to fill in. **Check prospects** can be cancelled and says plainly when NHL.com sends bad data.
-- **Game builds** on the same tab checks for newer hilals and HajDEO builds.
+Four cards, in the order they run. Tick what you want; **Settings** on a card holds its choices.
+
+- **1 Roster** brings the open roster to today's NHL: moves, new players, who left, jersey numbers, captains, Daily Faceoff lines and AHL clubs.
+- **2 Ratings** rates NHL and AHL players from raw stats with the Ratings Model.
+- **3 Ages** moves birth dates 3 years back, because Franchise starts in 2023. Players then have their real ages in a new Franchise.
+  The app goes on showing real ages, and **Back to real birth dates** takes it back.
+- **4 Prospects** adds real draft prospects and keeps drafted players with the NHL club that holds them today. Those no club keeps go into
+  the 2024 draft. **Add a CSV folder** adds your own, and **Save CSV templates** gives you the files to fill in.
+
+**Save to** picks a new roster or one to replace, and **Update all** (**Update selected** with a card unticked) does everything and saves once,
+with a backup first. If one card fails, nothing is saved and it says which one and why. Each card then has **View changes**.
+
+**Tools** has **Check first** (see and untick changes before anything is saved), **Save this update as a file**, **Use an update file**
+for a PC without internet, and **Undo the update**.
 
 ### Roster
 
-- Pick a team on the left, a player in the middle, and edit his card on the right: attributes, overall, number,
-  position, type, role, potential, X-Factors.
+- Pick a league and a team, then a player. The card shows the face from your own game files, or the back of the jersey when there is none.
+  **Edit** opens the boxes: attributes, overall, number, position, type, role, potential, X-Factors.
 - **New player...**, **Move / trade...** and **Release...** change who is on which club.
 - **Export to spreadsheet** and **Import spreadsheet** (under **Tools**) edit many players at once. **Check roster...**
   (also under **Tools**) lists problems.
@@ -105,16 +111,18 @@ Five groups, picked from the **Group** menu: Game, Picture, Performance, Control
 
 ### Mods
 
-- Installs a `.cimspkg` mod package that you already have. Overtime does not include or download one.
+- Installs a `.cimspkg` mod package. **Add from link** downloads one (you can pause it, and it goes on after a restart); **Choose a file**
+  takes one you already have. Overtime includes none. A package it knows is checked piece by piece; another one says "not verified".
 - **Scan package** lists what any `.cimspkg` holds by type, such as jerseys, portraits, masks or ice. Tick what you want;
   rosters and ratings start unticked. With portraits in the package, an off-by-default **Even out player portraits** option
   shrinks oversized portraits while leaving cut-off ones alone.
 - Press **Check game**, then **Install** (**Install ticked** when you left something out). Overtime backs the game files
-  up first and can revert the install.
+  up first, and **Revert** takes the mod out again.
+- When a mod brings its own scorebug or tuner values, Overtime asks whether to keep yours. **Revert** can put your earlier tuning back too.
 - It checks file sizes and SHA-256 hashes, needs the game closed, and never runs `CIMS-Mod-Installer.exe`.
 
 ### Suite
-The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center Ice, Scorebug, Teams & DB, Tuner, Mods & restore and Package.
+The Suite has ten pages under three headings. **Create:** Textures, Jerseys, Center Ice, Scorebug, Teams & DB. **Gameplay:** Tuner. **Manage:** Game, Settings, Mods & restore, Package.
 
 - **Game** checks the game folder and installs your own US 1.60 update (**Choose PKG...** or **Choose game-UPDATE
   folder...**, then **Check update** and **Install update**).
@@ -123,8 +131,7 @@ The Suite has ten pages along the top: Game, Settings, Textures, Jerseys, Center
   name. Pick one to preview it, export it as PNG, or add a replacement picture to the mod list. A picture of another shape
   says it will be stretched to fit.
 
-- **Jerseys** shows every team's jerseys as cards, with the picked one in 3D and its pictures beside it: replace a picture
-  with your own, export it, or restore the old one. **Unused** lists jerseys that are in the game's files but on no team's
+- **Jerseys** shows any team's jersey in 3D. Pick one of its pictures and replace it with your own, export it, or restore the old one. **Unused** lists jerseys that are in the game's files but on no team's
   list, and **Add to a team...** puts any jersey on any team's list in the open roster. New jerseys of a mod package come into
   the roster here too. **Design your own...** opens the Jersey Studio.
 - **Scorebug** writes the ESPN+ or NHL on Prime Video scorebug to the game, with a live preview. Pick **EA default** as the style and press
@@ -150,11 +157,11 @@ Shows a warning when a DLL is missing. Each build keeps its own saves, settings 
 sets all lines and strategies, with undo and a backup before every save. Never saves while NHL 24 is running.
 
 **Roster update.** Pulls rosters, numbers, captains, injuries and lines from NHL.com, Daily Faceoff and theahl.com
-only when you press Check.
+only when you press a button on Patch.
 
-**Ratings Model.** In **Roster + ratings** mode, every NHL and AHL player in the open roster is rated from raw stats:
+**Ratings Model.** With the **Ratings** card ticked, every NHL and AHL player in the open roster is rated from raw stats:
 MoneyPuck.com public `seasonSummary` data, NHL Edge, NHL.com club stats and the AHL feed. The numbers are fetched only when
-you press **Check**. The ratings are written as card attributes and an overall that Franchise keeps. The roster's own
+you check or update. The ratings are written as card attributes and an overall that Franchise keeps. The roster's own
 rating is only a starting point that ages with the player. A slump counts for 80% of the drop, and nobody falls more than 6
 below the season's start. Each rating is marked high, medium or low confidence. Players with 3 or fewer games this season
 or very little recent ice time are rated from earlier seasons and age, and are marked low. AHL players get a rough
@@ -208,14 +215,19 @@ If you downloaded only `OvertimeNHL24.exe`, put it in its own folder. It can dow
 
 ## Updating
 
-Press **Check for updates** in the header, on **Home**, or in **About** (under **Tools**). If a newer published release has an `OvertimeNHL24.exe`
+Press **Check for updates** in **About** (under **Tools**), or **Share** on a controller. If a newer published release has an `OvertimeNHL24.exe`
 asset, **Update to X** downloads it, checks its size and hash, closes the app, replaces the exe and starts it again with a clean environment. The new version tells you once that it was
 updated. If the update could not finish, the next start says so. Builds, the game folder, saves, rosters, settings and backups are not touched. When you run from source, the button
 only tells you that a newer version exists.
 
 The update button replaces only the app. To get a newer emulator, download the ZIP, close the game, and copy
-`emulator\dist\nhl24.exe` from it over the one in your Overtime folder. Leave the `user` folder next to it as it is: it
-holds your saves and settings.
+`emulator\Tallcedar-native\nhl24.exe` from it over the one in your Overtime folder. Leave the `user` folder next to it as
+it is: it holds your saves and settings.
+
+Up to 0.2.0 that folder was called `emulator\dist`. It keeps working there. If you unpack a newer ZIP over an old folder you
+have both, and Overtime keeps using `emulator\dist`, where your saves are, until you have copied saves and settings across.
+The old folder is never moved or deleted. Builds you download go to `emulator\Hilals-v...` and `emulator\Hajdeo-v...`;
+ones already in the main folder stay and keep working.
 
 Each release also has `Overtime-NHL24-X.Y.Z.zip`, the full snapshot. To roll back, extract an older ZIP to a clean folder
 and copy your `game\` folder into it. Game changes made with the Suite or Mods live in the game folders, not the exe,

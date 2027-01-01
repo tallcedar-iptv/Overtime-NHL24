@@ -3,7 +3,11 @@
    parts from app.css/look.css (docs/CONTRACT.md "Suite" and "Look"). No blurred rules here. */
 
 .tab-suite .cm-suite { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.tab-suite .cm-subnav { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: .1em; align-items: center; margin: 0; flex: none; }
+.tab-suite .cm-subnav { display: flex; flex-wrap: wrap; gap: .3em 1.6em; align-items: flex-end; margin: 0; flex: none; }
+.tab-suite .cm-subgroup { min-width: 0; }
+.tab-suite .cm-subgroup h4 { margin: 0 0 1px; padding: 0 .55em; font-size: .78em; font-weight: 800; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--white); border-bottom: 2px solid var(--line-2); }
+.tab-suite .cm-subgroup > div { display: flex; flex-wrap: wrap; gap: .1em; }
 .tab-suite .cm-subpage { border: 0; background: none; padding: .45em .55em; min-height: 30px; border-radius: 0;
   font-family: var(--font-wide); font-stretch: 105%; font-weight: 800; font-size: clamp(10.5px, .95vw, 14px); letter-spacing: 0;
   text-transform: uppercase; color: var(--white); cursor: pointer; white-space: nowrap; flex: none; }
@@ -111,7 +115,7 @@
 .tab-suite .cm-inline.cm-topbar { flex-wrap: wrap; }
 .tab-suite .cm-bugbox { position: relative; width: 100%; overflow: hidden; border-radius: 0; background: var(--panel-deep);
   box-shadow: inset 0 0 0 1px var(--line); }
-.tab-suite .cm-bugbox.cm-bug-band { aspect-ratio: 1000 / 135; }
+.tab-suite .cm-bugbox.cm-bug-band { aspect-ratio: 1000 / 189; }
 .tab-suite .cm-bugbox.cm-bug-full { aspect-ratio: 16 / 9; }
 .tab-suite .cm-bugframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block;
   background: transparent; pointer-events: none; }
@@ -421,3 +425,64 @@
 .tab-suite .cm-jerseyfile .pc-compare { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .tab-suite .cm-tunebody { overflow-y: auto; }
 .tab-suite .cm-tunelist { min-height: 120px; }
+
+/* 0.2.1: one view a page. A column in the middle, one large button, the rest folded into Details. */
+.tab-suite .cm-view { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
+.tab-suite .cm-center { width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.tab-suite .cm-center > * { flex: none; }
+.tab-suite .btn.cm-main { align-self: center; width: 100%; max-width: 520px; min-height: 44px; justify-content: center; }
+.tab-suite .cm-row-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.tab-suite .cm-details .fold-body { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; }
+.tab-suite .cm-teampage .cm-quick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.tab-suite .cm-quick .cm-picname { height: auto; text-align: center; }
+.tab-suite .cm-under { justify-content: center; flex-wrap: wrap; text-align: center; }
+
+/* Scorebug: the preview across the top, one group of settings under it */
+.tab-suite .cm-ice { width: 100%; flex: none; }
+.tab-suite .cm-scorebug-page .cm-scorebug-cols { display: flex; flex-direction: column; width: 100%; max-width: 760px; margin: 0 auto; }
+.tab-suite .cm-group-body { display: flex; flex-direction: column; gap: 4px; }
+.tab-suite .cm-write { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+
+/* Jerseys: the kit large in the middle */
+.tab-suite .cm-view.cm-jerseys { display: block; }
+.tab-suite .cm-stagebox { display: flex; align-items: center; justify-content: center; flex: none; height: clamp(220px, 46vh, 460px);
+  min-height: 0; overflow: hidden; background: var(--deep); }
+.tab-suite .cm-stagebox > .cm-view3d { flex: 1; align-self: stretch; }
+.tab-suite .cm-stagebox .cm-stageflat { max-width: 100%; max-height: 100%; }
+.tab-suite .cm-stagebox img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+/* Textures: a narrow list of pictures, the picked one large beside it */
+.tab-suite .cm-view.cm-tex { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.tab-suite .cm-texcols { flex: 1; min-height: 0; display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: var(--gap); }
+.tab-suite .cm-texmain { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.tab-suite .cm-tex .cm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tab-suite .cm-tex .cm-picname, .tab-suite .cm-tex .cm-picfile { display: none; }
+.tab-suite .cm-tex .cm-tiles { grid-template-columns: minmax(0, 1fr); }
+.tab-suite .cm-texside { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+.tab-suite .cm-texside > * { flex: none; }
+.tab-suite .cm-texside .cm-stagebox .cm-preview { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tab-suite .cm-texside .cm-stagebox .cm-preview.plain { width: 96px; }
+
+/* Tuner: one column */
+.tab-suite .cm-view.cm-tuner { display: block; }
+.tab-suite .cm-tuner .cm-center > .card { flex: none; }
+.tab-suite .cm-tuner .cm-presetlist { grid-template-columns: minmax(0, 1fr); max-height: none; }
+.tab-suite .cm-tuner .cm-preset { display: block; }
+.tab-suite .cm-preset.hi { background: var(--raised); }
+.tab-suite .cm-tuner .cm-tunelist { overflow: visible; }
+.tab-suite .cm-tunecontrol { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.tab-suite .cm-tunecontrol input[type=range] { flex: 1; }
+.tab-suite .cm-tunevalue { min-width: 56px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tab-suite .cm-tunerow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tab-suite .cm-tunerow.sel { background: var(--raised); }
+.tab-suite .cm-tunedetail { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
+.tab-suite .cm-tunerow .cm-tunedetail .field { flex: none; width: 110px; }
+
+@media (max-width: 1100px) {
+  .tab-suite .cm-texcols { grid-template-columns: 200px minmax(0, 1fr); }
+}
+.compact .tab-suite .cm-texcols { grid-template-columns: 200px minmax(0, 1fr); }
+.tab-suite .cm-teampage .cm-quick { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tab-suite .cm-teampage .cm-quick .cm-picbox { aspect-ratio: auto; height: 56px; }
+.tab-suite .cm-scorebug-page .cm-scorebug-cols > .card { width: 100%; }
+.tab-suite .cm-view .pc-side .cm-picbox { aspect-ratio: auto; height: clamp(140px, 30vh, 285px); }

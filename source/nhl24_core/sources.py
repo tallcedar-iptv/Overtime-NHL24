@@ -4,6 +4,7 @@ kept in the cache folder; a page that cannot be had comes from there, however ol
 """
 import concurrent.futures
 import csv
+import datetime
 import functools
 import hashlib
 import html
@@ -263,17 +264,49 @@ def parse_roster(raw):
     body, out = json.loads(raw), []
     for group in ('forwards', 'defensemen', 'goalies'):
         for p in body[group]:
-            out.append({'nhl': int(p['id']), 'first': _word(p, 'firstName'), 'last': _word(p, 'lastName'),
-                        'birth': p['birthDate'], 'number': p.get('sweaterNumber'), 'position': p['positionCode'],
+            try:
+                first, last = _word(p, 'firstName'), _word(p, 'lastName')
+            except (KeyError, TypeError, AttributeError):
+                continue
+            if not (first and last):
+                continue
+            # a row the app cannot use keeps its name, with no birth date: leave_out_undated names it
+            born, number = str(p.get('birthDate') or ''), str(p.get('id') or '')
+            if p.get('positionCode') not in ('C', 'L', 'R', 'D', 'G') or not number.isdigit():
+                born = ''
+            out.append({'nhl': int(number) if number.isdigit() else f'{first} {last}', 'first': first, 'last': last,
+                        'birth': born, 'number': p.get('sweaterNumber'), 'position': p.get('positionCode') or '?',
                         'hand': p.get('shootsCatches') or '', 'height': p.get('heightInInches'),
                         'weight': p.get('weightInPounds'), 'country': p.get('birthCountry') or '',
                         'birthplace': _word(p, 'birthCity')})
-    if len(out) < 15 or not all(p['first'] and p['last'] and len(p['birth']) == 10 and p['position'] in 'CLRDG'
-                                for p in out):
+    if len(out) < 15:
         raise FormatError('api-web.nhle.com answered with an incomplete roster')
     if (bad := _short(out)):
         raise FormatError(f'api-web.nhle.com answered with a roster that has only {bad}')
     return out
+
+
+def leave_out_undated(data):
+    """Take the rows with no usable birth date out of the NHL and AHL lists of gather()'s `data`: nobody can be matched
+    without one. Returns [(club, first, last)]."""
+    out = []
+    for kind in ('nhl', 'ahl'):
+        for club, rows in data.get(kind, {}).items():
+            good = []
+            for p in rows:
+                if _date_text(p.get('birth')):
+                    good.append(p)
+                else:
+                    out.append((club, p.get('first', ''), p.get('last', '')))
+            data[kind][club] = good
+    return out
+
+
+def _date_text(born):
+    try:
+        return datetime.date.fromisoformat(born).year > 1900
+    except (TypeError, ValueError):
+        return False
 
 
 def _short(players):

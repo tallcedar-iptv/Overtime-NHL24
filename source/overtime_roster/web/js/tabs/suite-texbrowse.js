@@ -1,9 +1,10 @@
-// The Textures page's left side: browse by category and team instead of having to know file names. The list itself
-// is asked for in small pieces (suite_tex_browse) and kept here, never in the store. What is picked is remembered
+// The Textures page's left side: the search box and the pictures, two across; the team is on L2 and the kind on R2 in the
+// page bar, so file names are not needed. The list itself is asked for in small pieces (suite_tex_browse) and kept here, never in the store. What is picked is remembered
 // in `memory` while the app is open.
 import { html, cls, useState, useRef, useEffect, useLayoutEffect } from '../lib.js';
 import { call } from '../bridge.js';
-import { Button, Empty, TextField, Toggle } from '../ui.js';
+import { Button, Dropdown, Empty, TextField } from '../ui.js';
+import { useSuiteBar } from './suite-picture.js';
 
 const PAGE = 60;
 const RETRY_MS = [700, 2000];   // a picture that did not come is asked for again (the server can be busy)
@@ -76,7 +77,9 @@ function Picture({ row, on, src, onPick }) {
   </button>`;
 }
 
-export default function TextureBrowser({ u, previewBase }) {
+export default function TextureBrowser({ u, previewBase, items }) {
+  const page = {};
+  useSuiteBar(page);
   const [filt, setFilt] = useState(memory);
   const [res, setRes] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -159,16 +162,7 @@ export default function TextureBrowser({ u, previewBase }) {
   const groupName = filt.group ? names.group[filt.group] || filt.group : '';
   const where = [groupName || catName, teamName].filter(Boolean).join(', ');
 
-  const chips = filt.cat
-    ? (res && res.cat === filt.cat && facets.groups.length > 1 ? facets.groups : null)
-    : (searching && facets.cats.length > 1 ? facets.cats : null);
-  const chipKey = filt.cat ? 'group' : 'cat';
-
-  const teamButton = (id, label, count) => html`<button key=${id || 'all'} type="button" data-nav
-      class=${cls('cm-team', filt.team === id && 'on')} aria-pressed=${filt.team === id}
-      onClick=${() => change({ team: id })}>
-    <span>${label}</span>${count != null && html`<i>${fresh ? num(count) : ''}</i>`}
-  </button>`;
+  const chips = !filt.cat && searching && facets.cats.length > 1 ? facets.cats : null;
 
   const more = () => {
     if (res.more) return;
@@ -180,66 +174,60 @@ export default function TextureBrowser({ u, previewBase }) {
   const src = (key) => `${previewBase}tex-thumb/${key}.png?v=${encodeURIComponent((u.scan && u.scan.key) || '')}`;
   const picked = u.picked && u.picked.slot;
 
+  const groups = filt.cat && res && res.cat === filt.cat ? facets.groups : [];
+  const cats = (facets.cats || []).slice();
+  if (filt.cat && !cats.some((c) => c.id === filt.cat)) cats.unshift({ id: filt.cat, label: catName });
+  page.main = html`<${Dropdown} which="main" glyph="L2" label="Team" value=${filt.team}
+    options=${[{ value: '', label: 'All teams' }, ...teams.flatMap((t, i) => [
+      ...(i > 0 && NHL.test(teams[i - 1].id) && !NHL.test(t.id) ? [{ sep: true }] : []), { value: t.id, label: t.label }])]}
+    onChange=${(team) => change({ team }, true)}/>`;
+  page.second = html`<${Dropdown} which="second" glyph="R2" label="Kind" value=${filt.group ? `g:${filt.group}` : `c:${filt.cat}`}
+    options=${[{ value: 'c:', label: 'All kinds' }, ...cats.map((c) => ({ value: `c:${c.id}`, label: c.label })),
+      ...(groups.length > 1 ? [{ sep: true }, ...groups.map((g) => ({ value: `g:${g.id}`, label: `${catName}: ${g.label}` }))] : [])]}
+    onChange=${(v) => (v.startsWith('g:') ? change({ group: v.slice(2) }, true) : change({ cat: v.slice(2), group: '', text: '' }, true))}/>`;
+  page.items = [
+    ...(items || []),
+    { id: 'tx-maps', switch: true, label: 'Show technical maps', on: !!filt.maps, run: (maps) => change({ maps }) },
+    { id: 'tx-all', label: 'Show everything', run: () => change({ cat: '', group: '', team: '', text: '' }, true) },
+  ];
+
   return html`<div class="cm-browse" data-pad-group="textures" ref=${root} onKeyDown=${onKey}>
-    <div class="cm-findrow">
-      <${TextField} value=${filt.text} placeholder=${where ? `Search in ${where}` : 'Search all textures'}
+    <div class="cm-findrow" data-zone="crumbs">
+      <${TextField} value=${filt.text} placeholder=${where ? `Search in ${where}` : 'Search textures'}
         ariaLabel="Search textures (words, part*, kind:texturearray)" onChange=${(text) => change({ text })}/>
-      <${Toggle} on=${filt.maps} onChange=${(maps) => change({ maps })} label="Show technical maps">
-        <span title="Also list the helper pictures the game uses for shine and shape (normal, coeff, mask, roughness).">Show technical maps</span>
-      <//>
     </div>
-    <nav class="cm-crumbs" data-zone="crumbs" aria-label="Where you are">
-      <button type="button" data-nav class="cm-crumb" aria-current=${!filt.cat && !searching ? 'page' : null}
-        onClick=${() => change({ cat: '', group: '', text: '' }, true)}>All textures</button>
-      ${filt.cat && html`<span aria-hidden="true">›</span><button type="button" data-nav class="cm-crumb"
-        aria-current=${!filt.group ? 'page' : null} onClick=${() => change({ group: '', text: '' }, true)}>${catName}</button>`}
-      ${filt.group && html`<span aria-hidden="true">›</span><span class="cm-crumb here">${groupName}</span>`}
-      ${teamName && html`<span class="cm-crumbteam">${teamName}</span>`}
-      <span class="cm-count" role="status">${!fresh ? (failed ? '' : 'Loading…') : tiles ? '' : `${num(res.total)} ${res.total === 1 ? 'texture' : 'textures'}`}</span>
-    </nav>
-    <div class="cm-texsplit">
-      <div class="cm-teamlist" data-zone="teams" role="group" aria-label="Team" data-pad-list="teams">
-        <div class="field-label">Team</div>
-        ${teamButton('', 'All teams')}
-        ${teams.map((t, i) => [
-          i > 0 && NHL.test(teams[i - 1].id) && !NHL.test(t.id) && html`<div key="others" class="field-label">Other leagues</div>`,
-          teamButton(t.id, t.label, t.count)])}
-      </div>
-      <div class="cm-texmain" data-zone="main" data-pad-list="textures" ref=${main}>
-        ${(filt.team === 'UTA' || filt.team === 'arizona') && html`<div class="cm-note">${UTAH}</div>`}
-        ${fresh && searching && res.suggest.length > 0 && html`<div class="cm-groups" role="group" aria-label="Teams with that name">
-          <span class="cm-note">Team:</span>
-          ${res.suggest.map((t) => html`<button key=${t.id} type="button" data-nav class="cm-group" title=${`Everything of ${t.label}${t.text ? ` that matches "${t.text}"` : ''}`}
-            onClick=${() => { names.team[t.id] = t.label; change({ team: t.id, text: t.text }, true); }}>${t.label}</button>`)}
-        </div>`}
-        ${chips && html`<div class="cm-groups" role="group" aria-label="Narrow down">
-          ${filt.cat && html`<button type="button" data-nav class=${cls('cm-group', !filt.group && 'on')}
-            aria-pressed=${!filt.group} onClick=${() => change({ group: '' })}>All</button>`}
-          ${chips.map((g) => html`<button key=${g.id} type="button" data-nav class=${cls('cm-group', filt[chipKey] === g.id && 'on')}
-            aria-pressed=${filt[chipKey] === g.id} onClick=${() => change({ [chipKey]: g.id }, chipKey === 'cat')}>
-            ${g.label} <i>${fresh ? num(g.count) : ''}</i></button>`)}
-        </div>`}
-        ${failed && html`<${Empty} small>The list could not be read. <${Button} small onClick=${() => ask(0, PAGE, false)}>Try again<//><//>`}
-        ${tiles && fresh && html`<div class="cm-tiles">
-          ${facets.cats.map((c) => html`<button key=${c.id} type="button" data-nav class="cm-tile"
-              onClick=${() => change({ cat: c.id, group: '' }, true)}>
-            <span class="cm-tilepics">${(c.pics || []).map((key) => html`<span key=${key} class="cm-picbox"><${Thumb} row=${{}} src=${src(key)}/></span>`)}</span>
-            <b>${c.label}</b><i>${num(c.count)}</i>
-          </button>`)}
-        </div>`}
-        ${rows.length > 0 && html`<div class="cm-grid">
-          ${rows.map((row) => html`<${Picture} key=${row.key} row=${row} on=${picked === row.slot} src=${src(row.key)}
-            onPick=${(slot) => call('suite_tex_pick', slot)}/>`)}
-        </div>`}
-        ${fresh && (tiles ? facets.cats.length === 0 : res.total === 0) && html`<${Empty} small>
-          ${searching ? `Nothing matches "${filt.text.trim()}"${where ? ` in ${where}` : ''}.` : 'Nothing here.'}
-          ${(filt.team || filt.cat) && html` <${Button} small onClick=${() => change({ cat: '', group: '', team: '' }, true)}>${searching ? 'Search everything' : 'Show everything'}<//>`}
-        <//>`}
-        ${rows.length > 0 && rows.length < res.total && html`<div class="cm-more" data-zone="more">
-          <button type="button" data-nav class="btn ghost" onClick=${more}>${res.more ? 'Loading…' : `Show ${num(Math.min(PAGE, res.total - rows.length))} more`}</button>
-          <span class="cm-note">${num(rows.length)} of ${num(res.total)} shown</span>
-        </div>`}
-      </div>
+    <div class="cm-texmain" data-zone="main" data-pad-list="textures" ref=${main}>
+      ${(filt.team === 'UTA' || filt.team === 'arizona') && html`<div class="cm-note">${UTAH}</div>`}
+      ${fresh && searching && res.suggest.length > 0 && html`<div class="cm-groups" role="group" aria-label="Teams with that name">
+        <span class="cm-note">Team:</span>
+        ${res.suggest.map((t) => html`<button key=${t.id} type="button" data-nav class="cm-group" title=${`Everything of ${t.label}${t.text ? ` that matches "${t.text}"` : ''}`}
+          onClick=${() => { names.team[t.id] = t.label; change({ team: t.id, text: t.text }, true); }}>${t.label}</button>`)}
+      </div>`}
+      ${chips && html`<div class="cm-groups" role="group" aria-label="Narrow down">
+        ${chips.map((g) => html`<button key=${g.id} type="button" data-nav class="cm-group"
+          onClick=${() => change({ cat: g.id }, true)}>${g.label} <i>${fresh ? num(g.count) : ''}</i></button>`)}
+      </div>`}
+      ${failed && html`<${Empty} small>The list could not be read. <${Button} small onClick=${() => ask(0, PAGE, false)}>Try again<//><//>`}
+      ${tiles && fresh && html`<div class="cm-tiles">
+        ${facets.cats.map((c) => html`<button key=${c.id} type="button" data-nav class="cm-tile"
+            onClick=${() => change({ cat: c.id, group: '' }, true)}>
+          <span class="cm-tilepics">${(c.pics || []).map((key) => html`<span key=${key} class="cm-picbox"><${Thumb} row=${{}} src=${src(key)}/></span>`)}</span>
+          <b>${c.label}</b><i>${num(c.count)}</i>
+        </button>`)}
+      </div>`}
+      ${rows.length > 0 && html`<div class="cm-grid">
+        ${rows.map((row) => html`<${Picture} key=${row.key} row=${row} on=${picked === row.slot} src=${src(row.key)}
+          onPick=${(slot) => call('suite_tex_pick', slot)}/>`)}
+      </div>`}
+      ${fresh && (tiles ? facets.cats.length === 0 : res.total === 0) && html`<${Empty} small>
+        ${searching ? `Nothing matches "${filt.text.trim()}"${where ? ` in ${where}` : ''}.` : 'Nothing here.'}
+        ${(filt.team || filt.cat) && html` <${Button} small onClick=${() => change({ cat: '', group: '', team: '' }, true)}>${searching ? 'Search everything' : 'Show everything'}<//>`}
+      <//>`}
+      ${rows.length > 0 && rows.length < res.total && html`<div class="cm-more" data-zone="more">
+        <button type="button" data-nav class="btn ghost" onClick=${more}>${res.more ? 'Loading…' : `Show ${num(Math.min(PAGE, res.total - rows.length))} more`}</button>
+        <span class="cm-note">${num(rows.length)} of ${num(res.total)} shown</span>
+      </div>`}
     </div>
+    <div class="cm-note cm-count" role="status">${!fresh ? (failed ? '' : 'Loading…') : tiles ? '' : `${num(res.total)} ${res.total === 1 ? 'texture' : 'textures'}`}</div>
   </div>`;
 }

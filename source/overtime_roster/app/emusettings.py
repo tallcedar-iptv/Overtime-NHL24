@@ -29,6 +29,7 @@ _FULL = frozenset(('dlss', 'stretch', 'textures', 'fps', 'pro'))
 NEEDS = {'hilals': _FULL, 'hajdeo': frozenset(), builds.VRAM: _FULL}
 FRAME_GEN_FROM = (1, 1, 6)         # the nhl24.exe version that has GPU.frame_gen
 RENDER_FROM = (1, 1, 7)            # the nhl24.exe version that reads NHLPORT_RENDER_RES
+AUTO_FROM = (1, 1, 8)              # the nhl24.exe version that reads GPU.flip_rate_auto
 FRAME_GEN_FILES = ('sl.interposer.dll', 'sl.common.dll', 'sl.dlss_g.dll', 'nvngx_dlssg.dll', 'sl.reflex.dll',
                    'sl.pcl.dll')
 SIZES = ((1280, 720, '720p'), (1600, 900, '900p'), (1920, 1080, '1080p'), (2560, 1440, '1440p'), (3440, 1440, 'Ultrawide'),
@@ -52,6 +53,8 @@ def needs(build):
             out.add('framegen')
         if version >= RENDER_FROM:
             out.add('render')
+        if version >= AUTO_FROM:
+            out.add('auto_rate')
     return frozenset(out)
 
 
@@ -191,6 +194,22 @@ def get_aniso(cfg):
     return _number(get(cfg, 'GPU', 'anisotropic_filtering', get(cfg, 'Launcher', 'anisotropic_filtering', 16)), 16) > 1
 
 
+def get_cutscene(cfg):
+    if get(cfg, 'GPU', 'flip_rate_auto', False) is True:
+        return 'auto'
+    return bool(get(cfg, 'GPU', 'ignore_flip_rate', True))
+
+
+def set_cutscene(cfg, value):
+    if value == 'auto':
+        put(cfg, 'GPU', 'ignore_flip_rate', True)
+        put(cfg, 'GPU', 'flip_rate_auto', True)
+        return
+    put(cfg, 'GPU', 'ignore_flip_rate', value)
+    if 'flip_rate_auto' in cfg.get('GPU', {}) and cfg['GPU']['flip_rate_auto'] is not False:
+        put(cfg, 'GPU', 'flip_rate_auto', False)
+
+
 def _both(key, convert):
     """The launcher keeps the texture choices twice: for the emulator (GPU) and for itself (Launcher)."""
     def put_both(cfg, value):
@@ -210,6 +229,23 @@ def _f(tab, group, ident, label, kind, default, help, read=None, write=None, **k
 
 def _opts(*pairs):
     return [{'value': v, 'label': label} for v, label in pairs]
+
+
+def cutscene_choices(has_auto, limit):
+    half = f'{limit / 2:g}'
+    pairs = [(True, 'Full speed'),
+             (False, 'Steady 30, as on the console' if limit == 60 else f'Half the limit ({half})')]
+    if has_auto:
+        pairs.append(('auto', 'Automatic'))
+    return _opts(*pairs)
+
+
+CUTSCENE_HELP = ('Full speed runs menus and cutscenes up to the frame rate limit. Steady 30 runs them at every second tick '
+                 'of it, as the game asks (30 FPS at a limit of 60, 45 at 90, 60 at 120), and shows a frame that is a little '
+                 'late as soon as it is ready. Automatic runs menus at full speed and heavy cutscenes at 30; '
+                 'it needs a limit of 60. Not yet seen in the game.')
+CUTSCENE_FIELD = _f('Graphics', 'Video', 'GPU.ignore_flip_rate', 'Cutscenes and menus', 'select', True, CUTSCENE_HELP,
+                    get_cutscene, set_cutscene, options=cutscene_choices(True, 60))
 
 
 LANGUAGES = ('Japanese', 'English (US)', 'French (France)', 'Spanish (Spain)', 'German', 'Italian', 'Dutch',
@@ -362,6 +398,8 @@ CARD = {                        # what can be saved but is no row of the Game se
     'GPU.window_height': _f('', '', 'GPU.window_height', 'Window height', 'number', 720, '', min=HEIGHTS[0], max=HEIGHTS[1]),
     # no row of its own: the app writes it together with GPU.ignore_flip_rate (setup_ctl._with_late_frames)
     'GPU.flip_when_ready': _f('', '', 'GPU.flip_when_ready', 'Show late frames at once', 'check', False, ''),
+    # no row of its own: a third choice of GPU.ignore_flip_rate, only in the Tallcedar-native build from 1.1.8
+    'GPU.flip_rate_auto': _f('', '', 'GPU.flip_rate_auto', 'Automatic frame rate', 'check', False, '', need='auto_rate'),
     'vsync': {'id': 'vsync', 'kind': 'check', 'label': 'V-Sync', 'need': '',
               'write': lambda cfg, on: put(cfg, 'GPU', 'present_mode', 'Fifo' if on else 'Mailbox')},
     'frame_gen': {'id': 'frame_gen', 'kind': 'check', 'label': 'Frame generation', 'need': 'framegen',
@@ -373,6 +411,8 @@ def field(build, ident):
     f = BY_ID.get(ident) or CARD.get(ident)
     if f is None or (f['need'] and f['need'] not in needs(build)):
         raise SettingsError(f'{build.name} does not have this setting.')
+    if ident == 'GPU.ignore_flip_rate' and 'auto_rate' in needs(build):
+        return CUTSCENE_FIELD
     if ident == 'upscaler' and 'dlss' in needs(build):
         return {**f, 'options': _opts(*UPSCALERS), 'help': f['help'] + ' DLSS needs an NVIDIA RTX card.'}
     return f
@@ -394,7 +434,10 @@ def coerce(f, v):
         return v
     if kind == 'select':
         for o in f['options']:
-            if not isinstance(v, bool) and (o['value'] == v or str(o['value']) == str(v)):
+            if isinstance(o['value'], bool):
+                if isinstance(v, bool) and o['value'] == v:
+                    return o['value']
+            elif not isinstance(v, bool) and (o['value'] == v or str(o['value']) == str(v)):
                 return o['value']
         raise SettingsError(f'{label}: not one of the choices.')
     if kind in ('number', 'slider', 'gpu'):
@@ -422,7 +465,11 @@ def change(build, cfg, changes):
     todo = [(CARD['frame_gen'] if i == 'frame_gen' and get_frame_gen(cfg) else field(build, i), v)
             for i, v in (changes or {}).items()]
     order = {i: n for n, i in enumerate((*CARD, *BY_ID))}
+    order['GPU.flip_rate_auto'] = len(order)     # after GPU.ignore_flip_rate's write, which may turn it off
     for f, v in sorted(todo, key=lambda x: order[x[0]['id']]):
+        if f['id'] == 'GPU.flip_rate_auto' and v is None:
+            out.get('GPU', {}).pop('flip_rate_auto', None)
+            continue
         f['write'](out, coerce(f, v))
     if 'GPU.present_mode' in (changes or {}) and get_frame_gen(out) and get(out, 'GPU', 'present_mode', 'Mailbox') == 'Fifo':
         raise SettingsError('Frame generation keeps V-Sync off. Turn frame generation off first.')
@@ -519,6 +566,9 @@ def view(build, screen=None):
             one['options'] = _presets(f, one['value'], screen)
         elif f['kind'] == 'select' and not any(o['value'] == value for o in f['options']):
             one['options'] = f['options'] + [{'value': value, 'label': f'{value} (set by hand)', 'disabled': True}]
+        if f['id'] == 'GPU.ignore_flip_rate' and f['kind'] == 'select':
+            limit = _number(get(cfg, 'GPU', 'vblank_frequency', 60), 60) if 'fps' in needs(build) else 60
+            one['options'] = cutscene_choices(True, limit)
         out.append(one)
     return {'tabs': [t for t in TABS if any(f['tab'] == t for f in out)], 'fields': out, 'path': build.config,
             'blocked': configfile.blocked(), 'rev': rev, 'build': build.name}
@@ -610,12 +660,15 @@ def card(build, screen=None, gpu=None):
     # the game asks for every second frame in cutscenes and menus, which is 30 only with a limit of 60
     limit = _number(get(cfg, 'GPU', 'vblank_frequency', 60), 60) if 'fps' in has else 60
     half = f'{limit / 2:g}'
-    out['cutscenes'] = bool(get(cfg, 'GPU', 'ignore_flip_rate', True))
-    out['cutscene_choices'] = _opts((True, 'Full speed'),
-                                    (False, 'Steady 30, as on the console' if limit == 60 else f'Half the limit ({half})'))
+    has_auto = 'auto_rate' in has
+    out['cutscenes'] = get_cutscene(cfg) if has_auto else bool(get(cfg, 'GPU', 'ignore_flip_rate', True))
+    out['cutscene_choices'] = cutscene_choices(has_auto, limit)
     out['cutscene_note'] = (('Play itself stays at 60.' if limit == 60
                              else f'At your limit of {limit}, the slower choice runs these scenes at {half}, not 30.')
-                            + ' The slower choice also shows a late frame as soon as it is ready. Not yet seen in the game.')
+                            + ' The slower choice also shows a late frame as soon as it is ready.'
+                            + ('' if not has_auto else ' Automatic runs menus at full speed and heavy cutscenes at 30.' if limit == 60
+                               else ' Automatic needs a limit of 60; at yours it is the same as Full speed.')
+                            + ' Not yet seen in the game.')
     if 'stretch' in has:
         out['stretch'] = bool(get(cfg, 'GPU', 'stretch_to_fill', False))
     if 'pro' in has:

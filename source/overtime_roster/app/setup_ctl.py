@@ -19,11 +19,12 @@ import time
 
 import nhl24_core as core
 
-from . import builds, configfile, durable, emuinput, emusettings, franchise_backup, ghrelease as gh, gpuinfo, launch, padbattery, patch_ctl, paths, pcinfo, render, rostercopy, utah_bundle
+from . import builds, configfile, durable, emuinput, emusettings, franchise_backup, ghrelease as gh, gpuinfo, launch, padbattery, patch_ctl, paths, pcinfo, render, rostercopy, tallmove, utah_bundle
 from .registry import Part
 from .suite_common import SuiteError
 
 PERF = {'on': bool, 'fps': bool, 'view': ('off', 'compact', 'detailed')}
+_AUTO_KEEP, _AUTO_FORGET = object(), object()      # _with_late_frames: leave/clear setup.auto_before.<build>
 BACKUP_SUFFIX = '.hilals-1.0.2.stock'     # nhl24.exe.hilals-1.0.2.stock beside hilals' exe
 STAGED_SUFFIX = '.ot24-new'
 FIX_THEN_APPLY = ' When you have fixed this, press Apply Utah update to all builds.'
@@ -82,7 +83,7 @@ class SetupCtl(Part):
              'setup_pads': 'pads', 'setup_pad_colour': 'pad_colour',
              'setup_perf': 'set_perf', 'setup_vram_gc': 'set_vram_gc', 'setup_hide_play': 'set_hide_play',
              'setup_render': 'set_render', 'setup_weaker': 'weaker', 'setup_weaker_undo': 'weaker_undo',
-             'setup_vram': 'setup_vram',
+             'setup_vram': 'setup_vram', 'setup_move': 'move_tall',
              'setup_download': 'download', 'setup_utah': 'install_utah', 'setup_utah_restore': 'restore_utah',
              'setup_utah_check': 'check_utah',
              'setup_copy_targets': 'copy_targets', 'setup_copy': 'copy', 'setup_play': 'play',
@@ -159,7 +160,7 @@ class SetupCtl(Part):
                'hide_play': {'on': launch.hide_while_playing(c.prefs), 'shown': bool(getattr(c, 'windowed', False))},
                'pad_colours': pad_colours(c.prefs), 'pad_defaults': padbattery.COLOURS, 'pad_low': padbattery.LOW,
                'perf_env': [f'{k}={v}' for k, v in launch.perf.launch_env({'fps': True}).items()],
-               'build': None, 'card': None, 'render': render.view(now, c.prefs, self.vram_gb()) if render.available(now) else None, 'problems': [], 'vram': None, 'franchise': {'rows': []},
+               'move': self._move_view(), 'build': None, 'card': None, 'render': render.view(now, c.prefs, self.vram_gb()) if render.available(now) else None, 'problems': [], 'vram': None, 'franchise': {'rows': []},
                'get': [{'id': ident, 'name': builds.LABELS[ident], 'about': builds.ABOUT[ident],
                         'have': c.builds.get(ident) is not None} for ident in ('hilals', 'hajdeo')]}
         if now is None:
@@ -438,22 +439,49 @@ class SetupCtl(Part):
         self.ctl.remember_update('setup', merge)
 
     # --- cutscenes and menus ---
+    def _auto_before(self, build):
+        """What GPU.flip_rate_auto was before Automatic was picked for this build: {'had': bool, 'value': ...}, or None."""
+        kept = (self.ctl.prefs.get('setup') or {}).get('auto_before') or {}
+        return kept.get(build.id) if isinstance(kept, dict) else None
+
     def _with_late_frames(self, build, changes):
         """Cutscenes and menus at the game's own rate needs a second key, or a frame that is a little late waits for the
-        next second tick: GPU.flip_when_ready goes on with it, and back to what it was with full speed. Returns (changes,
-        whether there is something to keep, what to keep)."""
+        next second tick: GPU.flip_when_ready goes on with it, and back to what it was with full speed or Automatic (the
+        Tallcedar-native build from 1.1.8). Automatic writes GPU.flip_rate_auto true through GPU.ignore_flip_rate's own
+        write, and keeps GPU.flip_when_ready at the player's own choice; leaving Automatic puts the key's earlier value,
+        or its absence, back. Returns (changes, whether there is something to keep, what to keep, what to remember of
+        GPU.flip_rate_auto)."""
         value = (changes or {}).get('GPU.ignore_flip_rate')
-        if not isinstance(value, bool):
-            return changes, False, None
+        if not isinstance(value, bool) and value != 'auto':
+            return changes, False, None, _AUTO_KEEP
         cfg = emusettings.read(build)
+        has_auto = 'auto_rate' in emusettings.needs(build)
+        if value == 'auto' and not has_auto:
+            return changes, False, None, _AUTO_KEEP
+        gpu = cfg.get('GPU', {})
+        auto_on = has_auto and emusettings.get(cfg, 'GPU', 'flip_rate_auto', False) is True
         full = bool(emusettings.get(cfg, 'GPU', 'ignore_flip_rate', True))
+        kept = (self.ctl.prefs.get('setup') or {}).get('flip_before') or {}
+        if value == 'auto':
+            remember = {'had': 'flip_rate_auto' in gpu, 'value': gpu.get('flip_rate_auto')}
+            if auto_on:
+                return changes, False, None, _AUTO_KEEP
+            if full:
+                return changes, False, None, remember
+            return {**changes, 'GPU.flip_when_ready': kept.get(build.id) is True}, True, None, remember
+        earlier = self._auto_before(build)
+        restore = (earlier.get('value') if earlier.get('had') else None) if isinstance(earlier, dict) else False
         if not value:
             before = bool(emusettings.get(cfg, 'GPU', 'flip_when_ready', False))
-            return {**changes, 'GPU.flip_when_ready': True}, full, before
+            out = {**changes, 'GPU.flip_when_ready': True}
+            if auto_on:
+                out['GPU.flip_rate_auto'] = restore
+            return out, auto_on or full, before, _AUTO_FORGET if auto_on else _AUTO_KEEP
+        if auto_on:
+            return {**changes, 'GPU.flip_rate_auto': restore}, True, None, _AUTO_FORGET
         if full:
-            return changes, False, None
-        kept = (self.ctl.prefs.get('setup') or {}).get('flip_before') or {}
-        return {**changes, 'GPU.flip_when_ready': kept.get(build.id) is True}, True, None
+            return changes, False, None, _AUTO_KEEP
+        return {**changes, 'GPU.flip_when_ready': kept.get(build.id) is True}, True, None, _AUTO_KEEP
 
     def set_one(self, ident, value, rev):
         """One choice of the Picture or Performance group, written at once. `rev`: the card's."""
@@ -467,13 +495,15 @@ class SetupCtl(Part):
                     changes['GPU.present_mode'] = saved
             elif ident == 'vsync' and value and emusettings.get_frame_gen(emusettings.read(build)):
                 raise configfile.SettingsError('Frame generation keeps V-Sync off. Turn frame generation off first.')
-            changes, keep, late = self._with_late_frames(build, changes)
+            changes, keep, late, auto = self._with_late_frames(build, changes)
             emusettings.save(build, changes, rev)
         except ValueError as err:
             self.ctl.changed('setup')
             return self._refuse(err)
         if keep:
             self._remember_for('flip_before', build.id, late)
+        if auto is not _AUTO_KEEP:
+            self._remember_for('auto_before', build.id, None if auto is _AUTO_FORGET else auto)
         if saved:
             self._frame_gen_remember(build.id, None)
         self._saved(build, f'{ident} = {value}')
@@ -490,13 +520,15 @@ class SetupCtl(Part):
         changed outside the app."""
         try:
             build = self._now()
-            written, keep, late = self._with_late_frames(build, changes)
+            written, keep, late, auto = self._with_late_frames(build, changes)
             emusettings.save(build, written, rev)
         except ValueError as err:
             self.ctl.changed('setup')
             return {'error': str(err), 'changed': isinstance(err, configfile.ChangedError)}
         if keep:
             self._remember_for('flip_before', build.id, late)
+        if auto is not _AUTO_KEEP:
+            self._remember_for('auto_before', build.id, None if auto is _AUTO_FORGET else auto)
         if changes and 'GPU.present_mode' in changes:
             cfg = emusettings.read(build)
             mode = emusettings.get(cfg, 'GPU', 'present_mode', 'Mailbox')
@@ -620,7 +652,7 @@ class SetupCtl(Part):
             return self._refuse(err)
         if before:
             self._keep_weaker(build.id, before)
-        if {'GPU.ignore_flip_rate', 'GPU.flip_when_ready'} & set(before):     # the row's Full speed puts it back too
+        if {'GPU.ignore_flip_rate', 'GPU.flip_when_ready', 'GPU.flip_rate_auto'} & set(before):     # the row puts them back too
             self._remember_for('flip_before', build.id, before.get('GPU.flip_when_ready', True) is True)     # absent: on already
         self._saved(build, 'settings for a weaker PC')
         c.say('Saved. NHL 24 uses it from its next start.', 'good')
@@ -642,7 +674,7 @@ class SetupCtl(Part):
         if 'render_res' in kept and (c.prefs.get('setup') or {}).get('render_res') == render.LOW:
             self._set_setup(render_res=None if kept['render_res'] == render.LOW else kept['render_res'])
         self._keep_weaker(build.id, None)
-        if {'GPU.ignore_flip_rate', 'GPU.flip_when_ready'} & set(kept):
+        if {'GPU.ignore_flip_rate', 'GPU.flip_when_ready', 'GPU.flip_rate_auto'} & set(kept):
             self._remember_for('flip_before', build.id, None)
         self._saved(build, 'settings for a weaker PC taken back')
         c.say('Your settings are as they were before.', 'good')
@@ -683,6 +715,59 @@ class SetupCtl(Part):
         else:
             c.say(f'{build.label} is ready.', 'good')
         return None
+
+    def _move_view(self):
+        """None, or the offer to bring saves and settings from the old Tallcedar-native folder (`emulator\\dist`)."""
+        pair = builds.to_move()
+        if pair is None:
+            return None
+        now = self.ctl.builds.get(builds.VRAM)
+        return {'from': pair[0], 'to': pair[1],
+                'using_old': bool(now) and os.path.normcase(now.root) == os.path.normcase(pair[0])}
+
+    def move_tall(self):
+        """Copy saves and settings from `emulator\\dist` into `emulator\\Tallcedar-native`. The old folder is only read and
+        stays; what the new one already had goes to the backups folder."""
+        c = self.ctl
+        pair = builds.to_move()
+        if pair is None:
+            return self._refuse('There is nothing to copy over.')
+        if configfile.blocked():
+            return self._refuse('NHL 24 is running. Close it first, then copy.')
+        if c.busy:
+            return self._refuse(f'Wait for this to finish first: {c.busy}')
+        old, new = pair
+
+        def done(backup):
+            picks = dict(c.prefs.get('builds') or {})
+            if os.path.normcase((picks.get(builds.VRAM) or {}).get('root', '')) == os.path.normcase(old):
+                del picks[builds.VRAM]
+                c.remember(builds=picks)
+            current = c.builds.current
+            reopen = current is not None and current.id == builds.VRAM
+            if reopen:
+                c.parts['save'].close()
+            c.builds.refresh()
+            c.builds_changed()
+            if reopen:
+                c.parts['save'].reopen()
+            c.host.log(f'Copied saves and settings from {old} to {new}. The old folder is as it was.'
+                       + (f' What the new one had before is in {backup}.' if backup else ''))
+            c.say('Your saves and settings are in Tallcedar-native now. The old folder was not changed.', 'good')
+
+        def go():
+            c.job('Copying your saves and settings...', lambda: tallmove.copy_across(old, new), done,
+                  expected=(tallmove.MoveError,))
+
+        def ask():
+            if not builds.has_saves(os.path.join(new, 'user')):
+                return go()
+            c.shell.ask('Both folders have saves', [
+                f'The saves and settings in {old} will take the place of those with the same name in {new}.',
+                'What is in the new folder now goes to the backups folder first.'],
+                [('Copy', 'copy', 'primary'), ('Cancel', 'cancel', 'plain')], {'copy': go}, tone='caution')
+            return None
+        return c.shell.ask_unsaved('copy your saves', go=ask)
 
     # --- a roster to another build ---------------------------------------------------------------------------------------
     def copy_targets(self, slot):
@@ -754,21 +839,22 @@ class SetupCtl(Part):
     # --- a build from GitHub (the app is a launcher: the builds can be fetched into its own folder) -----------------------
     @staticmethod
     def _new_build_folder(ident, version):
-        """A new folder in this app's own folder for a downloaded build; ReleaseError when both names are taken."""
+        """A new folder in this app's `emulator` folder for a downloaded build; ReleaseError when the names are taken."""
         home = builds.app_folder()
         if not home or not os.path.isdir(home):
             raise gh.ReleaseError('The app cannot tell which folder it is in, so nothing was downloaded.')
         maker = builds.LABELS[ident]
-        for name in (f'NHL24-PC-v{version}-{maker}', f'NHL24-PC-v{version}-{maker}-{ident}'):
-            path = os.path.join(home, name)
-            if not os.path.exists(path):
+        shop = os.path.join(home, builds.SHOP)
+        for tail in ('', '-2', '-3'):
+            path = os.path.join(shop, f'{maker}-v{version}{tail}')
+            if not os.path.lexists(path):
                 return path
-        raise gh.ReleaseError(f'There is already a folder called NHL24-PC-v{version}-{maker} in {home}. Rename or remove it, '
+        raise gh.ReleaseError(f'There is already a folder called {maker}-v{version} in {shop}. Rename or remove it, '
                               'then try again.')
 
     def download(self, ident):
         """Fetch the newest release of hilals' or HajDEO's build from GitHub and put it in a new folder in this app's
-        folder. No game is downloaded: it is pointed at the one game folder, when there is one."""
+        `emulator` folder. No game is downloaded: it is pointed at the one game folder, when there is one."""
         c = self.ctl
         if ident not in gh.REPOS:
             return self._refuse('There is no such build to download.')
@@ -806,6 +892,7 @@ class SetupCtl(Part):
                     raise gh.ReleaseError(f'The download is not the {name} build. Nothing was changed.')
                 os.makedirs(os.path.join(root, 'user'), exist_ok=True)
                 dest = self._new_build_folder(ident, usable['version'])
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
                 shutil.move(root, dest)
                 made = builds.read(dest, ident)
                 missing = builds.missing_files(made) if made else ['nhl24.exe']

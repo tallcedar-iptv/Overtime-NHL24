@@ -430,9 +430,12 @@ def again(root, recipe, *, get_index, style_dir=None, progress=None, cancelled=N
     if suite_scorebug.settings_string(settings) != recipe['settings']:
         raise SuiteError(WHY_BUG, 'kept')
     index = get_index()
-    if recipe.get('movie'):
-        path = _kept(recipe['movie'])
-    else:
+    path = _kept(recipe['movie']) if recipe.get('movie') else ''
+    if path:                                                     # an older Overtime could keep its saved copy here
+        with open(path, 'rb') as f:
+            if suite_scorebug.is_saved_copy(recipe['style'], f.read(), paths.app_path('suite', 'scorebug')):
+                path = ''
+    if not path:
         found = suite_scorebug.source_style_movie(recipe['style'], style_dir=style_dir or None, game_root=root, index=index,
                                                   cache_dir=paths.app_path('suite', 'scorebug'))
         if not found.get('ok'):

@@ -5,7 +5,7 @@ import { html, useState, useEffect, useRef, cls } from './lib.js';
 import { useSlice, useMeta, onEvent } from './store.js';
 import { connect, call } from './bridge.js';
 import { Backdrop, TopStrip, PageBar, TabShelf, HelpBar, Details, Question, Toasts, AboutWindow,
-  readAppColour, setAppColour } from './shell.js';
+  readAppColour, setAppColour, playGame, checkUpdates } from './shell.js';
 import { Rail } from './rail.js';
 import { SaveBar, EditsWindow, saveRoster, cardDraft } from './savebar.js';
 import { LogsWindow } from './logs.js';
@@ -129,8 +129,9 @@ function App() {
   const subStep = mod && mod.subStep ? (d) => mod.subStep(d) : null;
   // Ctrl+S does what the Save button does: only while it is on (or the Roster card has typed values to apply)
   const canSave = !!(save && save.button && save.button.enabled && !save.busy);
-  state.current = { tab, act, details, canSave, stepTab, back, subStep,
-    running: !!(app && app.play && app.play.running) };
+  const play = () => playGame(app && app.play);
+  state.current = { tab, act, details, canSave, stepTab, back, subStep, play,
+    running: !!(app && app.play && app.play.running), busy: !!(status && status.busy) };
 
   useEffect(() => {
     const key = (e) => {
@@ -191,10 +192,13 @@ function App() {
     if (!ready) return undefined;
     const pad = installPad({
       getRunning: () => !!state.current.running,
+      getBusy: () => !!state.current.busy,
       getTab: () => state.current.tab || '',
       onTab: (d) => state.current.stepTab && state.current.stepTab(d),
       onBack: () => state.current.back && state.current.back(),
       onSub: (d) => state.current.subStep && state.current.subStep(d),
+      onShare: checkUpdates,
+      onPlay: () => state.current.play && state.current.play(),
       onKind: (kind) => { document.documentElement.dataset.padKind = kind === 'xbox' ? 'xbox' : 'ps'; },
     });
     padRef.current = pad;
@@ -236,7 +240,8 @@ function App() {
     <div class="bottomshelf">
       <${TabShelf} tabs=${TABS} tab=${tab} onTab=${pickTab}/>
       <${HelpBar} status=${status} tip=${tip} enter=${act && act.label} detailsOpen=${details}
-        onDetails=${() => setDetails((v) => !v)} onEnter=${() => act && act.run()} onStep=${stepTab}/>
+        onDetails=${() => setDetails((v) => !v)} onEnter=${() => act && act.run()} onStep=${stepTab}
+        onShare=${checkUpdates} onPlay=${play}/>
     </div>
     <${Details} open=${details} onClose=${() => setDetails(false)}/>
     ${IDS.map((id) => mods[id] && mods[id].mod && mods[id].mod.Modals

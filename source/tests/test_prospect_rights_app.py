@@ -80,7 +80,7 @@ def test_it_waits_while_something_runs(app):
 
 
 def test_the_card_says_what_it_does_in_plain_words():
-    js = PATCH_JS.read_text(encoding='utf-8')
+    js = ''.join(p.read_text(encoding='utf-8') for p in sorted(PATCH_JS.parent.glob('patch*.js')))
     assert 'Keep drafted players with their NHL club' in js and "call('prospectupdate_board', 'rights', on)" in js
     assert 'instead of going back into the draft' in js and 'kept with their NHL club' in js
 
@@ -110,4 +110,4 @@ def test_the_prospects_check_can_be_cancelled(app, monkeypatch):
     view = ctl.host.sources['prospectupdate']()
     assert ctl.status['text'] == 'Cancelled. Nothing was changed.'
     assert view['running'] == '' and view['can']['cancel'] is False
-    assert "call('prospectupdate_cancel')" in PATCH_JS.read_text(encoding='utf-8')
+    assert "call('prospectupdate_cancel')" in ''.join(p.read_text(encoding='utf-8') for p in sorted(PATCH_JS.parent.glob('patch*.js')))

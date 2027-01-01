@@ -311,7 +311,7 @@ export function Modal({ title, wide, full, tone, onClose, buttons, foot, classNa
 const PAD_KEYS = {
   L1: ['L1', 'LB'], R1: ['R1', 'RB'], L2: ['L2', 'LT'], R2: ['R2', 'RT'],
   OPTIONS: ['OPTIONS', 'MENU'], SQUARE: ['□', 'X'], TRIANGLE: ['△', 'Y'],
-  CROSS: ['✕', 'A'], CIRCLE: ['○', 'B'],
+  CROSS: ['✕', 'A'], CIRCLE: ['○', 'B'], SHARE: ['Share', 'View'], L3R3: ['L3+R3', 'LS+RS'],
 };
 
 // a pad button with a PlayStation sign and an Xbox sign; CSS shows the one for the pad in use (html[data-pad-kind])
@@ -331,11 +331,11 @@ function menuEntry(item, k, close, pick) {
     return html`<div key=${item.id || `sw${k}`} class="pan-switch">
       <span>${item.label}</span>
       <span class="pan-sw-state"><b>${item.on ? 'On' : 'Off'}</b><${Switch} on=${!!item.on} disabled=${!!item.disabled}
-        label=${item.label} onChange=${(v) => { close(false); item.run(v); }}/></span></div>`;
+        label=${item.label} onChange=${(v) => { close(true); item.run(v); }}/></span></div>`;
   }
   return html`<button type="button" key=${item.id || `i${k}`} role="menuitem" class="pan-item ts-more-item"
       disabled=${!!item.disabled} title=${item.title || null}
-      onClick=${() => { close(false); item.run(); }}>${item.label}</button>`;
+      onClick=${() => { close(true); item.run(); }}>${item.label}</button>`;
 }
 
 // a dropdown in the page bar. which: main | second | tools (matches data-drop and the pad's L2 / R2 / Options).
@@ -345,7 +345,7 @@ export function Dropdown({ which, glyph, label, value, options = [], items = nul
   const box = useRef(null), btn = useRef(null), pan = useRef(null);
   const close = (refocus) => {
     setOpen(false);
-    if (refocus) setTimeout(() => { try { if (btn.current) btn.current.focus(); } catch (err) { /* gone */ } }, 0);
+    if (refocus) { try { if (btn.current) btn.current.focus(); } catch (err) { /* gone */ } }
   };
   useEffect(() => {
     if (!open) return undefined;

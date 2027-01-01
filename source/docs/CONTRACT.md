@@ -12,11 +12,11 @@ with the same class names looks the same at once.
 |---|---|---|
 | **Home** | — (no Python part; reads `app`, `save`, `rosters`, `setup`, `patch`, `rosterupdate`, `appupdate`) | `js/tabs/home.js`, `js/home-rules.js`, `css/tabs/home.css` |
 | **Setup** (visible label **Settings**, `docs/SETUP.md`) | `setup_ctl.py`, `builds.py`, `configfile.py`, `emusettings.py`, `emuinput.py`, `padbattery.py`, `launch.py`, `pcinfo.py`, `rostercopy.py`, `gpuinfo.py` | `js/tabs/setup.js`, `js/tabs/emusettings.js`, `js/setup-rules.js`, `css/tabs/setup.css` |
-| **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update + one Update button + Ratings Model), `prospectupdate_ctl.py`, `update_together.py`, `ages_ctl.py` (Franchise ages), `ghrelease.py` | `js/tabs/patch.js`, `js/update-rules.js`, `css/tabs/patch.css` |
+| **Patch** | `patch_ctl.py` (Game builds), `rosterupdate_ctl.py` (Roster update + one Update button + Ratings Model), `prospectupdate_ctl.py`, `update_together.py`, `ages_ctl.py` (Franchise ages), `patchall_ctl.py` (the page's engine), `ghrelease.py` | `js/tabs/patch.js`, `js/tabs/patch-cards.js`, `js/tabs/patch-windows.js`, `js/update-rules.js`, `css/tabs/patch.css` |
 | **Roster** | `roster_ctl.py`, `roster_check.py`, `roster_trial.py`, `trade_ctl.py`, `newplayer_ctl.py`, `sheets_ctl.py`, `sheets_xlsx.py`, `session.py`, `save_ctl.py`, `myedits.py`, `teamlook.py`, `franchise_ctl.py` | `js/tabs/roster.js`, `js/tabs/roster-*.js` (Franchise view: `roster-franchise.js`), `js/savebar.js`, `css/tabs/roster.css` |
 | **Lines** | `lines_ctl.py` | `js/tabs/lines.js`, `css/tabs/lines.css` |
 | **Strategy** | `strategy_ctl.py` | `js/tabs/strategy.js`, `css/tabs/strategy.css` |
-| **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_engine.py`, `mods_scan.py`, `mods_part.py`, `mods_own.py`, `putback_ctl.py` | `js/tabs/mods.js`, `js/putback.js`, `css/tabs/mods.css` (prefix `md-`; `pb-` in `app.css`) |
+| **Mods** (`docs/CONTRACT.md` "Mods") | `mods_ctl.py`, `mods_pkg.py`, `mods_slim.py`, `mods_brings.py`, `mods_download.py`, `mods_engine.py`, `mods_scan.py`, `mods_part.py`, `mods_own.py`, `putback_ctl.py` | `js/tabs/mods.js`, `js/putback.js`, `css/tabs/mods.css` (prefix `md-`; `pb-` in `app.css`) |
 | **Suite** (`docs/CONTRACT.md` "Suite", "Tuner") | `suite_ctl.py`, `suite_*.py`, `mods_pkg.py`; the Tuner page: `tuner_ctl.py`, `tuner.py`, `tuner_scan.py` | `js/tabs/suite.js`, `js/tabs/suite-*.js`, `js/tabs/jersey-view.js`, `css/tabs/suite.css` (prefix `cm-`) |
 | **Performance overlay (F9)** | reserved: the new package `overtime_roster/perf/`, and `overtime_roster/hud/` | its switch goes in Settings, through the Settings builder |
 | **About: app updates** | `update_ctl.py` | `js/shell.js` (AboutWindow), `css/app.css` |
@@ -106,7 +106,7 @@ asks about unsaved edits first, or runs `go` at once when there are none.
 
 Keys in use: `build` (the picked id), `builds` (`{id: {root}}`, folders picked by hand), `rosters` (`{build id: slot}`, the
 roster open last). Use one key per part for yours: `setup`, `patch`, `roster`, `lines`, `strategy`, `rosterupdate`, `mods`,
-`suite`, `perf`, `jerseys_added`, `pad_colours`, `tab_name` (the colours of the battery line, and of the light on the controller where it follows the battery: `battery`, `low`, `charging`). The `rosterupdate` key also keeps `mode` (`'roster' | 'ratings'`). The `prospectupdate` key keeps `enabled`, `csv_folder`, `board_order`, `board_certainty` and `board_rights` (`board_rights` is on by default, the other two off; they change only what the next Check plans). The per-slot rating bases (`{start, prior_g, written, league}`) are no longer in settings.json: they are in `rosterupdate/bases.json` in the app's folder, keyed `<build>/<slot>` (a roster copied to another slot starts without anchors), and moved there from an old settings.json at start. settings.json is written compact, and `ctl.remember` writes it outside `ctl.lock` (an older snapshot never replaces a newer one); `ctl.flush_prefs()` makes sure the newest is on disk (tests that restart the controller call it). The `suite` key keeps paths and short strings only:
+`suite`, `perf`, `jerseys_added`, `pad_colours`, `tab_name` (the colours of the battery line, and of the light on the controller where it follows the battery: `battery`, `low`, `charging`). The `patchall` key keeps the Patch engine's ticks and what was patched (below). The `rosterupdate` key also keeps `mode` (`'roster' | 'ratings'`). The `prospectupdate` key keeps `enabled`, `csv_folder`, `board_order`, `board_certainty` and `board_rights` (`board_rights` is on by default, the other two off; they change only what the next Check plans). The per-slot rating bases (`{start, prior_g, written, league}`) are no longer in settings.json: they are in `rosterupdate/bases.json` in the app's folder, keyed `<build>/<slot>` (a roster copied to another slot starts without anchors), and moved there from an old settings.json at start. settings.json is written compact, and `ctl.remember` writes it outside `ctl.lock` (an older snapshot never replaces a newer one); `ctl.flush_prefs()` makes sure the newest is on disk (tests that restart the controller call it). The `suite` key keeps paths and short strings only:
 `page`, `tex_mod`, `scorebug_style`, `scorebug_away`, `scorebug_home`, `oodle`, `style_dir`, `pkg_modded`,
 `pkg_stock`, `pkg_output`, `pkg_name`, `pkg_version`, `pkg_notes`, `update_source`, `update_kind`,
 `update_backup`, `update_installed` (persisted rollback state; paths/roots only, never file contents).
@@ -128,7 +128,7 @@ run from source); nothing above it is searched, see `docs/SETUP.md` "Where the b
 | `set_root(id, folder)` | a folder picked by hand, checked; `ValueError` in plain words. Then call `ctl.builds_changed()` |
 | `refresh()` | look at the disk again (after an update). Then call `ctl.builds_changed()` |
 
-**Build** (frozen): `id` (`'hilals'`, `'hajdeo'`, `'hajdeo-vram'`: the Tallcedar-native build, HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + our memory fix, in `emulator\dist`; it is the default build when it is there, `current` falls back to hilals then HajDEO), `label`, `root`, `exe`, `version` (`'1.0.2'`), `version_from` (`'exe'`:
+**Build** (frozen): `id` (`'hilals'`, `'hajdeo'`, `'hajdeo-vram'`: the Tallcedar-native build, HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + our memory fix, in `emulator\Tallcedar-native` (or `emulator\dist`, its name up to 0.2.0: docs/SETUP.md); it is the default build when it is there, `current` falls back to hilals then HajDEO), `label`, `root`, `exe`, `version` (`'1.0.2'`), `version_from` (`'exe'`:
 the program's own file version; `'folder'`: the folder's name; `''`), `user_dir`, `config`, `save_dir`, `eboot` (`''`: no
 game), `name` (`'hilals 1.0.2'`), `playable`, `as_dict()`. `builds.version_key(text)` compares versions.
 
@@ -154,7 +154,8 @@ without one. `NHLPORT_USER_DIR` is read on Linux only.
 
 What differs between the builds: hilals and the Tallcedar-native build have `dlss_enabled`, `dlss_quality`, `dlss_sharpness`, `stretch_to_fill`,
 `anisotropic_filtering`, `mip_lod_bias`, `vblank_frequency` 30 to 240; HajDEO has FSR / RCAS and 60 FPS only. Frame generation
-can only be switched off, and `GPU.ignore_flip_rate` is the Cutscenes and menus row (`docs/SETUP.md`). The game draws at 1920x1080 unless Render resolution is set
+can only be switched off, and `GPU.ignore_flip_rate` is the Cutscenes and menus row (`docs/SETUP.md`); in the Tallcedar-native build
+from 1.1.8 (`emusettings.needs` -> `auto_rate`) that row and its Game settings field offer Automatic too and write `GPU.flip_rate_auto`. The game draws at 1920x1080 unless Render resolution is set
 (Tallcedar-native from 1.1.7); Output size is the size it is scaled to, and the page must say so.
 
 ## `session`: the open roster
@@ -237,7 +238,7 @@ only a new copy: it stages the save folder under `paths.CACHE/franchise/copy-*`,
 since you opened it. Open it again first.`), when the slots are full, when nothing is staged, and when a change or the
 round trip is not understood; failure keeps the staged changes and leaves the source untouched; success clears `changes`, sets
 `saved_slot`, refreshes `saves`, and says `Saved as <slot>.` The page's `Save as a copy` dialog says `This is new. Your own
-Franchise stays as it is.` Rows carry facts `{value, how}` / `{name, how}`; `sure` plain, `likely` a quiet dotted value with
+Franchise stays as it is.` Rows are short (name, position, team, OVR); a press shows age, draft, contract, years and rights on a card beside them, with `Change contract...`. `Sort by` in Tools orders by any of the eight. A row's `position` (C LW RW LD RD G) is byte 399 of the player record (`franchise.POSITION_OFFSET`), read only; unknown shows `-`. Rows carry facts `{value, how}` / `{name, how}`; `sure` plain, `likely` a quiet dotted value with
 `Info` (`?`), `unknown` shown `-`. While NHL 24 runs (or Windows will not say) `warning` says the view may be old.
 `The league rail and Save bar stay shown in the Franchise view: the rail is drawn in Franchise only, while Roster, Lines
 and Strategy hide it (`.teamstage.rail-off`) and pick the team from the page bar's L2 Team dropdown. The Franchise view
@@ -250,18 +251,19 @@ alone.
 
 The team workspace shares one look and one page bar (second look, `docs/DESIGN-SYSTEM.md`). Roster and Franchise share
 the Roster tab: the page bar carries a `lead` subpage row (Roster / Franchise, the active one a white block with dark
-text; right stick steps them), the L2 Team dropdown (big; its `pan-top` header holds a League step-row when the roster
-has more than one league), the R2 Show dropdown (This team / This league / Everyone; Club / Prospects / Rights in
-Franchise) and the page's Tools menu. Roster, Lines and Strategy draw no rail (`.teamstage.rail-off`, grid one column):
-the L2 Team dropdown is the team pick there, with a League step-row in its `pan-top` header when there is more than one
-league. Roster puts the list at 1.35fr and the player card at 1fr, gap `clamp(22px, 3vw, 48px)`; Franchise keeps the
+text; right stick steps them). On Roster, L2 is League (every league in view) and R2 is Team, with three buttons above the
+list (This team / This league / Everyone). In Franchise, L2 is Team (its `pan-top` header holds a League step-row) and R2 is
+Show (Club / Prospects / Rights). The page's Tools menu follows. Roster, Lines and Strategy draw no rail
+(`.teamstage.rail-off`, grid one column): the dropdowns are the team pick there. Roster puts the list at 1.35fr and the player card at 1fr, gap `clamp(22px, 3vw, 48px)`; Franchise keeps the
 league rail on the left. Both use a
 white `.find` search box with a magnifier and a Triangle keycap, a purple-head table (`.tbl-head`), a raised `+`/`−`
-fold on the card (`.ro-fold`), the 7px quiet scrollbars and the quiet `SaveBar` below. The card keeps the fields people
-change most on top in an always-open raised "Player" block (`ro-selfold` / `ro-common`: first and last name, number,
-position, hand, letter, overall) and puts the other bio fields, each rating group and X-Factors in closed
-`<details class="ro-fold">` folds that open by themselves when they hold a problem; choices are stepped rows
-(`ChooseRow`, `data-step`) and every input stays on the same `roster_typed` call. New player stays on the Roster page
+fold on the card (`.ro-fold`), the 7px quiet scrollbars and the quiet `SaveBar` below. The card opens read only (face, number,
+overall, facts, rating folds); `Edit` opens the boxes, `Close edit` returns, and a red field opens them by itself. Typed and not
+applied values are named on the closed card, with Apply and Undo beside Edit. In the boxes the fields people change most are on
+top in an always-open raised "Player" block (`ro-selfold` / `ro-common`: first and last name, number, position, hand, letter,
+overall) and the other bio fields, each rating group and X-Factors are in closed `<details class="ro-fold">` folds that open by
+themselves when they hold a problem; choices are stepped rows (`ChooseRow`, `data-step`) and every input stays on the same
+`roster_typed` call. New player stays on the Roster page
 beside the search (an inventory keep); the rare tools sit in the page bar's Tools menu through `useRegisterMore(tab, …)`:
 Roster has Check roster, Utah colours, Export/Import spreadsheet (and Export CSV in the Franchise view), Lines has
 Repair lines, Deal, Fill from Daily Faceoff and Take back my lines, Strategy has Show hidden values and Take back my
@@ -281,8 +283,9 @@ an empty one an amber edge) above the pinned Apply button; the right column is t
 detail and a letter badge, and choosing a place then a player still calls `lines_slot` / `lines_set`. The Letters page
 is a full-width list with a C / A / None segmented choice per player calling `lines_letter`. A broken draft, or a note
 that the lines are not dealt yet, is drawn as an inset amber note with its repair steps; the rare actions stay in Tools.
-Strategy shares the L2 Team picker and draws the sections in three balanced columns (two under 1100 px, one under
-700 px): choices are arrow buttons round a dark value box, tendencies a dark slider with its two end words, the value
+Strategy shares the L2 Team picker and adds an R2 Group dropdown (Forward lines, Defence pairs, Team strategies; a section's
+`group` is `forwards`, `defence` or `team`): every line of the group is in one centred column with one Apply for all groups; a
+line's offence choice sits in its block's head; choices are arrow buttons round a dark value box, tendencies a dark slider with its two end words, the value
 and `differ` when the units disagree; hidden values carry `Not in the game's menu` and the problems are an inset red
 note. Its Apply sits pinned below the scrolling content, and Show hidden values stays a switch in Tools.
 
@@ -295,9 +298,9 @@ player count. Full names, codes outside the NHL and all colours come from `teaml
 
 ## A tab's page
 
-The window has 8 tabs in this order: `home` (Home), `setup` (visible label Settings), `patch`, `roster`, `lines`, `strategy`, `mods`, `suite`. `home` has no Python part; the others have a part with `TAB` set to their id. `Shell.app()` returns `start` as the saved `tab_name` when it is one of the 8 ids, else `home`; `Shell.tab(name)` validates against the 8 ids and remembers `tab_name`. The frame is the second look (`docs/DESIGN-SYSTEM.md`): the header with the original puck, `OVERTIME` wordmark, build and roster, `Check for updates` and `Play NHL 24`; the page bar with the page's own dropdowns (L2 main, R2 second) and one `Tools` dropdown (Options) holding that page's `more` items first, then Drafts (when there are any), Assistant, Logs, About, Error log and Open backups folder; the stage; the quiet save bar on team tabs; the bottom tab shelf with L1/R1 glyphs and the footer with status and hints. There is no second `More` inside a page and one button never does two things on one page. The app colour is `localStorage['overtime24.app.colour']` (`purple` default, `blue`, `teal`; bad or missing is purple), put on `body[data-c]` by `main.js` before the first draw and changed at once by Settings.
-Settings picks its group (Game, Picture, Performance, Controllers, App) from the page bar's L2 `Group` dropdown instead of inline tabs; a group draws one or two `sec` blocks side by side (one under 1100 px, and always for Controllers), each with its own purple head and its rows on thin white lines with values at the right end, and App colour is a stepped row choosing Purple, Blue or Teal at once. Home draws two big rows on the left: Play NHL 24 (`setup_play`) and Check for updates (the app's own `appupdate_check` / `appupdate_install` / `appupdate_cancel`), with the puck large or `brand/tallcedar-wide.png` beside them when the TallCedar-native build is in use; its prompts, first-start steps and `Everything else` fold still use the existing slices and `home-rules.js`.
-Patch picks its mode from the page bar's L2 `What to patch` dropdown and the open roster from the R2 `Roster` dropdown (its last entry, `Change in Settings`, opens Settings). Its stage keeps two columns at both window sizes: left the Update card (its Check, Apply, Save steps, Update and `Update & save`, the Prospects switch with its options, and the `Choose what` fold), right Game builds (`Check builds`), Franchise ages (`Check ages`, `Apply...`, `Back to real birth dates`) and What's in your roster now. `Choose what` holds the parts of the update (single-line rows with On/Off words and switches, part help behind `What each part does`) and roster update alone; the page's rare actions sit in Tools.
+The window has 8 tabs in this order: `home` (Home), `setup` (visible label Settings), `patch`, `roster`, `lines`, `strategy`, `mods`, `suite`. `home` has no Python part; the others have a part with `TAB` set to their id. `Shell.app()` returns `start` as the saved `tab_name` when it is one of the 8 ids, else `home`; `Shell.tab(name)` validates against the 8 ids and remembers `tab_name`. The frame is the second look (`docs/DESIGN-SYSTEM.md`): the header with the original puck, `OVERTIME` wordmark, build and roster and a large teal `Play NHL 24`; the page bar with the page's own dropdowns (L2 main, R2 second) and one `Tools` dropdown (Options) holding that page's `more` items first, then Drafts (when there are any), `TallCedar Terminal` (or `Get TallCedar Terminal`), `Assistant setup`, Logs, About, Error log and Open backups folder; the stage; the quiet save bar on team tabs; the bottom tab shelf with L1/R1 glyphs and the footer with status and hints. There is no second `More` inside a page and one button never does two things on one page. The app colour is `localStorage['overtime24.app.colour']` (`purple` default, `blue`, `teal`, `slate`, `plum`; bad or missing is purple), put on `body[data-c]` by `main.js` before the first draw and changed at once by Settings.
+Settings picks its group (Game, Picture, Performance, Controllers, App) from the page bar's L2 `Group` dropdown instead of inline tabs; a group draws one or two `sec` blocks side by side (one under 1100 px, and always for Controllers), each with its own purple head and its rows on thin white lines with values at the right end, and App colour is a stepped row choosing Purple, Blue, Teal, Slate or Plum at once. The Game group has Game and build and Utah and folders on the left and Game builds (`setup-builds.js`, slice `patch`) on the right; its release-notes and versions windows are still drawn by `patch.js`'s `Modals`. Home draws a large teal Play card (`setup_play`, with the build and roster under it) on the left and Beside Play with the puck or `brand/tallcedar-wide.png` on the right. Under Play: a `New here?` card while no build is found (folders `game` and `game-UPDATE`, `Open that folder` = `open_path('app')`, Find game, Not now), Worth doing now (including `Copy saves and settings across` = `setup_move` while `setup.move` is set, and a ready app update), and the Start here steps; `Everything else` holds every page and the Franchise copies. Checking for updates is the pad's Share, the footer hint or About.
+Patch has the open roster on the page bar's R2 `Roster` dropdown (its last entry, `Change in Settings`, opens Settings). Left: the result banner, four cards (Roster, Ratings, Ages, Prospects) each with an `Include` tick, one line, `View changes`, a quiet warning and its own `Settings` fold; then the `Save to` row and the one button (`Update all` / `Update selected`). Right: What's in your roster now. Below 1100 px wide the two columns stack. Rare actions (`Check first`, Undo, update files, `Changed by you`) sit in Tools. Game builds are in Settings.
 
 `js/tabs/<id>.js` exports:
 
@@ -325,7 +328,7 @@ A tab puts its rare page actions in the page bar's one `Tools` dropdown with `js
 
 ## The pad
 
-From 0.2.0 `js/pad.js` reads a controller, installed by `main.js`. Only a pad with the `standard` mapping is used; a pad without it and a duplicate are left alone. D-pad or left stick moves by place on the screen, Cross/A picks, Circle/B goes back, L1/R1 change tabs, L2 opens the page's main dropdown, R2 its second dropdown, Options its Tools dropdown, Square saves (Apply on the Tuner), Triangle focuses search, left/right on a stepped or slider row changes its value, and the right stick steps the page's subpage (Suite's ten, Roster/Franchise) left/right and moves faster through long lists up/down. A fold's summary is a control and Cross opens or closes it; in Strategy left/right from a choice reaches its arrow buttons. When two controls overlap on the other axis, the nearer one along the way wins over a far row that only lines up on its centre. `padKind` reads the pad id; a PlayStation pad shows L2, R2, Options, Square, Triangle and an Xbox pad shows LT, RT, Menu, X, Y (`html[data-pad-kind]` picks the sign). The controls are found inside `data-pad-group` regions, the same group first, and inside the topmost dialog when one is open; a control in a `data-pad-list` list is scrolled into view. A dialog holds focus until it closes and returns it to where it was opened; an open dropdown closes on Circle/Escape and returns focus to its button.
+From 0.2.0 `js/pad.js` reads a controller, installed by `main.js`. Only a pad with the `standard` mapping is used; a pad without it and a duplicate are left alone. D-pad or left stick moves by place on the screen, Cross/A picks, Circle/B goes back, L1/R1 change tabs, L2 opens the page's main dropdown, R2 its second dropdown, Options its Tools dropdown, Square saves (Apply on the Tuner), Triangle focuses search, left/right on a stepped or slider row changes its value, and the right stick steps the page's subpage (Suite's ten, Roster/Franchise) left/right and moves faster through long lists up/down. A fold's summary is a control and Cross opens or closes it; in Strategy left/right from a choice reaches its arrow buttons. When two controls overlap on the other axis, the nearer one along the way wins over a far row that only lines up on its centre. Share (button 8) checks for an app update and L3+R3 together (10, 11) start the game through the Play button's gate; each fires once, both sticks must be let go before the pair fires again, and neither does anything while a dialog is open. `js/terminal.js` exports `TerminalButton` (`<${TerminalButton} small|big className/>`), `openTerminal(downloaded)`, `terminalLabel` and `useTerminal()`; the `helper` slice is `{ready, downloaded}`. `padKind` reads the pad id; a PlayStation pad shows L2, R2, Options, Square, Triangle and an Xbox pad shows LT, RT, Menu, X, Y (`html[data-pad-kind]` picks the sign). The controls are found inside `data-pad-group` regions, the same group first, and inside the topmost dialog when one is open; a control in a `data-pad-list` list is scrolled into view. A dialog holds focus until it closes and returns it to where it was opened; an open dropdown closes on Circle/Escape and returns focus to its button.
 
 A setting's note is a popup, not text on the page: the row carries `data-pad-info` and an `Info` (`ui.js`) with `warn` when the setting has a problem. Options (and the `o` key) on or inside such a row opens and closes it (`toggleInfo`), B closes it, moving to another row closes it, the help line says `Info`, and its "?" is no pad stop while the row has a usable control. Elsewhere Options opens Tools. Any page can use it.
 
@@ -336,7 +339,7 @@ Focus shows only after a pad or the keyboard is used: `pad.js` puts `input-pad` 
 ## Look
 
 Parts in `ui.js`: `Button Toggle Checkbox Segmented Card Panel Field Featured Keycap Tag Why Empty PathText ProgressBar
-TextField Select Info Modal Table money`, plus the second look's `Glyph Dropdown StepRow SliderRow SwitchRow InfoRow SearchField Fold Section`. Colours, fonts and sizes only from `tokens.css`. Class prefixes: `hm-` Home, `su-` and `emu-` Settings, `gp-` Patch, `ro-` Roster, `ln-` Lines, `st-` Strategy, `md-` Mods, `cm-` Suite; the frame classes are `topstrip`, `pagebar`, `dd`/`pan`, `bottomshelf`, `tabshelf`, `shelf-tab` and `helpbar`. From 0.2.0 on `docs/DESIGN-SYSTEM.md` (the second look) wins: one calm gradient from `body[data-c]` (`0` Purple default, `1` Blue, `2` Teal), filled blocks with `--head` heads, white text and white fields, raised blocks for other actions, teal `#1FE3DF` only for focus/press/picked with ink `#02191C`; warnings are a quiet amber box with a 4px left bar, `!` and one sentence. Focus is a solid teal block, not an outline ring, and only while `input-pad` or `input-key` is on `<html>`. There is no blur anywhere; the dialog dim is a flat `rgba(6, 7, 13, .7)`, and nothing moves in the background. The window is never smaller than 940 x 640; under 720 lines `#app` has the class `compact`.
+TextField Select Info Modal Table money`, plus the second look's `Glyph Dropdown StepRow SliderRow SwitchRow InfoRow SearchField Fold Section`. Colours, fonts and sizes only from `tokens.css`. Class prefixes: `hm-` Home, `su-` and `emu-` Settings, `gp-` Patch, `ro-` Roster, `ln-` Lines, `st-` Strategy, `md-` Mods, `cm-` Suite; the frame classes are `topstrip`, `pagebar`, `dd`/`pan`, `bottomshelf`, `tabshelf`, `shelf-tab` and `helpbar`. The Suite pages sit under three headings (Create: Textures, Jerseys, Center Ice, Scorebug, Teams & DB; Gameplay: Tuner; Manage: Game, Settings, Mods & restore, Package; an unnamed page goes to Manage), all one press, and the right stick steps them in that order. From 0.2.0 on `docs/DESIGN-SYSTEM.md` (the second look) wins: one calm gradient from `body[data-c]` (`0` Purple default, `1` Blue, `2` Teal, `3` Slate, `4` Plum), filled blocks with `--head` heads, white text and white fields, raised blocks for other actions, teal `#1FE3DF` only for focus/press/picked with ink `#02191C`; warnings are a quiet amber box with a 4px left bar, `!` and one sentence. Focus is a solid teal block, not an outline ring, and only while `input-pad` or `input-key` is on `<html>`. There is no blur anywhere; the dialog dim is a flat `rgba(6, 7, 13, .7)`, and nothing moves in the background. The window is never smaller than 940 x 640; under 720 lines `#app` has the class `compact`.
 
 Text: plain words, short, no button without a function, nothing about online play, no made-up numbers.
 
@@ -352,10 +355,12 @@ part in `registry.PARTS`. It must not slow the game or change its files.
 
 Only `net.urlopen(net.request(url), timeout)`, which sends the User-Agent `overtime-nhl24` and nothing about the player. Never at the
 app's start: only after the player opens Patch or presses a button. Addresses: `api.github.com` and GitHub's download hosts for
-the builds, and inside the core those that `docs/CORE24.md` names under "Update to today's NHL". Mods never uses the network: it reads the user's local `.cimspkg` and checks local game files only. Patch's Roster + ratings mode adds the additive `moneypuck` (MoneyPuck.com public `seasonSummary` CSVs) and `ahl_stats` (AHL hockeytech feed) core sources to the existing `stats`/`ratings`/NHL Edge calls, and only a user-triggered Check fetches (`refresh=True`); app start, tab show, Apply/Undo/Save/re-plan use cached/in-memory data only. There is no third ratings mode and no ratings-file picker or import. `tests/test_app.py` starts the app with every socket
+the builds, and inside the core those that `docs/CORE24.md` names under "Update to today's NHL". Mods uses the network only for "add from a link", on a press; otherwise it reads the user's local `.cimspkg` and checks local game files only. Patch's Roster + ratings mode adds the additive `moneypuck` (MoneyPuck.com public `seasonSummary` CSVs) and `ahl_stats` (AHL hockeytech feed) core sources to the existing `stats`/`ratings`/NHL Edge calls, and only a user-triggered Check fetches (`refresh=True`); app start, tab show, Apply/Undo/Save/re-plan use cached/in-memory data only. There is no third ratings mode and no ratings-file picker or import. `tests/test_app.py` starts the app with every socket
 watched; `tests/conftest.py` fails any test that reaches outside this PC.
 
-## One Update button (Patch)
+## The roster update's own one-step calls
+
+The Patch page no longer uses these (it runs the Patch engine, below); the calls stay.
 
 `RosterUpdateCtl.check(together='')` and `apply(together='')` are the existing calls; `'all'` opts the one-button flow.
 With `together='all'` and prospects switched on, Check builds a twin roster after the roster update
@@ -371,8 +376,8 @@ roster edit made just before it is taken back (not left for Redo), its applied m
 and the old comparison still stands, so an error means nothing changed. A bad prospects CSV stays plain words in
 `together.problem`; the roster plan still applies. Each part still has its own calls
 (`rosterupdate_check` / `rosterupdate_apply` with no `together` argument, `prospectupdate_check` /
-`prospectupdate_apply`) from the Prospects part of the Update card. The primary-button ladder, labels and change wording are the pure rules
-in `js/update-rules.js`; `js/setup-rules.js` holds the Settings groups, Recommended and More rules.
+`prospectupdate_apply`). `js/update-rules.js` holds the Patch page's pure rules; `js/setup-rules.js` holds the Settings
+groups, Recommended and More rules.
 
 ## Ratings Model (Patch)
 
@@ -399,6 +404,42 @@ dropped at startup. Slice `rosterupdate` carries `mode {ratings}`, `plan.rating_
 The controller never fetches except on Check. MoneyPuck.com
 CSVs and AHL stats use the existing per-user web cache (listed public `seasonSummary` CSVs only, free for non-commercial
 use, no redistribution, credit MoneyPuck.com; AHL hockeytech feed credited). Credited: MoneyPuck.com, NHL Edge, NHL.com, AHL hockeytech and Centre Ice (the rating idea).
+
+## Patch engine (`patchall_ctl.py`)
+
+Slice `patchall`; calls `patchall_step(step, on)`, `patchall_check(steps=None, source='fresh')`,
+`patchall_run(steps=None, target=None, source='fresh')`, `patchall_cancel`, `patchall_undo`. `steps` is a list out of
+`roster`, `ratings`, `ages`, `prospects` (None: the ticked ones); they always run in that order. `target` is
+`{'new': name}` or `{'slot': 'RosterCustomN'}`; None makes a new roster and is refused when the roster was patched
+before. `source='file'` reads the open update file. The older calls of the four parts work as before.
+
+The work runs on a copy of the open roster (`update_together.twin`) and ends in one save (replacing a roster backs it up
+first). Roster and Ratings are one comparison and one edit of the core, reported as two steps, with the Roster card's
+switches, unticked clubs and "changed by you" choices. Ages on a roster with prospects from an earlier update makes the
+prospects again in the same run. Undo (`patchall_undo`) takes the whole run back in the open roster; Save writes it.
+
+A step fails only when it cannot be done at all (no download and no saved copy, a roster whose dates disagree, the save
+refused); Cancel likewise. Then nothing is saved. One player, row or club that cannot be matched, rated, placed or
+written is a warning and everything else goes on: a list row without a birth date (`sources.leave_out_undated`), a player
+of the roster without one (he keeps his club and date and is never made twice), a date the save cannot hold
+(`timeshift.apply(partial=True)`), a bad row of the prospects CSV folder (`prospect_data.clean_csv_folder`), one record
+the ratings model or the prospects update cannot read or write.
+
+The slice: `busy`, `running` (`''`/`check`/`run`), `can_cancel`, `kind`, `roster`, `file`, `unsaved`, `old` (the roster
+changed since), `patched_before`, `can_new`, `targets` `[{slot, label, name, saved, open}]`, `can_undo`, `cancelled`,
+`failed` (`{step, title, why}` or None: the only error), `saved` (`{slot, label, name, backup}` or None), `text` (every
+change, for Copy), `warning_count`, and `steps`, always the four: `{id, title, ticked, status
+(waiting/running/done/failed/skipped), count, rows [{name, team, text, reason}], text, conflicts
+[{key, name, team, text, reason}], warnings [{text, count, names}]}`. A finished Prospects step also has
+`summary` ("N new, M updated" or `''`), `classes` (the plan's draft classes) and `all_in` (nothing left to add).
+
+Settings key `patchall`: `steps` (the ticks, all on) and `done` `{<build>/<slot>: {when, steps}}`.
+
+The page (`patch.js`, `patch-cards.js`, `patch-windows.js`, pure words in `update-rules.js`) is four cards over one
+button. The button always calls `patchall_run(None, target, source)`; `source` is `'file'` while an update file is open.
+The Save to row picks `target`: a roster patched before has nothing picked and the button waits. A warning of a step is one
+quiet line that opens its names; only `failed` is drawn as an error. `patch.js` `Modals` (mounted over every tab) still
+draws a club's changes, the Ratings Model window and a build's notes and versions for Settings (`setup-builds.js`).
 
 ## Franchise ages (Patch)
 
@@ -532,8 +573,10 @@ and ends.
 
 ## Mods
 
+**0.2.1 page** (`tabs/mods.js`): one column: Installed now (Revert), then the download card or the package card with one main button (Scan package, Check game, Install), Add from link and Choose a file, then Details; Tools holds Scan again, Check game, Install everything without scanning, Open backup folder. The `mods` slice adds `installed` ({name, version, when} or null) and `brings` ({scorebug, tuner}: what the scanned, ticked package brings). `mods_download` adds `sha256`, the sum of a finished file that was checked against nothing (worked out in a thread, '' until known). `mods_apply(choices=None)`: `{"scorebug": "keep"|"mod", "tuner": "keep"|"mod"}`; None is as before. keep scorebug leaves the type out (unless locked) and, inside the install job, writes the player's own scorebug again from the putback notice; mod scorebug drops that notice item. tuner keep leaves "Gameplay settings" out; mod ticks it and hands `scan.tuner.values` to `TunerCtl.take` (not a call): single values only, the names it cannot take are said, the earlier tuning is saved as `tuner/<build>-before-mod.json`. Revert puts the game files back; it says that tuner values taken from the mod stay unless the player chooses to put the earlier ones back from `tuner/<build>-before-mod.json`, and offers that button when the file exists.
+
 Settings key `mods`: `{package: '<abs path to .cimspkg>'}` (path only; no package content or hashes). A remembered path is
-used only while that file still exists and is not inside another Overtime folder (`OvertimeNHL24.exe`, `emulator/dist/nhl24.exe`
+used only while that file still exists and is not inside another Overtime folder (`OvertimeNHL24.exe`, `emulator/Tallcedar-native/nhl24.exe`, `emulator/dist/nhl24.exe`
 or `source/overtime_roster` above it); otherwise the tab starts empty with Choose a mod package. The full path is only the
 hover title, never the visible text. The package's own name appears only after the player chose it or while its install
 record exists (installed or part installed); a gone package file still lets that install be reverted, named from the record.
@@ -570,6 +613,10 @@ art (jersey list, team gear and colours, team and arena details, a goalie's mask
 birth year); ratings and Franchise settings in the teams table stay stock. With everything ticked, or without a scan, the
 install is the package as made, except that originals a package writes over in place (`raw_refs`) are always copied aside
 and repointed, even when every type is ticked. The Utah colours are applied over a package only when its installed types bring no team art (`mods_engine.sets_teams`); in an install by type Rosters alone brings none, because the team, jersey and arena tables stay original (`state.json` `split`).
+**Package format 2** (`mods_slim.py`): the data that is already in the player's game, or earlier in the package, is copied from there; the rest is LZMA. Same checks, backup, install, Revert, cancel and rollback as format 1. It may bring one file outside the game folders, `user\\patches\\nhl24.xml` (type "Gameplay settings"). After a scan the `mods` slice has `scan.brings`: the package's tuner patches and values and its scorebug settings.
+
+**Add from a link** (`mods_download.py`; calls `mods_download_start(url, sha256)`, `_pause`, `_resume`, `_cancel`, `_add`; slice `mods_download`): http or https, into the app's `mods/downloads`, resumes after a restart. A known package (`assets/mods/known.json`) is checked in 32 MiB pieces and only bad ones are fetched again; anything else is "not verified" unless a SHA-256 is given. Nothing is requested without a press and nothing is installed by downloading.
+
 **Even out player portraits** (`mods_even_portraits`, top-level `mods` slice field `even_portraits`, off by default and reset after a successful install) is an install option for ticked portraits: only textures whose first visible alpha row is 1 to 9 are shrunk around the bottom centre by `(height - 22) / (height - first_row)`; row 0 (cut off at the top) and row 10 or more stay byte for byte. The rewritten chunk and manifest bytes go through `mods_part._Plan` and `state.json`, so Revert stays exact.
 Every type is locked when the package deletes, shortens or replaces a whole `.cas`, or deletes a `.toc`. One type is locked for a
 changed `layout.toc`, a loose file the original does not have, or one that two index chunks list.
@@ -600,6 +647,8 @@ code name and Reset sit in its right-hand detail card. Opening Suite or Tuner st
 Scan or the first Tuner open is pressed.
 
 ## Suite
+
+**0.2.1 pages:** every page registers its own bar (`useSuiteBar` in `tabs/suite-picture.js`: L2, R2, Tools items). `TerminalSlot` in the same file draws `TerminalButton` from `terminal.js` with class `cm-main` on Jerseys and Textures. Names, sizes and formats are in each page's Details fold. No call changed.
 
 The Suite tab (`SuiteCtl`, `suite_ctl.py`) is a non-team tab appended after Mods (after Strategy when Mods is absent),
 with no rail and no Save bar; Ctrl+1..8 follows `TABS`, so Suite is Ctrl+8 after Mods (Home = Ctrl+1, Settings = Ctrl+2). Its pages come from the `suite`
@@ -770,7 +819,7 @@ scorebug style movies ship in `overtime_roster/assets/scorebug/`). The Suite nev
 
 US 1.60 update helper: `suite_update_pick(kind='pkg'|'folder', path='')` records the user's source (picker, app
 `updates/` folder or fixed Centre Ice materials folder discovery); `suite_update_check` inspects a PKG with the bundled
-`emulator/dist/nhl24.exe --extract-pkg ... --pkg-info` (requires `CUSA37933`, `patch`, `01.60`) or verifies an extracted
+`emulator/Tallcedar-native/nhl24.exe --extract-pkg ... --pkg-info` (requires `CUSA37933`, `patch`, `01.60`) or verifies an extracted
 folder against the 21 stock patch targets + 3 absent add targets; `suite_update_apply` extracts into a temp staging
 folder on the game drive, verifies, then swaps `game-UPDATE` into place (never touching `game/`), requiring the game
 closed and ~6 GB free. Both `suite_update_apply` and `suite_update_rollback` ask for confirmation first, enforce the
@@ -795,6 +844,8 @@ Suite formats: textures, scorebugs, roster databases and mod packaging; no Centr
 `.cimspkg` payloads are shipped; the bundled scorebug style movies are credited in `NOTICE.md`).
 
 ## Tuner
+
+**0.2.1 page:** one column; presets folded and only the highlighted one shows its text; only the focused setting shows its description, range and Reset; groups are on R2; Load, Save, Reset all, Plain names and Changed only are in Tools. `TunerCtl.take(values, progress)` returns `(count, names not taken, path of the earlier tuning or '')`.
 
 The Suite's Tuner page changes gameplay settings of the player's own game. It never changes a game file: it writes one file,
 `user\patches\nhl24.overtime.xml` in the Tallcedar-native build, only on Apply. Reset all, or Apply with nothing changed, removes it.
@@ -854,3 +905,12 @@ data is in the repository).
 ## Words (08_words_and_walk)
 A sentence on a page is short, and longer explanations sit behind the `?` (`ui.js` `Info`). No CSS rule hides text to make a page
 look shorter. Warnings that protect a save, a game file or a build, and status messages, are always on the page.
+
+## Player faces (Roster)
+
+`RosterCtl` adds call `roster_face(pid)`: `{state: 'ready', url}` (a PNG data URL), `{state: 'none', why}` or
+`{state: 'loading'}` (ask again). It never waits for the game files (`player_faces.Faces` reads in its own thread). Without a face the answer also carries `jersey: {key, name, number}` or `null`: `key` is the
+team's newest home jersey (`roster_jersey.py`, offered to `suite_jersey3d.SERVICE.offer`), so `jersey-3d/<key>.bin` answers it
+and the page draws its back once with name and number; otherwise a grey outline. A face is
+`ui/textures/common/playerportraits/p<lOnr>`, shown only when `SvcL` is set and the game's own databases give that number to
+this player: a roster made with a mod can point at a number where the game without the mod has somebody else.

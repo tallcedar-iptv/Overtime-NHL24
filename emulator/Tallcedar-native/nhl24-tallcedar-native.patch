@@ -327,26 +327,25 @@ index 1c8516a7..00000000
 -} // namespace Example
 -```
 diff --git a/README.md b/README.md
-index 5541a0a8..5fb3a47e 100644
+index 5541a0a8..5c1251c6 100644
 --- a/README.md
 +++ b/README.md
-@@ -1,411 +1,109 @@
+@@ -1,411 +1,39 @@
 -# NHL24 PC
-+# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.7)
++# TallCedar-Native: NHL 24 on PC
  
 -**NHL 24 (PS4, CUSA37933 / CUSA37934) running natively on Windows and Linux x86-64** – a single-game fork of the
 -[shadPS4](https://github.com/shadps4-emu/shadPS4) emulator, tuned and fixed for one title, with a launcher
 -that extracts the game from your own PKG and starts it. No console, no CPU emulation: the game's x86-64
 -code runs directly on your processor, the PS4 system libraries are replaced by native host
 -implementations, and the GPU work goes through Vulkan.
-+A native Windows emulator build for **NHL 24 (CUSA37933)** that combines three lines of work into
-+one Tallcedar-native build:
++The Windows emulator build that comes with [Overtime NHL 24](https://github.com/tallcedar-iptv/Overtime-NHL24). It runs NHL 24 (`CUSA37933`) natively on PC. You supply your own game files.
  
 -> Slovenská verzia je nižšie: [Slovensky](#slovensky). Video: https://youtu.be/eGo1-W3FaYw
--
++**Current build: NHL24 PC v1.1.8**
+ 
 -| | |
-+| Source | What it contributes |
- |---|---|
+-|---|---|
 -| Video | [NHL 24 running on PC – YouTube](https://youtu.be/eGo1-W3FaYw) |
 -| Download | [**Latest release**](https://github.com/HajDEO/nhl24pc/releases/latest): `NHL24-PC-v0.9.5.zip` for Windows, `NHL24-PC-v0.9.5-x86_64.AppImage` or `NHL24-PC-Linux-v0.9.5.tar.gz` for Linux |
 -| Ready-to-run package | Windows: `launcher.exe`, `nhl24.exe`, runtime DLLs, clean `user\` template (also in [`release/`](release)). Linux: a one-file AppImage with its own launcher, or a portable archive with the CLI/Tk launchers |
@@ -528,25 +527,34 @@ index 5541a0a8..5fb3a47e 100644
 -chmod +x NHL24-PC-v0.9.5-x86_64.AppImage
 -./NHL24-PC-v0.9.5-x86_64.AppImage
 -```
--
++## Which download do I need?
+ 
 -The launcher opens. Install your NHL 24 base game PKG (and optionally the 1.60 update) with it and
 -press Play. The AppImage keeps the game, saves and settings under `~/.local/share/nhl24pc`.
--
++- **Most players: get [Overtime NHL 24](https://github.com/tallcedar-iptv/Overtime-NHL24/releases/latest).** The ZIP includes this emulator and sets it up for you. There is nothing to download here.
++- **Only the emulator:** use the [`release`](release) folder and the steps below.
+ 
 -The portable archive `NHL24-PC-Linux-v0.9.5.tar.gz` from the same release is the alternative when
 -you prefer plain files: unpack it to a writable directory and run:
--
++## First-time setup, without Overtime
+ 
 -```bash
 -./nhl24-launcher.py
 -```
--
++1. Press **Code**, **Download ZIP**, and extract the `release` folder. Keep all its files together, `user` included.
++2. Put the full path of your game's `eboot.bin` in `user\game_path.txt`, for example `C:\NHL24\game\eboot.bin`. The path must not contain spaces.
++3. Start `nhl24.exe`. Your settings are created in `user\config.json` on the first run.
+ 
 -The Tk launcher can install your base and update PKGs and start the game. The command-line equivalent
 -works without Tk:
--
++You need 64-bit Windows and a CPU with AVX2 (Intel Haswell, AMD Excavator, or newer). DLSS needs an NVIDIA RTX card.
+ 
 -```bash
 -./nhl24-linux.py install /path/to/base.pkg /path/to/update.pkg
 -./nhl24-linux.py play
 -```
--
++## What it adds
+ 
 -See [the native Linux guide](docs/linux/LINUX.md) for distro dependencies, desktop integration,
 -Wayland/X11 notes and troubleshooting. Wine is not used.
 -
@@ -579,94 +587,9 @@ index 5541a0a8..5fb3a47e 100644
 -docs/           DEVLOG.sk.md (development diary, Slovak), bbport_analysis.md, patches/ (early fixes)
 -documents/      shadPS4's own documentation and README
 -```
-+| **HajDEO/nhl24pc `v0.9.5`** | the newer stable base |
-+| **VRAM reclaim memory fix** | stops VRAM creeping over 2–3 full-game sessions |
-+| **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
-+
-+**Current build:** `NHL24 PC v1.1.7`, included with Overtime NHL 24 from `v0.1.43`. The emulator has its own version series, separate from the Overtime app versions.
-+
-+**New in v1.1.7:** when video memory is full, game buffers go to system memory (slower) instead of ending the game. The game closes with a reason in the log when the graphics card finishes nothing for 30 seconds, and after a fatal error the program ends within 5 seconds. `NHLPORT_RENDER_RES` draws the game at another size (experimental). Ideas and parts of the code come from NHL24PC V3.2 by LEVASTAK. Every change has a switch, see "New in 1.1.7". None of this has been checked in the game yet.
-+
-+**New in v1.1.6:** some code patches could overlap and crash the game at the start of a match; patches that cannot be read one way are now left alone. The replay-compression patch is found by its signature, so it also works in other dumps of the game, and a signature that is missing or found twice changes nothing. Experimental: frames made by NVIDIA DLSS Frame Generation on RTX 40 and 50 cards, off by default (`frame_gen` in `user\config.json`). It needs six NVIDIA files that are not included. None of this has been checked in the game yet.
-+
-+**New in v1.1.5:** a repeated image lookup reuses its last result, which saves work in every frame, and vertical stripes after cutscenes are fixed: both by HajDEO (PR #57 of their repository). Slow memory binds are written to `nhl24_diag.log`, to find the cause of the freeze at some faceoffs. Not measured in the game yet.
-+
-+**New in v1.1.4:** the chosen light colour is sent to the controller again every 6 seconds, so it comes back after the controller is switched off and on. A texture the game writes to while it is being copied is read again, which is the likely cause of jerseys that look blocky for a moment.
-+
-+**New in v1.1.3:** the emulator also reads `user\patches\nhl24.overtime.xml`, the file the Tuner in Overtime writes; without it nothing changes. The light on the controller can follow its battery (`battery_controller_color` in the input settings, off by default).
-+
-+**New in v1.1.2:** the game no longer closes when a texture is only partly loaded. With large texture mods installed this happened while a game loaded or while looking through jerseys. Data written back to memory that lies in several pieces goes to the right place, and with the memory fix off a buffer is given back only once the graphics card is done with it.
-+
-+**New in v1.1.1:** faster start, controller sticks and triggers without smoothing, steadier frame pacing, fewer waits when textures load, less CPU use while polling the controller, a shader cache that survives a crash, video memory clean-up during long games, and Linux builds. Each change that affects timing or memory has an `NHLPORT_` switch that restores the old behaviour.
-+
-+## Ready-to-run release
-+
-+The `release\` folder contains the Windows build for download:
-+
-+- `nhl24.exe` — **NHL24 PC v1.1.7**, 61,322,240 bytes, SHA-256 `b135df39637fa4aa950bb698b89b2ee233404be2d49535724f80491cdcc3f724` (FileVersion 1.1.7.0)
-+- `launcher.exe`, `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
-+- `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
-+- `LICENSE`, `LICENSES\`, `README.md`, `README.txt`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`
-+
-+No game files, saves, or modified Utah `.dds` textures are bundled here. Overtime NHL 24 installs the Utah textures from its own app data when setting up the build.
-+
-+## Features
-+
-+- **DLSS Super Resolution + DLAA** (with ultrawide support).
-+- **Frame-rate cap up to 144 FPS** and **experimental PS4 Pro ("neo") mode**.
-+- **Utah Mammoth presentation**: names/arena/crests rewritten in-game, and the leftover Coyotes crest hidden on Utah jerseys.
-+- **Texture override**: drop `.dds` files in `user\texture_override\` (filename = 16-hex hash or anything ending `_<16 hex>`) to replace textures in-game.
-+- **Cutscene black-bar fix** and the **replay-compression fix** (black-ice / frozen gameplay), applied as XML game patches for both APP_VER 01.00 and 01.60.
-+- **VRAM reclaim** (see below) — the memory fix that keeps long sessions stable.
-+
-+## The memory fix
-+
-+`NHLPORT_VRAM_GC` (default `1`; `0` turns the memory fix off; Overtime passes `1` when the Setup card's **Memory fix** switch is on and `0` when it is off):
-+
-+- **bit 0 (1)** — free *superseded* GPU-written images (newer images together overwrote at least 90% of the same guest range and the old one sat idle ≥ 60 GC ticks) and run the backport of shadPS4 mainline's **tiled-image download-back GC** (#3396), **edge-hash free** (#5450) and the **GC-download race fix** (#5820): idle GPU-written *tiled* images are detiled and written back to guest memory before being freed. The download path is gated to never touch layered arrays (jersey crests) or texture-override targets.
-+- **bit 2 (4)** — experimental and opt-in: reclaim idle buffer-arena blocks (idle ≥ 1800 frames, only when device memory is above 60% of budget). It stops by itself once a bound shader reads the arena by raw address (DMA), and its bind-batch timeline wait chain only starts once it has actually queued an unbind, so the default mask never runs it.
-+
-+With bit 0 clear (`NHLPORT_VRAM_GC=0`) the texture cache takes the v0.9.5 code paths: `GarbageCollectImages` runs the upstream body (no `Collected` flag, no download queue, no edge hashes, 160/80/16 ticks) and `DownloadImageMemory` runs the upstream mip-0 download (no detiling).
-+
-+`NHLPORT_GC_FRAMES` (default `30`; `0` off): NHL 24 reports a finished frame to the collector only about every 240 frames. While video memory is nearly full (about 80% of the budget), the collector also runs every this many frames, without the write-backs that wait for the GPU.
-+
-+Diagnostics: run with `NHLPORT_DIAG=1` for the memory-detail line in the overlay (F1).
-+
-+## New in 1.1.7
-+
-+None of this has been seen working in the game yet. Each change has its own switch (an environment variable), and with all of them off the emulator takes the same path as 1.1.6. Ideas and parts of the code come from **NHL24PC V3.2 by LEVASTAK** (same HajDEO base, GPL-2.0).
-+
-+| Switch | Default | What it does |
-+|---|---|---|
-+| `NHLPORT_ARENA_FALLBACK=0` | on | When video memory is full, game buffers go to system memory (slower) instead of ending the game |
-+| `NHLPORT_VRAM_PAGING=0` | on where the card can | The driver may move video memory to system memory by itself |
-+| `NHLPORT_IMAGE_OVER_BUDGET=0` | on | A picture over the video memory budget is tried once more without the budget |
-+| `NHLPORT_CMASK_LIMIT=0` | on | A colour mask fill stops at the end of its own picture's mask |
-+| `NHLPORT_GPU_HANG_S=0` | 30 | Seconds in which the card finishes nothing before the game is closed with a reason in the log |
-+| `NHLPORT_CLOSE_AFTER_ERROR=0` | on | After a fatal error the program ends within 5 seconds, also when closing hangs |
-+| `NHLPORT_AJM_FAIL_RESULT=0` | on | The game is told when a sound it asked for cannot come |
-+| `NHLPORT_RENDER_RES=1280x720` | not set | Draws the game at `1280x720`, `1920x1080`, `2560x1440` or `3840x2160` (experimental). Changed in memory only, never in `eboot.bin`; the start of the log says what was changed |
-+
-+The overlay's descriptor pool is also locked now, so two threads cannot use it at once (no switch).
-+
-+**To test low memory on a bigger card:** `NHLPORT_VRAM_BUDGET_MB=4096` imitates a 4 GB card, `NHLPORT_ARENA_VRAM_LIMIT_MB=256` sends most game buffers to system memory.
-+
-+## Running
-+
-+The emulator looks for `user\` next to `nhl24.exe` (on Windows it ignores `NHLPORT_USER_DIR`). Do not start a bare copy of `nhl24.exe` without its `user\` folder.
-+
-+The CPU needs AVX2 (x86-64-v3: Intel Haswell or AMD Excavator and newer), because the build uses `-march=x86-64-v3`.
-+
-+1. Point `user\game_path.txt` at your game's `eboot.bin`. The path must **not contain spaces** (e.g. `S:\NHL24\game\eboot.bin` — copy the game to a plain-letter path if needed).
-+2. Keep `user\patches\nhl24.xml` in place (ships under `release\user\patches\`).
-+3. Run `nhl24.exe`, or use `launcher.exe` (built from `launcher\Launcher.cs`) to pick the PKG and settings.
-+
-+Runtime DLLs that must sit next to `nhl24.exe`: `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, and for DLSS `nvngx_dlss.dll` + `bbport_dlss.dll`.
-+
-+Settings (`config.json` under `user\`) are generated on first run; DLSS / FPS cap / PS4 Pro mode are configured there or via the launcher.
- 
- ## Building
- 
+-
+-## Building
+-
 -Only needed to change the emulator or launcher; players use the release packages.
 -
 -### Windows
@@ -803,9 +726,17 @@ index 5541a0a8..5fb3a47e 100644
 -  profilom („shadPS4-2“). Launcher má nové nastavenie **Všetky ovládače ovládajú hráča 1** (predvolene
 -  vypnuté, takže lokálny multiplayer funguje ako doteraz): hru ovláda ten ovládač, na ktorom ste
 -  naposledy stlačili tlačidlo.
--
++| Feature | From |
++|---|---|
++| Stable base for NHL 24 | HajDEO v0.9.5 |
++| DLSS and DLAA, up to 144 FPS, PS4 Pro mode, texture replacement, Utah Mammoth | hilals v1.0.2 |
++| Memory fix for long sessions | TallCedar-Native |
++| Automatic frame rate: menus at 60, heavy cutscenes at 30 (off by default) | TallCedar-Native |
++| Uses system memory when the graphics card is full, instead of closing the game | TallCedar-Native, with ideas and code from NHL24PC V3.2 by LEVASTAK |
+ 
 -Staršie zmeny sú v [poznámkach k vydaniam](https://github.com/HajDEO/nhl24pc/releases).
--
++The automatic frame rate of 1.1.8 has not been tested in the game yet.
+ 
 -**Hranie:** stiahnite `NHL24-PC-v0.9.5.zip` z [posledného vydania](https://github.com/HajDEO/nhl24pc/releases/latest)
 -(alebo repozitár cez Code → Download ZIP a prejdite do priečinka `release`), rozbaľte ho
 -(všetko potrebné je tam); spustite `launcher.exe`, cez **Install PKG** vyberte PKG **základnej hry** (v01.00)
@@ -817,34 +748,25 @@ index 5541a0a8..5fb3a47e 100644
 -`NHL24-PC-v0.9.5-x86_64.AppImage` (spustiteľný súbor s launcherom) alebo archív
 -`NHL24-PC-Linux-v0.9.5.tar.gz` s `nhl24-launcher.py`; podrobný postup je v
 -[`docs/linux/LINUX.md`](docs/linux/LINUX.md).
--
++## More
+ 
 -**Požiadavky:** Windows 10/11 x64 alebo aktuálny Linux x86-64, procesor x86-64-v3 (Intel Haswell alebo
 -AMD Excavator a novší), GPU s Vulkan 1.3 (NVIDIA GTX 10xx/RTX, AMD RDNA), 8–16 GB RAM, asi 40 GB miesta
 -na rozbalenú hru. Gamepad funguje automaticky, klávesnica tiež.
--
++- [Technical notes](documents/TALLCEDAR-NATIVE.md): version history, every switch, file hash and building
++- [Report a problem](https://github.com/tallcedar-iptv/Overtime-NHL24/issues)
+ 
 -**Známe problémy (v0.9.5):** na 8 GB grafických kartách môže využitie videopamäte pri dlhom hraní
 -prekročiť rozpočet karty (driver potom časť presunie do systémovej RAM, čo stojí výkon); pády
 -„device lost“ a zamrznutia počas zápasu, hlásené najmä v NHL Threes (issues #37, #41). Ochrana red zone (Windows) je v emulátore predvolene zapnutá a už nie je
 -nastavením v launcheri: bráni pádom 0xc0000005 pri načítaní zápasu aj náhodne počas hry (issues
 -#1/#3/#32, rozbor v `docs/DEVLOG.sk.md`) a predlžuje štart hry asi o 20 s.
--
++## Credits and licence
+ 
 -**Vývoj:** zdrojáky emulátora v `src/` (zmeny pre NHL sú označené `nhlport`), launchery v `launcher/`
 -a `docs/linux/`, skripty v `tools/`, denník vývoja v `docs/DEVLOG.sk.md`. Windows build:
 -`tools\build_nhlport.ps1`; Linux build je opísaný v `documents/building-linux.md`.
-+Requires the Windows toolchain (LLVM clang-cl + CMake + Ninja) and populated `externals\` submodules. `release\` holds the ready-to-run Windows build produced from this source tree.
-+
-+## Related project
-+
-+Overtime NHL 24 (`https://github.com/tallcedar-iptv/Overtime-NHL24`) bundles this emulator build in its `emulator\dist\` folder and adds roster/ratings editing, Suite tools and Scorebug previews. The emulator is also maintained standalone here:
-+`https://github.com/tallcedar-iptv/NHL24-TallCedar-Native`.
-+
-+## Credits & licence
-+
-+- [shadPS4](https://github.com/shadps4-emu/shadPS4) (upstream emulator)
-+- [HajDEO/nhl24pc](https://github.com/HajDEO/nhl24pc) (base, `v0.9.5`)
-+- [hilals/nhl24pc](https://github.com/hilals/nhl24pc) (`v1.0.2`)
-+
-+All GPL-2.0-or-later. See `LICENSE` and `LICENSES\`. No game files, saves, or hilals `.dds` textures are committed to this repository.
++Built on [shadPS4](https://github.com/shadps4-emu/shadPS4), [HajDEO/nhl24pc](https://github.com/HajDEO/nhl24pc) and [hilals/nhl24pc](https://github.com/hilals/nhl24pc). GPL-2.0-or-later: see [LICENSE](LICENSE) and [LICENSES](LICENSES).
 diff --git a/REUSE.toml b/REUSE.toml
 index 9d1341c9..eefe8f7b 100644
 --- a/REUSE.toml
@@ -1337,6 +1259,80 @@ index ef38ed60..9b79afcf 100755
      sys.exit(1)
  
  SCRIPT_ROOT = core.ROOT
+diff --git a/documents/TALLCEDAR-NATIVE.md b/documents/TALLCEDAR-NATIVE.md
+new file mode 100644
+index 00000000..74a912f1
+--- /dev/null
++++ b/documents/TALLCEDAR-NATIVE.md
+@@ -0,0 +1,68 @@
++# TallCedar-Native: technical notes
++
++To download and run the emulator, see the [README](../README.md).
++
++## Version history
++
++**v1.1.8:** automatic frame rate, off by default (`flip_rate_auto` under `GPU` in `user\config.json`). The game asks for 30 FPS in menus and cutscenes alike. With this on and a limit of 60, light frames (600 draws or fewer) are shown at full speed and heavy ones (800 or more) at a steady 30; between the two nothing changes, and a switch waits 0.3 seconds. Play, where the game asks for 60, is never slowed down. With another limit it does nothing and the two older settings decide. A setting of the wrong type in `config.json` is skipped with a line in the log instead of ending the start. None of this has been checked in the game yet.
++
++**v1.1.7:** when video memory is full, game buffers go to system memory (slower) instead of ending the game. The game closes with a reason in the log when the graphics card finishes nothing for 30 seconds, and after a fatal error the program ends within 5 seconds. `NHLPORT_RENDER_RES` draws the game at another size (experimental). Ideas and parts of the code come from NHL24PC V3.2 by LEVASTAK. Every change has a switch, see "New in 1.1.7". None of this has been checked in the game yet.
++
++**v1.1.6:** some code patches could overlap and crash the game at the start of a match; patches that cannot be read one way are now left alone. The replay-compression patch is found by its signature, so it also works in other dumps of the game, and a signature that is missing or found twice changes nothing. Experimental: frames made by NVIDIA DLSS Frame Generation on RTX 40 and 50 cards, off by default (`frame_gen` in `user\config.json`). It needs six NVIDIA files that are not included. None of this has been checked in the game yet.
++
++**v1.1.5:** a repeated image lookup reuses its last result, which saves work in every frame, and vertical stripes after cutscenes are fixed: both by HajDEO (PR #57 of their repository). Slow memory binds are written to `nhl24_diag.log`, to find the cause of the freeze at some faceoffs. Not measured in the game yet.
++
++**v1.1.4:** the chosen light colour is sent to the controller again every 6 seconds, so it comes back after the controller is switched off and on. A texture the game writes to while it is being copied is read again, which is the likely cause of jerseys that look blocky for a moment.
++
++**v1.1.3:** the emulator also reads `user\patches\nhl24.overtime.xml`, the file the Tuner in Overtime writes; without it nothing changes. The light on the controller can follow its battery (`battery_controller_color` in the input settings, off by default).
++
++**v1.1.2:** the game no longer closes when a texture is only partly loaded. With large texture mods installed this happened while a game loaded or while looking through jerseys. Data written back to memory that lies in several pieces goes to the right place, and with the memory fix off a buffer is given back only once the graphics card is done with it.
++
++**v1.1.1:** faster start, controller sticks and triggers without smoothing, steadier frame pacing, fewer waits when textures load, less CPU use while polling the controller, a shader cache that survives a crash, video memory clean-up during long games, and Linux builds. Each change that affects timing or memory has an `NHLPORT_` switch that restores the old behaviour.
++
++## Files in `release\`
++
++The `release\` folder contains the Windows build for download:
++
++- `nhl24.exe` — **NHL24 PC v1.1.7**, 61,322,240 bytes, SHA-256 `b135df39637fa4aa950bb698b89b2ee233404be2d49535724f80491cdcc3f724` (FileVersion 1.1.7.0)
++- `launcher.exe`, `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
++- `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
++- `LICENSE`, `LICENSES\`, `README.md`, `README.txt`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`
++
++No game files, saves, or modified Utah `.dds` textures are bundled here. Overtime NHL 24 adds the Utah textures from its own app data when you press **Apply Utah update to all builds**.
++
++## The memory fix
++
++`NHLPORT_VRAM_GC` (default `1`; `0` turns the memory fix off; Overtime passes `1` when its **Memory fix** switch is on (Settings, Performance) and `0` when it is off):
++
++- **bit 0 (1)** — free *superseded* GPU-written images (newer images together overwrote at least 90% of the same guest range and the old one sat idle ≥ 60 GC ticks) and run the backport of shadPS4 mainline's **tiled-image download-back GC** (#3396), **edge-hash free** (#5450) and the **GC-download race fix** (#5820): idle GPU-written *tiled* images are detiled and written back to guest memory before being freed. The download path is gated to never touch layered arrays (jersey crests) or texture-override targets.
++- **bit 2 (4)** — experimental and opt-in: reclaim idle buffer-arena blocks (idle ≥ 1800 frames, only when device memory is above 60% of budget). It stops by itself once a bound shader reads the arena by raw address (DMA), and its bind-batch timeline wait chain only starts once it has actually queued an unbind, so the default mask never runs it.
++
++With bit 0 clear (`NHLPORT_VRAM_GC=0`) the texture cache takes the v0.9.5 code paths: `GarbageCollectImages` runs the upstream body (no `Collected` flag, no download queue, no edge hashes, 160/80/16 ticks) and `DownloadImageMemory` runs the upstream mip-0 download (no detiling).
++
++`NHLPORT_GC_FRAMES` (default `30`; `0` off): NHL 24 reports a finished frame to the collector only about every 240 frames. While video memory is nearly full (about 80% of the budget), the collector also runs every this many frames, without the write-backs that wait for the GPU.
++
++Diagnostics: run with `NHLPORT_DIAG=1` for the memory-detail line in the overlay (F1).
++
++## Switches in 1.1.7
++
++None of this has been seen working in the game yet. Each change has its own switch (an environment variable), and with all of them off the emulator takes the same path as 1.1.6. Ideas and parts of the code come from **NHL24PC V3.2 by LEVASTAK** (same HajDEO base, GPL-2.0).
++
++| Switch | Default | What it does |
++|---|---|---|
++| `NHLPORT_ARENA_FALLBACK=0` | on | When video memory is full, game buffers go to system memory (slower) instead of ending the game |
++| `NHLPORT_VRAM_PAGING=0` | on where the card can | The driver may move video memory to system memory by itself |
++| `NHLPORT_IMAGE_OVER_BUDGET=0` | on | A picture over the video memory budget is tried once more without the budget |
++| `NHLPORT_CMASK_LIMIT=0` | on | A colour mask fill stops at the end of its own picture's mask |
++| `NHLPORT_GPU_HANG_S=0` | 30 | Seconds in which the card finishes nothing before the game is closed with a reason in the log |
++| `NHLPORT_CLOSE_AFTER_ERROR=0` | on | After a fatal error the program ends within 5 seconds, also when closing hangs |
++| `NHLPORT_AJM_FAIL_RESULT=0` | on | The game is told when a sound it asked for cannot come |
++| `NHLPORT_RENDER_RES=1280x720` | not set | Draws the game at `1280x720`, `1920x1080`, `2560x1440` or `3840x2160` (experimental). Changed in memory only, never in `eboot.bin`; the start of the log says what was changed |
++
++The overlay's descriptor pool is also locked now, so two threads cannot use it at once (no switch).
++
++**To test low memory on a bigger card:** `NHLPORT_VRAM_BUDGET_MB=4096` imitates a 4 GB card, `NHLPORT_ARENA_VRAM_LIMIT_MB=256` sends most game buffers to system memory.
++
++## Building
++
++Requires the Windows toolchain (LLVM clang-cl + CMake + Ninja) and populated `externals\` submodules. `release\` holds the ready-to-run Windows build produced from this source tree.
 diff --git a/externals/dlss_sdk/include/nvsdk_ngx.h b/externals/dlss_sdk/include/nvsdk_ngx.h
 new file mode 100644
 index 00000000..ae6b4917
@@ -15346,7 +15342,7 @@ index 00000000..138aee29
 +
 +} // namespace MemoryPatcher
 diff --git a/src/common/port_version.h b/src/common/port_version.h
-index 2980f003..7cf0b987 100644
+index 2980f003..201a7061 100644
 --- a/src/common/port_version.h
 +++ b/src/common/port_version.h
 @@ -4,8 +4,10 @@
@@ -15361,8 +15357,8 @@ index 2980f003..7cf0b987 100644
 +// Must stay numeric X.Y.Z[a-z]* (CMakeLists.txt regex parses this line for the version resource).
 +#define NHLPORT_VERSION_MAJOR 1
 +#define NHLPORT_VERSION_MINOR 1
-+#define NHLPORT_VERSION_PATCH 7
-+#define NHLPORT_VERSION "1.1.7"
++#define NHLPORT_VERSION_PATCH 8
++#define NHLPORT_VERSION "1.1.8"
  #define NHLPORT_TITLE "NHL24 PC v" NHLPORT_VERSION
 diff --git a/src/common/process_exit.cpp b/src/common/process_exit.cpp
 new file mode 100644
@@ -16373,8 +16369,58 @@ index a569501c..a2833469 100644
      return result;
  }
  
+diff --git a/src/core/debug_state.h b/src/core/debug_state.h
+index 6459650b..0edd1fe6 100644
+--- a/src/core/debug_state.h
++++ b/src/core/debug_state.h
+@@ -12,6 +12,7 @@
+ #include <queue>
+ 
+ #include "common/types.h"
++#include "core/frame_draw_counter.h"
+ #include "shader_recompiler/runtime_info.h"
+ #include "video_core/amdgpu/regs.h"
+ #include "video_core/renderer_vulkan/vk_common.h"
+@@ -147,7 +148,7 @@ class DebugStateImpl {
+     std::atomic_int32_t gnm_frame_count = 0;
+     // Counted during the frame, then folded into a running average when the frame flips. The raw
+     // per frame count changes too fast to read while playing, so only the average is shown.
+-    std::atomic_int32_t draw_call_count = 0;
++    FrameDrawCounter draw_calls;
+     std::atomic<float> draw_call_count_avg = 0.0f;
+     std::atomic_int32_t dispatch_count = 0;
+     std::atomic<float> dispatch_count_avg = 0.0f;
+@@ -197,7 +198,7 @@ public:
+     void IncFlipFrameNum() {
+         // Low weight on the newest frame, so the average settles instead of jumping around.
+         static constexpr float smoothing = 0.05f;
+-        const auto draws = draw_call_count.exchange(0, std::memory_order_relaxed);
++        const auto draws = draw_calls.EndFrame();
+         const auto draws_avg = draw_call_count_avg.load(std::memory_order_relaxed);
+         draw_call_count_avg.store(draws_avg + (float(draws) - draws_avg) * smoothing,
+                                   std::memory_order_relaxed);
+@@ -210,13 +211,18 @@ public:
+     }
+ 
+     void IncDrawCall() noexcept {
+-        draw_call_count.fetch_add(1, std::memory_order_relaxed);
++        draw_calls.Add();
+     }
+ 
+     void IncDispatch() noexcept {
+         dispatch_count.fetch_add(1, std::memory_order_relaxed);
+     }
+ 
++    // Raw draws of the last shown frame, counted with logging off too.
++    [[nodiscard]] u32 GetLastFrameDrawCalls() const noexcept {
++        return draw_calls.LastFrame();
++    }
++
+     [[nodiscard]] float GetDrawCallsAvg() const noexcept {
+         return draw_call_count_avg.load(std::memory_order_relaxed);
+     }
 diff --git a/src/core/emulator_settings.cpp b/src/core/emulator_settings.cpp
-index c5b68bd5..c8c15ce4 100644
+index c5b68bd5..aa9c003b 100644
 --- a/src/core/emulator_settings.cpp
 +++ b/src/core/emulator_settings.cpp
 @@ -15,6 +15,9 @@
@@ -16387,7 +16433,45 @@ index c5b68bd5..c8c15ce4 100644
  
  using json = nlohmann::json;
  
-@@ -403,6 +406,62 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
+@@ -387,9 +390,35 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
+                 auto mergeGroup = [&gj](auto& group, const char* section) {
+                     if (!gj.contains(section))
+                         return;
++                    if (!gj.at(section).is_object()) {
++                        LOG_ERROR(Config, "Settings section {} is not an object; it is ignored", section);
++                        return;
++                    }
++                    const auto& src = gj.at(section);
+                     json current = group;
+-                    current.update(gj.at(section));
+-                    group = current.get<std::remove_reference_t<decltype(group)>>();
++                    try {
++                        current.update(src);
++                        group = current.get<std::remove_reference_t<decltype(group)>>();
++                        return;
++                    } catch (const nlohmann::json::exception& e) {
++                        LOG_ERROR(Config, "Settings section {} has a value of the wrong type; skipping it ({})",
++                                  section, e.what());
++                    }
++                    // Keep the valid fields of the section and skip only the wrong-typed ones.
++                    json base = json(group);
++                    for (const auto& [key, val] : src.items()) {
++                        if (!base.contains(key))
++                            continue;
++                        json trial = base;
++                        trial[key] = val;
++                        try {
++                            base = json(trial.get<std::remove_reference_t<decltype(group)>>());
++                        } catch (const nlohmann::json::exception& e) {
++                            LOG_ERROR(Config, "Settings {}.{} has the wrong type; it keeps its current value ({})",
++                                      section, key, e.what());
++                        }
++                    }
++                    group = base.get<std::remove_reference_t<decltype(group)>>();
+                 };
+ 
+                 mergeGroup(m_general, "General");
+@@ -403,6 +432,62 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
                  mergeGroup(m_audio, "Audio");
                  mergeGroup(m_gpu, "GPU");
                  mergeGroup(m_vulkan, "Vulkan");
@@ -16451,7 +16535,7 @@ index c5b68bd5..c8c15ce4 100644
                  if (std::filesystem::exists(Common::FS::GetUserPath(Common::FS::PathType::UserDir) /
                                              "config.toml")) {
 diff --git a/src/core/emulator_settings.h b/src/core/emulator_settings.h
-index 1a0ee1ff..70ce7559 100644
+index 1a0ee1ff..337cc2f6 100644
 --- a/src/core/emulator_settings.h
 +++ b/src/core/emulator_settings.h
 @@ -1,4 +1,4 @@
@@ -16460,11 +16544,12 @@ index 1a0ee1ff..70ce7559 100644
  // SPDX-License-Identifier: GPL-2.0-or-later
  
  #pragma once
-@@ -425,15 +425,24 @@ struct GPUSettings {
+@@ -425,15 +425,25 @@ struct GPUSettings {
      Setting<bool> patch_shaders{false};
      Setting<u32> vblank_frequency{60};
      Setting<bool> ignore_flip_rate{true};
 +    Setting<bool> flip_when_ready{false};
++    Setting<bool> flip_rate_auto{false};
      Setting<bool> full_screen{false};
      Setting<std::string> full_screen_mode{"Windowed"};
      Setting<std::string> present_mode{"Mailbox"};
@@ -16485,7 +16570,7 @@ index 1a0ee1ff..70ce7559 100644
  
      std::vector<OverrideItem> GetOverrideableFields() const {
          return std::vector<OverrideItem>{
-@@ -446,6 +455,10 @@ struct GPUSettings {
+@@ -446,6 +456,10 @@ struct GPUSettings {
              make_override<GPUSettings>("window_width", &GPUSettings::window_width),
              make_override<GPUSettings>("hdr_allowed", &GPUSettings::hdr_allowed),
              make_override<GPUSettings>("fsr_enabled", &GPUSettings::fsr_enabled),
@@ -16496,11 +16581,12 @@ index 1a0ee1ff..70ce7559 100644
              make_override<GPUSettings>("rcas_enabled", &GPUSettings::rcas_enabled),
              make_override<GPUSettings>("rcas_attenuation", &GPUSettings::rcas_attenuation),
              make_override<GPUSettings>("dump_shaders", &GPUSettings::dump_shaders),
-@@ -457,8 +470,11 @@ struct GPUSettings {
+@@ -457,8 +471,12 @@ struct GPUSettings {
                                         &GPUSettings::direct_memory_access_enabled),
              make_override<GPUSettings>("vblank_frequency", &GPUSettings::vblank_frequency),
              make_override<GPUSettings>("ignore_flip_rate", &GPUSettings::ignore_flip_rate),
 +            make_override<GPUSettings>("flip_when_ready", &GPUSettings::flip_when_ready),
++            make_override<GPUSettings>("flip_rate_auto", &GPUSettings::flip_rate_auto),
              make_override<GPUSettings>("userfaultfd", &GPUSettings::userfaultfd),
              make_override<GPUSettings>("inline_fetch_shader", &GPUSettings::inline_fetch_shader),
 +            make_override<GPUSettings>("frame_gen", &GPUSettings::frame_gen),
@@ -16508,7 +16594,7 @@ index 1a0ee1ff..70ce7559 100644
          };
      }
  };
-@@ -467,8 +483,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GPUSettings, window_width, window_height, int
+@@ -467,8 +485,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GPUSettings, window_width, window_height, int
                                     readbacks_mode, readback_linear_images_enabled,
                                     direct_memory_access_enabled, dump_shaders, patch_shaders,
                                     vblank_frequency, full_screen, full_screen_mode, present_mode,
@@ -16516,11 +16602,11 @@ index 1a0ee1ff..70ce7559 100644
 -                                   userfaultfd, inline_fetch_shader, ignore_flip_rate)
 +                                   hdr_allowed, fsr_enabled, dlss_enabled, dlss_quality, dlss_sharpness, stretch_to_fill, rcas_enabled, rcas_attenuation,
 +                                   userfaultfd, inline_fetch_shader, ignore_flip_rate,
-+                                   flip_when_ready, frame_gen, frame_gen_frames)
++                                   flip_when_ready, flip_rate_auto, frame_gen, frame_gen_frames)
  
  // -------------------------------
  // Vulkan settings
-@@ -741,7 +758,12 @@ public:
+@@ -741,7 +760,13 @@ public:
      SETTING_FORWARD(m_gpu, InternalScreenWidth, internal_screen_width)
      SETTING_FORWARD_BOOL(m_gpu, HdrAllowed, hdr_allowed)
      SETTING_FORWARD_BOOL(m_gpu, FsrEnabled, fsr_enabled)
@@ -16530,10 +16616,11 @@ index 1a0ee1ff..70ce7559 100644
 +    SETTING_FORWARD_BOOL(m_gpu, StretchToFill, stretch_to_fill)
      SETTING_FORWARD_BOOL(m_gpu, FlipRateIgnored, ignore_flip_rate)
 +    SETTING_FORWARD_BOOL(m_gpu, FlipWhenReady, flip_when_ready)
++    SETTING_FORWARD_BOOL(m_gpu, FlipRateAuto, flip_rate_auto)
      SETTING_FORWARD_BOOL(m_gpu, RcasEnabled, rcas_enabled)
      SETTING_FORWARD(m_gpu, RcasAttenuation, rcas_attenuation)
      SETTING_FORWARD(m_gpu, ReadbacksMode, readbacks_mode)
-@@ -750,6 +772,8 @@ public:
+@@ -750,12 +775,12 @@ public:
      SETTING_FORWARD_BOOL_READONLY(m_gpu, PatchShaders, patch_shaders)
      SETTING_FORWARD_BOOL(m_gpu, UserfaultfdTracking, userfaultfd)
      SETTING_FORWARD_BOOL_READONLY(m_gpu, InlineFetchShader, inline_fetch_shader)
@@ -16541,7 +16628,54 @@ index 1a0ee1ff..70ce7559 100644
 +    SETTING_FORWARD(m_gpu, FrameGenFrames, frame_gen_frames)
  
      u32 GetVblankFrequency() {
-         if (m_gpu.vblank_frequency.value < 30) {
+-        if (m_gpu.vblank_frequency.value < 30) {
+-            return 30;
+-        }
+-        return m_gpu.vblank_frequency.get();
++        const u32 hz = m_gpu.vblank_frequency.get();
++        return hz < 30 ? 30 : hz;
+     }
+     void SetVblankFrequency(const u32& v, bool is_specific = false) {
+         u32 val = v < 30 ? 30 : v;
+diff --git a/src/core/frame_draw_counter.h b/src/core/frame_draw_counter.h
+new file mode 100644
+index 00000000..d5692fe0
+--- /dev/null
++++ b/src/core/frame_draw_counter.h
+@@ -0,0 +1,33 @@
++// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <atomic>
++#include <cstdint>
++
++// Draws per shown frame. The running count starts again at 0 when a frame is shown, so it says
++// nothing right after that: the next frame is often in the queue already, with all its draws in
++// the count that was just closed. Decisions about a frame use the last closed count.
++class FrameDrawCounter {
++public:
++    void Add() noexcept {
++        m_running.fetch_add(1, std::memory_order_relaxed);
++    }
++
++    // A frame is shown: closes its count and returns it.
++    int32_t EndFrame() noexcept {
++        const int32_t draws = m_running.exchange(0, std::memory_order_relaxed);
++        m_last.store(draws, std::memory_order_relaxed);
++        return draws;
++    }
++
++    [[nodiscard]] uint32_t LastFrame() const noexcept {
++        const int32_t draws = m_last.load(std::memory_order_relaxed);
++        return draws > 0 ? static_cast<uint32_t>(draws) : 0u;
++    }
++
++private:
++    std::atomic_int32_t m_running = 0;
++    std::atomic_int32_t m_last = 0;
++};
 diff --git a/src/core/instruction_overlap.h b/src/core/instruction_overlap.h
 new file mode 100644
 index 00000000..c9b6bb1f
@@ -16767,7 +16901,7 @@ index 75567236..1b8ae452 100644
          rmtp->tv_sec = remain.count() / 1'000'000'000;
          rmtp->tv_nsec = remain.count() % 1'000'000'000;
 diff --git a/src/core/libraries/videoout/driver.cpp b/src/core/libraries/videoout/driver.cpp
-index 23b8fda2..8c5dd08c 100644
+index 23b8fda2..e9abef90 100644
 --- a/src/core/libraries/videoout/driver.cpp
 +++ b/src/core/libraries/videoout/driver.cpp
 @@ -2,6 +2,7 @@
@@ -16778,15 +16912,16 @@ index 23b8fda2..8c5dd08c 100644
  #include <filesystem>
  #include <fstream>
  #include <thread>
-@@ -21,6 +22,7 @@
+@@ -21,6 +22,8 @@
  #include "imgui/renderer/imgui_core.h"
  #include "video_core/amdgpu/liverpool.h"
  #include "video_core/renderdoc.h"
++#include "video_core/renderer_vulkan/host_passes/flip_rate_policy.h"
 +#include "video_core/renderer_vulkan/host_passes/frame_gen.h"
  #include "video_core/renderer_vulkan/vk_presenter.h"
  
  extern std::unique_ptr<Vulkan::Presenter> presenter;
-@@ -573,7 +575,18 @@ void VideoOutDriver::Flip(const Request& req) {
+@@ -573,7 +576,18 @@ void VideoOutDriver::Flip(const Request& req) {
      presenter->SetHDR(req.port->is_hdr);
  
      // Present the frame.
@@ -16806,7 +16941,7 @@ index 23b8fda2..8c5dd08c 100644
  
      // Update flip status.
      auto* port = req.port;
-@@ -621,6 +634,9 @@ void VideoOutDriver::DrawBlankFrame() {
+@@ -621,6 +635,9 @@ void VideoOutDriver::DrawBlankFrame() {
  }
  
  void VideoOutDriver::DrawLastFrame() {
@@ -16816,7 +16951,7 @@ index 23b8fda2..8c5dd08c 100644
      const auto frame = presenter->PrepareLastFrame();
      if (frame != nullptr) {
          presenter->Present(frame, true);
-@@ -628,7 +644,7 @@ void VideoOutDriver::DrawLastFrame() {
+@@ -628,7 +645,7 @@ void VideoOutDriver::DrawLastFrame() {
  }
  
  bool VideoOutDriver::SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg,
@@ -16825,7 +16960,7 @@ index 23b8fda2..8c5dd08c 100644
      {
          std::unique_lock lock{port->port_mutex};
          if (index != -1 && port->flip_status.flip_pending_num > 16) {
-@@ -645,16 +661,22 @@ bool VideoOutDriver::SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg,
+@@ -645,16 +662,22 @@ bool VideoOutDriver::SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg,
      }
  
      if (!is_eop) {
@@ -16851,7 +16986,7 @@ index 23b8fda2..8c5dd08c 100644
      Vulkan::Frame* frame;
      if (index == -1) {
          frame = presenter->PrepareBlankFrame(false);
-@@ -667,14 +689,17 @@ void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_
+@@ -667,14 +690,17 @@ void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_
  
      LOG_DEBUG(Lib_VideoOut, "flip submitted: index={} arg={} eop={} pending={}", index, flip_arg,
                is_eop, port->flip_status.flip_pending_num);
@@ -16877,7 +17012,7 @@ index 23b8fda2..8c5dd08c 100644
  }
  
  void VideoOutDriver::PresentThread(std::stop_token token) {
-@@ -684,7 +709,29 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
+@@ -684,7 +710,29 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
      Common::SetCurrentThreadName("shadPS4:PresentThread");
      Common::SetCurrentThreadRealtime(vblank_period);
  
@@ -16908,7 +17043,7 @@ index 23b8fda2..8c5dd08c 100644
  
      const auto receive_request = [this] -> Request {
          std::scoped_lock lk{mutex};
-@@ -696,10 +743,76 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
+@@ -696,10 +744,141 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
          return {};
      };
  
@@ -16916,36 +17051,101 @@ index 23b8fda2..8c5dd08c 100644
 +    // right away instead of at the next vblank tick, still at most one per FPS-cap interval.
 +    // A frame that misses a tick by a little no longer waits a whole interval, and the game gets
 +    // its display buffer back that much sooner. Vblank events stay on the tick grid.
-+    const bool flip_when_ready = [] {
++    const bool flip_when_ready_base = [] {
 +        if (const char* value = std::getenv("NHLPORT_FLIP_WHEN_READY");
 +            value != nullptr && *value) {
 +            return value[0] == '1';
 +        }
 +        return EmulatorSettings.IsFlipWhenReady();
 +    }();
++    const bool auto_rate_requested = EmulatorSettings.IsFlipRateAuto();
++    const u32 vblank_hz = EmulatorSettings.GetVblankFrequency();
++    const bool auto_rate =
++        auto_rate_requested && Vulkan::HostPasses::FlipRate::AutoRateApplies(vblank_hz);
++    if (auto_rate_requested && !auto_rate) {
++        LOG_INFO(Lib_VideoOut,
++                 "flip_rate_auto: vblank {} Hz is not 60; automatic rate is off", vblank_hz);
++    }
 +    using Clock = std::chrono::steady_clock;
++    const Clock::time_point thread_start = Clock::now();
 +    Clock::time_point last_flip{};
-+    const auto min_flip_interval = [&] {
-+        const u64 vblanks_per_flip =
-+            EmulatorSettings.IsFlipRateIgnored() ? 1 : main_port.flip_rate + 1;
-+        return vblank_period * vblanks_per_flip;
++    Vulkan::HostPasses::FlipRate::Policy auto_policy;
++    struct FramePlan {
++        u64 vblanks_per_flip = 1;
++        bool flip_when_ready = false;
++        int request = 0; // SetFlipRate value the plan was made for
++    };
++    FramePlan plan{1, flip_when_ready_base, 0};
++    bool plan_fresh = false; // made for the request at the front, not presented yet
++
++    const auto make_plan = [&]() -> FramePlan {
++        // Read the request once for the whole frame; the guest thread writes it on SetFlipRate.
++        const int request = main_port.flip_rate;
++        if (!auto_rate) {
++            return {EmulatorSettings.IsFlipRateIgnored() ? 1u : static_cast<u64>(request + 1),
++                    flip_when_ready_base, request};
++        }
++        const double now_s = std::chrono::duration<double>(Clock::now() - thread_start).count();
++        const u32 draws = DebugState.GetLastFrameDrawCalls();
++        const auto decision = auto_policy.Update(request, draws, now_s);
++        if (decision.switched) {
++            LOG_INFO(Lib_VideoOut, "flip_rate_auto: time {:.3f}s request {} draws {} rate {}",
++                     now_s, request, draws,
++                     decision.rate == Vulkan::HostPasses::FlipRate::Rate::Half30 ? 30 : 60);
++        }
++        const bool half = decision.rate == Vulkan::HostPasses::FlipRate::Rate::Half30;
++        return {half ? 2u : 1u, flip_when_ready_base || half, request};
++    };
++    const auto plan_for_pending = [&] {
++        if (plan_fresh && plan.request == main_port.flip_rate) {
++            return;
++        }
++        bool pending = false;
++        {
++            std::scoped_lock lk{mutex};
++            pending = !requests.empty();
++        }
++        if (pending) {
++            plan = make_plan();
++            plan_fresh = true;
++        }
++    };
++    // Without automatic rate the old reads keep their meaning on every check, as in 1.1.7.
++    const auto vblanks_now = [&]() -> u64 {
++        return auto_rate ? plan.vblanks_per_flip
++                         : (EmulatorSettings.IsFlipRateIgnored()
++                                ? 1u
++                                : static_cast<u64>(main_port.flip_rate + 1));
++    };
++    const auto ready_now = [&]() -> bool {
++        return auto_rate ? plan.flip_when_ready : flip_when_ready_base;
 +    };
 +    const auto flip_now = [&](const Request& request) {
 +        last_flip = Clock::now();
 +        Flip(request);
 +        FRAME_END;
++        plan_fresh = false;
 +    };
 +
      u32 trigger_poll = 0;
      while (!token.stop_requested()) {
-+        if (flip_when_ready && !DebugState.IsGuestThreadsPaused()) {
++        plan_for_pending();
++        if ((flip_when_ready_base || plan.flip_when_ready) &&
++            !DebugState.IsGuestThreadsPaused()) {
 +            // Until shortly before the next tick, flip requests as they arrive. The last 2 ms are
 +            // left to timer.Start() so the tick itself stays precise.
 +            const auto begin = Clock::now();
 +            const auto stop_at = begin + timer.GetTotalWait() - std::chrono::milliseconds(2);
-+            const auto min_interval = min_flip_interval();
 +            std::unique_lock lock{mutex};
 +            while (!token.stop_requested()) {
++                if ((!plan_fresh || plan.request != main_port.flip_rate) && !requests.empty()) {
++                    plan = make_plan();
++                    plan_fresh = true;
++                    if (!flip_when_ready_base && !plan.flip_when_ready) {
++                        break; // the new request wants normal vblank pacing (e.g. request 0)
++                    }
++                }
++                const auto min_interval = vblank_period * vblanks_now();
 +                const auto now = Clock::now();
 +                if (!requests.empty()) {
 +                    const auto flip_at = last_flip + min_interval;
@@ -16985,29 +17185,39 @@ index 23b8fda2..8c5dd08c 100644
          // nhlport: file-based RenderDoc capture trigger, checked twice a second.
          if (++trigger_poll % 30 == 0 && Diag::Enabled()) {
              VideoCore::PollCaptureTrigger();
-@@ -715,7 +828,10 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
+@@ -712,10 +891,14 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
+         }
+ 
+         // Check if it's time to take a request.
++        plan_for_pending();
          auto& vblank_status = main_port.vblank_status;
-         const u64 vblanks_per_flip =
-             EmulatorSettings.IsFlipRateIgnored() ? 1 : main_port.flip_rate + 1;
+-        const u64 vblanks_per_flip =
+-            EmulatorSettings.IsFlipRateIgnored() ? 1 : main_port.flip_rate + 1;
 -        if (vblank_status.count % vblanks_per_flip == 0) {
++        const u64 vblanks_per_flip = vblanks_now();
 +        // With flip_when_ready a frame may have been shown just before this tick; keep the cap.
-+        const bool flip_allowed = !flip_when_ready || Clock::now() + std::chrono::milliseconds(1) >=
-+                                                          last_flip + min_flip_interval();
++        const bool flip_allowed = !ready_now() ||
++                                  Clock::now() + std::chrono::milliseconds(1) >=
++                                      last_flip + vblank_period * vblanks_per_flip;
 +        if (vblank_status.count % vblanks_per_flip == 0 && flip_allowed) {
              const auto request = receive_request();
              if (!request) {
                  if (timer.GetTotalWait().count() < 0) { // Dont draw too fast
-@@ -727,8 +843,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
+@@ -727,8 +910,11 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
                      }
                  }
              } else {
 -                Flip(request);
 -                FRAME_END;
++                if (!plan_fresh || plan.request != main_port.flip_rate) {
++                    plan = make_plan();
++                    plan_fresh = true;
++                }
 +                flip_now(request);
              }
          }
  
-@@ -757,6 +872,13 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
+@@ -757,6 +943,13 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
          }
  
          timer.End();
@@ -20265,6 +20475,125 @@ index 00000000..a1e7c51d
 +};
 +
 +} // namespace Vulkan::HostPasses
+diff --git a/src/video_core/renderer_vulkan/host_passes/flip_rate_policy.h b/src/video_core/renderer_vulkan/host_passes/flip_rate_policy.h
+new file mode 100644
+index 00000000..726c4f38
+--- /dev/null
++++ b/src/video_core/renderer_vulkan/host_passes/flip_rate_policy.h
+@@ -0,0 +1,113 @@
++// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++// Overtime Native: automatic flip rate (GPU.flip_rate_auto). The decisions are free of Vulkan and
++// settings; driver.cpp feeds them once per presented frame and uses the same answer for the whole
++// frame.
++
++#include <cstdint>
++
++namespace Vulkan::HostPasses::FlipRate {
++
++enum class Rate : uint8_t {
++    Full60,
++    Half30,
++};
++
++inline constexpr uint32_t LightMaxDraws = 600;
++inline constexpr uint32_t HeavyMinDraws = 800;
++inline constexpr double SwitchHoldSeconds = 0.30;
++
++// Automatic rate is made for a 60 Hz display: 60 is every vblank and 30 is every second one.
++// With any other limit the automatic rate stays off and the old settings rule.
++[[nodiscard]] constexpr bool AutoRateApplies(uint32_t vblank_hz) {
++    return vblank_hz == 60;
++}
++
++struct Decision {
++    Rate rate = Rate::Full60;
++    bool switched = false; // log once per change, never per frame
++};
++
++class Policy {
++public:
++    struct Config {
++        uint32_t light_max_draws = LightMaxDraws;
++        uint32_t heavy_min_draws = HeavyMinDraws;
++        double hold_seconds = SwitchHoldSeconds;
++    };
++
++    Policy() = default;
++    explicit Policy(Config config) : m_config(config) {}
++
++    // request: value passed to sceVideoOutSetFlipRate (0 = 60 Hz, 1 = 30 Hz, 2 = 20 Hz)
++    // draws: draws of the newest frame (DebugState raw per-frame count)
++    // now_s: monotonic time in seconds
++    Decision Update(int request, uint32_t draws, double now_s) {
++        if (request == 0) {
++            m_direction = Direction::None;
++            return Set(Rate::Full60);
++        }
++        if (request != 1) {
++            // Request 2 (20 Hz) and any other request: automatic only chooses 60 or 30, so stay
++            // at the closest slower rate (30); it never opens a 20 Hz request to 60.
++            m_direction = Direction::None;
++            return Set(Rate::Half30);
++        }
++
++        if (m_rate == Rate::Full60) {
++            if (draws >= m_config.heavy_min_draws) {
++                if (m_direction != Direction::ToHalf) {
++                    m_direction = Direction::ToHalf;
++                    m_since = now_s;
++                }
++                if (now_s - m_since >= m_config.hold_seconds) {
++                    m_direction = Direction::None;
++                    return Set(Rate::Half30);
++                }
++            } else {
++                m_direction = Direction::None;
++            }
++        } else {
++            if (draws <= m_config.light_max_draws) {
++                if (m_direction != Direction::ToFull) {
++                    m_direction = Direction::ToFull;
++                    m_since = now_s;
++                }
++                if (now_s - m_since >= m_config.hold_seconds) {
++                    m_direction = Direction::None;
++                    return Set(Rate::Full60);
++                }
++            } else {
++                m_direction = Direction::None;
++            }
++        }
++        return {m_rate, false};
++    }
++
++    [[nodiscard]] Rate Current() const {
++        return m_rate;
++    }
++
++private:
++    enum class Direction : uint8_t {
++        None,
++        ToHalf,
++        ToFull,
++    };
++
++    Decision Set(Rate next) {
++        const bool switched = next != m_rate;
++        m_rate = next;
++        return {m_rate, switched};
++    }
++
++    Config m_config;
++    Rate m_rate = Rate::Full60;
++    Direction m_direction = Direction::None;
++    double m_since = 0.0;
++};
++
++} // namespace Vulkan::HostPasses::FlipRate
 diff --git a/src/video_core/renderer_vulkan/host_passes/frame_gen.cpp b/src/video_core/renderer_vulkan/host_passes/frame_gen.cpp
 new file mode 100644
 index 00000000..d749e2f7
@@ -28387,33 +28716,36 @@ index 00000000..1236982f
 +
 +} // namespace VideoCore
 diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
-index 5aa2901c..fc2fb6d7 100644
+index 5aa2901c..6d973112 100644
 --- a/tests/CMakeLists.txt
 +++ b/tests/CMakeLists.txt
-@@ -19,6 +19,8 @@ set(TEST_TARGETS
+@@ -19,6 +19,9 @@ set(TEST_TARGETS
      shadps4_settings_test
      shadps4_ngs2_test
      shadps4_gcn_test
 +    shadps4_patch_safety_test
 +    shadps4_frame_gen_policy_test
++    shadps4_flip_rate_policy_test
  )
  
  set(SETTINGS_TEST_SOURCES
-@@ -172,6 +174,8 @@ set(GCN_TEST_SOURCES
+@@ -172,6 +175,9 @@ set(GCN_TEST_SOURCES
  add_executable(shadps4_settings_test ${SETTINGS_TEST_SOURCES})
  add_executable(shadps4_ngs2_test ${NGS2_TEST_SOURCES})
  add_executable(shadps4_gcn_test ${GCN_TEST_SOURCES})
 +add_executable(shadps4_patch_safety_test test_patch_safety.cpp)
 +add_executable(shadps4_frame_gen_policy_test test_frame_gen_policy.cpp)
++add_executable(shadps4_flip_rate_policy_test test_flip_rate_policy.cpp)
  
  foreach(t ${TEST_TARGETS})
      target_include_directories(${t} PRIVATE
-@@ -211,6 +215,8 @@ target_link_libraries(shadps4_gcn_test PRIVATE
+@@ -211,6 +217,9 @@ target_link_libraries(shadps4_gcn_test PRIVATE
      spdlog::spdlog
      half::half
  )
 +target_link_libraries(shadps4_patch_safety_test PRIVATE GTest::gtest_main)
 +target_link_libraries(shadps4_frame_gen_policy_test PRIVATE GTest::gtest_main)
++target_link_libraries(shadps4_flip_rate_policy_test PRIVATE GTest::gtest_main)
  
  if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR
      CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
@@ -28439,13 +28771,63 @@ index cc665adc..4dee9110 100644
 +
 +} // namespace Diag
 diff --git a/tests/test_emulator_settings.cpp b/tests/test_emulator_settings.cpp
-index 56053aa0..9b70e564 100644
+index 56053aa0..06e36e2c 100644
 --- a/tests/test_emulator_settings.cpp
 +++ b/tests/test_emulator_settings.cpp
-@@ -688,6 +688,15 @@ TEST_F(EmulatorSettingsTest, GetGPUOverrideableFieldsContainsWindowAndFullscreen
+@@ -686,6 +686,63 @@ TEST_F(EmulatorSettingsTest, GetGPUOverrideableFieldsContainsWindowAndFullscreen
+     EXPECT_TRUE(has("window_height"));
+     EXPECT_TRUE(has("full_screen"));
      EXPECT_TRUE(has("vblank_frequency"));
- }
- 
++    EXPECT_TRUE(has("flip_rate_auto"));
++}
++
++TEST_F(EmulatorSettingsTest, FlipRateAutoIsOffByDefaultAndRoundTrips) {
++    EXPECT_FALSE(temp_settings->IsFlipRateAuto());
++    temp_settings->SetFlipRateAuto(true);
++    EXPECT_TRUE(temp_settings->IsFlipRateAuto());
++    ASSERT_TRUE(temp_settings->Save());
++
++    auto fresh = std::make_shared<EmulatorSettingsImpl>();
++    EmulatorSettingsImpl::SetInstance(fresh);
++    ASSERT_TRUE(fresh->Load());
++    EXPECT_TRUE(fresh->IsFlipRateAuto());
++}
++
++TEST_F(EmulatorSettingsTest, OldConfigWithoutFlipRateAutoKeepsOldFlipKeys) {
++    temp_settings->SetFlipRateIgnored(false);
++    temp_settings->SetFlipWhenReady(true);
++    ASSERT_TRUE(temp_settings->Save());
++    json j = ReadJson(ConfigJson());
++    ASSERT_TRUE(j["GPU"].contains("flip_rate_auto"));
++    j["GPU"].erase("flip_rate_auto");
++    WriteJson(ConfigJson(), j);
++
++    auto fresh = std::make_shared<EmulatorSettingsImpl>();
++    EmulatorSettingsImpl::SetInstance(fresh);
++    ASSERT_TRUE(fresh->Load());
++    EXPECT_FALSE(fresh->IsFlipRateAuto());
++    EXPECT_FALSE(fresh->IsFlipRateIgnored());
++    EXPECT_TRUE(fresh->IsFlipWhenReady());
++}
++
++TEST_F(EmulatorSettingsTest, GlobalWrongTypeForFlipRateAutoDoesNotAbort) {
++    WriteJson(ConfigJson(), json{{"GPU", {{"flip_rate_auto", "true"}, {"vblank_frequency", 59}}}});
++    EXPECT_TRUE(temp_settings->Load());
++    EXPECT_FALSE(temp_settings->IsFlipRateAuto());
++    EXPECT_EQ(temp_settings->GetVblankFrequency(), 59u);
++}
++
++TEST_F(EmulatorSettingsTest, GlobalNonObjectGpuSectionDoesNotAbort) {
++    WriteJson(ConfigJson(), json{{"GPU", "not an object"}, {"General", {{"language", "en"}}}});
++    EXPECT_TRUE(temp_settings->Load());
++}
++
++TEST_F(EmulatorSettingsTest, PerGameVblankZeroIsClampedTo30) {
++    WriteJson(GameConfig("CUSA37933"), json{{"GPU", {{"vblank_frequency", 0}}}});
++    ASSERT_TRUE(temp_settings->Load("CUSA37933"));
++    EXPECT_EQ(temp_settings->GetVblankFrequency(), 30u);
++}
++
 +TEST_F(EmulatorSettingsTest, FrameGenerationIsOffByDefault) {
 +    EXPECT_EQ(EmulatorSettings.GetFrameGen(), "off");
 +    EXPECT_EQ(EmulatorSettings.GetFrameGenFrames(), 1u);
@@ -28453,11 +28835,158 @@ index 56053aa0..9b70e564 100644
 +    EmulatorSettings.SetFrameGenFrames(2);
 +    EXPECT_EQ(EmulatorSettings.GetFrameGen(), "dlss");
 +    EXPECT_EQ(EmulatorSettings.GetFrameGenFrames(), 2u);
+ }
+ 
+ TEST_F(EmulatorSettingsTest, GetVulkanOverrideableFieldsContainsGpuId) {
+diff --git a/tests/test_flip_rate_policy.cpp b/tests/test_flip_rate_policy.cpp
+new file mode 100644
+index 00000000..7db515a9
+--- /dev/null
++++ b/tests/test_flip_rate_policy.cpp
+@@ -0,0 +1,143 @@
++// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <gtest/gtest.h>
++
++#include "core/frame_draw_counter.h"
++#include "video_core/renderer_vulkan/host_passes/flip_rate_policy.h"
++
++using namespace Vulkan::HostPasses::FlipRate;
++
++TEST(FlipRatePolicy, RequestZeroIsFullSpeedAtOnceOnFirstFrameAndAlways) {
++    // Even a fresh policy hearing request 0 and many draws must not wait or pick 30.
++    Policy policy;
++    const auto first = policy.Update(0, 5000, 0.0);
++    EXPECT_EQ(first.rate, Rate::Full60);
++    EXPECT_FALSE(first.switched);
++
++    // From 30 back to request 0: the very first play frame is full speed, not held at 30.
++    policy.Update(1, HeavyMinDraws, 0.0);
++    ASSERT_EQ(policy.Update(1, HeavyMinDraws, SwitchHoldSeconds).rate, Rate::Half30);
++    const auto play = policy.Update(0, 5000, SwitchHoldSeconds + 0.001);
++    EXPECT_EQ(play.rate, Rate::Full60);
++    EXPECT_TRUE(play.switched);
 +}
 +
- TEST_F(EmulatorSettingsTest, GetVulkanOverrideableFieldsContainsGpuId) {
-     auto fields = temp_settings->GetVulkanOverrideableFields();
-     bool found = std::any_of(fields.begin(), fields.end(),
++TEST(FlipRatePolicy, RequestOneHeavySwitchesTo30OnlyAfterHoldAndStays) {
++    Policy policy;
++    EXPECT_EQ(policy.Update(1, HeavyMinDraws, 0.0).rate, Rate::Full60);
++    EXPECT_EQ(policy.Update(1, HeavyMinDraws, 0.29).rate, Rate::Full60);
++    const auto switched = policy.Update(1, HeavyMinDraws, 0.30);
++    EXPECT_EQ(switched.rate, Rate::Half30);
++    EXPECT_TRUE(switched.switched);
++    const auto steady = policy.Update(1, HeavyMinDraws, 0.31);
++    EXPECT_EQ(steady.rate, Rate::Half30);
++    EXPECT_FALSE(steady.switched);
++}
++
++TEST(FlipRatePolicy, RequestOneLightStaysAtFullAndNeedsHoldToGoBack) {
++    Policy policy;
++    EXPECT_EQ(policy.Update(1, 100, 0.0).rate, Rate::Full60);
++    EXPECT_EQ(policy.Update(1, 5000, 0.0).rate, Rate::Full60);
++    ASSERT_EQ(policy.Update(1, 5000, 0.30).rate, Rate::Half30);
++
++    // Light frames below LightMaxDraws must stay at 30 until the whole hold has passed.
++    EXPECT_EQ(policy.Update(1, 100, 0.60).rate, Rate::Half30);
++    EXPECT_EQ(policy.Update(1, 100, 0.89).rate, Rate::Half30);
++    const auto back = policy.Update(1, 100, 0.90);
++    EXPECT_EQ(back.rate, Rate::Full60);
++    EXPECT_TRUE(back.switched);
++}
++
++TEST(FlipRatePolicy, RequestOneGapAndInterruptedRunsDoNotSwitchOrFlicker) {
++    Policy policy;
++    // Gap draws (between the two limits) keep the current rate and cancel a pending switch.
++    EXPECT_EQ(policy.Update(1, HeavyMinDraws, 0.0).rate, Rate::Full60);
++    EXPECT_EQ(policy.Update(1, LightMaxDraws + 1, 0.20).rate, Rate::Full60);
++    EXPECT_EQ(policy.Update(1, HeavyMinDraws, 0.21).rate, Rate::Full60);
++    EXPECT_EQ(policy.Update(1, HeavyMinDraws, 0.50).rate, Rate::Full60); // hold restarted at 0.21
++
++    // One short heavy spike does not switch, and going to 30 needs a new full hold.
++    Policy spike;
++    for (int i = 0; i < 8; ++i) {
++        EXPECT_EQ(spike.Update(1, HeavyMinDraws, i * 0.02).rate, Rate::Full60);
++    }
++    EXPECT_EQ(spike.Update(1, 100, 0.18).rate, Rate::Full60);
++    EXPECT_EQ(spike.Update(1, HeavyMinDraws, 0.19).rate, Rate::Full60);
++
++    // Once at 30, a short light dip between heavy frames does not return to 60.
++    Policy drops;
++    EXPECT_EQ(drops.Update(1, HeavyMinDraws, 0.0).rate, Rate::Full60);
++    ASSERT_EQ(drops.Update(1, HeavyMinDraws, SwitchHoldSeconds).rate, Rate::Half30);
++    EXPECT_EQ(drops.Update(1, 100, 0.40).rate, Rate::Half30);
++    EXPECT_EQ(drops.Update(1, HeavyMinDraws, 0.50).rate, Rate::Half30);
++    EXPECT_EQ(drops.Update(1, 100, 0.60).rate, Rate::Half30);
++    EXPECT_EQ(drops.Update(1, 100, 0.80).rate, Rate::Half30);
++    EXPECT_EQ(drops.Update(1, 100, 0.90).rate, Rate::Full60);
++}
++
++TEST(FlipRatePolicy, LowerAndHigherLimitsUseTheSameGapAndHold) {
++    const Policy::Config lower{LightMaxDraws * 8 / 10, HeavyMinDraws * 8 / 10,
++                               SwitchHoldSeconds};
++    Policy low(lower);
++    EXPECT_EQ(low.Update(1, lower.heavy_min_draws - 1, 0.0).rate, Rate::Full60);
++    EXPECT_EQ(low.Update(1, lower.heavy_min_draws, 0.0).rate, Rate::Full60);
++    EXPECT_EQ(low.Update(1, lower.heavy_min_draws, SwitchHoldSeconds).rate, Rate::Half30);
++
++    const Policy::Config higher{LightMaxDraws * 12 / 10, HeavyMinDraws * 12 / 10,
++                                SwitchHoldSeconds};
++    Policy high(higher);
++    EXPECT_EQ(high.Update(1, higher.heavy_min_draws - 1, 0.0).rate, Rate::Full60);
++    EXPECT_EQ(high.Update(1, higher.heavy_min_draws, 0.0).rate, Rate::Full60);
++    EXPECT_EQ(high.Update(1, higher.heavy_min_draws, SwitchHoldSeconds).rate, Rate::Half30);
++}
++
++TEST(FlipRatePolicy, RequestTwoStaysAt30AndNeverOpensTo60) {
++    Policy policy;
++    const auto first = policy.Update(2, 0, 0.0);
++    EXPECT_EQ(first.rate, Rate::Half30);
++    EXPECT_TRUE(first.switched);
++    // Even light menu draws under request 2 stay at 30; request 0 still returns to 60 at once.
++    EXPECT_EQ(policy.Update(2, 100, 1.0).rate, Rate::Half30);
++    EXPECT_FALSE(policy.Update(2, 100, 1.0).switched);
++    EXPECT_EQ(policy.Update(0, 100, 2.0).rate, Rate::Full60);
++}
++
++TEST(FlipRatePolicy, AutomaticRateOnlyAppliesAt60Hz) {
++    EXPECT_TRUE(AutoRateApplies(60));
++    for (const uint32_t hz : {30u, 50u, 59u, 61u, 75u, 120u, 144u}) {
++        EXPECT_FALSE(AutoRateApplies(hz)) << hz;
++    }
++}
++
++// The game is a frame ahead (three display buffers): when one frame is shown the next is already
++// waiting, and the present thread decides about it at once, before any new draw.
++TEST(FlipRatePolicy, HeavyCutsceneWithAFrameAlreadyWaitingStaysAt30) {
++    Policy policy;
++    FrameDrawCounter counter;
++    double now = 0.0;
++    int switches = 0;
++    for (int frame = 0; frame < 300; ++frame) {
++        for (int draw = 0; draw < 1800; ++draw) {
++            counter.Add();
++        }
++        counter.EndFrame();
++        const auto decision = policy.Update(1, counter.LastFrame(), now);
++        switches += decision.switched;
++        now += decision.rate == Rate::Half30 ? 1.0 / 30 : 1.0 / 60;
++    }
++    EXPECT_EQ(policy.Current(), Rate::Half30);
++    EXPECT_EQ(switches, 1);
++}
++
++TEST(FlipRatePolicy, PartOfTheNextFrameDoesNotChangeTheCount) {
++    FrameDrawCounter counter;
++    for (int draw = 0; draw < 500; ++draw) {
++        counter.Add();
++    }
++    EXPECT_EQ(counter.EndFrame(), 500);
++    for (int draw = 0; draw < 400; ++draw) {
++        counter.Add(); // belongs to the next frame
++    }
++    EXPECT_EQ(counter.LastFrame(), 500u);
++}
 diff --git a/tests/test_frame_gen_policy.cpp b/tests/test_frame_gen_policy.cpp
 new file mode 100644
 index 00000000..97ff76f4

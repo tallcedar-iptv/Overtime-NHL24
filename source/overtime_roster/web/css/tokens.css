@@ -1,5 +1,5 @@
 /* The 0.2.0 second look: Barlow Condensed for text, Archivo wide for tabs and the wordmark (both bundled, SIL OFL:
-   fonts/archivo-LICENSE.txt and fonts/barlow-condensed-LICENSE.txt). The three theme grounds and their head/deep
+   fonts/archivo-LICENSE.txt and fonts/barlow-condensed-LICENSE.txt). The five theme grounds and their head/deep
    colours live on body[data-c]; the teal highlight, white text and all other colours stay the same in every theme. */
 @font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-style: normal; font-display: block;
   src: url(../fonts/barlow-condensed-latin-600-normal.woff2) format('woff2');
@@ -103,7 +103,7 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
 }
 
-/* the three themes: purple is the default; one gradient, one head colour and one deep colour change */
+/* the five themes: purple is the default; one gradient, one head colour and one deep colour change */
 body, body[data-c="0"] {
   --g1: #6A2FA3;
   --g2: #43237F;
@@ -125,4 +125,18 @@ body[data-c="2"] {
   --g3: #143A4D;
   --head: #1A7480;
   --deep: #0A2A36;
+}
+body[data-c="3"] {
+  --g1: #55657C;
+  --g2: #3A475B;
+  --g3: #2B3445;
+  --head: #586C88;
+  --deep: #1A2231;
+}
+body[data-c="4"] {
+  --g1: #7D2353;
+  --g2: #56173F;
+  --g3: #38112F;
+  --head: #99305F;
+  --deep: #2A0C22;
 }

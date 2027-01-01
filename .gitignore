@@ -4,8 +4,12 @@
 /game-UPDATE.ot24-*/
 /.ot24-update-*/
 
-# Emulator builds you add or download (the included one is emulator/dist)
+# Emulator builds you add or download (the included one is emulator/Tallcedar-native)
 /NHL24-PC-*/
+/emulator/Hajdeo-v*/
+/emulator/Hilals-v*/
+# where the included one was up to 0.2.0: a tester's copy with saves may still be there
+/emulator/dist/
 /hilals/
 /hajdeo/
 
@@ -20,8 +24,8 @@ __pycache__/
 .pytest_cache/
 
 # Runtime data, saves and logs
-emulator/dist/user/game_path.txt
-emulator/dist/user/texture_override/
+emulator/Tallcedar-native/user/game_path.txt
+emulator/Tallcedar-native/user/texture_override/
 *.log
 *.rar
 *.zip
@@ -39,7 +43,7 @@ RosterCustom*/
 # Local user materials and runtime data: never commit (game files, packages, Oodle DLL, saves, logs)
 /mods/
 /oo2core_9_win64.dll
-/emulator/dist/user/*
-!/emulator/dist/user/config.json
-!/emulator/dist/user/input_config/
-!/emulator/dist/user/patches/
+/emulator/Tallcedar-native/user/*
+!/emulator/Tallcedar-native/user/config.json
+!/emulator/Tallcedar-native/user/input_config/
+!/emulator/Tallcedar-native/user/patches/

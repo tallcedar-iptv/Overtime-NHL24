@@ -47,7 +47,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, dev
 await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 await send('Page.bringToFront');
 
-const STUB = ['setup_play', 'rosterupdate_check', 'rosterupdate_apply', 'prospectupdate_check', 'prospectupdate_apply',
+const STUB = ['setup_play', 'rosterupdate_check', 'rosterupdate_apply', 'prospectupdate_check', 'patchall_run',
   'roster_apply', 'lines_apply', 'save', 'suite_jerseys_replace',
   'suite_tuner_open', 'suite_tuner_list', 'suite_tuner_set', 'suite_tuner_apply',
   'appupdate_check', 'appupdate_install'];
@@ -259,60 +259,24 @@ try {
     const a = await js('window.__active()');
     must(a && a.label !== '', 'a tab change with the pad should focus the new page');
     await shoot('patch-focus');
-    await js(`window.__padGo({ text: 'Update', exact: true })`);
+    await js(`window.__padGo({ text: 'Update all', exact: true })`);
     await js('window.__press(0)');
     await wait(300);
-    const call = await js(`window.__calls('rosterupdate_check').pop()`);
-    must(call && call.args && call.args[0] === 'all', 'Update should call rosterupdate_check with all');
-    await js(`(() => {
-      const s = window.OT.state.slices;
-      const u = { ...s.rosterupdate, plan: { clubs: [], total: 3, when: 'today', counts: [], conflicts: [], notes: [], sources: [], ratings: [], old: false },
-        chosen: 3, chosen_all: 3, together: { chosen: 0, changes: [], skipped: [], classes: [] }, busy: false, done: '' };
-      window.OT.receive({ slices: { rosterupdate: u } });
-      return 1;
-    })()`);
-    await wait(250);
-    await js(`window.__padGo({ text: 'Apply 3 changes' })`);
-    await js('window.__press(0)');
-    await wait(250);
-    const applied = await js(`window.__calls('rosterupdate_apply').pop()`);
-    must(applied && applied.args && applied.args[0] === 'all', 'Apply should call rosterupdate_apply with all');
+    must(await js(`window.__hasCall('patchall_run')`), 'Update all should call patchall_run');
   });
 
   await step('Patch: Add prospects', async () => {
-    await js(`(() => {
-      const s = window.OT.state.slices;
-      const u = { ...s.rosterupdate, plan: null, chosen: 0, chosen_all: 0, together: null, done: '', busy: false };
-      window.OT.receive({ slices: { rosterupdate: u } });
-      return 1;
-    })()`);
-    await wait(200);
-    await js(`window.__padGo({ text: 'Enable prospects update' })`);
+    await js(`window.__goTab('Patch')`);
+    await js(`window.__padGo({ sel: '.tab-patch [data-step-card=prospects] [role=checkbox]' })`);
     await js('window.__press(0)');
-    await js(`window.__wait(() => window.OT.state.slices.prospectupdate && window.OT.state.slices.prospectupdate.enabled)`);
-    await js(`window.__padGo({ text: 'Check prospects' })`);
+    await js(`window.__wait(() => !window.OT.state.slices.patchall.steps[3].ticked)`);
+    await js('window.__press(0)');
+    await js(`window.__wait(() => window.OT.state.slices.patchall.steps[3].ticked)`);
+    const before = await js(`window.__calls('patchall_run').length`);
+    await js(`window.__padGo({ text: 'Update all', exact: true })`);
     await js('window.__press(0)');
     await wait(300);
-    must(await js(`window.__hasCall('prospectupdate_check')`), 'Check prospects should call prospectupdate_check');
-    // the made-up roster has no editable core here: show the checked plan the page draws after Check
-    await js(`(() => {
-      const s = window.OT.state.slices;
-      const u = { ...s.prospectupdate, checked: true, counts: { add: 2, update: 1, same: 0, skip: 0 },
-        can: { check: true, apply: true, undo: false, cancel: false }, classes: [], changes: [], skipped: [], meta: {} };
-      const save = { ...s.save, edits_count: 1, button: { text: 'Save', enabled: true } };
-      const ru = { ...s.rosterupdate, unsaved: 1 };
-      window.OT.receive({ slices: { prospectupdate: u, save, rosterupdate: ru } });
-      return 1;
-    })()`);
-    await wait(300);
-    await js(`window.__padGo({ text: 'Apply 3 changes' })`);
-    await js('window.__press(0)');
-    await wait(250);
-    must(await js(`window.__hasCall('prospectupdate_apply')`), 'Apply should call prospectupdate_apply');
-    await js(`window.__padGo({ text: 'Save', exact: true })`);
-    await js('window.__press(0)');
-    await wait(250);
-    must(await js(`window.__hasCall('save')`), 'Save after prospects should call save');
+    must(await js(`window.__calls('patchall_run').length`) === before + 1, 'Update all with Prospects ticked should call patchall_run');
   });
 
   await step('Roster: Change a player (row -> card field -> Apply -> Save)', async () => {
@@ -322,6 +286,9 @@ try {
     await shoot('roster-list-focus', 940, 640);
     await js('window.__press(13)');        // Down picks the first row
     await js(`window.__wait(() => window.OT.state.slices.roster && window.OT.state.slices.roster.card && window.OT.state.slices.roster.card.id)`);
+    await js(`window.__padGo({ sel: '.tab-roster .ro-edit' })`);
+    await js('window.__press(0)');        // Edit opens the boxes and puts the focus in the first one
+    await js(`window.__wait(() => !!document.querySelector('.tab-roster .ro-card input.field'))`);
     await js(`window.__padGo({ sel: '.tab-roster .ro-card input.field' })`);
     const a = await js('window.__active()');
     must(a && a.sel, 'focus should be on a card text field: ' + JSON.stringify(a));
@@ -379,7 +346,7 @@ try {
 
   await step('Mods: Install a package (typed path -> Scan -> Install)', async () => {
     await js(`window.__goTab('Mods')`);
-    await js(`window.__padGo({ text: 'Choose a mod package…' })`);
+    await js(`window.__padGo({ text: 'Choose a file' })`);
     await js('window.__press(0)');
     await js(`window.__wait(() => document.querySelector('.tab-mods input[placeholder*="Full path"]'))`);
     await js(`window.__padGo({ sel: '.tab-mods input[placeholder*="Full path"]' })`);
@@ -404,13 +371,13 @@ try {
     // the game must be checked against the package before Install is offered
     const canCheck = await js(`(() => { const u = window.OT.state.slices.mods; return !!(u.can.check && u.item.status !== 'stock'); })()`);
     if (canCheck) {
-      await js(`window.__padGo({ sel: '.tab-mods .md-game button' })`);
+      await js(`window.__padGo({ sel: '.tab-mods .md-main', text: 'Check game', exact: false })`);
       await js('window.__press(0)');
       await js(`window.__wait(() => { const u = window.OT.state.slices.mods; return u && !u.busy && u.item.status === 'stock' && u.can.apply; }, 25000)`);
     }
-    const btn = await js(`[...document.querySelectorAll('.md-changes .card-foot button')].find((b) => !b.disabled && /^Install/.test(b.textContent))?.textContent.trim() || ''`);
+    const btn = await js(`[...document.querySelectorAll('.tab-mods .md-main')].find((b) => !b.disabled && /^Install/.test(b.textContent))?.textContent.trim() || ''`);
     must(/^Install/.test(btn), 'an enabled Install button should follow the scan, got ' + btn);
-    await js(`window.__padGo({ sel: '.md-changes .card-foot button', text: 'Install', exact: false })`);
+    await js(`window.__padGo({ sel: '.tab-mods .md-main', text: 'Install', exact: false })`);
     await js('window.__press(0)');
     await js(`window.__wait(() => document.querySelector('.modal-back'), 4000)`);
     const q = await js(`document.querySelector('.modal-back .m-head')?.textContent || ''`);
@@ -445,13 +412,13 @@ try {
       return 1;
     })()`);
     await wait(500);
-    await js(`window.__padGo({ sel: '.cm-jp button', text: 'Replace', exact: true })`);
+    await js(`window.__padGo({ sel: '.cm-jerseys .cm-main', text: 'Replace picture', exact: false })`);
     await js('window.__press(0)');
-    await js(`window.__wait(() => document.querySelector('.cm-jp input[placeholder*="Path of your picture"]'))`);
+    await js(`window.__wait(() => document.querySelector('.cm-jerseys input[placeholder*="Path of your picture"]'))`);
     must(await js(`window.__hasCall('suite_jerseys_replace')`), 'Replace should call suite_jerseys_replace');
     const args = await js(`window.__calls('suite_jerseys_replace').pop().args`);
     must(args && args[0] === 'home_0' && args[1] === '', 'Replace should ask for the slot with no path (the picker): ' + JSON.stringify(args));
-    await js(`window.__padGo({ sel: '.cm-jp input[placeholder*="Path of your picture"]' })`);
+    await js(`window.__padGo({ sel: '.cm-jerseys input[placeholder*="Path of your picture"]' })`);
     await shoot('jersey-typed-path');
   });
 
@@ -460,9 +427,11 @@ try {
     await js(`window.__padGo({ text: 'Scorebug', exact: true })`);
     await js('window.__press(0)');
     await js(`window.__wait(() => window.OT.state.slices.suite && window.OT.state.slices.suite.page === 'scorebug', 5000)`);
-    await js(`window.__wait(() => document.querySelector('.tab-suite .cm-scorebug-page .cm-topbar select'), 5000)`);
-    await js(`window.__padGo({ sel: '.tab-suite .cm-scorebug-page .cm-topbar select' })`);
-    await js('window.__press(15)');       // Right changes the select
+    await js(`window.__wait(() => document.querySelector('.tab-suite .cm-scorebug-page'), 5000)`);
+    await js('window.__press(6)');        // L2 opens the style list
+    await js(`window.__wait(() => document.querySelector('[data-drop="main"] .pan'), 4000)`);
+    await js('window.__press(13)');       // Down to the next style
+    await js('window.__press(0)');
     await js(`window.__wait(() => window.OT.state.slices.suite_scorebug && window.OT.state.slices.suite_scorebug.style !== 'ea', 6000)`);
     must(await js(`window.__hasCall('suite_scorebug_style')`), 'changing the style should call suite_scorebug_style');
     await js(`window.__padGo({ text: 'Write to game', exact: true })`);
@@ -503,16 +472,15 @@ try {
     const setCall = await js(`window.__calls('suite_tuner_set').pop().args`);
     must(setCall && setCall[0] === 'period' && Number(setCall[1]) === 6, 'Right on the slider should set 6: ' + JSON.stringify(setCall));
     await wait(350);
-    await js(`window.__padGo({ sel: '.tab-suite .cm-tunefoot button', text: 'Apply', exact: false })`);
+    await js(`window.__padGo({ sel: '.tab-suite .cm-tuner .cm-main', text: 'Apply', exact: false })`);
     await js('window.__press(0)');
     await js(`window.__wait(() => window.__hasCall('suite_tuner_apply'), 4000)`);
     must(await js(`window.__hasCall('suite_tuner_apply')`), 'Apply on Tuner should call suite_tuner_apply');
   });
 
-  await step('Home: Update the app (Check for updates -> Update to 0.2.1)', async () => {
+  await step('Home: Update the app (Share checks -> Install update)', async () => {
     await js(`window.__goTab('Home')`);
-    await js(`window.__padGo({ text: 'Check for updates' })`);
-    await js('window.__press(0)');
+    await js('window.__press(8)');          // Share: checks from any page
     await wait(300);
     must(await js(`window.__hasCall('appupdate_check')`), 'Check for updates should call appupdate_check');
     await js(`(() => {
@@ -522,10 +490,10 @@ try {
       return 1;
     })()`);
     await wait(300);
-    await js(`window.__padGo({ text: 'Update to 0.2.1' })`);
+    await js(`window.__padGo({ text: 'Install update' })`);
     await js('window.__press(0)');
     await wait(300);
-    must(await js(`window.__hasCall('appupdate_install')`), 'Update to 0.2.1 should call appupdate_install');
+    must(await js(`window.__hasCall('appupdate_install')`), 'Install update should call appupdate_install');
   });
 
   await step('Suite: Teams & DB shows the Database view without an error', async () => {
@@ -533,6 +501,8 @@ try {
     await js(`window.__call('suite_page', 'teams')`);
     await js(`window.__wait(() => window.OT.state.slices.suite && window.OT.state.slices.suite.page === 'teams', 5000)`);
     await js(`window.__wait(() => document.querySelector('.tab-suite .cm-teamsview'), 5000)`);
+    await js('window.__press(9)');        // Options opens Tools, where Database is
+    await js(`window.__wait(() => document.querySelector('[data-drop="tools"] .pan'), 4000)`);
     await js(`window.__padGo({ text: 'Database', exact: true })`);
     await js('window.__press(0)');
     await js(`window.__wait(() => document.querySelector('.tab-suite .cm-teamsview .columns.cm, .tab-error'), 4000)`);

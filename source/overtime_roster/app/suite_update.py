@@ -2,7 +2,7 @@
 
 The user supplies either a fake-signed US 1.60 update PKG (CUSA37933) or an already-extracted
 `game-UPDATE` folder. A PKG is inspected and extracted with the bundled emulator
-(`emulator\\dist\\nhl24.exe --extract-pkg ... --pkg-info`) into a temporary staging folder on the
+(`emulator\\Tallcedar-native\\nhl24.exe --extract-pkg ... --pkg-info`) into a temporary staging folder on the
 game drive; the extracted `game-UPDATE` (or the user's extracted folder) is checked against the
 known stock US 1.60 file sizes and SHA-256 hashes from the Centre Ice package inventory metadata
 (21 patch targets, plus 3 files that stock US 1.60 must not have) and only then swapped into
@@ -39,7 +39,7 @@ MSG_OWN_EDITS_UNREADABLE = ("Overtime's list of its own changes could not be rea
                             'back. Try again. Nothing was changed.')
 UPDATE_NEW_PREFIX = 'game-UPDATE.ot24-new-'
 UPDATE_OLD_PREFIX = 'game-UPDATE.ot24-old-'
-EMULATOR_REL = ('emulator', 'dist', 'nhl24.exe')
+EMULATOR_DIRS = (builds.TALL_DIR, builds.TALL_OLD)     # either one extracts; no saves are involved
 EMULATOR_ENV = ('OT24_UPDATE_EMULATOR', 'OT24_EMULATOR')
 UPDATE_ENV = ('OT24_UPDATE_PKG', 'OT24_UPDATE_DIR', 'OT24_US_UPDATE')
 UPDATE_FREE_BYTES = 6 * 1024 ** 3          # ~6 GB free on the game drive
@@ -88,7 +88,7 @@ MSG_NO_INPUT = ('No US 1.60 update package or game-UPDATE folder was found. Choo
                 'US 1.60 PKG or the extracted game-UPDATE folder.')
 MSG_DECRYPT = ('This is a retail Sony update package; only the fake-signed (scene) update package '
                'can be installed on PC.')
-MSG_NO_EMULATOR = ('The bundled US 1.60 update extractor (emulator\\dist\\nhl24.exe) was not found. '
+MSG_NO_EMULATOR = ('The bundled US 1.60 update extractor (emulator\\Tallcedar-native\\nhl24.exe) was not found. '
                    'Keep the emulator folder beside Overtime.')
 MSG_BAD_ROOT = 'This folder is not an NHL24PC game folder (no game\\eboot.bin).'
 MSG_BAD_FOLDER = 'That folder is not an extracted US 1.60 game-UPDATE folder (no sce_sys\\param.sfo).'
@@ -260,9 +260,10 @@ def _emu_from_value(value):
     if os.path.isfile(path):
         return path if os.path.basename(path).lower() == 'nhl24.exe' else ''
     if os.path.isdir(path):
-        direct = os.path.join(path, 'emulator', 'dist', 'nhl24.exe')
-        if os.path.isfile(direct):
-            return direct
+        for name in EMULATOR_DIRS:
+            direct = os.path.join(path, builds.SHOP, name, 'nhl24.exe')
+            if os.path.isfile(direct):
+                return direct
         inner = os.path.join(path, 'nhl24.exe')
         if os.path.isfile(inner):
             return inner
@@ -270,7 +271,7 @@ def _emu_from_value(value):
 
 
 def find_emulator(explicit=None, *, dirs=None, env=None):
-    """Existing bundled emulator\\dist\\nhl24.exe path, or '' (fixed app/repo folders only)."""
+    """Existing bundled emulator\\Tallcedar-native (or dist) nhl24.exe path, or '' (fixed app/repo folders only)."""
     values = []
     if isinstance(explicit, (list, tuple)):
         values.extend(explicit)

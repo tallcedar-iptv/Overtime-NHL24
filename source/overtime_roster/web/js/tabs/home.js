@@ -1,5 +1,5 @@
-// Home: the start page. A large Play NHL 24, what is worth doing now, first-start steps, and a grouped list of
-// everything else. Facts come from the existing slices only; Python rules are in docs/CONTRACT.md.
+// Home: the start page. A large Play NHL 24, what is worth doing now, the two folders for a new player, and a grouped
+// list of everything else. Facts come from the existing slices only; Python rules are in docs/CONTRACT.md.
 import { html, cls, useState } from '../lib.js';
 import { useSlice } from '../store.js';
 import { call } from '../bridge.js';
@@ -73,6 +73,10 @@ function PromptAction({ prompt, rows, busy, rosterBusy, go }) {
   if (a.kind === 'goto') {
     return html`<${Button} disabled=${rosterBusy && a.tab === 'patch'} onClick=${() => go(a.tab)}>${a.label}<//>`;
   }
+  if (a.kind === 'move') {
+    return html`<${Button} kind="primary" disabled=${busy} onClick=${() => call('setup_move')}
+      title="Copies saves and settings from emulator\\dist into emulator\\Tallcedar-native. The old folder stays as it is.">${a.label}<//>`;
+  }
   if (a.kind === 'app-update') {
     return html`<${Button} disabled=${busy} onClick=${() => call('appupdate_install')}>${a.label}<//>`;
   }
@@ -107,30 +111,21 @@ function Step({ step, rows, busy, rosterBusy, go, onSkip }) {
   </article>`;
 }
 
-function CheckRow({ appupdate, busy, lit, onLit }) {
-  const u = appupdate || {};
-  const clsName = cls('hm-row', 'hm-row-check', lit && 'lit');
-  const onFocus = () => onLit('check');
-  const onMouseEnter = () => onLit('check');
-  if (u.can_cancel) {
-    return html`<button type="button" class=${clsName} onFocus=${onFocus} onMouseEnter=${onMouseEnter}
-        onClick=${() => call('appupdate_cancel')}>
-      <span>Cancel</span><small>Downloading the newer app.</small>
-    </button>`;
-  }
-  if (u.can_install) {
-    return html`<button type="button" class=${clsName} onFocus=${onFocus} onMouseEnter=${onMouseEnter} disabled=${!!u.busy}
-        title=${`Downloads the newer app from ${u.repo} and starts it again. Only the app exe is replaced.`}
-        onClick=${() => call('appupdate_install')}>
-      <span>Update to ${u.latest}</span><small>${u.text || 'A newer version of Overtime is ready to install.'}</small>
-    </button>`;
-  }
-  return html`<button type="button" class=${clsName} onFocus=${onFocus} onMouseEnter=${onMouseEnter}
-      disabled=${!!u.busy || !u.can_check}
-      title=${`${u.text || 'Check for a newer version of Overtime.'}${u.checked ? ` Checked ${u.checked}.` : ''}`}
-      onClick=${() => call('appupdate_check')}>
-    <span>${u.busy ? 'Checking…' : 'Check for updates'}</span><small>${busy ? 'Checking for a newer version.' : 'New versions of Overtime.'}</small>
-  </button>`;
+// No game yet: where it goes. Both folders sit beside the app's exe.
+function NewHere({ busy, onSkip }) {
+  return html`<section class="hm-shelf hm-new" data-pad-group="home-steps">
+    <h2 class="hm-shelf-title">New here? Two folders, then you play</h2>
+    <ol class="hm-two">
+      <li><b aria-hidden="true">1</b><span>Put the unpacked game in the folder <code>game</code>.</span></li>
+      <li><b aria-hidden="true">2</b><span>Put the update in the folder <code>game-UPDATE</code>.</span></li>
+    </ol>
+    <p class="hm-newnote">Both sit next to OvertimeNHL24.exe.</p>
+    <div class="hm-newacts">
+      <${Button} onClick=${() => call('open_path', 'app')}>Open that folder<//>
+      <${Button} disabled=${busy} onClick=${findGame}>Find game...<//>
+      <button type="button" class="btn ghost hm-notnow" title="Hide this from Home" onClick=${() => onSkip('find-game')}>Not now</button>
+    </div>
+  </section>`;
 }
 
 export default function Home({ go }) {
@@ -142,31 +137,26 @@ export default function Home({ go }) {
   const rosterupdate = useSlice('rosterupdate') || {};
   const appupdate = useSlice('appupdate') || {};
   const [skipped, setSkipped] = useState(loadSkip);
-  const [lit, setLit] = useState('play');
   const facts = { app, save, rosters, setup, patch, rosterupdate, appupdate };
   const rows = rosters.rows || [];
   const play = app.play || {};
   const prompts = homePrompts(facts);
   const steps = firstSteps(facts, skipped);
-  const stepIds = new Set(steps.map((s) => s.id));
-  // The first-start card already says "find the game" or "choose a roster"; do not say it twice on the same page.
-  const shownPrompts = prompts.filter((p) => !((p.id === 'no-build' && stepIds.has('find-game'))
+  const newHere = !app.build && !skipped.includes('find-game');
+  // The New here card covers finding the game; a step of its own or a second line about it is not drawn.
+  const shownSteps = newHere ? [] : steps.filter((s) => s.id !== 'find-game');
+  const stepIds = new Set(shownSteps.map((s) => s.id));
+  const shownPrompts = prompts.filter((p) => !((p.id === 'no-build' && newHere)
     || ((p.id === 'choose-roster' || p.id === 'no-roster') && stepIds.has('choose-roster'))));
   const busy = !!(setup && (setup.busy || setup.running));
   const rosterBusy = !!rosterupdate.busy;
   const edits = Number(save.edits_count) || 0;
   const roster = save.roster || null;
   const build = app.build || null;
-  const heading = play.running ? 'NHL 24 is running'
-    : !build ? 'No game yet'
-      : !roster ? 'Choose a roster'
-        : play.can ? 'Ready to play'
-          : 'Check Settings';
   const sub = play.running ? 'Close NHL 24, then start it again.'
-    : !build ? 'Find the folder NHL 24 is in, then start it from here.'
-      : !roster ? 'Pick the roster to work on, then start the game.'
-        : play.can ? 'The game is ready to start.'
-          : (play.why || 'Check the build and roster in Settings.');
+    : !build ? 'Add the game first.'
+      : !play.can ? (play.why || 'Check the build and roster in Settings.')
+        : [build.name || build.label, roster && roster.name].filter(Boolean).join(' · ');
   const part = typeof play.progress === 'number' ? Math.max(0, Math.min(1, play.progress)) : null;
   const copies = (setup.franchise && setup.franchise.rows) || [];
   const glanceCopies = copies.length === 0 ? 'None yet' : `${copies.length} saved`;
@@ -182,18 +172,15 @@ export default function Home({ go }) {
     <div class="hm-grid">
       <div class="hm-col hm-left">
         <section class="hm-hero" data-pad-group="home-hero">
-          ${!play.can && html`<div class="hm-statusline"><span class="hm-where">${heading}</span></div>`}
-          <div class="hm-hl">
-            <button type="button" class=${cls('hm-row', 'hm-row-play', lit === 'play' && 'lit', play.can && 'ready', part !== null && 'getting')}
-                data-pad-play disabled=${!play.can} title=${play.why || 'Start NHL 24'} onFocus=${() => setLit('play')}
-                onMouseEnter=${() => setLit('play')} onClick=${() => call('setup_play')}>
-              ${part !== null && html`<span class="hm-fill" style=${{ width: `${part * 100}%` }}></span>`}
-              <span class="hm-row-label">${play.text || 'Play NHL 24'}</span>
-              <small>${play.can ? 'Everything is ready.' : (play.why || sub)}</small>
-            </button>
-            <${CheckRow} appupdate=${appupdate} busy=${busy} lit=${lit === 'check'} onLit=${setLit}/>
-          </div>
+          <button type="button" class=${cls('hm-play', play.can && 'ready', part !== null && 'getting')}
+              data-pad-play disabled=${!play.can} title=${play.why || 'Start NHL 24'} onClick=${() => call('setup_play')}>
+            ${part !== null && html`<span class="hm-fill" style=${{ width: `${part * 100}%` }}></span>`}
+            <span class="hm-big">${play.text || 'Play NHL 24'}</span>
+            <small>${sub}</small>
+          </button>
         </section>
+
+        ${newHere && html`<${NewHere} busy=${busy} onSkip=${skipStep}/>`}
 
         ${shownPrompts.length > 0 && html`<section class="hm-shelf hm-worth" data-pad-group="home-prompts">
           <h2 class="hm-shelf-title">Worth doing now</h2>
@@ -203,38 +190,35 @@ export default function Home({ go }) {
           </div>
         </section>`}
 
-        ${steps.length > 0 && html`<section class="hm-shelf hm-start" data-pad-group="home-steps">
+        ${shownSteps.length > 0 && html`<section class="hm-shelf hm-start" data-pad-group="home-steps">
           <h2 class="hm-shelf-title">Start here</h2>
           <div class="hm-steps" data-pad-list="steps">
-            ${steps.map((s) => html`<${Step} key=${s.id} step=${s} rows=${rows} busy=${busy} rosterBusy=${rosterBusy}
+            ${shownSteps.map((s) => html`<${Step} key=${s.id} step=${s} rows=${rows} busy=${busy} rosterBusy=${rosterBusy}
               go=${go} onSkip=${skipStep}/>`)}
           </div>
         </section>`}
       </div>
 
       <aside class="hm-col hm-right" data-pad-group="home-glance">
+        <section class="hm-shelf hm-beside">
+          <h2 class="hm-shelf-title">Beside Play</h2>
+          <button type="button" class="r plain hm-pick" title="Change which build is in use"
+              onClick=${() => go('setup')}>
+            <span>Build</span><b class="v">${build ? (build.label || build.name || build.id) : 'No game yet'}</b>
+          </button>
+          <button type="button" class="r plain hm-pick" title="Change which roster is open"
+              onClick=${() => go('setup')}>
+            <span>Roster</span><b class="v">${roster ? (roster.name || roster.id) : 'No roster yet'}</b>
+          </button>
+          <div class="r plain"><span>Memory</span><b class="v">${setup.ram || 'Not known yet'}</b></div>
+          <div class="r plain"><span>App version</span><b class="v">${appupdate.version || 'Not known yet'}</b></div>
+        </section>
         <div class="hm-brand" aria-hidden="true">
           <img class="hm-art" src=${wide ? 'brand/tallcedar-wide.png' : 'brand/puck.png'} alt=""/>
         </div>
-        <div class="hm-beside">
-          <section class="hm-side-block">
-            <h2 class="hm-shelf-title">Beside Play</h2>
-            <button type="button" class="r plain hm-pick" title="Change which build is in use"
-                onClick=${() => go('setup')}>
-              <span>Build</span><b class="v">${build ? (build.label || build.name || build.id) : 'No game yet'}</b>
-            </button>
-            <button type="button" class="r plain hm-pick" title="Change which roster is open"
-                onClick=${() => go('setup')}>
-              <span>Roster</span><b class="v">${roster ? (roster.name || roster.id) : 'No roster yet'}</b>
-            </button>
-            <div class="r plain"><span>Memory</span><b class="v">${setup.ram || 'Not known yet'}</b></div>
-            <div class="r plain"><span>Franchise copies</span><b class="v">${glanceCopies}</b></div>
-            <div class="r plain"><span>App version</span><b class="v">${appupdate.version || 'Not known yet'}</b></div>
-          </section>
-        </div>
       </aside>
       <details class="fold hm-all">
-        <summary class="fold-head"><span>Everything else</span></summary>
+        <summary class="fold-head"><span>Everything else</span><span class="hm-all-aside">Every page</span></summary>
         <div class="hm-menu" data-pad-list="menu">
           ${MENU.map((g) => html`<div class="hm-group" key=${g.label}>
             <h3>${g.label}</h3>
@@ -246,6 +230,7 @@ export default function Home({ go }) {
             </div>
           </div>`)}
         </div>
+        <div class="r plain hm-copies"><span>Franchise copies</span><b class="v">${glanceCopies}</b></div>
       </details>
     </div>
   </div>`;

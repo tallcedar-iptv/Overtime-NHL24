@@ -7,10 +7,11 @@ import { usePageMore, usePageBar } from './pagemore.js';
 import { call } from './bridge.js';
 import { useLog, onEvent, useSlice, useMeta } from './store.js';
 import { infoRow } from './pad.js';
+import { openTerminal, useTerminal, terminalLabel } from './terminal.js';
 
 // App colour: Purple is the default; bad or missing storage is Purple too. Kept in localStorage and on body[data-c].
 export const APP_COLOUR_KEY = 'overtime24.app.colour';
-export const APP_COLOURS = ['purple', 'blue', 'teal'];
+export const APP_COLOURS = ['purple', 'blue', 'teal', 'slate', 'plum'];
 export function appColourIndex(name) {
   const i = APP_COLOURS.indexOf(String(name || '').toLowerCase());
   return i < 0 ? 0 : i;
@@ -33,23 +34,16 @@ export function Backdrop() {
   return html`<div class="backdrop" aria-hidden="true"></div>`;
 }
 
-// the app's own update in the header: Check for updates asks GitHub (published releases only, app/update_ctl.py);
-// when a newer one is out the same control offers to install it.
-function UpdateButton() {
-  const u = useSlice('appupdate');
-  if (!u) return null;
-  return html`<span class="ts-update">
-    ${u.can_cancel
-      ? html`<${Button} small onClick=${() => call('appupdate_cancel')}>Cancel<//>`
-      : u.can_install
-      ? html`<${Button} small kind="pick" disabled=${u.busy} onClick=${() => call('appupdate_install')}
-          title=${`Downloads the newer app from ${u.repo} and starts it again. Only the app exe is replaced.`}>Update to ${u.latest}<//>`
-      : html`<${Button} small kind="link" disabled=${u.busy || !u.can_check} onClick=${() => call('appupdate_check')}
-          title=${`${u.text}${u.checked ? ` Checked ${u.checked}.` : ''} Repository: ${u.repo}. You have version ${u.version}.`}>${u.busy ? 'Checking…' : 'Check for updates'}<//>`}
-  </span>`;
+// The two things a press can ask for from any page (the help line, Share and L3+R3 on a pad). Play goes through the same
+// gate as the Play buttons: nothing is sent unless `play.can`, and Python asks and checks again (setup_play).
+export function playGame(play) {
+  if (play && play.can) return call('setup_play');
+  window.dispatchEvent(new CustomEvent('ot-toast', { detail: { text: (play && play.why) || 'The game is not ready to start.', tone: 'caution' } }));
+  return null;
 }
+export const checkUpdates = () => call('appupdate_check');
 
-// The header on every page: puck mark + OVERTIME wordmark, the build and roster in use, update control and Play NHL 24.
+// The header on every page: puck mark + OVERTIME wordmark, the build and roster in use and Play NHL 24.
 export function TopStrip({ meta, go, tab }) {
   const app = useSlice('app');
   const save = useSlice('save');
@@ -73,7 +67,6 @@ export function TopStrip({ meta, go, tab }) {
           onClick=${() => go('setup')}><span class="ts-pill-k">Roster</span><b>${roster ? roster.name : 'No roster'}</b></button>
     </div>
     <div class="ts-tools">
-      <${UpdateButton}/>
       <button type="button" class=${cls('cta', 'ts-play', play.can && 'ready')} data-pad-play
           disabled=${!play.can} title=${play.why || 'Start NHL 24'} onClick=${() => call('setup_play')}>
         ${part !== null && html`<span class="hm-fill" style=${{ width: `${part * 100}%` }}></span>`}
@@ -90,11 +83,13 @@ export function PageBar({ tab, onAbout }) {
   const page = usePageMore(tab || '');
   const bar = usePageBar(tab || '');
   const drafts = useSlice('drafts');
+  const terminal = useTerminal(tab);
   const tools = [
     ...page,
     ...(page.length ? [{ sep: true }] : []),
     ...(drafts && drafts.count ? [{ id: 'drafts', label: `Drafts (${drafts.count})`, run: () => call('drafts_open') }] : []),
-    { id: 'assistant', label: 'Assistant', run: () => call('assistant_open') },
+    { id: 'terminal', label: terminalLabel(terminal), run: () => openTerminal(terminal) },
+    { id: 'assistant', label: 'Assistant setup', run: () => call('assistant_open') },
     { id: 'logs', label: 'Logs', run: () => call('logs_open') },
     { id: 'about', label: 'About', run: onAbout },
     { id: 'errlog', label: 'Error log', run: () => call('open_error_log') },
@@ -149,7 +144,7 @@ export function AboutWindow({ meta, onClose }) {
 // The footer: progress, the status (its own slice, pushed first: it never waits for the others), the keys.
 // status: {text, tone, busy, progress: 0..1 | < 0 (running, no end known) | null, amount: a short count beside the %, or
 // none}; tip: shown when the status is empty; enter: what Enter does on this tab, or null
-export function HelpBar({ status, tip, enter, detailsOpen, onDetails, onEnter, onStep }) {
+export function HelpBar({ status, tip, enter, detailsOpen, onDetails, onEnter, onStep, onShare, onPlay }) {
   const [info, setInfo] = useState(false);       // the focus is on a setting with a note: Options opens it
   useEffect(() => {
     const look = () => setInfo(!!infoRow(document));
@@ -177,6 +172,8 @@ export function HelpBar({ status, tip, enter, detailsOpen, onDetails, onEnter, o
       ${enter && html`<span class="key" title="Enter" onClick=${onEnter}><${Glyph} k="Enter"/>${enter}</span>`}
       ${detailsOpen && html`<span class="key" title="Esc" onClick=${onDetails}><${Glyph} k="CIRCLE" round/>Back</span>`}
       <span class="key" title="D" onClick=${onDetails}><${Glyph} k="D"/>${detailsOpen ? 'Hide details' : 'Details'}</span>
+      <span class="key key-share" title="Check for a newer version of Overtime" onClick=${onShare}><${Glyph} k="SHARE"/><span class="key-word">Check for updates</span></span>
+      <span class="key key-play" title="Start NHL 24" onClick=${onPlay}><${Glyph} k="L3R3"/>Play</span>
     </span>
   </footer>`;
 }

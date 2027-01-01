@@ -176,6 +176,7 @@ def test_mods_apply_ask_cancel_and_install(app):
     ask_answer(ctl, api, qid, 'install')
     s = view(ctl)
     assert s['item']['status'] == 'installed' and s['backup']['status'] == 'installed'
+    assert s['game']['problem'] == ''       # a good install shows no red line over "Installed now"
     assert s['backup']['dir'] and pathlib.Path(s['backup']['dir']).is_dir()
     assert (root / 'game' / 'Data' / 'Gen4b' / 'a.bin').read_bytes() == FILES[0]['mod_bytes']
     assert s['backup']['bytes'] > 0
@@ -229,6 +230,26 @@ def test_mods_revert_ask_cancel_and_revert(app):
     assert not pathlib.Path(backup_dir).exists()
     s = view(ctl)
     assert s['item']['status'] == 'stock' and s['backup']['dir'] == ''
+
+
+def test_mods_revert_says_tuner_values_stay_and_offers_to_put_them_back(app, monkeypatch):
+    ctl, api = app['ctl'], app['api']
+    do_import(app)
+    do_check(app)
+    do_apply(app)
+    before = pathlib.Path(paths.app_path('tuner', f'{ctl.builds.current.id}-before-mod.json'))
+    before.parent.mkdir(parents=True, exist_ok=True)
+    before.write_text('{}', encoding='utf-8')
+    put_back = []
+    monkeypatch.setattr(ctl.parts['tuner'], 'put_back', lambda path, progress=None: put_back.append(path) or 2)
+    qid = do_revert_ask(app)
+    q = view(ctl, 'question')
+    assert any('tuner' in line.lower() and str(before) in line for line in q['lines'])
+    assert [(b['label'], b['style']) for b in q['buttons']] == [
+        ('Revert', 'danger'), ('Revert and put my tuning back', 'primary'), ('Cancel', 'plain')]
+    ask_answer(ctl, api, qid, 'revert_tuning')
+    assert put_back == [str(before)]
+    assert 'Your earlier tuner values are back (2).' in ctl.status['text']
 
 
 def test_mods_cancel_wiring(app, monkeypatch):
@@ -293,7 +314,7 @@ def test_mods_invalid_candidate_folder_message(tmp_path, monkeypatch):
     monkeypatch.setenv('OT24_VRAM_ROOT', str(tmp_path / 'none-vram'))
     host, ctl, api = app_main.build(reopen=False)
     s = view(ctl)
-    assert s['game']['problem'] == mods_engine.MSG_BAD_SHAPE
+    assert s['game']['problem'] == mods_engine.MSG_BAD_SHAPE_DATA
     assert s['can']['apply'] is False
 
 

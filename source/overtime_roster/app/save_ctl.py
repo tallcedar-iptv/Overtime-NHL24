@@ -233,6 +233,7 @@ class SaveCtl(Part):
             c.say(f"Saved {name} as {result['label']}." if name else f'Saved {session.name}.', 'good')
             c.edited('rosters')
             c.parts['rosterupdate'].roster_saved()      # before then(), which may close the window
+            c.parts['patchall'].roster_saved()
             if then:
                 then()
         c.job('Saving...', work, done)

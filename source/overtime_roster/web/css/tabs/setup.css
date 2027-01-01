@@ -203,3 +203,14 @@
   .su-body { width: 100%; }
   .tab-setup .seg button, .su .seg button { padding-left: 9px; padding-right: 9px; }
 }
+
+/* the left column of two cards, and Game builds (setup-builds.js) */
+.su-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.su-build { display: flex; flex-direction: column; gap: 2px; padding: .32em 14px; border-bottom: 1px solid var(--line-2); }
+.su-build-head { display: flex; align-items: center; gap: 8px; min-height: 26px; font-weight: 700; }
+.su-build-v { flex: none; margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; }
+.su-build-sub { font-size: max(14px, .86em); line-height: 1.35; }
+.su-build-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 3px; }
+.su-builds > .su-build-acts { padding: 6px 14px 2px; }
+.su-builds .su-line { margin-bottom: .2em; }
+.su-builds .r { padding-left: 14px; padding-right: 14px; }

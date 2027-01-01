@@ -108,13 +108,13 @@ def test_the_pages_get_one_fact_and_it_follows_the_set_up(monkeypatch):
     state = {'ready': None}
     monkeypatch.setattr(tlaunch, 'ready', lambda app_dir=None: state['ready'])
     ctl, api = app()
-    assert shown(ctl, 'helper') == {'ready': False}
+    assert shown(ctl, 'helper') == {'ready': False, 'downloaded': False}
     state['ready'] = dict(SET_UP)
-    assert api.helper_look() == {'ready': True}
-    assert shown(ctl, 'helper') == {'ready': True}
+    assert api.helper_look() == {'ready': True, 'downloaded': False}
+    assert shown(ctl, 'helper') == {'ready': True, 'downloaded': False}
     state['ready'] = None
     api.assistant_open()                       # and after a Sign out, as Sign out looks again too
-    assert shown(ctl, 'helper') == {'ready': False}
+    assert shown(ctl, 'helper') == {'ready': False, 'downloaded': False}
 
 
 def test_a_button_call_without_a_set_up_terminal_opens_nothing(monkeypatch):
@@ -250,7 +250,7 @@ def test_the_question_is_in_the_terminals_line_not_sent_and_read_once(terminal, 
     api.terminal_get()
     jobwait.settle(ctl)
     terminal(api, ctl, [['login', 'deepseek', GOOD_KEY], ['command', 'test']], service)
-    assert api.helper_look() == {'ready': True}
+    assert api.helper_look() == {'ready': True, 'downloaded': True}
     said, end = terminal(api, ctl, [], service, press=lambda: api.helper_ask('tune'))
     assert end['editor'].startswith('Help me tune how NHL 24 plays') and end['editor'].endswith('What I want: ')
     assert said == ['Overtime wrote this question for you. Change it if you like, then press Enter to send it.']

@@ -19,6 +19,15 @@ export function homePrompts(f) {
       text: edits > 0 ? 'NHL 24 is running. Close it before saving your edits.' : 'NHL 24 is running. Close it, then start it again.',
       action: null }];
   }
+  const move = (f.setup || {}).move;
+  if (move) {
+    out.push({ id: 'move', tone: 'caution', text: 'Your saves and settings are still in the old Tallcedar-native folder.',
+      action: { kind: 'move', label: 'Copy saves and settings across' } });
+  }
+  const latest = (f.appupdate || {}).latest || '';
+  const update = (f.appupdate || {}).newer ? { id: 'app-update', tone: '',
+    text: latest ? `Version ${latest} is out.` : 'A newer app version is out.',
+    action: { kind: 'app-update', label: 'Install update' } } : null;
   if (!app.build) {
     out.push({ id: 'no-build', tone: 'caution', text: 'No game build was found on this PC.',
       action: { kind: 'find-game', label: 'Find game...' } });
@@ -48,16 +57,12 @@ export function homePrompts(f) {
     if (mine && mine.can_update) {
       out.push({ id: 'build-update', tone: 'caution',
         text: `${mine.newest || 'A newer build'} is out.`,
-        action: { kind: 'goto', tab: 'patch', label: 'Open Patch' } });
-    }
-    if ((f.appupdate || {}).newer) {
-      const latest = (f.appupdate || {}).latest || '';
-      out.push({ id: 'app-update', tone: '',
-        text: latest ? `Version ${latest} is out.` : 'A newer app version is out.',
-        action: { kind: 'app-update', label: 'Install update' } });
+        action: { kind: 'goto', tab: 'setup', label: 'Open Settings' } });
     }
   }
-  return out.slice(0, 3);
+  // a ready app update is never pushed off the end: Share and About check, this is where it shows
+  const rest = out.slice(0, update ? 2 : 3);
+  return update ? [...rest, update] : rest;
 }
 
 // The first-start steps, in order: find the game, choose a roster, play. Done steps drop out, skipped steps stay
@@ -96,7 +101,7 @@ export const MENU = [
     { type: 'tab', id: 'home', label: 'Home', hint: 'Play and what to do now' },
   ] },
   { label: 'Roster', rows: [
-    { type: 'tab', id: 'patch', label: 'Patch', hint: 'Update the roster and game builds' },
+    { type: 'tab', id: 'patch', label: 'Patch', hint: 'Update the roster' },
     { type: 'tab', id: 'roster', label: 'Roster', hint: 'Pick a player and change the card' },
     { type: 'tab', id: 'lines', label: 'Lines', hint: 'Set the forward and defence lines' },
     { type: 'tab', id: 'strategy', label: 'Strategy', hint: 'Change the team strategy' },
@@ -117,7 +122,7 @@ export const MENU = [
     { type: 'suite', id: 'tuner', label: 'Tuner', hint: 'Game settings by hockey word' },
   ] },
   { label: 'Settings', rows: [
-    { type: 'tab', id: 'setup', label: 'Settings', hint: 'Build, game, rosters and controls' },
+    { type: 'tab', id: 'setup', label: 'Settings', hint: 'Game, builds, rosters and controls' },
     { type: 'suite', id: 'settings', label: 'Suite settings', hint: 'Suite folders and libraries' },
   ] },
 ];

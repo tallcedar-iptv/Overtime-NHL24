@@ -8,6 +8,7 @@ import io
 import json
 import os
 import runpy
+import re
 import shutil
 import subprocess
 import sys
@@ -151,7 +152,7 @@ class Look(unittest.TestCase):
 
     def test_nothing_on_screen_says_pi_but_one_credit(self):
         src = (HERE / 'extension' / 'tallcedar.ts').read_text(encoding='utf-8')
-        shown = [line for line in src.splitlines() if line.strip().startswith('"') and ' pi' in line.lower()]
+        shown = [line for line in src.splitlines() if line.strip().startswith('"') and re.search(r'\bpi\b', line.lower())]
         self.assertEqual(len(shown), 1, shown)
         self.assertIn('Built on pi', shown[0])
 

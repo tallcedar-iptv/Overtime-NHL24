@@ -610,6 +610,7 @@ def test_centerice_page_slice_stock_fetch_file_apply_undo_verify(tmp_path, monke
     assert s1['stock']['loaded'] is True and s1['stock']['w'] == 32 and s1['stock']['mips'] == 2
     assert s1['stock']['preview']['url'].startswith('data:image/png;base64,')
     assert 'Slot 22' in s1['status'] and s1['problem'] == ''
+    assert s1['status'] == 'Slot 22 is ready. The size and format are under Details.'
     # Bad slot refused.
     assert '0 to 33' in _call(app, 'suite_centerice_slot', 99)['error']
     # Link typing never fetches.

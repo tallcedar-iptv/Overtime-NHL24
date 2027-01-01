@@ -8,6 +8,7 @@ file, so a package that would unpack to tens of gigabytes needs a few hundred me
 import bisect
 import collections
 import concurrent.futures
+import contextlib
 import hashlib
 import os
 import struct
@@ -17,10 +18,11 @@ import time
 import unicodedata
 import zlib
 
+from . import mods_brings, mods_slim
 from . import suite_gen4b as g4
 from . import suite_legacy, suite_t3db, suite_texcat, suite_texture
 from .mods_engine import Cancelled
-from .mods_pkg import ModsError
+from .mods_pkg import PATCH_FILE, ModsError
 from .suite_common import OodleMissing, SuiteError
 
 WORKERS = 4                         # package files unpacked at once (threads: zlib works outside Python's lock)
@@ -30,6 +32,7 @@ TOC_MAX = 256 << 20                  # no chunk table is anywhere near this
 HEAD = 512                          # bytes kept of each new asset: enough for a texture's header
 TEXTURE = 0x6BDE20BA                # the res type of a texture
 SPEED = 330e6                       # unpacked bytes a second, all workers together; only for the expected time
+UNPACK_SPEED = 60e6                 # the same for the LZMA part of a format 2 package
 KEEP_MAX = 2 << 30                  # bytes the scan may keep of a package in all: a real one needs a few hundred MB
 
 
@@ -110,6 +113,32 @@ class Kept:
         self._f.close()
 
 
+def _left_out(ranges, wanted, end):
+    """[(from, to)] in order: the places below `end`, outside `ranges`, that the `wanted` [(offset, size)] reach into."""
+    spans = []
+    for a, size in sorted(wanted):
+        b = min(a + size, end)
+        if a >= b:
+            continue
+        if spans and a <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], b)
+        else:
+            spans.append([a, b])
+    starts = [off for off, _n in ranges]
+    out = []
+    for a, b in spans:
+        i = max(0, bisect.bisect_right(starts, a) - 1)
+        while i < len(ranges) and ranges[i][0] < b:
+            off, n = ranges[i]
+            if a < off:
+                out.append((a, off))
+            a = max(a, off + n)
+            i += 1
+        if a < b:
+            out.append((a, b))
+    return out
+
+
 class Layers:
     """The game as it would be after a full install, read from the stock files plus what was kept of the package."""
 
@@ -121,6 +150,43 @@ class Layers:
         self._rel = {}
         self.altered = {}                                 # cas -> [(start, end)] stock bytes the package really changes
         self.digests = {}                                 # (cas, offset, size) -> sha1 of new bytes, from the stream
+        self.package_path = package['package']['path']
+        self.under = None
+        self.slim = None                                  # mods_slim.Reader of a format 2 package
+
+    def inflate(self, entry, cancelled=None, wanted=()):
+        """The package's bytes of one of its files, as (offset in the finished file, bytes), in order.
+
+        A format 2 package leaves out of its ranges what the game has there already, so a thing may lie across such a
+        place: the stock bytes of those places that `wanted` [(offset, size)] reaches into are given too."""
+        if self.slim is None:
+            return inflate(self.package_path, entry, cancelled)
+        parts = self.slim.ranges(entry['id'], mods_slim.Files(self.root, under=self.under), cancelled)
+        end = min(entry['stock_size'], entry['mod_size'])
+        left = _left_out(entry['ranges'], wanted, end)
+        return self._filled(parts, entry['path'], left) if left else parts
+
+    def _filled(self, parts, path, left):
+        with contextlib.closing(mods_slim.Files(self.root, under=self.under)) as stock:
+            def fill(upto):
+                while left and left[0][0] < upto:
+                    a, b = left.pop(0)
+                    while a < b:
+                        data = stock.read(path, a, min(READ, b - a))
+                        if not data:
+                            raise _damaged(path)
+                        yield a, data
+                        a += len(data)
+            for off, data in parts:
+                yield from fill(off)
+                yield off, data
+            yield from fill(float('inf'))
+
+    def close(self):
+        self.kept.close()
+        self.stock.close()
+        if self.slim is not None:
+            self.slim.close()
 
     def rel(self, loc):
         """The CAS file a location names, once the package's own new files count as present."""
@@ -180,7 +246,7 @@ def _stream(layers, package_path, wants, digests, compare, say, cancelled):
         sums, j, open_sums = sorted(digests.get(cas, ())), 0, []      # open_sums: [offset, size, sha1, bytes done]
         stock = open(g4._rel_abs(layers.root, entry['path']), 'rb') if cas in compare else None
         try:
-            for off, data in inflate(package_path, entry, halted):
+            for off, data in layers.inflate(entry, halted, [*todo, *sums]):
                 end = off + len(data)
                 while i < len(todo) and todo[i][0] < end:
                     live.append([todo[i][0], todo[i][1], bytearray()])
@@ -222,7 +288,7 @@ def _stream(layers, package_path, wants, digests, compare, say, cancelled):
                             changed.append((off + p + diff[0], off + p + min(n, diff[-1] + 64)))
                 with lock:
                     done[0] += len(data)
-                    say(done[0] / total)
+                    say(min(1.0, done[0] / total))
         except BaseException:
             stop.set()
             raise
@@ -255,7 +321,7 @@ def _table(path, rel, under):
     return data
 
 
-def _tocs(layers, package_path, cancelled, under=None):
+def _tocs(layers, cancelled, under=None):
     """{toc: (stock bytes or None, bytes after the install)} for every chunk table in the game or the package.
 
     `under`: {path: (copy, sha256)}, the originals of tables Overtime's own edits rewrote (mods_own.look)."""
@@ -273,7 +339,7 @@ def _tocs(layers, package_path, cancelled, under=None):
         stock = out.get(rel, (None,))[0]
         buf = bytearray(stock or b'')[:entry['mod_size']]
         buf.extend(bytes(entry['mod_size'] - len(buf)))
-        for off, data in inflate(package_path, entry, cancelled):
+        for off, data in layers.inflate(entry, cancelled):
             buf[off:off + len(data)] = data
         if hashlib.sha256(buf).hexdigest() != entry['mod_sha256']:
             raise _damaged(entry['path'])
@@ -382,7 +448,10 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
     layers = Layers(root, package, kept)
     try:
         say('tables', 0)
-        tocs = _tocs(layers, path, cancelled, under)
+        if package.get('format') == 2:
+            layers.under = under
+            layers.slim = mods_slim.Reader(package, folder, cancelled=cancelled)
+        tocs = _tocs(layers, cancelled, under)
         before = {rel: _bundles(a) for rel, (a, _b) in tocs.items()}
         after = {rel: before[rel] if a is b else _bundles(b) for rel, (a, b) in tocs.items()}
         old_chunks = {rel: _chunks(a) for rel, (a, _b) in tocs.items()}
@@ -451,8 +520,7 @@ def compare(root, package, folder, *, oodle=None, say=None, cancelled=None, unde
                 'old_chunks': old_chunks, 'new_chunks': new_chunks, 'old_legacy': old_legacy, 'new_legacy': new_legacy,
                 'as_is': kept_as_is, 'missed': missed}
     except BaseException:
-        kept.close()
-        layers.stock.close()
+        layers.close()
         raise
 
 
@@ -473,6 +541,7 @@ TYPES = (
     ('sound', 'Commentary and sound'),
     ('movies', 'Movies'),
     ('rosters', 'Rosters and ratings'),
+    ('gameplay', 'Gameplay settings'),
     ('other', 'Other'),
 )
 OFF = ('rosters', 'other')                       # not ticked until the player ticks them
@@ -498,6 +567,8 @@ def type_of(name):
 def legacy_type(name):
     """The type of one of the game's loose files (databases, text, menu movies)."""
     low = str(name).lower()
+    if low.replace('/', '\\') == PATCH_FILE:
+        return 'gameplay'
     if low in {v.lower() for v in suite_t3db.DB_LEGACY.values()}:
         return 'rosters'
     if 'scoreclock/' in low or 'score_clock' in low:
@@ -599,12 +670,13 @@ def art_db(stock, mod, types):
 
 # ---------------------------------------------------------------- the scan
 
-SCHEMA = 3
+SCHEMA = 4
 
 
 def expected_seconds(package):
     """About how long a scan takes: the package's data streamed once, plus reading both sets of tables."""
-    return 45 + sum(e['range_bytes'] for e in package['entries']) / SPEED
+    return 45 + sum(e['range_bytes'] for e in package['entries']) / SPEED \
+        + package.get('totals', {}).get('fresh_bytes', 0) / UNPACK_SPEED
 
 
 def is_stock_tocs(root, package, under=None):
@@ -636,11 +708,26 @@ def scan(root, package, folder, *, oodle=None, say=None, cancelled=None, under=N
     layers = c['layers']
     try:
         out = _sort(c, package, oodle, say, cancelled)
+        out['tuner'] = _tuner(layers, package, cancelled)
+        out['scorebug'] = c.get('scorebug', [])
     finally:
-        layers.kept.close()
-        layers.stock.close()
+        layers.close()
     out['seconds'] = round(time.time() - began, 1)
     return out
+
+
+def _tuner(layers, package, cancelled):
+    """The gameplay values the package brings (mods_brings.tuner), or None."""
+    for e in package['entries']:
+        if _norm(e['path']) != PATCH_FILE or e['action'] == 'delete':
+            continue
+        if e['mod_size'] > mods_brings.TUNER_MAX:
+            return {'patches': [], 'values': [], 'problem': 'The gameplay settings in this package are too large.'}
+        data = bytearray(e['mod_size'])
+        for off, part in layers.inflate(e, cancelled):
+            data[off:off + len(part)] = part
+        return mods_brings.tuner(data)
+    return None
 
 
 def _sort(c, package, oodle, say, cancelled):
@@ -1012,6 +1099,10 @@ def _legacy_changes(c, oodle, lock):
             if a == b and a is not None:
                 continue
             kind = legacy_type(name)
+            if kind == 'scorebug' and b is not None:
+                found = mods_brings.scorebug(b)
+                if found:
+                    c.setdefault('scorebug', []).append({'file': name, **found})
             if copies[name] > 1:
                 lock(kind, 'the game keeps one of its files twice')
             out[name] = {'type': kind, 'sha256': hashlib.sha256(a).hexdigest() if a else ''}

@@ -7,10 +7,9 @@ first and the prospects edit second, which is the same as pressing Apply on each
 from . import roster_trial
 
 
-def twin_after_roster(roster, skip=(), take=()):
-    """A copy of the open roster with the roster update applied, and the Edit it made. The copy keeps the hand state
-    and the preview data (nhl24_core's private fields, as roster_trial already reaches for the copy); the open roster is
-    not touched."""
+def twin(roster):
+    """A copy of the open roster that edits and saves like it: the same Undo steps, hand state and preview data
+    (nhl24_core's private fields, as roster_trial already reaches for the copy). The open roster is not touched."""
     trial = roster_trial.copy_of(roster)
     trial._steps = list(getattr(roster, '_steps', []))
     trial._undone = list(getattr(roster, '_undone', []))
@@ -20,6 +19,12 @@ def twin_after_roster(roster, skip=(), take=()):
     world = getattr(roster, '_world', None)
     if world is not None and getattr(trial, '_world', None) is not None:
         trial._world.utah_display = bool(getattr(world, 'utah_display', False))
+    return trial
+
+
+def twin_after_roster(roster, skip=(), take=()):
+    """A copy of the open roster with the roster update applied, and the Edit it made."""
+    trial = twin(roster)
     made = trial.apply_update(skip=skip, take=take)
     return trial, made
 

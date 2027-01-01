@@ -7,6 +7,7 @@ import { call } from '../bridge.js';
 import { echo } from '../echo.js';
 import { Card, Button, Select, Field, Info, Why, Modal, Glyph } from '../ui.js';
 import { VirtualTable } from './roster-table.js';
+import { sortRows } from '../ui.js';
 
 // the shared roster More calls this while the Franchise view is shown
 export const franchiseMore = { exportCsv: null };
@@ -139,7 +140,49 @@ function EditModal({ s, row, onClose }) {
   <//>`;
 }
 
-function List({ s }) {
+const PLACE = ['C', 'LW', 'RW', 'LD', 'RD', 'G'];
+const num = (fact) => (fact && fact.value != null ? fact.value : null);
+const placeOf = (r) => (r.position && r.position.value) || '';
+// what Sort by can order: the four columns of the short rows, and what the card beside them holds
+const SORTS = [
+  { key: 'name', sort: (r) => `${r.last} ${r.first}`.toLowerCase() },
+  { key: 'position', sort: (r) => (placeOf(r) ? PLACE.indexOf(placeOf(r)) : null) },
+  { key: 'club', sort: (r) => (r.club.name || '').toLowerCase() },
+  { key: 'overall', sort: (r) => num(r.overall) },
+  { key: 'draft', sort: (r) => (r.draft.how === 'unknown' || r.draft.year == null ? ''
+    : [r.draft.year, r.draft.round, r.draft.pick].map((n) => String(n).padStart(4, '0')).join()) },
+  { key: 'age', sort: (r) => num(r.age) },
+  { key: 'amount', sort: (r) => num(r.amount) },
+  { key: 'years', sort: (r) => num(r.years) },
+];
+const COLUMNS = [
+  { key: 'name', label: 'Name', width: 'minmax(90px, 1.6fr)', bold: true, sort: SORTS[0].sort,
+    cell: (r) => html`<span class="fr-nm" title=${r.name}>${r.name}</span>` },
+  { key: 'position', label: 'Pos', width: '40px', sort: SORTS[1].sort, cell: (r) => placeOf(r) || DASH },
+  { key: 'club', label: 'Team', width: 'minmax(76px, 1.3fr)', sort: SORTS[2].sort,
+    cell: (r) => html`<${ClubFact} fact=${r.club} field="club"/>` },
+  { key: 'overall', label: 'OVR', width: '66px', align: 'r', num: true, title: 'Overall', sort: SORTS[3].sort,
+    cell: (r) => html`<${Fact} fact=${r.overall} field="overall"/>` },
+];
+
+function One({ row, busy, onChange }) {
+  const line = (label, value) => html`<div class="fr-line"><span>${label}</span><b>${value}</b></div>`;
+  return html`<section class="card fr-one" data-pad-group="franchise-one">
+    <header class="fr-one-head"><span class="fr-one-name">${row.name}</span>
+      <span>${[placeOf(row) || DASH, row.club.name || DASH, row.overall.value ?? DASH].join(' \u00b7 ')}</span></header>
+    <div class="fr-one-body">
+      ${line('Age', html`<${Fact} fact=${row.age} field="age"/>`)}
+      ${line('Draft', html`<${Draft} d=${row.draft}/>`)}
+      ${line('Contract', html`<${Fact} fact=${row.amount} field="amount" fmt=${usd}/>`)}
+      ${line('Years', html`<${Fact} fact=${row.years} field="years"/>`)}
+      ${line('Rights', html`<${ClubFact} fact=${row.rights} field="rights"/>`)}
+      <${Button} small className="fr-change-open" disabled=${busy} onClick=${onChange}
+        title="Change this player's contract years, amount or rights in a new copy">Change contract...<//>
+    </div>
+  </section>`;
+}
+
+function List({ s, sort, onSort, onClub }) {
   const [list, setList] = useState({ key: null, rows: [] });
   const [sel, setSel] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -151,57 +194,51 @@ function List({ s }) {
     return () => { live = false; };
   }, [s.rows_key]);
   useEffect(() => { setSel(null); setEditing(null); }, [s.rows_key]);
-  const draft = s.scope === 'prospects' || s.scope === 'rights';
-  const columns = useMemo(() => [
-    { key: 'name', label: 'Player', width: 'minmax(90px, 1.7fr)', bold: true,
-      sort: (r) => `${r.last} ${r.first}`.toLowerCase(),
-      cell: (r) => html`<span class="fr-nm" title=${r.name}>${r.name}</span>` },
-    { key: 'club', label: draft ? 'Club now' : 'Club', width: 'minmax(76px, 1.25fr)',
-      sort: (r) => (r.club.name || '').toLowerCase(),
-      cell: (r) => html`<${ClubFact} fact=${r.club} field="club"/>` },
-    { key: 'draft', label: 'Draft', width: 'minmax(80px, 1.3fr)',
-      sort: (r) => (r.draft.how === 'unknown' ? '' : `${r.draft.year} ${r.draft.round} ${r.draft.pick}`),
-      cell: (r) => html`<${Draft} d=${r.draft}/>` },
-    { key: 'age', label: 'Age', width: '42px', align: 'r', num: true,
-      sort: (r) => (r.age.value == null ? -1 : r.age.value),
-      cell: (r) => html`<${Fact} fact=${r.age} field="age"/>` },
-    { key: 'overall', label: 'OVR', width: '44px', align: 'r', num: true, title: 'Overall',
-      sort: (r) => (r.overall.value == null ? -1 : r.overall.value),
-      cell: (r) => html`<${Fact} fact=${r.overall} field="overall"/>` },
-    { key: 'amount', label: 'Contract', width: '110px', align: 'r', num: true,
-      sort: (r) => (r.amount.value == null ? -1 : r.amount.value),
-      cell: (r) => html`<${Fact} fact=${r.amount} field="amount" fmt=${usd}/>` },
-    { key: 'years', label: 'Years', width: '46px', align: 'r', num: true,
-      sort: (r) => (r.years.value == null ? -1 : r.years.value),
-      cell: (r) => html`<${Fact} fact=${r.years} field="years"/>` },
-  ], [draft]);
+  const rows = useMemo(() => sortRows(list.rows, SORTS, sort), [list.rows, sort]);
+  const chosen = list.rows.find((r) => r.i === sel);
+  useEffect(() => { if (!chosen && rows.length) setSel(rows[0].i); }, [chosen, rows]);
   const empty = s.query ? `Nobody called "${s.query}" in any club.`
     : s.scope === 'prospects' ? 'No prospects for this club.'
     : s.scope === 'rights' ? "Nobody's rights are held by this club." : 'Nobody plays for this club.';
   const count = `${s.count.toLocaleString('en-US')} ${s.query ? 'found in all clubs' : s.count === 1 ? 'player' : 'players'}`;
   const title = s.query ? 'Search all clubs' : s.scope === 'club' ? 'Players' : SCOPES.find(([v]) => v === s.scope)[1];
   const busy = !!s.busy || !!s.saving;
-  const chosen = list.rows.find((r) => r.i === sel);
-  return html`<${Card} title=${title} className="fr-players"
-      aside=${html`<span class="fr-aside"><span class="fr-count">${count}</span><${Button} small className="fr-change-open"
-          disabled=${busy || !chosen} onClick=${() => chosen && setEditing(sel)}
-          title="Change this player's contract years, amount or rights in a new copy">Change...<//></span>`}>
-    <div class="fr-find">
-      <label class="find fr-findbox">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"
-          ><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
-        <${Search} s=${s}/>
-        <${Glyph} k="TRIANGLE" round/>
-      </label>
-    </div>
-    <div class="card-body fill fr-table" data-pad-group="franchise-table">
-      <${VirtualTable} columns=${columns} rows=${list.rows} rowKey="i" place=${`${s.slot}|${s.scope}|${s.club}|${s.query}`}
-        sel=${sel} onPick=${setSel} onEnter=${() => chosen && setEditing(sel)}
-        empty=${empty} label="Franchise players" className="fr-list"/>
-    </div>
+  const toCard = () => { const el = document.querySelector('.tab-roster .fr-change-open'); if (el) el.focus(); };
+  return html`<div class="fr-two">
+    <${Card} title=${title} className="fr-players" aside=${html`<span class="fr-aside"><span class="fr-count">${count}</span></span>`}>
+      <${Picks} s=${s} onClub=${onClub}/>
+      <div class="fr-find">
+        <label class="find fr-findbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"
+            ><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+          <${Search} s=${s}/>
+          <${Glyph} k="TRIANGLE" round/>
+        </label>
+      </div>
+      <div class="card-body fill fr-table" data-pad-group="franchise-table">
+        <${VirtualTable} columns=${COLUMNS} rows=${rows} rowKey="i" place=${`${s.slot}|${s.scope}|${s.club}|${s.query}`}
+          sel=${sel} onPick=${setSel} onEnter=${toCard} sort=${sort} onSort=${onSort}
+          empty=${empty} label="Franchise players" className="fr-list"/>
+      </div>
+    <//>
+    ${chosen ? html`<${One} row=${chosen} busy=${busy} onChange=${() => setEditing(sel)}/>` : html`<div></div>`}
     ${editing != null && list.rows.some((r) => r.i === editing) && html`<${EditModal} s=${s}
       row=${list.rows.find((r) => r.i === editing)} onClose=${() => setEditing(null)}/>`}
-  <//>`;
+  </div>`;
+}
+
+// the Franchise save, and the club: the team dropdown (L2) moves it too, but it lists only the roster's teams
+function Picks({ s, onClub }) {
+  const busy = !!s.busy || !!s.saving;
+  if (!s.saves.length) return null;
+  return html`<div class="fr-bar">
+    <${Field} label="Franchise save" className="fr-save-pick">
+      <${Select} value=${s.slot || s.saves[0].slot} options=${s.saves.map((x) => ({ value: x.slot, label: x.label }))}
+        disabled=${busy} onChange=${(slot) => call('franchise_open', slot)}/></${Field}>
+    ${s.loaded && html`<${Field} label="Club" className="fr-club-pick">
+      <${Select} value=${s.club ?? ''} options=${s.clubs.map((c) => ({ value: c.number, label: c.name }))}
+        disabled=${busy} onChange=${onClub}/></${Field}>`}
+  </div>`;
 }
 
 function PathModal({ onClose }) {
@@ -256,7 +293,7 @@ function SaveModal({ s, onClose }) {
   <//>`;
 }
 
-export default function Franchise() {
+export default function Franchise({ sort, onSort }) {
   const s = useSlice('franchise');
   const rail = useSlice('rail');
   const [asking, setAsking] = useState(false);
@@ -290,15 +327,7 @@ export default function Franchise() {
   });
   franchiseMore.exportCsv = loaded ? exportCsv : null;
   return html`<div class="fr-page" data-pad-group="franchise">
-    ${s.saves.length > 0 && html`<div class="fr-bar">
-      <${Field} label="Franchise save" className="fr-save-pick">
-        <${Select} value=${s.slot || s.saves[0].slot} options=${s.saves.map((x) => ({ value: x.slot, label: x.label }))}
-          disabled=${busy} onChange=${(slot) => call('franchise_open', slot)}/></${Field}>
-      ${loaded && html`<${Field} label="Club" className="fr-club-pick">
-        <${Select} value=${s.club ?? ''} options=${s.clubs.map((c) => ({ value: c.number, label: c.name }))}
-          disabled=${busy} onChange=${pickClub}/></${Field}>`}
-      <span class="sp"></span>
-    </div>`}
+    ${!loaded && html`<${Picks} s=${s} onClub=${pickClub}/>`}
     ${s.warning && html`<div class="note caution fr-warn" role="status">${s.warning}</div>`}
     ${loaded && s.problem && html`<div class="note bad fr-problem" role="alert">${s.problem}</div>`}
     ${loaded && (s.changes || []).length > 0 && html`<div class="fr-changes" role="region" aria-label="Changes not saved yet" data-pad-list="franchise-changes">
@@ -317,7 +346,7 @@ export default function Franchise() {
     </div>`}
     ${loaded && s.saved_slot && !s.problem && html`<div class="note good fr-saved" role="status">Saved as ${s.saved_slot}. Your own Franchise stays as it is.</div>`}
     ${!loaded && html`<${Why} text=${s.problem || 'Reading the Franchise...'} busy=${busy && !s.problem}/>`}
-    ${loaded && html`<${List} s=${s}/>`}
+    ${loaded && html`<${List} s=${s} sort=${sort} onSort=${onSort} onClub=${pickClub}/>`}
     ${asking && html`<${PathModal} onClose=${() => setAsking(false)}/>`}
     ${savingCopy && html`<${SaveModal} s=${s} onClose=${() => setSavingCopy(false)}/>`}
   </div>`;

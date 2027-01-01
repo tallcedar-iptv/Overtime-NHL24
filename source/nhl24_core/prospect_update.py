@@ -146,8 +146,11 @@ def load_plan(dataset=None, dataset_path=None, as_of=None, csv_folder=None, boar
             skipped.append({'prospect_id': prospect.get('prospect_id'), 'name': name,
                             'reason': 'no birth date or birth year; add one in a CSV folder before creating in game'})
             continue
-        model_player = prospect_data.canonical_to_model_player(prospect, prospect.get('derived'))
-        result = prospect_model.evaluate_player(model_player, as_of=date)
+        try:
+            model_player = prospect_data.canonical_to_model_player(prospect, prospect.get('derived'))
+            result = prospect_model.evaluate_player(model_player, as_of=date)
+        except (ValueError, KeyError, TypeError, IndexError, ArithmeticError) as e:
+            result = {'status': 'unread', 'reason': f'his record could not be read ({type(e).__name__})'}
         if result.get('status') != 'ok':
             skipped.append({'prospect_id': prospect.get('prospect_id'), 'name': name,
                             'reason': result.get('reason') or 'model had no usable season stats'})
@@ -777,6 +780,8 @@ def _plan_entry(world, preview, prospect, result, places, existing, by_birth=Non
                 'reason': '', 'prospect_id': prospect.get('prospect_id'), 'unplaced': unplaced,
                 'desired': desired, 'result': result, 'prospect': prospect,
                 **({'team_no': team_no, 'move_team': True} if needs_team else {})}
+    if (_norm(first), _norm(last)) in preview.get('undated', ()):     # he may be that player: no second one is made
+        return skipped('the roster has a player of this name with no birth date')
     desired = {'first': first, 'last': last, **_desired_bio(
         prospect, result, _plan_meta(preview))}
     if not world.templates(_game_position(prospect)):
@@ -853,6 +858,8 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
     reordered = {}                  # prospect_id -> the model's own (role, likelihood, overall), board order on
     for x in (loaded.get('board') or {}).get('log') or []:
         reordered.setdefault(x['prospect_id'], tuple(x['before']))
+    undated = {(_norm(world.first(w)), _norm(world.last(w))) for w in world.named()
+               if not players.known_birth(players.birth(world, w))}
     rows = {}
     for i in order:
         entry = loaded['entries'][i]
@@ -860,7 +867,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
         try:
             row = _plan_entry(world, {'scope': loaded.get('scope'), 'target_year': target_year,
                                       'game_target_year': GAME_TARGET_DRAFT_YEAR, 'rights': rights, 'taken': taken,
-                                      'by_name': by_name, 'other_births': entry.get('other_births')},
+                                      'by_name': by_name, 'other_births': entry.get('other_births'), 'undated': undated},
                               entry['prospect'], entry['result'], places, existing, by_birth,
                               entry.get('real_birth'), names[_norm(first), prospect_data.surname_key(last)] == 1)
             if row['action'] == 'add' and room is not None:
@@ -872,7 +879,7 @@ def preview(world, dataset=None, dataset_path=None, as_of=None, csv_folder=None,
                 else:
                     for t in needs:
                         room[t] -= 1
-        except EditError as exc:
+        except (EditError, ValueError, KeyError, TypeError, IndexError) as exc:
             row = {'key': f"prospect:{entry['prospect'].get('prospect_id')}", 'action': 'skip', 'id': None,
                    'name': (entry['prospect'].get('identity') or {}).get('name'), 'position': '',
                    'team': '', 'text': str(exc), 'reason': str(exc),
@@ -1153,7 +1160,7 @@ def _apply(world, plan, skip, careful=False):
                 else:
                     _write_prospect(world, w, prospect, result, desired, created=False)
                 updated.append(w)
-        except EditError as exc:
+        except (EditError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             _restore(world, point)
             failed.append(f"{change.get('name')}: {exc}")
     for team in sorted(touched_teams):

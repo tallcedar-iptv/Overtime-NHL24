@@ -27,6 +27,7 @@ def test_roster_and_franchise_share_the_page_bar_subpages_and_dropdowns():
     assert 'className="ro-new-btn"' in js and 'New player...' in js
     for label in ('Check roster...', 'Utah colours', 'Export to spreadsheet', 'Import spreadsheet'):
         assert label in js, label
+    assert 'ro-scope' in js and 'label="League"' in js
     for value in ('This team', 'This league', 'Everyone'):
         assert value in js, value
     assert "call('franchise_view', value)" in js
@@ -42,7 +43,8 @@ def test_roster_and_franchise_share_the_page_bar_subpages_and_dropdowns():
 def test_roster_card_has_its_folds_and_preserves_every_field():
     card = read(TABS / 'roster-card.js')
     assert 'ro-selfold' in card and 'ro-common' in card
-    assert card.index('ro-common') < card.index('class="ro-fold')
+    assert card.index('ro-common') < card.index('class="ro-fold ro-biofold')
+    assert 'ro-edit' in card and 'Close edit' in card and 'ro-kept' in card and 'Face' in card       # closed until Edit
     assert 'ro-fold ro-common-fold' not in card
     for needle in ('ro-fold', 'ro-rfold', 'ro-xfold', '<summary>', 'problems.gold || problems.silver', 'gold', 'silver'):
         assert needle in card, needle
@@ -64,7 +66,7 @@ def test_franchise_keeps_the_rail_table_and_its_own_controls():
     assert 'fr-club-pick' in fr and 'franchise_pick_club' in fr
     assert 'franchise_export' in fr and 'exportCsv' in fr
     assert 'data-pad-group="franchise"' in fr and 'data-pad-group="franchise-table"' in fr
-    assert 'Change...' in fr and 'Save as a copy...' in fr
+    assert 'Change contract...' in fr and 'Save as a copy...' in fr
     main = read(JS / 'main.js')
     assert "'rail-off'" in main
     look = read(LOOK)

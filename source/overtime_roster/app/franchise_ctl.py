@@ -109,6 +109,7 @@ def _player_row(player):
         'name': player.name.value,
         'first': player.first_name,
         'last': player.last_name,
+        'position': _value(player.position),
         'club': _club_fact(player.club),
         'age': _value(player.age),
         'overall': _value(player.overall),

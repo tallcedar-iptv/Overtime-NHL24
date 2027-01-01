@@ -105,8 +105,8 @@ try {
     const s = u.scan || {};
     return { package: !!(u.package && u.package.name), scanReady: !!s.ready, types: (s.types || []).map((t) => ({ id: t.id, pictures: t.pictures, on: t.on })),
       tests: document.querySelectorAll('.tab-mods .md-types [role=checkbox]').length,
-      choose: !!document.querySelector('.tab-mods .md-package button'), install: !!document.querySelector('.tab-mods .md-changes .btn.primary'),
-      time: window.__norm(document.querySelector('.tab-mods .md-scan')?.textContent || '') };
+      choose: [...document.querySelectorAll('.tab-mods button')].some((b) => /Choose another/.test(b.textContent)),
+      install: !!document.querySelector('.tab-mods .btn.primary.md-main') };
   })()`);
   check(modsState.package, 'Mods did not import the made-up package');
   check(modsState.scanReady, 'Mods did not scan the made-up package: ' + JSON.stringify(modsState));
@@ -176,6 +176,8 @@ try {
       return 1;
     })()`);
     await wait(600);
+    await js(`const f = document.querySelector('.tab-suite .cm-jerseys .cm-details > button'); if (f) f.click(); 1`);
+    await wait(300);
     check(await js(`document.querySelectorAll('.tab-suite .pc-change').length > 0`), 'Jerseys does not show the shared PictureChange block');
     await shoot('suite-jerseys-1440x900');
     await size(940, 640); await shoot('suite-jerseys-940x640'); await size(1440, 900);
@@ -222,12 +224,14 @@ try {
   await wait(800);
   const tunerPlain = await js(`(() => ({ rows: document.querySelectorAll('.tab-suite .cm-tunerow').length,
     detail: !!document.querySelector('.tab-suite .cm-tunedetail'),
-    allButton: [...document.querySelectorAll('.tab-suite button')].some((b) => window.__norm(b.textContent) === 'All settings'),
     reset: !!document.querySelector('.tab-suite .cm-tunedetail button') }))()`);
   check(tunerPlain.rows === 2, 'Tuner should open on the two plain-named settings: ' + JSON.stringify(tunerPlain));
-  check(tunerPlain.detail && tunerPlain.allButton, 'Tuner detail/All settings missing: ' + JSON.stringify(tunerPlain));
+  check(tunerPlain.detail, 'Tuner detail missing: ' + JSON.stringify(tunerPlain));
   await shoot('suite-tuner-1440x900');
-  await js(`(() => { const b = [...document.querySelectorAll('.tab-suite button')].find((x) => window.__norm(x.textContent) === 'All settings'); b.click(); return 1; })()`);
+  await js(`document.querySelector('[data-drop="tools"] .dd-btn').click(); 1`);
+  await wait(300);
+  check(await js(`(() => { const b = [...document.querySelectorAll('[data-drop="tools"] .pan button')].find((x) => window.__norm(x.textContent) === 'All settings'); if (b) b.click(); return !!b; })()`),
+    'Tools has no All settings');
   await wait(500);
   const tunerAll = await js(`document.querySelectorAll('.tab-suite .cm-tunerow').length`);
   check(tunerAll === 3, 'All settings should show all three rows, saw ' + tunerAll);

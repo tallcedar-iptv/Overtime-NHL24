@@ -191,10 +191,17 @@ def test_launch_helper_actually_runs_the_script(tmp_path):
                       encoding='utf-8-sig', newline='\r\n')
     U._launch_helper(str(script))
     deadline = time.time() + 15
-    while time.time() < deadline and not marker.exists():
+    text = ''
+    while time.time() < deadline:
+        if marker.exists():
+            try:
+                text = marker.read_text(encoding='utf-8-sig').strip()
+                break
+            except PermissionError:
+                pass                    # PowerShell still holds the new file for a moment
         time.sleep(.05)
     assert marker.exists(), 'the update helper did not run'
-    assert marker.read_text(encoding='utf-8-sig').strip() == 'ok'
+    assert text == 'ok'
     assert "Move-Item -LiteralPath $staged -Destination $target -Force" in U.SCRIPT
     assert 'DETACHED_PROCESS' not in U._launch_helper.__doc__.split('Do not use DETACHED_PROCESS')[0]
 

@@ -153,6 +153,14 @@ await js(`(() => {
         }
         return foundBand || found;
       };
+      if (dir === 'down' && cur.closest && cur.closest('.pagebar')) {
+        const pane = [...document.querySelectorAll('.pane:not([hidden]), .tpane:not([hidden])')]
+          .find((el) => String(el.className || '').split(/\\s+/).some((c) => c.startsWith('tab-')));
+        if (pane) {
+          const inner = best(items.filter((i) => i !== z && pane.contains(i.el)));
+          if (inner) return inner;
+        }
+      }
       const sameList = items.filter((i) => i !== z && same(i));
       const rest = items.filter((i) => !same(i));
       return best(sameList) || best(rest);
@@ -435,8 +443,8 @@ try {
     must(glyphs.ps === 'none' && glyphs.xb !== 'none', 'Xbox CSS should show the Xbox sign only: ' + JSON.stringify(glyphs));
     await js(`window.__goTab('Patch')`);
     const dr = await js('window.__drawer()');
-    must(dr.some((d) => d.xbox === 'LT') && dr.some((d) => d.xbox === 'RT') && dr.some((d) => d.xbox === 'MENU'),
-      'Xbox dropdown glyphs should be LT/RT/MENU: ' + JSON.stringify(dr));
+    must(dr.some((d) => d.xbox === 'RT') && dr.some((d) => d.xbox === 'MENU'),
+      'Xbox dropdown glyphs on Patch should be RT/MENU: ' + JSON.stringify(dr));
     await js(`(() => { window.__pads[0].id = 'made-up standard pad'; return 1; })()`);
     for (let i = 0; i < 40; i++) {
       if (await js(`document.documentElement.dataset.padKind === 'ps'`)) break;

@@ -200,14 +200,14 @@ class ProspectUpdateCtl(Part):
     def use_file(self, path=''):
         return self.ctl.parts['rosterupdate'].use_file(path)
 
-    def plan_for(self, world, pages=None, cancel=None):
+    def plan_for(self, world, pages=None, cancel=None, use_file=True, folder=None):
         """The prospects plan for a roster world, fetching the rights page when there is no file (called in a job, not
         under ctl.lock while the web is read). Returns {cancelled} or {plan, pages, from_file}."""
         pages = pages if pages is not None else {}
         cancel_set = cancel.is_set if cancel is not None else (lambda: False)
-        folder = self.csv_folder()
+        folder = self.csv_folder() if folder is None else folder
         board, rights = self.board_option(), self.board()['rights']
-        active = self._active_file()
+        active = self._active_file() if use_file else None
         has_file = bool(active and 'prospects' in active.get('parts', []))
         file_gap = bool(active and not has_file)
         file_date = active['about']['date'] if has_file else ''

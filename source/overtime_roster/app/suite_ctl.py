@@ -2089,8 +2089,8 @@ class SuiteCtl(suite_jerseys.JerseysPage, Part):
                 self.centerice_stock = info
                 self.centerice_result = None
                 self.centerice_problem = ''
-                self.centerice_status = (f"Slot {info['slot']}: {info['w']}x{info['h']}, "
-                                         f"{info['mips']} mips, BC7.")
+                self.centerice_status = (f"Slot {info['slot']} is ready. "
+                                         "The size and format are under Details.")
             c.host.log(f"Center ice slot {result['slot']} read ({result['info']['w']}x"
                        f"{result['info']['h']}, {result['info']['mips']} mips).")
             c.say(f"Center ice slot {result['slot']} read.", 'good')

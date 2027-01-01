@@ -5,7 +5,7 @@ The kinds, told apart by their files (all are shadPS4-based and call their progr
     hilals        has NVIDIA's DLSS bridge (bbport_dlss.dll) beside nhl24.exe
     hajdeo        has none
     hajdeo-vram   the Tallcedar-native build: HajDEO v0.9.5 + hilals v1.0.2 + Utah Mammoth textures + this
-                  project's memory fix, built into ..\\emulator\\dist. It has the DLSS bridge too, so a marker
+                  project's memory fix, in ..\\emulator\\Tallcedar-native. It has the DLSS bridge too, so a marker
                   file (tallcedar-native.txt) tells it from hilals' build. It comes without a game: Settings points
                   it at another build's (game_path.txt)
 
@@ -14,8 +14,10 @@ Where they are looked for, first hit wins for each kind:
        never reach a real install.
     2. the folder picked in Settings (settings.json: builds.<id>.root)
     3. this app's own folder only: the subfolders beside OvertimeNHL24.exe (or beside `source` when run from
-       source), the newest version of each kind; and `emulator\\dist` in that same folder for hajdeo-vram. The builds
-       live inside this folder, so the app is self-contained and looks at no other folder on the PC by itself.
+       source) and the downloaded ones in its `emulator` folder (Hajdeo-v*, Hilals-v*), the newest version of each
+       kind. For hajdeo-vram: `emulator\\Tallcedar-native`, or `emulator\\dist` where it was up to 0.2.0 (find_vram
+       says which). The builds live inside this folder, so the app is self-contained and looks at no other folder on
+       the PC by itself.
 
 On Windows a build always uses the folder `user` beside its nhl24.exe, and %APPDATA%\\shadPS4 when there is none
 (src/common/path_util.cpp; NHLPORT_USER_DIR is read on Linux only). So a build without it must never be started.
@@ -36,6 +38,11 @@ LAUNCHER_EXE = 'launcher.exe'
 DLSS_BRIDGE = 'bbport_dlss.dll'
 TALL_NATIVE = 'tallcedar-native.txt'   # marks the Tallcedar-native build (HajDEO + hilals + memory fix) beside nhl24.exe
 VRAM = 'hajdeo-vram'
+SHOP = 'emulator'                      # the folder of the app's own builds
+TALL_DIR = 'Tallcedar-native'          # no version in the name: a newer release is unpacked over it, with its saves in it
+TALL_OLD = 'dist'                      # its name up to 0.2.0; a player's copy stays there, saves and all
+MOVED = 'ot24-moved.json'              # in TALL_DIR\\user: saves and settings were copied over from TALL_OLD
+DOWNLOADED = re.compile(r'(hajdeo|hilals)-v\d[^\\/]*', re.IGNORECASE)     # a downloaded build's folder in SHOP
 IDS = ('hilals', 'hajdeo', VRAM)
 LABELS = {'hilals': 'Hilals', 'hajdeo': 'Hajdeo', VRAM: 'Tallcedar-native'}
 ABOUT = {'hilals': 'DLSS, output up to 4K and ultrawide, up to 144 FPS', 'hajdeo': 'FSR, 60 FPS',
@@ -115,13 +122,17 @@ def kind_of(root):
 
 
 def workshop(root):
-    """Is this a folder of the memory fix's workshop (`emulator`) other than `dist`? Its nhl24.exe files are old, unreviewed or
-    unsafe ones (emulator\\records, emulator\\build): never used, not even when picked by hand."""
+    """Is this a folder of the memory fix's workshop (`emulator`) that is not one of the app's builds? Its nhl24.exe files are
+    old, unreviewed or unsafe ones (emulator\\records, emulator\\build): never used, not even when picked by hand. The builds:
+    Tallcedar-native, dist (its old name) and the downloaded Hajdeo-v* and Hilals-v*."""
     path = os.path.normcase(os.path.realpath(root))
+    allowed = {os.path.normcase(TALL_DIR), os.path.normcase(TALL_OLD)}
     for parent in _parents():
-        shop = os.path.normcase(os.path.realpath(os.path.join(parent, 'emulator')))
-        if (path + os.sep).startswith(shop + os.sep) and path != os.path.join(shop, 'dist'):
-            return True
+        shop = os.path.normcase(os.path.realpath(os.path.join(parent, SHOP)))
+        if (path + os.sep).startswith(shop + os.sep):
+            rest = path[len(shop) + 1:]
+            if rest not in allowed and not DOWNLOADED.fullmatch(rest):
+                return True
     return False
 
 
@@ -236,29 +247,78 @@ def app_folder():
 
 
 def scan(parents=None):
-    """{id: Build}: the newest build of each kind directly under `parents`."""
+    """{id: Build}: the newest build of each kind directly under `parents` and in their `emulator` folders. Of two of the
+    same version the one directly under the folder (where 0.2.0 put them) stays."""
     found = {}
+    tall = {os.path.normcase(os.path.join(os.sep + SHOP, n)) for n in (TALL_DIR, TALL_OLD)}
     for parent in _parents() if parents is None else parents:
-        try:
-            names = sorted(os.listdir(parent))
-        except OSError:
-            continue
-        for name in names:
-            build = read(os.path.join(parent, name))
-            if build and os.path.normcase(build.root).endswith(os.path.normcase(os.path.join(os.sep + 'emulator', 'dist'))):
-                continue                    # the memory fix: find_vram's
-            if build and (build.id not in found or version_key(build.version) > version_key(found[build.id].version)):
-                found[build.id] = build
+        for folder in (parent, os.path.join(parent, SHOP)):
+            try:
+                names = sorted(os.listdir(folder))
+            except OSError:
+                continue
+            for name in names:
+                build = read(os.path.join(folder, name))
+                if build and any(os.path.normcase(build.root).endswith(t) for t in tall):
+                    continue                    # the memory fix: find_vram's
+                if build and (build.id not in found or version_key(build.version) > version_key(found[build.id].version)):
+                    found[build.id] = build
     return found
 
 
+def _any_file(folder):
+    return any(names for _top, _dirs, names in os.walk(folder))
+
+
+def has_saves(user_dir):
+    """Is there a save of NHL 24, any user's, in this user folder?"""
+    home = os.path.join(user_dir, 'home')
+    try:
+        users = os.listdir(home)
+    except OSError:
+        return False
+    return any(_any_file(os.path.join(home, n, 'savedata', TITLE_ID)) for n in users)
+
+
+def _used(user_dir):
+    """Has the player done anything here that a release does not ship: a save, a chosen game, textures?"""
+    return (has_saves(user_dir) or os.path.isfile(os.path.join(user_dir, 'game_path.txt'))
+            or _any_file(os.path.join(user_dir, 'texture_override')))
+
+
+def _tall(parent):
+    """(Tallcedar-native, dist) of one app folder, '' for one without nhl24.exe."""
+    return tuple(root if os.path.isfile(os.path.join(root, GAME_EXE)) else ''
+                 for root in (os.path.join(parent, SHOP, TALL_DIR), os.path.join(parent, SHOP, TALL_OLD)))
+
+
 def find_vram(parents=None):
-    """The folder of the build with the memory fix (`emulator\\dist` in this app's own folder), or ''."""
+    """The folder of the build with the memory fix in this app's own folder, or ''.
+
+    A release unpacked over 0.2.0 leaves both `emulator\\dist` (with the player's saves) and `emulator\\Tallcedar-native`.
+    The old one is used until its saves were copied over (tallmove), so that nothing ever seems lost."""
     for parent in _parents() if parents is None else parents:
-        root = os.path.join(parent, 'emulator', 'dist')
-        if os.path.isfile(os.path.join(root, GAME_EXE)):
-            return root
+        new, old = _tall(parent)
+        if new and old:
+            mine, theirs = os.path.join(new, 'user'), os.path.join(old, 'user')
+            if os.path.isfile(os.path.join(mine, MOVED)):
+                return new
+            if has_saves(theirs):
+                return old
+            return new if has_saves(mine) or not _used(theirs) else old
+        if new or old:
+            return new or old
     return ''
+
+
+def to_move(parents=None):
+    """(old folder, new folder) while the old Tallcedar-native folder has things of the player's that were not copied into
+    the new one; else None."""
+    for parent in _parents() if parents is None else parents:
+        new, old = _tall(parent)
+        if new and old and not os.path.isfile(os.path.join(new, 'user', MOVED)) and _used(os.path.join(old, 'user')):
+            return old, new
+    return None
 
 
 class Builds:
@@ -318,7 +378,7 @@ class Builds:
             raise ValueError('There is no such build.')
         kind = kind_of(root)
         if root and workshop(root):
-            raise ValueError('That folder holds test versions of the memory fix, which are not safe to play. Only emulator\\dist is.')
+            raise ValueError('That folder holds test versions of the memory fix, which are not safe to play. Pick emulator\\Tallcedar-native.')
         if kind is None:
             raise ValueError(f'There is no {GAME_EXE} in that folder.')
         ok = (kind == ident) if ident != VRAM else kind in ('hajdeo', VRAM)

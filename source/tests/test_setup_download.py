@@ -78,7 +78,7 @@ def test_a_missing_build_is_downloaded_into_the_app_folder(fresh):
     api.setup_download('hilals')
     settle(ctl)
     assert ctl.status['tone'] == 'good', ctl.status
-    made = home / 'NHL24-PC-v1.0.2-Hilals'
+    made = home / 'emulator' / 'Hilals-v1.0.2'
     assert made.is_dir() and (made / 'nhl24.exe').read_bytes() == b'MZ hilals'
     assert (made / 'bbport_dlss.dll').exists() and (made / 'user' / 'config.json').read_bytes() == b'{"default": 1}'
     build = ctl.builds.get('hilals')
@@ -105,7 +105,7 @@ def test_a_zip_with_an_unsafe_name_leaves_nothing_behind(fresh, web):
     api.setup_download('hilals')
     settle(ctl)
     assert ctl.status['tone'] == 'bad' and 'unsafe name' in ctl.status['text']
-    assert not (home / 'NHL24-PC-v1.0.4').exists() and not (home.parent / 'evil.dll').exists()
+    assert not (home / 'emulator' / 'Hilals-v1.0.4').exists() and not (home.parent / 'evil.dll').exists()
     assert ctl.builds.get('hilals') is None
 
 
@@ -138,7 +138,7 @@ def test_a_release_without_a_zip_is_not_taken_for_a_new_build(fresh, web):
     api.setup_download('hilals')
     settle(ctl)
     assert ctl.status['tone'] == 'bad' and 'zip' in ctl.status['text']
-    assert not (home / 'NHL24-PC-v1.0.3').exists()
+    assert not (home / 'emulator' / 'Hilals-v1.0.3').exists()
 
 
 # --- hilals' Utah Mammoth textures, applied to every hilals-based build (textures only)
@@ -852,7 +852,7 @@ def test_a_downloaded_hilals_build_is_not_updated_by_a_look(fresh, web, monkeypa
     api.setup_download('hilals')
     settle(ctl)
     assert ctl.status['tone'] == 'good', ctl.status
-    made = home / 'NHL24-PC-v1.0.2-Hilals'
+    made = home / 'emulator' / 'Hilals-v1.0.2'
     assert (made / 'nhl24.exe').read_bytes() == STOCK_EXE
     api.setup_look()
     settle(ctl)

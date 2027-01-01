@@ -12,7 +12,7 @@ Each row is one item on the 0.1.42 page or in the window, in the old screen orde
 - `quiet` - shown only when something is wrong or exceptional.
 - `drop` - text that explains the inside or repeats what the page already shows; used only on `Kind = text` rows.
 
-A call may be the handler of more than one control (for example `lines_deal` is on two buttons), and that is noted on its rows. The `## Calls by name` table lists every registered call exactly once, with the part that owns it; the three registered calls that no page calls are marked `no page caller` there.
+A call may be the handler of more than one control (for example `lines_deal` is on two buttons), and that is noted on its rows. The `## Calls by name` table lists every registered call exactly once, with the part that owns it; the registered calls that no page calls are marked `no page caller` there.
 
 ## Counts
 
@@ -46,7 +46,7 @@ The shared frame drawn around every tab: the puck header, page bar (page pickers
 |---|---|---|---|---|---|---|
 | Logs header button | button | Icon + "Logs", title "Every log in one place" | logs_open | more | Tools menu on every page (Options) > Logs | 0 → 1 |
 | About header button | button | "About", opens the About window | — | more | Tools menu on every page (Options) > About | 0 → 1 |
-| Play NHL 24 button | button | `play.text`, default "Play NHL 24"; green/ready when play.can, grey and disabled otherwise, title `play.why`; shows a progress fill when `play.progress` is a number | setup_play | keep | Header on every page (also Home) | 0 → 0 |
+| Play NHL 24 button | button | `play.text`, default "Play NHL 24"; a large teal block when play.can, faded and disabled otherwise, title `play.why`; progress fill when `play.progress` is a number | setup_play | keep | Header on every page (also Home) | 0 → 0 |
 | Wordmark | text | App name (`meta.title[0]`) | — | keep | Header brand button: original puck + OVERTIME | 0 → 0 |
 | Header game line | text | Game name (`meta.title[1]`) | — | keep | Header brand button tooltip | 0 → 0 |
 | Header version | text | "version {meta.title[2]}", beside the game name | — | keep | Header brand button tooltip | 0 → 0 |
@@ -76,10 +76,10 @@ The shared frame drawn around every tab: the puck header, page bar (page pickers
 | New roster name field | field | Condition `s.mode === 'new'`: text input value `s.name`, placeholder "Name of the new roster", disabled while busy | save_name | keep | Window: My edits > Save as New | 0 → 1 |
 | Save button | button | Primary button `s.button.text`, disabled when `!s.button.enabled` or busy, title "Ctrl+S"; also Ctrl+S on team tabs (sends any typed card draft) | save | keep | Save bar white Save (Square saves) | 0 → 0 |
 | Ctrl+S keycap hint | text | "Ctrl+S" keycap, title "Ctrl+S saves" | — | quiet | — | — |
-| Update version text | text | "v{u.version}", title "You have version {u.version}; last checked {u.checked}" (when appupdate slice present) | — | keep | Header Check for updates tooltip (version in title) | 0 → 0 |
-| Update check button (HelpBar) | button | "Checking…" when busy else "Check for updates", disabled while busy or `!u.can_check`; shown when no update install or cancel is pending | appupdate_check | keep | Header Check for updates button | 0 → 0 |
-| Update to {latest} button (HelpBar) | button | Condition `u.can_install` and not `u.can_cancel`: primary "Update to {u.latest}", disabled while busy; title "Downloads the newer app from {u.repo} and starts it again. Only the app exe is replaced." | appupdate_install | keep | Header Update to {latest} button | 0 → 0 |
-| Update cancel button (HelpBar) | button | Condition `u.can_cancel`: "Cancel" while an update is downloading/cancelling | appupdate_cancel | keep | Header Cancel button | 0 → 0 |
+| Update version text | text | "v{u.version}", title "You have version {u.version}; last checked {u.checked}" (when appupdate slice present) | — | keep | Home, Beside Play > App version; About | 0 → 0 |
+| Update check button (HelpBar) | button | "Share Check for updates" in the bottom bar (Xbox: View); the pad's Share button does it on any page, not while a window is open | appupdate_check | keep | Bottom bar key hint and Share on every page; About has the button | 0 → 0 |
+| Update to {latest} button (HelpBar) | button | "Version {latest} is out." with Install update, on Home under Worth doing now; also About | appupdate_install | keep | Home > Worth doing now; About | 0 → 1 |
+| Update cancel button (HelpBar) | button | "Cancel" while an update is downloading | appupdate_cancel | keep | Tools menu > About | 0 → 1 |
 | HelpBar progress bar | text | Progress bar shown while busy or progress is under 100%; active when busy, indeterminate when progress is below 0; aria-label "Working" | — | auto | — | — |
 | HelpBar percent | text | "NN%" beside the progress bar, empty when indeterminate | — | auto | — | — |
 | HelpBar done tick | text | "✓" when status tone is "good" and not busy | — | auto | — | — |
@@ -93,6 +93,8 @@ The shared frame drawn around every tab: the puck header, page bar (page pickers
 | Tab draw error | warning | "{name} stopped: {error.stack or error}" when a tab component throws while drawing | — | quiet | — | — |
 | App connect error | warning | "The app did not answer: {err.message}" passed to `window.__otFail` when the backend connection fails | — | quiet | — | — |
 | Alt+Up / Alt+Down team shortcut | button | Keyboard shortcut on team tabs: picks previous/next team; no visible hint in the frame | rail_step | keep | Team pages, previous/next team | 0 → 0 |
+| Play key hint and L3+R3 | button | "L3+R3 Play" in the bottom bar (Xbox: LS+RS). Both sticks pressed together start the game from any page through the same gate as the Play button (says why when it cannot); once per press, never behind a window | setup_play | keep | New: bottom bar on every page | new |
+| TallCedar Terminal | button | "TallCedar Terminal" (opens it) or "Get TallCedar Terminal" (opens the Assistant window) | helper_look, terminal_start, assistant_open | keep | New: Tools menu on every page | new |
 | Home tab | button | "Home", title "Ctrl+1"; active tab teal; first tab | tab | keep | New bottom tab shelf | new |
 
 ## Window: About
@@ -113,11 +115,11 @@ The shared frame drawn around every tab: the puck header, page bar (page pickers
 | Close button | button | Big pick button "Close"; Escape or clicking beside also closes the window | — | keep | Same window | 0 → 0 |
 
 ## Window: Assistant
-Shown from Tools > Assistant, on every page (0.2.0).
+Shown from Tools > Assistant setup, on every page (0.2.1).
 
 | Item | Kind | Text / what it shows | Call | Verdict | Now (0.2.0) | Presses (0.1.42 → 0.2.0) |
 |---|---|---|---|---|---|---|
-| Which helper | field | TallCedar terminal / Claude Code / pi, and whether it is on this PC | assistant_open, assistant_close | keep | New: Tools menu on every page > Assistant | new |
+| Which helper | field | TallCedar terminal / Claude Code / pi, and whether it is on this PC | assistant_open, assistant_close | keep | New: Tools menu on every page > Assistant setup | new |
 | Copy the line | button | "Copy the line": the one line that connects the picked helper | — | keep | New: same window | new |
 | Test | button | "Test": starts the bridge and says "It answers", or that it did not | assistant_test | keep | New: same window | new |
 | Download, Download again | button | "Download": gets the TallCedar terminal from GitHub; the exe does not carry it | terminal_get | keep | New: same window (0.2.0) | new |
@@ -228,6 +230,8 @@ This page is called **Settings** since 0.2.0.
 | Find game... button | button | "Find game..." (primary when no game folder yet, ghost otherwise; title "Pick the folder with eboot.bin, or a build's folder"). In a browser with no folder picker it falls back to a typed-path prompt | setup_find, setup_find_set | keep | Settings > Game, Find game... | 0 → 0 |
 | Game and build line | text | "NHL 24 version <version>, update <update>, <region>" or "No game yet", plus "<build name>" and ", version <v>" for the Tallcedar-native build | — | keep | Settings > Game, Version line | 0 → 0 |
 | Get a build label | text | "Get a build from GitHub:" (shown when some build is not present) | — | keep | Settings > Game, Download buttons | 0 → 0 |
+| Copy saves and settings button | button | "Copy saves and settings across", on Home under Worth doing now while the `setup` slice has `move` | setup_move | keep | New: Home > Worth doing now | new |
+| Game builds rows | list | Settings > Game, the Game builds card: each build's version and state, Update, Cancel, Put the files back, Check builds, Versions and notes (what is new, versions, roll back), Check once a day | patch_check, patch_update, patch_cancel, patch_repair, patch_notes, patch_versions, patch_rollback, patch_auto | keep | New: Settings > Game > Game builds | new |
 | Download build button | button | "Download <build name>" per missing build (hilals, HajDEO); title explains newest release goes in the app folder, game not copied | setup_download | keep | Settings > Game, Download <build> | 0 → 0 |
 | Utah label | text | "Utah Mammoth:" (shown when the Utah update is available in this app folder) | — | keep | Settings > Game, Utah | 0 → 0 |
 | Apply Utah update button | button | "Apply Utah update to all builds"; long title lists textures, 01.60 colours, hilals 01.00 exe swap and backup, rosters untouched | setup_utah | keep | Settings > Game, Apply Utah update to all builds | 0 → 0 |
@@ -267,7 +271,7 @@ This page is called **Settings** since 0.2.0.
 | V-Sync switch | switch | "V-Sync" inside the Display row; title varies: "Frame generation keeps V-Sync off" / "Present mode is Immediate (Game settings): frames can tear" / "On: no tearing, a little more delay"; disabled while frame generation is on | setup_set | keep | Settings > Picture, V-Sync | 0 → 0 |
 | Frame generation control | switch | Shown only while the file has it on; label "Experimental frame generation (2x)" with the multiple in use; note says it is no longer offered and that V-Sync comes back, and names missing NVIDIA files | setup_set | keep | Settings > Performance, Experimental frame generation | 0 → 0 |
 | Frame rate control | field | Shown when the build has frame rate; label "Frame rate"; segmented of rates from Python (e.g. "60 FPS"); above 60 a note: "NHL 24 is made for 60: a higher limit gives rougher dips." | setup_set | keep | Settings > Performance, Frame rate | 0 → 0 |
-| Cutscenes and menus control | field | Label "Cutscenes and menus"; "Full speed" or "Steady 30, as on the console" ("Half the limit (N)" at another limit); one note on what happens | setup_set | keep | Settings > Performance, new row Cutscenes and menus | new |
+| Cutscenes and menus control | field | Label "Cutscenes and menus"; "Full speed" or "Steady 30, as on the console" ("Half the limit (N)" at another limit), plus "Automatic" only in the Tallcedar-native build from 1.1.8 (menus at full speed, heavy cutscenes at 30); one note on what happens; same choices in Game settings too | setup_set | keep | Settings > Performance, new row Cutscenes and menus | new |
 | Upscaler control | field | Label "Upscaler"; segmented of upscalers from Python (DLSS option disabled with its reason as title) | setup_set | keep | Settings > Picture, Upscaler | 0 → 0 |
 | Upscaler caution note | warning | Shown when DLSS is chosen and unusable: "DLSS needs an NVIDIA RTX card" or "<dll> is missing beside nhl24.exe" | — | quiet | — | — |
 | DLSS quality control | field | Shown when DLSS is on; label "DLSS quality"; segmented of qualities from Python | setup_set | keep | Settings > Picture, DLSS quality | 0 → 0 |
@@ -429,128 +433,49 @@ This page is called **Settings** since 0.2.0.
 
 | Item | Kind | Text / what it shows | Call | Verdict | Now (0.2.0) | Presses (0.1.42 → 0.2.0) |
 |---|---|---|---|---|---|---|
-| Roster update card (no roster open) | text | Card n 1, title "Roster update", featured; shown when no roster is open (u.roster missing) | — | keep | Patch Update card empty state | 0 → 0 |
-| Empty-state prompt | text | "No roster is open. Pick a saved roster of this build to update, or open one in Setup:" (same card) | — | keep | Patch Update card empty state | 0 → 0 |
-| Saved roster list | list | Conditional r.rows.length > 0: each item shows roster name, optional problem text, optional "Saved {date}" | rosters_open | keep | Patch Update card empty state, saved rosters list | 0 → 0 |
-| Saved roster Open button | button | "Open" inside each saved roster row; the row itself also opens | rosters_open | keep | Patch Update card empty state, Open | 0 → 0 |
-| Empty-state fallback note | text | Conditional no saved rows: r.empty message or "No saved rosters in this build yet." | — | quiet | — | — |
-| Go to Setup button | button | "Go to Setup" in the empty Roster update card | — | keep | Patch Update card empty state, Go to Settings | 0 → 0 |
-| Roster update card heading | text | Card n 1, title "Roster update", featured; shown when a roster is open | — | keep | Patch Update card title | 0 → 0 |
-| Saved status tag | text | "Not saved yet" (caution) or "Saved" (good) in card aside | — | keep | Patch Update card Saved / Not saved yet tag | 0 → 0 |
-| Header Check again button | button | Conditional checked and step > 0: "Check again" or "Check for today's update" (u.file); title "Gets today's rosters and compares again" | rosterupdate_check | more | Patch > Tools > Check again | 0 → 1 |
-| Roster state line | text | u.state.text with tone mark, role status | — | keep | Patch Update card state line | 0 → 0 |
-| From-file note | text | Conditional u.file: "From your file, {when}." plus "The file has no {parts} part; those changes are left out." when missing | — | quiet | — | — |
-| Order stepper | list | Ordered list Check, Apply, Save; current step highlighted, earlier steps done | — | keep | Patch Update card 1-2-3 order | 0 → 0 |
-| Cancel button (running) | button | Conditional u.run.can_cancel: "Cancel" | rosterupdate_cancel | keep | Patch Update card main button while running | 0 → 0 |
-| Apply button | button | When step is Apply and not running: "Apply {N} change(s)" | rosterupdate_apply | keep | Patch Update card main button (Apply when changes are listed) | 0 → 0 |
-| Check button | button | Otherwise, not running: "Check", "Check again" (plan exists) or "Check for today's update" (u.file) | rosterupdate_check | keep | Patch Update card main button (Update/Check) | 0 → 0 |
-| Update & save button | button | "Update & save"; disabled busy or u.done; title one step check/apply/save with backup, hand changes stay for review | rosterupdate_run | keep | Patch > Update & save | 0 → 1 |
-| Save this update as a file button | button | Conditional checked or u.can_save_file: "Save this update as a file"; title save the pages this check used for another roster, folder or PC | rosterupdate_save_file | more | Patch > Tools > Save this update as a file | 0 → 1 |
-| Save-update folder prompt | field | Conditional reply.type: window.prompt "The full path of a folder to save the update file:" | rosterupdate_save_file | more | Patch > Tools > Save this update as a file prompt | 1 → 1 |
-| Use an update file button | button | "Use an update file"; title open an update file saved by a check, also without internet | rosterupdate_use_file | more | Patch > Tools > Use an update file | 0 → 1 |
-| Use-update file path prompt | field | Conditional reply.type: window.prompt "The full path of the update file (.otroster):" | rosterupdate_use_file | more | Patch > Tools > Use an update file prompt | 1 → 1 |
-| Roster update Info button | button | "?" with label "What the roster update does"; popover title "The roster update" and sections How it goes, What to patch, Ratings Model, What it does not do | — | more | Patch > Choose what short note and row tooltips | 0 → 1 |
-| Roster update help text | text | Help paragraphs on check/apply/save/update step, NHL loading, roster update vs roster + ratings sources, ratings model sources and formula, contract/injury limits | — | drop | — | — |
-| Undo the update button | button | Conditional u.can_undo: "Undo the update"; title "Takes the whole update back" | rosterupdate_undo | more | Patch > Tools > Undo the update | 0 → 1 |
-| Current roster label | text | "Roster" label plus u.roster.name (title shows u.roster.place) | — | keep | Page bar R2 Roster dropdown | 0 → 1 |
-| Change it in Setup button | button | "Change it in Setup" | — | keep | Page bar R2 Roster dropdown > Change in Settings | 0 → 1 |
-| Done note | text | Conditional u.done: u.done message | — | keep | Patch Update card done line | 0 → 0 |
-| Save to label | text | Conditional SaveRow (save and save.roster and u.unsaved): "Save to" | — | keep | Patch Update card Save to label (when unsaved) | 0 → 0 |
-| Save mode segmented | field | Options save.modes, value save.mode; disabled save.busy | save_mode | keep | Patch Update card Save as segmented | 0 → 0 |
-| New roster name field | field | Conditional save.mode === 'new': placeholder "Name of the new roster", value save.name | save_name | keep | Patch Update card Save as New name field | 0 → 0 |
-| Save button | button | save.button.text; disabled when not save.button.enabled; title "Writes the roster, after a backup" | save | keep | Patch Update card Save (white, Square) | 0 → 0 |
-| Load hint note | text | "After saving, load {roster name} in NHL 24 under Customize Rosters."; dimmed once done and saved | — | keep | Patch Update card note under Save | 0 → 0 |
-| What to patch label | text | Conditional u.mode: "What to patch" | — | keep | Page bar L2 What to patch dropdown | 0 → 0 |
-| Patch mode segmented | field | Conditional u.mode: options "Roster update" and "Roster + ratings" (with titles); value u.mode.ratings | rosterupdate_mode | keep | Page bar L2 What to patch dropdown choices | 0 → 1 |
-| Patch mode help note | text | Conditional u.mode: "Today's rosters and lines, and ratings from real stats." or "Today's rosters and lines. Ratings stay as they are." | — | keep | Page bar L2 What to patch option titles | 1 → 1 |
-| What the update puts in heading | text | "What the update puts in" | — | keep | Patch Update card What will change heading | 0 → 0 |
-| Comparison hint | text | "Compared {when}" when a plan exists, otherwise "Looking changes nothing." | — | keep | Patch Update card What will change note | 0 → 0 |
-| Troubled source warning | warning | Conditional per p.sources with problem: "{name}: {problem}" plus "The copy of {as_of} is used." when saved | — | quiet | — | — |
-| Stale comparison warning | warning | Conditional p.old and not busy: "The roster was changed after this comparison. Press Check again." | — | quiet | — | — |
-| Changed by you fold button | button | Conditional conflicts exist: chevron button, title "Fold" or "Show" | — | more | Patch > Tools > Changed by you | 0 → 1 |
-| Changed by you heading | text | Title "Changed by you", count "{n} of {m} ticked", sub "The real NHL says otherwise. They stay as you made them, unless you tick them." | — | more | Window: Changed by you title | 0 → 1 |
-| Changed by you list | list | Each conflict row: name, team tag (conditional x.team), text and optional reason | — | more | Window: Changed by you list (from Patch Tools) | 0 → 1 |
-| Change it checkbox | switch | Per conflict row: label "Change it", on = x.on, disabled busy | rosterupdate_take | more | Window: Changed by you Change it (from Patch Tools) | 1 → 1 |
-| Changes by club fold button | button | Chevron button, title "Fold" or "Show" | — | keep | Patch Update card What will change list | 0 → 0 |
-| Changes by club heading | text | Title "Changes by club", count "{total} in {n} NHL clubs", sub "Untick a club to leave it as it is; press its name to see each change." | — | keep | Patch Update card What will change list | 0 → 0 |
-| Change kind chips | list | Conditional p.counts.length > 0: tags "{n} {kind}" per change kind | — | keep | Patch Update card change kind chips | 0 → 0 |
-| Club checkbox | switch | Per club with total > 0: ticked when c.on > 0; title "Leave {name} as it is" or "Update {name}"; disabled busy | rosterupdate_club | keep | Patch Update card club checkboxes | 0 → 0 |
-| Club name button | button | Club name with count "{on} of {total}" or total; sub c.text; title "{name}: {text}. Show each change"; opens club changes window | rosterupdate_list | keep | Patch Update card club name button | 0 → 0 |
-| Ratings Model fold button | button | Conditional rating_counts present: chevron button, title "Fold" or "Show" | — | more | Patch > Tools > Ratings Model | 0 → 1 |
-| Ratings Model heading | text | Title "Ratings Model", count "{changed} would change" or "already applied", sub scope text plus high/medium/low confidence and skipped counts | — | more | Patch > Tools > Ratings Model heading | 0 → 1 |
-| Ratings Model summary text | text | Paragraph "Ratings Model from real stats (MoneyPuck.com + NHL Edge + NHL.com + AHL stats): ... Fetched only when you press Check." | — | drop | — | — |
-| See every player's overalls button | button | "See every NHL/AHL player's old and new overall"; opens Ratings Model window | rosterupdate_ratings | more | Patch > Tools > See every NHL/AHL player's old and new overall | 1 → 1 |
-| Parts of the update fold button | button | Chevron button, title "Fold" or "Show" | — | more | Patch > Choose what > Parts of the update | 0 → 1 |
-| Parts of the update heading | text | Title "Parts of the update", count "{on} of {n} on", sub "Clubs, new players, numbers, letters, lines, AHL." | — | more | Patch > Choose what > Parts of the update heading | 0 → 1 |
-| Part row sub text | text | Per switch: w.sub, or "Switch on AHL clubs first." when w.locked | — | more | Patch > Choose what > Parts of the update > What each part does | 1 → 2 |
-| Part row Info button | button | "?" with title w.title and text "{sub} Source: {source}." | — | more | Patch > Choose what > Parts of the update > What each part does | 1 → 2 |
-| Part row switch | switch | Per part: on = w.on, label w.title, disabled busy or w.locked | rosterupdate_option | more | Patch > Choose what > Parts of the update switches | 1 → 1 |
-| To know fold button | button | Conditional u.failed or p.notes exist: chevron button, title "Fold" or "Show" | — | more | Patch > Choose what > Parts of the update > What each part does | 0 → 1 |
-| To know heading | text | Title "To know", count of failed plus notes, sub first item | — | more | Patch > Choose what > Parts of the update > What each part does | 1 → 2 |
-| To know notes list | list | List of u.failed followed by p.notes strings | — | quiet | — | — |
-| Franchise ages card heading | text | Conditional ages.open: card title "Franchise ages" | — | keep | Patch side column Franchise ages card | 0 → 0 |
-| Ages state line | text | u.text with tone dot; role status | — | keep | Patch side column Franchise ages state | 0 → 0 |
-| Check ages button | button | "Check ages"; disabled when not u.can.check | ages_check | keep | Patch side column Check ages | 0 → 0 |
-| Apply ages button | button | "Apply..."; disabled when not u.can.apply | ages_apply | keep | Patch side column Apply... | 0 → 0 |
-| Back to real birth dates button | button | "Back to real birth dates"; disabled when not u.can.back | ages_back | more | Patch side column Back to real birth dates | 0 → 0 |
-| Ages summary tags | list | Conditional report: "{n} players move" (or "player moves"), "Under 18 in a new Franchise: {now} now, {after} after" | — | keep | Patch side column Franchise ages tags | 0 → 0 |
-| Ages sample table | list | Conditional report.samples.length > 0: table columns Player, Franchise now, After, Real age | — | more | Patch side column Franchise ages sample table | 0 → 0 |
-| Ages warnings | warning | Conditional report.warnings: each warning string; first is warn-styled when report.blocked > 0 | — | quiet | — | — |
-| Ages save note | text | "Press Save to keep it, then start a new Franchise." when applied and unsaved; otherwise "Only a Franchise you start after saving uses the new ages." (dimmed when applied) | — | keep | Patch side column Franchise ages note | 0 → 0 |
-| Prospects update card heading | text | Conditional pr slice exists: card title "Prospects update (experimental)" | — | keep | Patch > Prospects > Prospects heading | 0 → 1 |
-| Prospects intro note | text | "Adds real draft prospects for a new Franchise."; dimmed when applied | — | keep | Patch > Prospects > Prospects short note | 0 → 1 |
-| Enable prospects update switch | switch | "Enable prospects update"; on = u.enabled, disabled busy | prospectupdate_toggle | keep | Patch > Prospects > Enable prospects update | 0 → 1 |
-| Prospects Info button | button | "?" with label "What the prospects update does"; popover "The prospects update" and sections What it adds, How it goes, Draft-board order, Drafted players, Your own prospects | — | more | Patch > Prospects > Enable prospects update tooltip | 1 → 1 |
-| Prospects help text | text | Long help on draft-class years, club placement, check/apply/save, draft-board order, drafted players, CSV templates | — | drop | — | — |
-| Prospects roster label | text | Conditional u.roster: "Roster: {name}" | — | keep | Patch > Prospects > Prospects Roster line | 0 → 1 |
-| Prospects all-in status | text | Conditional enabled and allIn: "Already applied: every prospect is in this roster. No need to run it again."; role status | — | quiet | — | — |
-| Check prospects button | button | Conditional u.enabled: "Check prospects" or "Check again" when u.checked; disabled when not u.can.check | prospectupdate_check | keep | Patch > Prospects > Check prospects | 0 → 1 |
-| Prospects Cancel button | button | Conditional u.enabled and u.can.cancel: "Cancel" | prospectupdate_cancel | keep | Patch > Prospects > Cancel prospects | 0 → 1 |
-| Prospects Apply button | button | Conditional u.enabled: "Apply {N} change(s)"; disabled when not u.can.apply | prospectupdate_apply | keep | Patch > Prospects > Apply N changes (prospects) | 0 → 1 |
-| Undo prospects edit button | button | Conditional u.enabled: "Undo prospects edit"; disabled when not u.can.undo | prospectupdate_undo | more | Patch > Prospects > Undo prospects edit | 0 → 1 |
-| Prospects Save this update as a file button | button | Conditional u.enabled and u.checked: "Save this update as a file" | rosterupdate_save_file | more | Patch > Tools > Save this update as a file | 0 → 1 |
-| Prospects Use an update file button | button | Conditional u.enabled: "Use an update file" | rosterupdate_use_file | more | Patch > Tools > Use an update file | 0 → 1 |
-| Prospects from-file note | text | Conditional u.enabled and u.file: "From your file, {when}." | — | quiet | — | — |
-| Order real prospects checkbox | switch | Conditional u.enabled: "Order real prospects by public rankings"; on = !!b.order, disabled busy | prospectupdate_board | more | Patch > Prospects > Order real prospects by public rankings | 0 → 1 |
-| Order help Info button | button | "?" with label "What ordering by public rankings does" and reordering explanation | — | more | Patch > Prospects > Prospects help note | 1 → 2 |
-| Make first-rounders surer checkbox | switch | "Make the strongest first-rounders surer"; on = !!b.certainty, disabled busy or not b.order | prospectupdate_board | more | Patch > Prospects > Make the strongest first-rounders surer | 0 → 1 |
-| Surer help Info button | button | "?" with label "What making first-rounders surer does" and up-to-32-players explanation | — | more | Patch > Prospects > Prospects help note | 1 → 2 |
-| Keep drafted players checkbox | switch | "Keep drafted players with their NHL club"; on = !!b.rights, disabled busy | prospectupdate_board | more | Patch > Prospects > Keep drafted players with their NHL club | 0 → 1 |
-| Rights help Info button | button | "?" with label "What keeping drafted players with their club does" and rights explanation | — | more | Patch > Prospects > Prospects help note | 1 → 2 |
-| Board options help text | text | Explanations of rankings order, surer first-rounders, drafted players with their club | — | drop | — | — |
-| Your own prospects label | text | Conditional u.enabled: "Your own prospects: {csv_folder}" or "none (bundled prospects only)" | — | more | Patch > Prospects > Your own prospects line | 0 → 1 |
-| Add/Change CSV folder button | button | "Add a CSV folder" or "Change CSV folder"; disabled busy | pick_folder, prospectupdate_csv | more | Patch > Prospects > Add/Change CSV folder | 0 → 1 |
-| CSV folder path prompt | field | Conditional reply.type: window.prompt "The full path of your prospects CSV folder (with prospects.csv):" | prospectupdate_csv | more | Patch > Prospects > Add/Change CSV folder prompt | 1 → 1 |
-| Stop using it button | button | Conditional u.csv_folder: "Stop using it"; disabled busy | prospectupdate_csv | more | Patch > Prospects > Stop using it | 0 → 1 |
-| Save CSV templates button | button | "Save CSV templates"; disabled busy | pick_folder, prospectupdate_templates | more | Patch > Prospects > Save CSV templates | 0 → 1 |
-| Templates folder prompt | field | Conditional reply.type: window.prompt "The full path of an empty folder for the templates:" | prospectupdate_templates | more | Patch > Prospects > Save CSV templates prompt | 1 → 1 |
-| No roster note | text | Conditional not u.roster_open: "Open a roster in Setup first." | — | quiet | — | — |
-| Prospects problem text | warning | Conditional u.problem: Why text showing the problem | — | quiet | — | — |
-| Prospects running status | text | Conditional u.running: "Applying prospects…" or "Checking prospects…"; role status | — | keep | Patch > Prospects > Prospects running note | 0 → 1 |
-| Prospects summary tags | list | Conditional u.checked: tags "{n} new", "{n} updated", "{n} already up to date", "{n} skipped"; conditional meta.board tag "{n} ordered by public rankings", "{n} surer first-rounders", meta.rights tag "{n} kept with their NHL club", and dataset id with "as of {date}" | — | keep | Patch > Prospects > Prospects summary tags | 0 → 1 |
-| Prospects warnings notes | warning | Conditional u.checked: each meta.warnings string as a note | — | quiet | — | — |
-| Prospect classes list | list | Conditional u.checked and u.classes: "{year} draft (game {game_year}): {add} new, {update} updated, {same} already up to date, {skip} skipped" per class | — | more | Patch > Prospects > Draft classes fold | 1 → 2 |
-| Prospects to add/update fold | list | Conditional u.changes.length > 0: details summary "Prospects to add or update ({n})" or add/update variant, open by default; rows show action tag, name, position, team, text or reason | — | keep | Patch > Prospects > Prospects change list | 0 → 1 |
-| Skipped prospects fold | list | Conditional u.skipped.length > 0: details summary "Skipped ({n})"; rows show name or "(unknown)" and reason or text | — | more | Patch > Prospects > Skipped fold | 1 → 2 |
-| Prospects save note | text | "After Apply, press Save, then start a new Franchise."; dimmed when applied and not u.can.undo | — | keep | Patch > Prospects > Prospects note | 0 → 1 |
-| What's in your roster now heading | text | Conditional u.roster: card n 2, title "What's in your roster now" | — | keep | Patch side column What's in your roster now | 0 → 0 |
-| Now state line | text | "Updated here, not saved yet." / "Updated {when}, {n} changes." / "Not updated with this app yet." at tone dot | — | keep | Patch side column roster state | 0 → 0 |
-| Players fact | text | "Players" and "{nhl} on {clubs} NHL clubs, {free} free agents" | — | keep | Patch side column Players fact | 0 → 0 |
-| Real NHL fact | text | Conditional left and left.real > 0: "Real NHL" and "{matching} of {real} players are on their club" | — | keep | Patch side column Real NHL fact | 0 → 0 |
-| Left fact | text | "Left" and "Press Check to compare." when no left data, otherwise "{n} difference(s)" or "No differences" plus "· before your last edit" or "{when}" | — | keep | Patch side column Left fact | 0 → 0 |
-| Game builds card heading | text | Card n 3 when a roster is open, else n 2; title "Game builds" | — | keep | Patch side column Game builds | 0 → 0 |
-| Game builds Check button | button | Card aside: "Check"; title "Asks GitHub for the newest versions"; disabled s.busy | patch_check | keep | Patch side column Check builds | 0 → 0 |
-| No-build empty text | text | Conditional s.builds empty: "No NHL 24 build was found." | — | quiet | — | — |
-| Build row | list | Per build: name, installed version or "version unknown" (title folder), state sub line with newest version/date or release date, tone class | — | keep | Patch side column build row | 0 → 0 |
-| What is new button | button | Conditional b.notes: "What is new"; opens patch notes window | patch_notes | more | Patch > Tools > What is new in <build> | 0 → 1 |
-| Versions button | button | Conditional b.notes: "Versions..."; title "Every version on GitHub: install an older one if a newer one does not work"; disabled while running | patch_versions | more | Patch > Tools > Versions for <build>... | 0 → 1 |
-| Build Cancel button | button | Conditional running build and s.run.can_cancel: "Cancel" | patch_cancel | keep | Patch side column build Cancel | 0 → 0 |
-| Put the files back button | button | Conditional b.broken: "Put the files back"; disabled s.busy | patch_repair | quiet | — | — |
-| Update to newest button | button | Conditional b.can_update and not running: "Update to {newest}"; title "Replaces the program files only. Your game, saves, settings and controls stay." | patch_update | keep | Patch side column Update to <newest> | 0 → 0 |
-| Roll back button | button | Conditional b.rollback and not running: "Roll back to {version or 'the one before'}"; title "Replaced {when}" | patch_rollback | more | Patch > Tools > Roll back <build> | 0 → 1 |
-| Daily auto-check switch | switch | "Check once a day when I open Patch"; on = s.auto | patch_auto | more | Patch > Tools > Check once a day | 0 → 1 |
-| Checked label | text | "Checked {when}" when s.checked, otherwise "Not checked yet" | — | keep | Patch side column Checked line | 0 → 0 |
-| Roster tool note | text | Conditional s.tool: "hilals' roster tool {version} ({date})" plus newer / nothing newer / is the newest note | — | more | Patch > Tools > hilals' roster tool note | 0 → 1 |
+| No-roster card | text | "Update": "No roster is open. Pick a saved roster of this build to update, or open one in Settings:" | — | keep | Patch, in place of the four cards | 0 → 0 |
+| Saved roster list and Open | list | Per saved roster: name, problem, "Saved {date}", Open | rosters_open | keep | Patch, no-roster card | 0 → 0 |
+| Go to Settings button | button | "Go to Settings" on the no-roster card | — | keep | Patch, no-roster card | 0 → 0 |
+| Roster dropdown | field | "Roster: {name}"; last entry "Change in Settings" | rosters_open | keep | Page bar R2 Roster | 0 → 1 |
+| Include tick | switch | On each of the four cards, "Include" | patchall_step | keep | Patch, card head | 0 → 0 |
+| Card line | text | What the step does; while running "Working..."; after: "Done: {n} changes", "Failed: {why}", "Worked, not saved", "Not run" | — | keep | Patch, card line | 0 → 0 |
+| Left-out warning line | warning | One quiet line per card with the count; press for the names. Never red, never a failure | — | quiet | — | — |
+| View changes button | button | After a check or a run, or a check from Settings | — | keep | Patch, card line | 0 → 0 |
+| Settings fold | button | Per card "Settings" with a short summary | — | keep | Patch, card | 0 → 0 |
+| Update button | button | "Update all", or "Update selected" when not all are ticked; "Try again" after a failure; checks, applies, saves | patchall_run | keep | Patch, main button | 0 → 0 |
+| Cancel button | button | The main button while a check or run is at work | patchall_cancel, rosterupdate_cancel, prospectupdate_cancel | keep | Patch, main button | 0 → 0 |
+| Save to row | field | A custom roster of this build or "New roster"; patched before: "Choose..." and the button waits | — | keep | Patch, Save to row over the main button | 0 → 0 |
+| New roster name field | field | Shown when "New roster" is picked | — | keep | Patch, under the Save to row | 0 → 0 |
+| Result banner | text | Which step failed and why, or where it was saved and "Load it in NHL 24: Customize Rosters." | — | keep | Patch, over the cards | 0 → 0 |
+| Copy changes button | button | "Copy" on the banner: every change as text | — | keep | Patch, result banner | 0 → 0 |
+| Undo button | button | "Undo" on the banner after a run | patchall_undo | keep | Patch, result banner | 0 → 0 |
+| Check first | button | "Check first (nothing is saved)"; cards then show View changes with ticks | patchall_check | more | Patch > Tools > Check first | 0 → 1 |
+| Undo the update button | button | "Undo the update" | patchall_undo, rosterupdate_undo | more | Patch > Tools > Undo the update | 0 → 1 |
+| Save this update as a file button | button | "Save this update as a file", then a folder | rosterupdate_save_file | more | Patch > Tools > Save this update as a file | 0 → 1 |
+| Use an update file button | button | "Use an update file", then a file path | rosterupdate_use_file | more | Patch > Tools > Use an update file | 0 → 1 |
+| From-file note | text | "From your file, {when}." and what the file lacks | — | quiet | — | — |
+| Changed by you | button | The window of what stays as the player made it, ticks after a check | rosterupdate_take | more | Patch > Tools > Changed by you (also card 1 Settings) | 0 → 1 |
+| Part row switch | switch | The roster update's switches, with a "?" note each | rosterupdate_option | more | Patch, card 1 Settings | 1 → 1 |
+| Check again button | button | "Check again" or "Check for today's update" | patchall_check | more | Patch, card 1 Settings | 0 → 1 |
+| Ratings old and new overall button | button | "Old and new overall", after a check | rosterupdate_ratings | more | Patch, card 2 Settings | 1 → 1 |
+| Ratings counts line | text | How many would change and the scope, after a check | — | more | Patch, card 2 Settings | 0 → 1 |
+| Ages state line | text | Which birth dates the roster has | — | keep | Patch, card 3 Settings | 0 → 1 |
+| Check ages button | button | "Check ages"; the report is in View changes | ages_check | keep | Patch, card 3 Settings | 0 → 1 |
+| Back to real birth dates button | button | "Back to real birth dates" | ages_back | more | Patch, card 3 Settings | 0 → 1 |
+| Check prospects button | button | "Check prospects" or "Check again"; switches the prospects part on first | prospectupdate_toggle, prospectupdate_check | keep | Patch, card 4 Settings | 0 → 1 |
+| Undo prospects edit button | button | "Undo prospects edit" | prospectupdate_undo | more | Patch, card 4 Settings | 0 → 1 |
+| Order real prospects checkbox | switch | "Order real prospects by public rankings" | prospectupdate_board | more | Patch, card 4 Settings | 0 → 1 |
+| Make first-rounders surer checkbox | switch | "Make the strongest first-rounders surer" | prospectupdate_board | more | Patch, card 4 Settings | 0 → 1 |
+| Keep drafted players checkbox | switch | "Keep drafted players with their NHL club" | prospectupdate_board | more | Patch, card 4 Settings | 0 → 1 |
+| Add/Change CSV folder button | button | The player's own prospects folder | pick_folder, prospectupdate_csv | more | Patch, card 4 Settings | 0 → 1 |
+| Stop using it button | button | Shown with a CSV folder | prospectupdate_csv | more | Patch, card 4 Settings | 0 → 1 |
+| Save CSV templates button | button | "Save CSV templates" | pick_folder, prospectupdate_templates | more | Patch, card 4 Settings | 0 → 1 |
+| View changes window | list | Rows of the step; after a check the clubs with a tick each and the club's name for its changes | rosterupdate_club, rosterupdate_list | keep | Window from the card's View changes | 0 → 1 |
+| Copy text button | button | "Copy text" in the View changes window | — | keep | Window from the card's View changes | 0 → 1 |
+| Notes, draft classes, skipped, ages table | list | In the View changes window of its card | — | more | Window from the card's View changes | 1 → 1 |
+| Stale comparison warning | warning | "The roster was changed after this check." | — | quiet | — | — |
+| Save button | button | Shown only when the roster has unsaved changes (after an Undo or Back), with Save mode and name | save, save_mode, save_name | keep | Patch, under the main button (Square) | 0 → 0 |
+| What's in your roster now | text | Players, real NHL match, updated, left; chip Saved, Not saved yet or Unchanged | — | keep | Patch, side column | 0 → 0 |
 
 ## Window: {club name}: {n} change(s)
 
@@ -602,7 +527,7 @@ This page is called **Settings** since 0.2.0.
 | Team chip (only when scope is Team) | text | team code chip in the team's colours (title = team name) | — | auto | — | — |
 | Player count | text | "<N> players" or "<N> found" | — | auto | — | — |
 | Search box | field | input placeholder "Find a player", aria-label "Find a player"; focus warms the search; typing searches; Enter / ArrowDown flush and focus the list; Escape clears | roster_warm, roster_search | keep | Roster white search box (Triangle focuses it) | 0 → 0 |
-| Scope switch | field | Segmented "Team" / "League" / "All" (titles "The team's players" / "Every player of this league" / "Every player of the roster"); searches again in the new scope | roster_search | keep | Roster page bar R2 Show dropdown (This team / This league / Everyone) | 0 → 1 |
+| Scope switch | field | Segmented "Team" / "League" / "All" (titles "The team's players" / "Every player of this league" / "Every player of the roster"); searches again in the new scope | roster_search | keep | Three buttons above the list (This team / This league / Everyone) | 0 → 0 |
 | Button "New player..." | button | title "Make a new player for any club or the free agents"; opens the New player window; disabled while busy | — | keep | Roster search row New player... raised button | 0 → 0 |
 | Button "Check roster..." | button | title "What is wrong in this roster, and what the game accepts but looks odd"; opens the Check roster window; disabled while busy | — | more | Roster > Tools > Check roster... | 0 → 1 |
 | Button "Utah colours" | button | title "Writes the Utah Mammoth team colours into this roster. It is one edit: Undo takes it back. Press Save to keep it."; disabled while busy | roster_utah_colours | more | Roster > Tools > Utah colours | 0 → 1 |
@@ -677,6 +602,8 @@ This page is called **Settings** since 0.2.0.
 | Text "Enter applies" | text | faint hint beside the card footer buttons | — | drop | — | — |
 | Help bar tab tip (Roster tab, when status is empty) | text | "Pick a player, change the card, then Apply. Ctrl+F finds a player." | — | drop | — | — |
 | Help bar Enter action (only while the card has typed changes and is not busy) | button | key hint "✕ / Enter Apply"; runs the card's apply | roster_apply | keep | Bottom bar Enter action (Save stays Square) | 0 → 0 |
+| Player card picture | text | The player's face from the game files; without one the back of the team jersey with name and number; else a grey outline | roster_face | keep | New: card picture (0.2.1) | new |
+| Button "Edit" / "Close edit" | button | The card opens read only; Edit opens the boxes, Close edit returns. A field with a problem opens it by itself; typed and not applied values are named on the closed card | — | keep | New: player card foot (0.2.1) | new |
 
 ## Page: Roster - Franchise view
 
@@ -696,7 +623,7 @@ This page is called **Settings** since 0.2.0.
 | Loading / empty state (not loaded) | text | Why block: s.problem or "Reading the Franchise...", with a spinner while busy | — | auto | — | — |
 | Franchise players card title | text | "Search all clubs" when a query is set; "Players" in Club scope; "Prospects" or "Rights" in those scopes | — | auto | — | — |
 | Player count | text | "<N> players" or "<N> found in all clubs" | — | auto | — | — |
-| Button "Change..." | button | title "Change this player's contract years, amount or rights in a new copy"; disabled while busy or no player picked; opens the Change player window | — | keep | Franchise change row Change... | 0 → 0 |
+| Button "Change..." | button | title "Change this player's contract years, amount or rights in a new copy"; disabled while busy or no player picked; opens the Change player window | — | keep | Card beside the rows: Change contract... | 0 → 0 |
 | Search box | field | input placeholder "Find a player in any club", aria-label "Find a player in any club"; Enter / ArrowDown flush and focus the list; Escape clears | franchise_search | keep | Franchise white search box | 0 → 0 |
 | Scope switch (only when no search query) | field | Segmented "Club" / "Prospects" / "Rights" (titles "This club's current players" / "Drafted by this club, not on its roster" / "Players whose rights this club holds") | franchise_search | keep | Franchise search row scope choices | 0 → 0 |
 | Franchise players table | list | virtual table; columns Player, Club ("Club now" in Prospects / Rights), Draft, Age, OVR, Contract, Years; sortable headers; row click picks; Enter opens Change player | franchise_rows | keep | Franchise table | 0 → 0 |
@@ -860,6 +787,8 @@ This page is called **Settings** since 0.2.0.
 | Undo note | text | "One Undo takes the whole import back." when there are changes | — | drop | — | — |
 | Apply button | button | kind pick; label "Change <N> player(s)" or "Nothing to change"; disabled while busy or with no changes | sheets_apply | keep | Same window | 0 → 0 |
 | Button "Cancel" | button | calls close (also on Escape or clicking beside); drops the preview | sheets_close | keep | Same window | 0 → 0 |
+| Sort by | list | Franchise rows ordered by Name, Position, Team, Overall, Draft, Age, Contract or Years (also a press on a column heading) | — | keep | New: Roster > Tools > Sort by (0.2.1) | new |
+| Player card beside the rows | text | Age, Draft, Contract, Years, Rights of the picked row; the rows show Name, Pos, Team, OVR | — | keep | New: right of the Franchise rows (0.2.1) | new |
 
 ## Page: Lines
 
@@ -921,11 +850,19 @@ This page is called **Settings** since 0.2.0.
 | Take back my strategies button (footer) | button | "Take back my strategies", title "Drop your changes and put back the strategies the roster had", disabled when not s.can_undo or s.busy | strategy_undo | more | Strategy > Tools > Take back my strategies | 0 → 1 |
 | Footer note | text | Small faint line: "This team plays your strategies. Save the roster to keep them." when s.mine and not s.touched, else "Changes wait here until you press Apply." | — | drop | — | — |
 | Show hidden values checkbox (footer, when s.hidden_count > 0) | switch | Checkbox label "Show the {s.hidden_count} hidden values", title "Values the game keeps but its strategy menu does not show", on when s.show_hidden | strategy_hidden | more | Strategy > Tools > Show hidden values switch | 0 → 1 |
+| Group dropdown (R2) | list | Forward lines, Defence pairs or Team strategies: every line of the group in view; Apply writes the changes of all groups and names those not on screen | — | keep | New: page bar R2 (0.2.1) | new |
 
 ## Page: Mods
 
+0.2.1: the page is one column (Installed now, one main button, Details). Scan again, Check game, Install everything without scanning and Open backup folder are also under Tools. Before Install, a package with a scorebug or tuner values asks "Keep mine / Use the mod's".
+
 | Item | Kind | Text / what it shows | Call | Verdict | Now (0.2.0) | Presses (0.1.42 → 0.2.0) |
 |---|---|---|---|---|---|---|
+| Add from link (0.2.1) | button | Primary; opens a window with the link field, an optional SHA-256 and the known packages | mods_download_start | more | Mods page | 0 → 1 |
+| Pause (0.2.1) | button | Shown while the file is coming in | mods_download_pause | more | Mods page | 0 → 1 |
+| Resume (0.2.1) | button | Shown after Pause or a broken connection | mods_download_resume | more | Mods page | 0 → 1 |
+| Cancel / Choose another (0.2.1) | button | Stops the download and forgets it | mods_download_cancel | more | Mods page | 0 → 1 |
+| Use this package (0.2.1) | button | Shown when the file is complete; disabled when a pasted SHA-256 does not match | mods_download_add | more | Mods page | 0 → 1 |
 | Help bar tip | text | Mods changes the game files in your game folder. Pick a .cimspkg mod package from your PC, scan it, tick what you want and check your game. | — | more | Bottom bar tip | 0 → 0 |
 | Card 1 heading | text | 1 Mod package | — | keep | Mods page (second look) | 0 → 0 |
 | Package file field | field | Label "Package file"; picked path, or "No mod package picked yet." when none | — | keep | Mods page (second look) | 0 → 0 |
@@ -1072,6 +1009,8 @@ This page is called **Settings** since 0.2.0.
 
 ## Page: Suite - Textures
 
+0.2.1: team on L2, kind on R2; Export PNG, Design it yourself, Clear, Scan again, Suite settings and technical maps under Tools; slot, size, format, layer and file in Details.
+
 | Item | Kind | Text / what it shows | Call | Verdict | Now (0.2.0) | Presses (0.1.42 → 0.2.0) |
 |---|---|---|---|---|---|---|
 | Card 1 heading | text | "Textures" | — | keep | Same page (second look) | 0 → 0 |
@@ -1138,6 +1077,8 @@ This page is called **Settings** since 0.2.0.
 | Formats note | text | "PNG, DDS, BMP and TGA pictures work. JPEG is not supported yet." | — | keep | Same page (second look) | 0 → 0 |
 
 ## Page: Suite - Jerseys
+
+0.2.1: team on L2, jersey on R2; the jersey is large in the middle with Replace picture; adding, matching, removing, export and restore are under Tools; before/after in Details.
 
 | Item | Kind | Text / what it shows | Call | Verdict | Now (0.2.0) | Presses (0.1.42 → 0.2.0) |
 |---|---|---|---|---|---|---|
@@ -1213,6 +1154,8 @@ This page is called **Settings** since 0.2.0.
 
 ## Page: Suite - Center Ice
 
+0.2.1: team on L2; one main button (Choose a picture, then Apply to this game); Read stock slot, Rebuild result and Verify under Tools; size, format, slot guide and credit in Details.
+
 | Item | Kind | Text / what it shows | Call | Verdict | Now (0.2.0) | Presses (0.1.42 → 0.2.0) |
 |---|---|---|---|---|---|---|
 | Card 1 heading | text | "Center ice" | — | keep | Same page (second look) | 0 → 0 |
@@ -1256,6 +1199,8 @@ This page is called **Settings** since 0.2.0.
 | Verify log lines (condition verify.lines) | list | One line per entry in `verify.lines` | — | keep | Same page (second look) | 0 → 0 |
 
 ## Page: Suite - Scorebug
+
+0.2.1: style on L2, settings group on R2; Import pack, Export pack, Reset to defaults and Read from game under Tools; one Write to game button.
 
 | Item | Kind | Text / what it shows | Call | Verdict | Now (0.2.0) | Presses (0.1.42 → 0.2.0) |
 |---|---|---|---|---|---|---|
@@ -1328,6 +1273,8 @@ This page is called **Settings** since 0.2.0.
 | Bundled styles note | text | "The ESPN+ and NHL on Prime Video style movies are included with Overtime and used automatically; no mod package is needed. An optional style folder or the game's own scoreclock movie can override them. Nothing is downloaded." | — | keep | Same page (second look) | 0 → 0 |
 
 ## Page: Suite - Teams & DB
+
+0.2.1: team on L2, picture on R2; Database, Design them all, Open Center Ice and Read again under Tools; colours and file details folded.
 
 | Item | Kind | Text / what it shows | Call | Verdict | Now (0.2.0) | Presses (0.1.42 → 0.2.0) |
 |---|---|---|---|---|---|---|
@@ -1428,6 +1375,8 @@ This page is called **Settings** since 0.2.0.
 | What you can do note 2 | text | "Database at the top opens the tables of the game's own databases and of .db files." | — | keep | Same page (second look) | 0 → 0 |
 
 ## Page: Suite - Tuner
+
+0.2.1: one column; presets folded; groups on R2; Load, Save, Reset all, Plain names/All settings, Changed only under Tools; Help me tune and Apply stay on the page.
 
 | Item | Kind | Text / what it shows | Call | Verdict | Now (0.2.0) | Presses (0.1.42 → 0.2.0) |
 |---|---|---|---|---|---|---|
@@ -1611,13 +1560,13 @@ Every call returned by `overtime_roster.app.registry.calls()` exactly once. The 
 
 | Call | Part | Where it is used |
 |---|---|---|
-| ages_apply | ages | Page: Patch - Apply ages button |
+| ages_apply | ages | no page caller: the Patch engine does this (patchall) |
 | ages_back | ages | Page: Patch - Back to real birth dates button |
 | ages_check | ages | Page: Patch - Check ages button |
 | answer | shell | Window: Question - Question buttons |
-| appupdate_cancel | appupdate | Shell - Update cancel button (HelpBar) (also Window: About) |
-| appupdate_check | appupdate | Shell - Update check button (HelpBar) (also Window: About) |
-| appupdate_install | appupdate | Shell - Update to {latest} button (HelpBar) (also Window: About) |
+| appupdate_cancel | appupdate | Window: About - Cancel |
+| appupdate_check | appupdate | Shell - Share and the bottom bar hint (also Window: About) |
+| appupdate_install | appupdate | Home - Worth doing now, Install update (also Window: About) |
 | edits_open | save | Shell - My edits button (also Window: My edits) |
 | edits_redo | save | Window: My edits - Redo button |
 | edits_undo | save | Window: My edits - Undo the last one button |
@@ -1641,13 +1590,13 @@ Every call returned by `overtime_roster.app.registry.calls()` exactly once. The 
 | lines_set | lines | Page: Lines - Player list (on any page except the letters page) |
 | lines_slot | lines | Page: Lines - Slot button (one per slot in each unit) |
 | lines_undo | lines | Page: Lines - Take back my lines button (footer) |
-| assistant_open | assistant | Tools menu on every page - Assistant |
+| assistant_open | assistant | Tools menu on every page - Assistant setup, Get TallCedar Terminal |
 | assistant_close | assistant | Window: Assistant - Close button |
 | assistant_test | assistant | Window: Assistant - Test |
 | terminal_get | assistant | Window: Assistant - Download |
-| terminal_start | assistant | Window: Assistant - Open |
+| terminal_start | assistant | Tools menu on every page - TallCedar Terminal (also Window: Assistant - Open) |
 | helper_ask | assistant | Page: Suite - Tuner - Help me tune; Page: Suite - Teams & DB - Design with AI (only once the terminal was set up) |
-| helper_look | assistant | Page: Suite - Tuner and Teams & DB - on showing, looks whether the terminal was set up (local files only) |
+| helper_look | assistant | Every page - on showing, looks whether the terminal is downloaded and set up (local files only) |
 | terminal_pi | assistant | Window: Assistant - Get pi, Update pi |
 | terminal_pi_check | assistant | Window: Assistant - Check again |
 | terminal_pi_page | assistant | Window: Assistant - Open pi's page |
@@ -1670,6 +1619,11 @@ Every call returned by `overtime_roster.app.registry.calls()` exactly once. The 
 | logs_zip | logs | Window: Logs - Save as one zip button |
 | mods_apply | mods | Page: Mods - Install mod / Install ticked |
 | mods_cancel | mods | Page: Mods - Scanning Cancel |
+| mods_download_add | mods | Mods: Add from link |
+| mods_download_cancel | mods | Mods: Add from link |
+| mods_download_pause | mods | Mods: Add from link |
+| mods_download_resume | mods | Mods: Add from link |
+| mods_download_start | mods | Mods: Add from link |
 | mods_check | mods | Page: Mods - Check game / Game checked |
 | mods_choose | mods | Page: Mods - Content type checkboxes |
 | mods_even_portraits | mods | Page: Mods - Even out player portraits |
@@ -1692,23 +1646,28 @@ Every call returned by `overtime_roster.app.registry.calls()` exactly once. The 
 | open_error_log | shell | Window: Details - Error log button |
 | open_link | shell | Window: About - Open page button (also Window: {build label}: what is new) |
 | open_path | shell | Page: Setup - Open folder button |
-| patch_auto | patch | Page: Patch - Daily auto-check switch |
-| patch_cancel | patch | Page: Patch - Build Cancel button |
-| patch_check | patch | Page: Patch - Game builds Check button |
-| patch_notes | patch | Page: Patch - What is new button (also Window: {build label}: what is new) |
-| patch_repair | patch | Page: Patch - Put the files back button |
-| patch_rollback | patch | Page: Patch - Roll back button |
-| patch_update | patch | Page: Patch - Update to newest button (also Window: {build label}: versions on GitHub) |
-| patch_versions | patch | Page: Patch - Versions button (also Window: {build label}: versions on GitHub) |
+| patchall_cancel | patchall | Page: Patch - Cancel button |
+| patchall_check | patchall | Page: Patch - Check first; Check again button |
+| patchall_run | patchall | Page: Patch - Update button |
+| patchall_step | patchall | Page: Patch - Include tick |
+| patchall_undo | patchall | Page: Patch - Undo button |
+| patch_auto | patch | Page: Setup - Game builds rows |
+| patch_cancel | patch | Page: Setup - Game builds rows |
+| patch_check | patch | Page: Setup - Game builds rows |
+| patch_notes | patch | Page: Setup - Game builds rows |
+| patch_repair | patch | Page: Setup - Game builds rows |
+| patch_rollback | patch | Page: Setup - Game builds rows |
+| patch_update | patch | Page: Setup - Game builds rows |
+| patch_versions | patch | Page: Setup - Game builds rows |
 | pick_folder | shell | Window: Set up the Tallcedar-native build - Another folder button (also Page: Patch) |
-| prospectupdate_apply | prospectupdate | Page: Patch - Prospects Apply button |
+| prospectupdate_apply | prospectupdate | no page caller: the Patch engine does this (patchall) |
 | prospectupdate_board | prospectupdate | Page: Patch - Order real prospects checkbox |
 | prospectupdate_cancel | prospectupdate | Page: Patch - Prospects Cancel button |
 | prospectupdate_check | prospectupdate | Page: Patch - Check prospects button |
 | prospectupdate_csv | prospectupdate | Page: Patch - Add/Change CSV folder button |
 | prospectupdate_save_file | prospectupdate | no page caller (registered in `registry.py`, no page JavaScript call) |
 | prospectupdate_templates | prospectupdate | Page: Patch - Save CSV templates button |
-| prospectupdate_toggle | prospectupdate | Page: Patch - Enable prospects update switch |
+| prospectupdate_toggle | prospectupdate | Page: Patch - Check prospects button |
 | prospectupdate_undo | prospectupdate | Page: Patch - Undo prospects edit button |
 | prospectupdate_use_file | prospectupdate | no page caller (registered in `registry.py`, no page JavaScript call) |
 | putback_apply | putback | Window: Putback notice - Put back button (also Page: Mods) |
@@ -1720,6 +1679,7 @@ Every call returned by `overtime_roster.app.registry.calls()` exactly once. The 
 | roster_apply | roster | Page: Roster - Button "Apply" |
 | roster_check | roster | Window: Check roster - Loading note |
 | roster_chips | roster | Page: Roster - Players table |
+| roster_face | roster | Page: Roster - Player card picture (0.2.1) |
 | roster_franchise_fix | roster | Window: Check roster - Button "Make Franchise-ready" |
 | roster_pick | roster | Page: Roster - Players table |
 | roster_rows | roster | Page: Roster - Players table |
@@ -1731,16 +1691,16 @@ Every call returned by `overtime_roster.app.registry.calls()` exactly once. The 
 | roster_warm | roster | Page: Roster - Search box |
 | rosters_open | save | Page: Setup - Roster list (also Page: Patch) |
 | rosters_refresh | save | no page caller (registered in `registry.py`, no page JavaScript call) |
-| rosterupdate_apply | rosterupdate | Page: Patch - Apply button |
-| rosterupdate_cancel | rosterupdate | Page: Patch - Cancel button (running) |
-| rosterupdate_check | rosterupdate | Page: Patch - Header Check again button |
+| rosterupdate_apply | rosterupdate | no page caller: the Patch engine does this (patchall) |
+| rosterupdate_cancel | rosterupdate | Page: Patch - Cancel button |
+| rosterupdate_check | rosterupdate | no page caller: the Patch engine does this (patchall) |
 | rosterupdate_club | rosterupdate | Page: Patch - Club checkbox |
-| rosterupdate_list | rosterupdate | Page: Patch - Club name button (also Window: {club name}: {n} change(s)) |
-| rosterupdate_mode | rosterupdate | Page: Patch - Patch mode segmented |
+| rosterupdate_list | rosterupdate | Page: Patch - View changes window (also Window: {club name}: {n} change(s)) |
+| rosterupdate_mode | rosterupdate | no page caller: the Patch engine does this (patchall) |
 | rosterupdate_option | rosterupdate | Page: Patch - Part row switch |
 | rosterupdate_pick | rosterupdate | Window: {club name}: {n} change(s) - Per-change checkbox |
 | rosterupdate_ratings | rosterupdate | Page: Patch - See every player's overalls button (also Window: Ratings Model (MoneyPuck.com + NHL Edge + NHL.com + AHL stats)) |
-| rosterupdate_run | rosterupdate | Page: Patch - Update & save button |
+| rosterupdate_run | rosterupdate | no page caller: the Patch engine does this (patchall) |
 | rosterupdate_save_file | rosterupdate | Page: Patch - Save this update as a file button |
 | rosterupdate_take | rosterupdate | Page: Patch - Change it checkbox |
 | rosterupdate_undo | rosterupdate | Page: Patch - Undo the update button |
@@ -1757,6 +1717,7 @@ Every call returned by `overtime_roster.app.registry.calls()` exactly once. The 
 | setup_find_set | setup | Page: Setup - Find game... button |
 | setup_franchise_put | setup | Page: Setup - Put back button |
 | setup_hide_play | setup | Page: Setup - Hide Overtime switch |
+| setup_move | setup | Home - Worth doing now, Copy saves and settings across |
 | setup_input | setup | Window: Controllers - Loading text (also Window: Keyboard) |
 | setup_input_save | setup | Window: Controllers - Apply button (also Window: Keyboard) |
 | setup_look | setup | Page: Setup - Automatic look |
@@ -1894,17 +1855,17 @@ Presses are counted from the app open with the build already set up and a roster
 | Task | Presses | Today's path |
 |---|---:|---|
 | Play | 1 | `Play NHL 24` in the header on any page. |
-| Update the roster | 2 | `Patch` tab -> `Update & save` (one step: check, apply the ticked changes and save the roster). The main `Update` button does the same in four presses: `Update` -> `Apply N changes` -> `Save`. |
-| Add prospects | 5 | `Patch` tab -> `Enable prospects update` switch -> `Check prospects` -> `Apply N changes` -> `Save`. |
+| Update the roster | 2 | `Patch` tab -> `Update all` (checks, applies and saves; a roster patched before asks where to save first). |
+| Add prospects | 2 | `Patch` tab -> `Update all` with the Prospects card ticked. |
 | Change a player | 5 | `Roster` tab -> pick a player row -> pick a different option in a card field (for example Position) -> `Apply` -> `Save`. |
 | Lines | 5 | `Lines` tab -> pick a place slot -> pick a player in the list -> `Apply` -> `Save`. |
 | Install a package | 6 | `Mods` tab -> `Choose mod package…` -> pick the `.cimspkg` in the file window -> `Scan package` -> `Install mod` (or `Install ticked`) -> `Install` in the question dialog. |
 | Change a jersey or logo | 7 | `Suite` tab -> `Jerseys` sub-nav -> `Read the game's jerseys` -> pick a jersey card -> `Replace` -> pick the picture in the file window -> `Replace` in the question dialog. (The same route through `Suite` -> `Center Ice` -> `From file…` -> `Use this picture` -> confirm changes a centre-ice logo.) |
-| Scorebug | 5 | `Suite` tab -> `Scorebug` sub-nav -> pick a style in the Style list (for example ESPN+) -> `Write to game` -> confirm in the question dialog. |
+| Scorebug | 6 | `Suite` tab -> `Scorebug` sub-nav -> `Style` (L2) -> pick one (for example ESPN+) -> `Write to game` -> confirm in the question dialog. |
 | Tune | 4 | `Suite` tab -> `Tuner` sub-nav -> change one setting (toggle, slider or number) -> `Apply`. |
-| Update the app | 2 | `Check for updates` in the header -> `Update to vX.Y.Z` when it is offered (the app downloads, replaces only the exe and starts again). |
+| Update the app | 2 | `Share` on any page (or About > `Check for updates`) -> Home's `Install update`, or About's `Update to vX.Y.Z` (the app downloads, replaces only the exe and starts again). |
 
-Notes on these counts as the pages stand today: the Patch main `Update` ladder (`Update` -> `Apply N changes` -> `Save`) is the front route, `Update & save` stands beside it, prospects have their own switch below, and `Choose what` keeps each part; the Roster tab has a separate `New player...` window for making a new player; Suite pages all start from the Suite tab (their look and dropdowns come in 07); and the Save bar is on the team pages, so the Patch `Save` press is the Save control in the Update card (or the Save bar on Roster, Lines or Strategy).
+Notes on these counts as the pages stand today: the Patch page has one button for the ticked cards, `Tools` > `Check first` for looking without saving; the Roster tab has a separate `New player...` window for making a new player; Suite pages all start from the Suite tab; and the Save bar is on the team pages.
 
 ## Before pictures
 

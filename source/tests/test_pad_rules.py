@@ -201,6 +201,24 @@ press(f.env.pad, 0);
 flush(f);
 eq(gotConnect, ['pick'], 'new press after release works after connect');
 
+// Share once per press; L3+R3 once, only both together, and both must be let go before it can fire again
+const sticks = (share, l3, r3) => readPad({ buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: (i === 8 && share) || (i === 10 && l3) || (i === 11 && r3) })), axes: [0, 0, 0, 0] });
+let both = initialPadState();
+const run = (input, now = 0) => { const out = stepPad(both, input, now); both = out.state; return out.actions; };
+eq(run(sticks(true, false, false)), ['share'], 'share fires');
+eq(run(sticks(true, false, false), 5000), [], 'share does not repeat');
+run(sticks(false, false, false));
+eq(run(sticks(false, true, false)), [], 'L3 alone');
+eq(run(sticks(false, true, true)), ['play'], 'both sticks');
+eq(run(sticks(false, true, true), 5000), [], 'held sticks do not repeat');
+eq(run(sticks(false, true, false)), [], 'one let go');
+eq(run(sticks(false, true, true)), [], 'pressed again while the other stayed down');
+run(sticks(false, false, false));
+eq(run(sticks(false, true, true)), ['play'], 'after both were let go');
+both = pausePad(both);
+eq(run(sticks(false, true, true)), [], 'held from behind the game');
+eq(run(sticks(true, false, false)), [], 'share held from behind the game');
+
 // geometry: same group first, then nearest group
 const items = [
   center('a1', 0, 0, 'A'), center('a2', 100, 0, 'A'), center('a3', 0, 80, 'A'),

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.1
+
+Tested by script and on copies. Not yet tested in the game.
+
+- **Patch is one button.** Four cards, Roster, Ratings, Ages and Prospects, run in the right order and save once, with a backup first. Every card shows
+  what it changed. If one fails, nothing is saved.
+- **Player faces** on Roster, from your own game files. No face: the back of the jersey. The boxes open when you press **Edit**.
+- **Mods from a link.** Download a package with pause and resume; a known one is checked piece by piece. The newer, smaller package format works too.
+- **Keep your own scorebug and tuning** when a mod brings its own. **Revert** can put your earlier tuning back.
+- **Simpler pages.** Scorebug, Jerseys, Teams, Center Ice, Textures, Tuner, Strategy and Mods show one thing at a time, with one main button. The Suite has
+  three headings: Create, Gameplay, Manage.
+- **Controller:** Share checks for updates and L3+R3 starts the game from any page. Every button and window can be reached.
+- **Two new app colours,** Slate and Plum.
+- **Scorebug:** the newest one is always written, so FACEOFFS should fit again. The preview is larger.
+- **Emulator 1.1.8:** a third choice for cutscenes and menus, **Automatic**: menus at 60, heavy cutscenes at 30. Off until you pick it.
+- **TallCedar Terminal:** drop, paste or link a picture and the AI sees it. It shows tokens and cost. Open it from Tools, Textures or Jerseys.
+- **Every emulator build is inside `emulator\`.** The included one is `emulator\Tallcedar-native` (was `emulator\dist`);
+  downloads go to `emulator\Hilals-v...` and `emulator\Hajdeo-v...`. Folders you already have keep working where they are.
+  Unpacked over 0.2.0, the app keeps using `emulator\dist` until your saves and settings are copied over; nothing is moved
+  or deleted.
+
 ## 0.2.0
 
 ### The new look

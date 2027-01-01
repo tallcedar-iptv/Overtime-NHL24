@@ -21,6 +21,12 @@ UNNAMED = getattr(strategy, 'NO_WORDS', None)  # the core's note on a value the 
 NO_TEAM = 'Pick a team in the list first.'
 
 
+def group_of(fields):
+    """Which of the page's three groups a section is in, by its fields' names: 'forwards', 'defence' or 'team'."""
+    first = fields[0]['field']
+    return 'forwards' if first.startswith(('offense', 'forward')) else 'defence' if first.startswith('defense') else 'team'
+
+
 def layout():
     """[(title, [StrategyField])] as the core offers them, each with `hidden`; and {field: it}."""
     sections = [(TITLES.get(s['title'], s['title']), [{**f, 'hidden': bool(f['note']) and f['note'] == UNNAMED} for f in s['fields']])
@@ -110,7 +116,7 @@ class StrategyCtl(Part):
                     rows.append(self._row(f, value, (d.get('mixed') or {}).get(key), key in changes, bad))
                     if bad:
                         problems.append(f"{f['label']} ({title}) holds {value}, but the game's values go from 0 to {f['high']}.")
-                sections.append({'title': title, 'rows': rows})
+                sections.append({'title': title, 'group': group_of(fields), 'rows': rows})
             mine = bool(self.applied.net(team))
             return {**out, 'busy': bool(c.busy), 'title': f"{chip['name']}: strategies", 'note': NOTE, 'left_out': LEFT_OUT,
                     'sections': sections, 'problems': problems, 'show_hidden': show, 'hidden_count': sum(f['hidden'] for f in self.fields.values()), 'touched': bool(changes),

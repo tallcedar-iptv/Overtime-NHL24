@@ -115,6 +115,14 @@ def _date(text):
     return ok
 
 
+def known_birth(born):
+    """Whether `born` says when somebody was born: a real date, and not the blank 1900-01-01."""
+    try:
+        return datetime.date.fromisoformat(born).isoformat() > BIRTH[0]
+    except (TypeError, ValueError):
+        return False
+
+
 def set_birth(world, w, text):
     d = _date(text)
     world.set_bio(w, 'qFnd', d.year - 1900)

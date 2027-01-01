@@ -55,7 +55,17 @@ def test_mods_page_has_choose_types_with_pictures_time_line_and_install():
     assert 'data-pad-list="suite-nav"' in read(JS / 'suite.js')
 
 
-def test_tuner_opens_on_plain_names_with_all_settings_and_detail_card():
+def test_both_picture_pages_show_the_terminal_button():
+    pic = read(JS / 'suite-picture.js')
+    assert "import { TerminalButton } from '../terminal.js';" in pic
+    slot = pic[pic.index('export function TerminalSlot()'):]
+    slot = slot[:slot.index('\n}')]
+    assert '<${TerminalButton} className="cm-main"/>' in slot
+    for name in ('suite-jerseys.js', 'suite-textures.js'):
+        text = read(JS / name)
+        assert 'TerminalSlot' in text and '<${TerminalSlot}/>' in text, name
+
+
     tuner = read(JS / 'suite-tuner.js')
     assert "known" in tuner and 'All settings' in tuner
     assert 'cm-tunedetail' in tuner

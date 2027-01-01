@@ -21,7 +21,7 @@ const js = async (e) => {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (e, what, ms = 8000) => { for (let t = 0; t < ms; t += 80) { if (await js(`!!(${e})`)) return; await wait(80); } throw new Error('waited for ' + (what || e)); };
 const must = (ok, what) => { if (!ok) throw new Error(what); };
-const STUB = ['setup_play', 'rosterupdate_run', 'prospectupdate_check', 'prospectupdate_apply', 'roster_apply', 'lines_apply', 'save',
+const STUB = ['setup_play', 'patchall_run', 'roster_apply', 'lines_apply', 'save',
   'suite_jerseys_open', 'suite_jerseys_replace', 'suite_scorebug_apply', 'suite_tuner_open', 'suite_tuner_list', 'suite_tuner_set', 'suite_tuner_apply',
   'appupdate_check', 'appupdate_install'];
 await send('Page.enable'); await send('Runtime.enable');
@@ -90,20 +90,8 @@ try {
   await call('rosters_open', 'RosterCustom0');
   await until('window.OT.state.slices.save && window.OT.state.slices.save.roster', 'the made-up roster', 20000);
   await task('Play', 1, async () => { await press({ text: 'Play NHL 24', starts: true }); await called('setup_play'); });
-  await task('Update the roster', 2, async () => { await tab('Patch'); await see('.gp-now', 'Press Update to compare.'); await press('Update & save'); await called('rosterupdate_run'); });
-  await task('Add prospects', 5, async () => {
-    await tab('Patch');
-    await press('Enable prospects update');
-    await press('Check prospects');
-    await called('prospectupdate_check');
-    await push(`{ prospectupdate: { ...s.prospectupdate, checked: true, counts: { add: 2, update: 1, same: 0, skip: 0 }, can: { check: true, apply: true, undo: false, cancel: false }, classes: [], changes: [], skipped: [], meta: {} } }`);
-    await press('Apply 3 changes');
-    await called('prospectupdate_apply');
-    await push(`{ save: { ...s.save, edits_count: 1, button: { text: 'Save', enabled: true } }, rosterupdate: { ...s.rosterupdate, unsaved: 1 } }`);
-    await press('Save');
-    await called('save');
-    await push(`{ rosterupdate: { ...s.rosterupdate, unsaved: 0 } }`);
-  });
+  await task('Update the roster', 2, async () => { await tab('Patch'); await see('.gp-now', 'Not yet'); await press('Update all'); await called('patchall_run'); });
+  await task('Add prospects', 2, async () => { await tab('Patch'); await press('Update all'); await called('patchall_run'); });
   await task('Change a player', 5, async () => {
     await tab('Roster');
     await press({ sel: '.tab-roster .ro-rows .ro-row, .tab-roster .ro-rows [role=row], .tab-roster .ro-rows tr' });
@@ -111,7 +99,8 @@ try {
     await wait(300);
     await see('.ro-ovr', 'OVR');
     must(await js(`document.querySelector('.ro-line').innerText.trim().length > 8 && window.__reads('.ro-line', 'years')`), "the player's own line cannot be read");
-    await press({ sel: '.tab-roster .ro-card input.field' });      // stands for the pick in a card field
+    await press({ sel: '.tab-roster .ro-edit' });                  // the boxes are closed until Edit: it stands where the pick in a box stood
+    await until(`document.activeElement && document.activeElement.matches('.ro-card input.field')`, 'the first box has the focus');
     await send('Input.insertText', { text: 'Rowan' });
     await until(`!document.querySelector('.ro-apply').disabled`, 'Apply');
     await press({ sel: '.ro-apply' });
@@ -142,7 +131,7 @@ try {
   await see('.tab-lines .ln-list', 'Scratched');
   await task('Install a package', 6, async () => {
     await tab('Mods');
-    await press({ sel: '.tab-mods button', text: 'Choose a mod package…', starts: true });
+    await press({ sel: '.tab-mods button', text: 'Choose a file', starts: true });
     presses++;                                                       // the pick in the Windows file window
     await call('mods_import', packagePath);
     await until('window.OT.state.slices.mods.package && window.OT.state.slices.mods.package.name', 'the package', 12000);
@@ -151,13 +140,15 @@ try {
     // the made-up package holds only files of no known kind, which start unticked, and the game was never checked: not part of the usual path
     await js(`(async () => { const b = await import('/js/bridge.js'); for (const t of window.OT.state.slices.mods.scan.types) if (!t.on) await b.call('mods_choose', t.id, true); if (window.OT.state.slices.mods.can.check) await b.call('mods_check'); return 1; })()`);
     await until('!window.OT.state.slices.mods.busy && window.OT.state.slices.mods.can.apply', 'the checked game', 25000);
-    await press({ sel: '.md-changes .card-foot button', text: 'Install', starts: true });
+    await press({ sel: '.tab-mods .md-main', text: 'Install', starts: true });
     await press({ sel: '.modal-back button', text: 'Install' });
     await called('mods_apply').catch(() => called('answer'));
     await until(`!window.OT.state.slices.mods.busy && window.OT.state.slices.mods.item.status === 'installed'`, 'the installed package', 25000);
   });
   await tab('Mods');
   await push(`{ mods: { ...s.mods, game: { ...s.mods.game, shared_with: ['HajDEO', 'hilals'] }, scan: { ...s.mods.scan, types: s.mods.scan.types.map((t) => ({ ...t, locked: 'other parts need it' })) } } }`);
+  await wait(200);
+  await js(`document.querySelector('.tab-mods .md-fold > button').click(); 1`);      // the folder's notes are in Details
   await wait(200);
   await see('.md-note', 'Shared game folder used by HajDEO and hilals.');
   await see('.md-note', 'Cannot be left out: other parts need it.');
@@ -172,16 +163,16 @@ try {
         groups: [{ id: 'in', name: 'In this roster', league: 'nhl', jerseys: [jersey] }], total: { new: 0, gone: 0, ticked: 0 }, other: { fixed: 0, gone: 0, changed: 0 },
         can: { read: true, add: false, all: false }, problem: '', write_problem: '', busy: false } }; })()`);
     presses++;                                                       // the pick of the jersey card, already made above
-    await press({ sel: '.cm-jp button', text: 'Replace' });
+    await press({ sel: '.cm-jerseys .cm-main', text: 'Replace picture', starts: true });
     await called('suite_jerseys_replace');
     presses += 2;                                                    // the Windows file window and the question after it
   });
-  await task('Scorebug', 5, async () => {
+  await task('Scorebug', 6, async () => {          // one more than with the old style list: the L2 list is opened, then picked
     await tab('Suite');
     await page('Scorebug');
-    await until(`document.querySelector('.cm-scorebug-page .cm-topbar select')`, 'the style list');
-    await call('suite_scorebug_style', await js(`[...document.querySelector('.cm-scorebug-page .cm-topbar select').options].map((o) => o.value).find((v) => v !== 'ea')`));
-    presses++;                                                       // the pick in the dropdown
+    await until(`document.querySelector('[data-drop="main"] .dd-btn')`, 'the style list');
+    await press({ sel: '[data-drop="main"] .dd-btn' });
+    await press({ sel: '[data-drop="main"] .pan-item', text: 'ESPN', starts: true });
     await push(`{ suite_scorebug: { ...s.suite_scorebug, can: { ...s.suite_scorebug.can, apply: true } } }`);
     await press({ text: 'Write to game', starts: true });
     await called('suite_scorebug_apply');
@@ -192,14 +183,14 @@ try {
     await page('Tuner');
     await push(`{ suite_tuner: { state: 'ready', version: '01.00', total: 1, changed: 1, can_apply: true, can_reset: false, pending: true, stale: '', presets: [], busy: false, gen: 1 } }`);
     await press({ sel: '.cm-tunelist input[type=range]' });
-    await press({ sel: '.cm-tunefoot button', text: 'Apply', starts: true });
+    await press({ sel: '.cm-tuner .cm-main', text: 'Apply', starts: true });
     await called('suite_tuner_apply');
   });
   await task('Update the app', 2, async () => {
-    await press('Check for updates');
+    await press({ sel: '.helpbar .key-share .key-word' });
     await called('appupdate_check');
     await push(`{ appupdate: { ...s.appupdate, latest: '9.9.9', newer: true, can_install: true, can_check: false, can_cancel: false, busy: false, text: 'A newer version of Overtime is ready to install.' } }`);
-    await press({ text: 'Update to', starts: true });
+    await press({ text: 'Install update' });
     await called('appupdate_install');
   });
   must(bad === 0, `${bad} page error(s)`);

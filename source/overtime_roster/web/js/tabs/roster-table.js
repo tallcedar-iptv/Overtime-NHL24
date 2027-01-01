@@ -35,10 +35,11 @@ function columnsFor(width, withTeam, teams, edited, drafts) {
 
 // columns: as ui.js's Table; rows keyed by rowKey; sel/onPick/onEnter/place optional; teams/onTeams for team chips.
 export function VirtualTable({ columns, rows, rowKey = 'id', sel, onPick, onEnter, empty, place, label = 'List',
-                                teams, onTeams, className }) {
+                                teams, onTeams, className, sort: given, onSort }) {
   const body = useRef(null);
   const [view, setView] = useState({ top: 0, height: 600, width: 900, row: 40 });
-  const [sort, setSort] = useState(null);
+  const [own, setOwn] = useState(null);
+  const sort = onSort ? given : own, setSort = onSort || setOwn;       // onSort: the caller keeps the order
   const cols = useMemo(() => (typeof columns === 'function' ? columns(view.width) : columns), [columns, view.width]);
   const shown = useMemo(() => sortRows(rows, cols, sort), [rows, cols, sort]);
 
@@ -83,7 +84,7 @@ export function VirtualTable({ columns, rows, rowKey = 'id', sel, onPick, onEnte
     const next = shown[Math.max(0, Math.min(shown.length - 1, to))];
     if (next && next[rowKey] !== sel) onPick(next[rowKey]);
   };
-  const turn = (col) => setSort((s) => (s && s.key === col.key ? { key: col.key, dir: -s.dir } : { key: col.key, dir: col.num ? -1 : 1 }));
+  const turn = (col) => setSort(sort && sort.key === col.key ? { key: col.key, dir: -sort.dir } : { key: col.key, dir: col.num ? -1 : 1 });
   const align = (c) => cls(c.align, c.num && 'n', c.bold && 'b');
   let from = Math.max(0, Math.floor(view.top / view.row) - SPARE);
   from = Math.min(from - (from % 2), Math.max(0, shown.length - 2));           // even: the stripes stay where they are

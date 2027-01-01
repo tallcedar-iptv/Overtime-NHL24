@@ -35,12 +35,61 @@ def test_app_colour_is_read_from_local_storage_and_applied_to_body():
     shell = (JS / 'shell.js').read_text(encoding='utf-8')
     main = (JS / 'main.js').read_text(encoding='utf-8')
     assert "APP_COLOUR_KEY = 'overtime24.app.colour'" in shell
-    assert "APP_COLOURS = ['purple', 'blue', 'teal']" in shell
+    assert "APP_COLOURS = ['purple', 'blue', 'teal', 'slate', 'plum']" in shell
     assert 'document.body.dataset.c = String(i)' in shell
     assert 'setAppColour(readAppColour(), false)' in main
     tokens = (CSS / 'tokens.css').read_text(encoding='utf-8')
-    for theme in ('body, body[data-c="0"]', 'body[data-c="1"]', 'body[data-c="2"]'):
+    for theme in ('body, body[data-c="0"]', *(f'body[data-c="{n}"]' for n in range(1, 5))):
         assert theme in tokens, theme
+
+
+def _light(rgb):
+    part = [c / 255 for c in rgb]
+    r, g, b = [c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in part]
+    return .2126 * r + .7152 * g + .0722 * b
+
+
+def test_slate_and_plum_keep_white_text_readable_and_differ_from_purple():
+    tokens = (CSS / 'tokens.css').read_text(encoding='utf-8')
+    themes = {}
+    for n in (0, 3, 4):
+        block = re.search(r'body\[data-c="%d"\] \{([^}]*)\}' % n, tokens).group(1)
+        themes[n] = {k: [int(v[i:i + 2], 16) for i in (0, 2, 4)] for k, v in re.findall(r'--(g1|g2|g3|head|deep): #([0-9A-Fa-f]{6})', block)}
+    for n in (3, 4):
+        assert set(themes[n]) == {'g1', 'g2', 'g3', 'head', 'deep'}
+        for name, rgb in themes[n].items():
+            for over in (0, .07):                # the ground itself, and under a filled block's white wash
+                shade = [c + (255 - c) * over for c in rgb]
+                assert 1.05 / (_light(shade) + .05) >= 4.5, (n, name)
+        assert sum((a - b) ** 2 for a, b in zip(themes[n]['head'], themes[0]['head'])) ** .5 > 45, n
+    colours = (JS / 'tabs' / 'setup.js').read_text(encoding='utf-8')
+    assert "label: 'Slate'" in colours and "label: 'Plum'" in colours
+
+
+def test_share_and_both_sticks_work_from_any_page_and_tools_opens_the_terminal():
+    shell, main, pad = [(JS / n).read_text(encoding='utf-8') for n in ('shell.js', 'main.js', 'pad.js')]
+    assert 'UpdateButton' not in shell and 'Check for updates' in shell and "k=\"L3R3\"" in shell
+    assert "call('setup_play')" in shell and 'play && play.can' in shell      # L3+R3 goes through the Play button's gate
+    assert 'onShare: checkUpdates' in main and 'onPlay:' in main
+    assert "if ((modal || getBusy() || typing) && (action === 'share' || action === 'play')) continue;" in pad
+    assert "label: 'Assistant setup'" in shell and 'openTerminal(terminal)' in shell
+    term = (JS / 'terminal.js').read_text(encoding='utf-8')
+    assert "'TallCedar Terminal' : 'Get TallCedar Terminal'" in term and 'export function TerminalButton' in term
+
+
+def test_game_builds_are_in_settings_with_every_call_patch_had():
+    builds = (JS / 'tabs' / 'setup-builds.js').read_text(encoding='utf-8')
+    for name in ('patch_check', 'patch_auto', 'patch_update', 'patch_cancel', 'patch_rollback', 'patch_repair',
+                 'patch_notes', 'patch_versions'):
+        assert f"call('{name}'" in builds, name
+    assert '<${BuildsCard}/>' in (JS / 'tabs' / 'setup.js').read_text(encoding='utf-8')
+
+
+def test_suite_bar_has_three_headings_over_every_page():
+    suite = (JS / 'tabs' / 'suite.js').read_text(encoding='utf-8')
+    for name in ('Create', 'Gameplay', 'Manage', 'textures', 'jerseys', 'centerice', 'scorebug', 'teams', 'tuner', 'game',
+                 'settings', 'mods', 'package'):
+        assert f"'{name}'" in suite, name
 
 
 def test_shared_controls_have_the_mockup_shapes():
