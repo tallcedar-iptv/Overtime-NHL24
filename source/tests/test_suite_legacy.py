@@ -405,6 +405,61 @@ def test_legacy_m4_shared_resized_placement_duplicate_and_marker(tmp_path):
     assert suite_legacy.marker_bytes(DATA_G, len(old_raw)) not in got_b['raw']
 
 
+# --- indexes as mods write them ----------------------------------------------------------------------------------------
+def _mod_written(tmp_path, old_len=None, past_end=0, shared=False, extra=b''):
+    """Four files in a chunk of two blocks; `c` is in the last one, `b` does not begin at a block."""
+    old_raw = bytes((i * 5 + 1) % 256 for i in range(900))
+    stored = _type0_blocks(old_raw, 512)
+    first, last = _block_ranges(stored)
+    recs = [_record('nhl/ui/a.bin', DATA_G, 0, 50, *first), _record('nhl/ui/b.bin', DATA_G, 100, 50, *first),
+            _record('nhl/ui/c.bin', DATA_G, 600, 200, last[0], last[1] + past_end),
+            _record('nhl/ui/d.bin', DATA_G, 100 if shared else 200, 50, *first)]
+    idx_raw = _index_raw(recs, suffix=suite_legacy.marker_bytes(DATA_G, old_len or len(old_raw)) + extra)
+    root = _game_root(tmp_path, 'root', [_stored(idx_raw, 262144), stored], [(IDX_G, 0), (DATA_G, 1)])
+    return root, old_raw
+
+
+def _replace_and_read(tmp_path, root, files):
+    suite_legacy.replace_legacy(root, _index(root), files, backups_dir=str(_backups(tmp_path)), oodle=None, **_wk())
+    fresh = _index(root)
+    return {n: suite_legacy.read_legacy(root, fresh, f'nhl/ui/{n}.bin', oodle=None) for n in 'abcd'}, \
+        suite_legacy.find_index(root, fresh, 'nhl/ui/a.bin', oodle=None)
+
+
+def test_legacy_chunk_length_left_old_by_a_mod(tmp_path):
+    root, old = _mod_written(tmp_path, old_len=700)
+    got, index = _replace_and_read(tmp_path, root, {'nhl/ui/a.bin': b'N' * 80})
+    assert got == {'a': b'N' * 80, 'b': old[100:150], 'c': old[600:800], 'd': old[200:250]}
+    assert suite_legacy.marker_bytes(DATA_G, 700) not in index['raw']
+    assert suite_legacy.marker_bytes(DATA_G, 1024 + 80) in index['raw']
+
+
+def test_legacy_two_old_chunk_lengths_are_refused(tmp_path):
+    root, _old = _mod_written(tmp_path, old_len=700, extra=suite_legacy.marker_bytes(DATA_G, 701))
+    with pytest.raises(SuiteError) as err:
+        suite_legacy.plan_legacy(root, _index(root), {'nhl/ui/a.bin': b'N' * 80}, oodle=None)
+    assert err.value.code == 'layout'
+
+
+@pytest.mark.parametrize('new', [b'N' * 80, b'N' * 50])
+def test_legacy_record_that_ends_past_its_chunk(tmp_path, new):
+    root, old = _mod_written(tmp_path, past_end=124)
+    got, _ = _replace_and_read(tmp_path, root, {'nhl/ui/a.bin': new})
+    assert got == {'a': new, 'b': old[100:150], 'c': old[600:800], 'd': old[200:250]}
+
+
+def test_legacy_same_size_file_beside_a_resized_one(tmp_path):
+    root, old = _mod_written(tmp_path)
+    got, _ = _replace_and_read(tmp_path, root, {'nhl/ui/a.bin': b'N' * 80, 'nhl/ui/b.bin': b'M' * 50})
+    assert got == {'a': b'N' * 80, 'b': b'M' * 50, 'c': old[600:800], 'd': old[200:250]}
+
+
+def test_legacy_same_size_file_whose_bytes_another_file_uses(tmp_path):
+    root, old = _mod_written(tmp_path, shared=True)
+    got, _ = _replace_and_read(tmp_path, root, {'nhl/ui/a.bin': b'N' * 80, 'nhl/ui/b.bin': b'M' * 50})
+    assert got == {'a': b'N' * 80, 'b': b'M' * 50, 'c': old[600:800], 'd': old[100:150]}
+
+
 # --- raw-old (C-M3) and strict raw fallback (m9) ---------------------------------------------------------------------
 def test_legacy_raw_old_in_place_shared_resized_and_bad_stream(tmp_path):
     # m9: raw non-block data chunk is read as raw

@@ -4,7 +4,7 @@ Play NHL 24 on PC, bring its rosters up to date, and change how it looks and pla
 
 **[Download the latest release](https://github.com/tallcedar-iptv/Overtime-NHL24/releases/latest)** · [First-time setup](#first-time-setup) · [Guide](docs/GUIDE.md) · [Report a problem](https://github.com/tallcedar-iptv/Overtime-NHL24/issues)
 
-Current version: **0.2.1** · [What's new in 0.2.1](https://github.com/tallcedar-iptv/Overtime-NHL24/releases/tag/v0.2.1)
+Current version: **0.2.2** · [What's new in 0.2.2](https://github.com/tallcedar-iptv/Overtime-NHL24/releases/tag/v0.2.2)
 
 ## Screenshots
 
@@ -26,7 +26,7 @@ Click a picture to see it full size.
 
 You need Windows 10 or 11 (64-bit) and your own NHL 24 files. **No game files are included.**
 
-**1. Download.** Get `Overtime-NHL24-0.2.1.zip` from [Releases](https://github.com/tallcedar-iptv/Overtime-NHL24/releases) and extract it to a folder you can write to, such as `C:\Games\Overtime`.
+**1. Download.** Get `Overtime-NHL24-0.2.2.zip` from [Releases](https://github.com/tallcedar-iptv/Overtime-NHL24/releases) and extract it to a folder you can write to, such as `C:\Games\Overtime`.
 
 **2. Add your files** next to `OvertimeNHL24.exe`:
 
@@ -67,7 +67,7 @@ Press **Check for updates** in the app. This replaces the app only. When a relea
 
 - Suite changes need the US version with the 1.60 update. European copies can be viewed but not changed.
 - Roster changes go into your custom roster. A Franchise you already started keeps its old players.
-- 0.2.1 and its emulator 1.1.8 have not been tested in the game yet. If something looks wrong, please [report it](https://github.com/tallcedar-iptv/Overtime-NHL24/issues) with the log from **Tools**, **Logs**.
+- 0.2.2 was tried in one 24-minute session before its last changes (Scan photos, faster texture copying). If something looks wrong, please [report it](https://github.com/tallcedar-iptv/Overtime-NHL24/issues) with the log from **Tools**, **Logs**.
 - More limits and details are in the [Guide](docs/GUIDE.md).
 
 ## Related

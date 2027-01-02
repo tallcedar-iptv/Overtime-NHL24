@@ -50,7 +50,7 @@ Five groups, picked from the **Group** menu: Game, Picture, Performance, Control
 - Pick the game folder, the build and the roster you work on.
 - Set output size, display mode, frame rate and upscaler for the build, and rebind controls.
 - **Cutscenes and menus** (group Performance): full speed, or half the frame rate limit as the game asks (30 FPS at a limit of 60).
-  The slower choice also shows a late frame as soon as it is ready. With the included emulator (1.1.8) there is a third choice,
+  The slower choice also shows a late frame as soon as it is ready. With the included emulator (1.1.9) there is a third choice,
   **Automatic**: menus at full speed, heavy cutscenes at 30. It needs a limit of 60 and is off until you pick it. Not yet seen in the game.
 - **App colour** (group App): Purple, Blue, Teal, Slate or Plum.
 - **Game builds** (group Game) checks for newer hilals and HajDEO builds.
@@ -85,6 +85,8 @@ for a PC without internet, and **Undo the update**.
 
 - Pick a league and a team, then a player. The card shows the face from your own game files, or the back of the jersey when there is none.
   **Edit** opens the boxes: attributes, overall, number, position, type, role, potential, X-Factors.
+- **Scan photos** reads the player photos in the game, also those of a mod installed without its rosters, and gives them to players who have
+  none. It is one undoable edit; Save keeps it. The first scan after a mod was installed takes about a minute.
 - **New player...**, **Move / trade...** and **Release...** change who is on which club.
 - **Export to spreadsheet** and **Import spreadsheet** (under **Tools**) edit many players at once. **Check roster...**
   (also under **Tools**) lists problems.

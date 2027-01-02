@@ -365,3 +365,57 @@ def test_a_damaged_notice_shows_nothing(app):
 def test_the_page_asks_and_never_starts_by_itself():
     text = pathlib.Path(app_main.WEB, 'js', 'putback.js').read_text(encoding='utf-8')
     assert "call('putback_apply', ticked)" in text and "call('putback_drop')" in text and 'useEffect' not in text
+
+
+def _failing_install(app, monkeypatch):
+    from overtime_roster.app import mods_engine
+    from overtime_roster.app.mods_pkg import ModsError
+
+    def broken(*a, **k):
+        raise ModsError("The game's file layout for this change is not one Overtime can rebuild safely; nothing was "
+                        "changed. The stock files were put back.")
+    monkeypatch.setattr(mods_engine, 'apply', broken)
+    do_import(app)
+    do_check(app)
+    ask_answer(app['ctl'], app['api'], do_apply_ask(app), 'install')
+    return view(app['ctl'])['message']
+
+
+def test_a_failed_install_puts_the_scorebug_and_the_utah_colours_back(app, monkeypatch):
+    """Smooth pack, job 6: the scorebug and team colours taken off for an install that failed come back by themselves."""
+    ctl, name = app['ctl'], suite_scorebug.GAME_FILES[0]
+    scorebug(app, x='120')
+    suite_legacy.replace_legacy(app['root'], g4.build_index(app['root']), {name: _stock_movie() + b'u'}, kind='utah-colours',
+                                note='Utah Mammoth team colours')
+    asked = []
+    monkeypatch.setattr(ctl.parts['setup'], '_apply_utah_colours',
+                        lambda root: asked.append(root) or {'state': 'applied', 'root': root, 'result': {'dir': 'd'}})
+    message = _failing_install(app, monkeypatch)
+    assert 'already taken off' in message and 'Put back: ' in message, message
+    assert 'Not put back' not in message, message
+    assert (bug_of(app)['style'], bug_of(app)['settings']) == ('espn', 'x=120')
+    assert asked == [app['root']]
+    assert shown(app)['items'] == []                            # nothing left to put back by hand
+
+
+def test_a_failed_install_leaves_other_edits_to_the_button(app, monkeypatch):
+    logo(app, 1, RED)
+    scorebug(app, x='77')
+    message = _failing_install(app, monkeypatch)
+    assert (bug_of(app)['style'], bug_of(app)['settings']) == ('espn', 'x=77'), message
+    assert colour_of(app, 1) == STOCK                           # only the scorebug and colours come back by themselves
+    assert labels(app) == [f'Center ice logo: {suite_centerice.slot_label(1)}']
+    put_back(app)
+    assert colour_of(app, 1) == RED
+
+
+def test_a_scorebug_that_cannot_be_made_again_stays_on_the_notice(app, monkeypatch):
+    scorebug(app, x='90')
+
+    def fails(*a, **k):
+        from overtime_roster.app.suite_common import SuiteError
+        raise SuiteError('The scorebug files are not readable.')
+    monkeypatch.setattr(suite_keep, 'again', fails)
+    message = _failing_install(app, monkeypatch)
+    assert 'Not put back: Scorebug: ESPN+' in message, message
+    assert labels(app) == ['Scorebug: ESPN+']

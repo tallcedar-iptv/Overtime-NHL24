@@ -11,7 +11,7 @@ NORMAL = '1920x1080'            # what the game draws at by itself: nothing is h
 LOW = '1280x720'                # 0.1.43 offered it and its weaker-PC button set it; read as Automatic now
 SIZES = ((NORMAL, '1080p'), ('2560x1440', '1440p'), ('3840x2160', '4K'))
 AUTO = 'auto'                   # the game's own size on every card
-NEEDS_GB = {'2560x1440': 8, '3840x2160': 12}       # offered from this much graphics memory
+NEEDS_GB = {'2560x1440': 10, '3840x2160': 12}      # offered from this much graphics memory: 1080p alone took 6.4 GB in a game
 
 
 def available(build):

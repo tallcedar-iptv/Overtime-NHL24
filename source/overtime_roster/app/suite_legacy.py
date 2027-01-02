@@ -584,8 +584,38 @@ def _update_marker(index_raw, guid, old_len, new_len, *, required):
         found += 1
         start = pos + len(marker)
     if required and not found:
-        raise SuiteError(MSG_LAYOUT, 'layout')
+        # A mod can make a chunk longer and leave the old length here; the game does not mind. The chunk's only
+        # entry outside the file records is then still its marker.
+        at = _stale_marker(index_raw, guid)
+        if at is None:
+            raise SuiteError(MSG_LAYOUT, 'layout')
+        struct.pack_into('<q', index_raw, at, int(new_len))
+        found = 1
     return found
+
+
+def _stale_marker(index_raw, guid):
+    """Where the chunk's length stands when it is not the real one, or None when that is not certain."""
+    raw, want = bytes(index_raw), guid_le_bytes(guid)
+    spots, pos = [], raw.find(want)
+    while pos >= 0:
+        if pos < 40 or _try_record(raw, pos - 40) is None:
+            spots.append(pos - 8)
+        pos = raw.find(want, pos + 1)
+    if len(spots) != 1 or spots[0] < 0 or not 0 < struct.unpack_from('<q', raw, spots[0])[0] <= 1 << 32:
+        return None
+    return spots[0]
+
+
+def _block_span(rec, start_map, end_map, blocks):
+    """(first, last) block of a record. A mod can count every block as a full one, so that an end in the last block
+    lies past the chunk: that is the last block."""
+    first, last = start_map.get(int(rec['stored_start'])), end_map.get(int(rec['stored_end']))
+    if last is None and blocks and int(rec['stored_end']) > int(blocks[-1]['end']):
+        last = len(blocks) - 1
+    if first is None or last is None or first > last:
+        raise SuiteError(MSG_LAYOUT, 'layout')
+    return first, last
 
 
 def _set_record_stored(index_raw, rec, stored_start, stored_end):
@@ -669,8 +699,9 @@ def _shared_resized(index_raw, old_raw, old_blocks, chunk_records, requested, oo
         ro = int(rec['raw_offset'])
         rs = int(rec['raw_size'])
         off = None
-        if len(data) == rs and ro + rs <= base_at:
-            off = ro
+        if len(data) == rs and ro + rs <= base_at and not any(
+                int(r['raw_offset']) < ro + rs and ro < int(r['raw_offset']) + int(r['raw_size']) for r in unmodified):
+            off = ro                                        # its old place, unless another file uses these bytes too
         if off is None:
             for po, pb, _pi, _pr in placed:
                 if po >= base_at and pb == data:
@@ -723,9 +754,8 @@ def _shared_resized(index_raw, old_raw, old_blocks, chunk_records, requested, oo
         start_map = {int(ob['start']): i for i, ob in enumerate(old_blocks)}
         end_map = {int(ob['end']): i for i, ob in enumerate(old_blocks)}
         for r in unmodified:
-            i0 = start_map.get(int(r['stored_start']))
-            i1 = end_map.get(int(r['stored_end']))
-            if i0 is None or i1 is None or i0 > i1 or i1 >= len(new_ranges):
+            i0, i1 = _block_span(r, start_map, end_map, old_blocks)
+            if i1 >= len(new_ranges):
                 raise SuiteError(MSG_LAYOUT, 'layout')
             _set_record_stored(index_raw, r, new_ranges[i0][0], new_ranges[i1][1])
     else:
@@ -738,7 +768,7 @@ def _shared_resized(index_raw, old_raw, old_blocks, chunk_records, requested, oo
 
     # Update requested records (including same-size ones kept at their old offset).
     for off, data, _info, rec in placed:
-        if off % block != 0 or len(data) == 0:
+        if off >= base_at and off % block != 0 or len(data) == 0:
             raise SuiteError(MSG_LAYOUT, 'layout')
         i0 = off // block
         i1 = (off + len(data) - 1) // block
@@ -882,9 +912,8 @@ def plan_legacy(root, index, files, *, oodle=None, progress=None, cancelled=None
                     for rec in chunk_records:
                         if rec['stored_start'] == 0 and rec['stored_end'] == 0:
                             continue
-                        i0 = start_map.get(int(rec['stored_start']))
-                        i1 = end_map.get(int(rec['stored_end']))
-                        if i0 is None or i1 is None or i0 > i1 or i1 >= len(new_ranges):
+                        i0, i1 = _block_span(rec, start_map, end_map, old_blocks)
+                        if i1 >= len(new_ranges):
                             raise SuiteError(MSG_LAYOUT, 'layout')
                         _set_record_stored(idx_raw, rec, new_ranges[i0][0], new_ranges[i1][1])
                 else:

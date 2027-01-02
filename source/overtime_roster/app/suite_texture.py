@@ -305,7 +305,11 @@ def search_slots(rows, query, *, limit=400):
     return {'rows': matches[:limit], 'truncated': total > limit, 'total': total}
 
 
-def _select_chunk(entries, need, slot):
+def _select_chunk(entries, need, slot, bundle=None):
+    """The texture's full pixels. The copy its own bundle names comes first: that is the one the game draws. A mod may
+    change only that one and leave the chunk table at the original picture."""
+    if bundle is not None:
+        entries = sorted(entries, key=lambda e: e.get('kind') != 'bundle' or (e.get('ref') or {}).get('bundle_id') != bundle)
     for entry in entries:
         if entry.get('logical_offset') == 0 and len(entry.get('raw', b'')) == need:
             return bytes(entry['raw'])
@@ -329,7 +333,7 @@ def read_slot(root, index, slot, *, oodle=None, tocs=None):
     fmt = format_of(res.format_byte, res.block_bytes)
     need = res.payload_size * res.slices
     entries = suite_gen4b.read_chunk_all(root, index, res.chunk_guid, oodle=oodle, tocs=tocs)
-    chunk = _select_chunk(entries, need, slot)
+    chunk = _select_chunk(entries, need, slot, item.get('bundle_id'))
     return {'res': res, 'fmt': fmt, 'chunk': chunk, 'res_bytes': bytes(raw)}
 
 

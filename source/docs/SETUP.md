@@ -36,7 +36,7 @@ Rows that have a best value for this PC show **Recommended** when the value matc
 `Recommended: ...` hint. A row has no paragraph below it: its note or requirement is in the popup of the "?" on the row (mouse, keyboard
 focus, or Options on a pad anywhere on the row), and a "!" on the "?" marks a setting with a problem. A row at its best value
 has no note. Warnings about a save, a game file or a build stay on the page. `emusettings.card(build, screen, gpu)`
-puts that best value in `card.recommended` (screen size or 1920x1080, borderless, DLSS when the card and build allow it
+puts that best value in `card.recommended` (screen size or 1920x1080, borderless; a 1920x1080 window on a screen above 1440p with 8 GB or less; DLSS when the card and build allow it
 else FSR, DLAA at 1920x1080 or smaller else Quality, 60 FPS, Standard textures, 16x filtering on, stretch off, PS4 Pro
 off). Cutscene speed and frame generation have no best value. Only settings the card exposes are in that map; an
 unreadable settings file has no `recommended`.
@@ -111,7 +111,7 @@ is the same setting). Automatic has not been checked in the game yet.
 **Render resolution** (`app/render.py`) is kept in Overtime's `settings.json` as `setup.render_res` (`auto` or a size) and handed
 to the emulator at the start as `NHLPORT_RENDER_RES`; at 1920x1080 nothing is handed over. The emulator changes the size in
 memory, so no game file and no setting of the build is written. The row is shown when the build's own `nhl24.exe` says 1.1.7 or
-newer. Automatic is 1920x1080 on every card. 1440p is offered from 8 GB, 4K from 12 GB (`gpuinfo.game_vram`). 720p, which
+newer. Automatic is 1920x1080 on every card. 1440p is offered from 10 GB, 4K from 12 GB (`gpuinfo.game_vram`). 720p, which
 0.1.43 offered, is read as Automatic.
 
 **Settings for a weaker PC** never changes a resolution. It sets `General.neo_mode` off, a `GPU.vblank_frequency` above 60

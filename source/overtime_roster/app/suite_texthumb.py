@@ -70,12 +70,17 @@ def _range_of(row, side=SIDE):
     return start, suite_bc.mip_bytes(mw, mh, block), mip, mw, mh       # rows of blocks are stored top to bottom
 
 
-def _candidates(index, guid):
-    """[(location, logical_offset, logical_size)] of every copy of a chunk, whole copies first."""
-    out = [(ref, 0, 0) for ref in index.get('toc_refs', {}).get(guid, [])]
+def _candidates(index, guid, slot=''):
+    """[(location, logical_offset, logical_size)] of every copy of a chunk: a whole copy in the texture's own bundle (the
+    one the game draws; a mod may change only that one), then the chunk tables', then the other bundles', whole first."""
+    own = ((index.get('res') or {}).get(slot) or {}).get('bundle_id')
     bundled = sorted(index.get('chunks', {}).get(guid, []), key=lambda r: r.get('logical_offset', 0) != 0)
-    out += [(ref['loc'], int(ref.get('logical_offset', 0)), int(ref.get('logical_size', 0))) for ref in bundled]
-    return out
+    first = [r for r in bundled if own and r.get('bundle_id') == own and not r.get('logical_offset', 0)]
+
+    def spot(ref):
+        return ref['loc'], int(ref.get('logical_offset', 0)), int(ref.get('logical_size', 0))
+    return [spot(r) for r in first] + [(ref, 0, 0) for ref in index.get('toc_refs', {}).get(guid, [])] \
+        + [spot(r) for r in bundled if r not in first]
 
 
 def _block_head(head):
@@ -137,7 +142,7 @@ def _mip_data(root, index, row, start, length, oodle):
                for m in range(row['mips'])) * row['slices']
     problem = SuiteError(DAMAGED, 'tex_missing')
     with suite_gen4b.CasHandles(root) as handles:
-        for loc, lo, ls in _candidates(index, row['chunk_guid']):
+        for loc, lo, ls in _candidates(index, row['chunk_guid'], row.get('slot', '')):
             try:
                 _rel, path = handles.path_for(loc)
                 offset, total = int(loc['offset']), int(loc['size'])
@@ -497,7 +502,7 @@ class Service:
     def cache(self):
         with self._lock:
             if self._cache is None:
-                folder = self._cache_dir or paths.app_path(paths.CACHE, 'suite', 'thumbs')
+                folder = self._cache_dir or paths.app_path(paths.CACHE, 'suite', 'thumbs2')    # 'thumbs' (to 0.2.1) holds originals of modded pictures
                 self._cache = DiskCache(folder, self._limit)
             return self._cache
 

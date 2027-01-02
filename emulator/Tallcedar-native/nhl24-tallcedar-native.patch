@@ -112,10 +112,22 @@ index d67105dc..d12f42e9 100644
  /NHL24-PC-Linux-v*.tar.gz
  /NHL24-PC-v*-x86_64.AppImage
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 41e66f7c..54e7931f 100644
+index 41e66f7c..3d1a15f5 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -795,6 +795,8 @@ set(COMMON src/common/logging/classes.cpp
+@@ -790,11 +790,20 @@ set(COMMON src/common/logging/classes.cpp
+            src/common/logging/log_file_sink.h
+            src/common/diag_log.cpp
+            src/common/diag_log.h
++           src/common/ab_switch.cpp
++           src/common/ab_switch.h
++           src/common/parallel_copy.cpp
++           src/common/parallel_copy.h
++           src/common/spin_watch.h
++           src/common/thread_probe.cpp
++           src/common/thread_probe.h
+            src/common/aes.h
+            src/common/alignment.h
             src/common/arch.h
             src/common/assert.cpp
             src/common/assert.h
@@ -124,7 +136,7 @@ index 41e66f7c..54e7931f 100644
             src/common/bit_field.h
             src/common/bounded_threadsafe_queue.h
             src/common/concepts.h
-@@ -1034,6 +1036,7 @@ if (ARCHITECTURE STREQUAL "x86_64")
+@@ -1034,6 +1043,7 @@ if (ARCHITECTURE STREQUAL "x86_64")
  endif()
  
  set(SHADER_RECOMPILER src/shader_recompiler/profile.h
@@ -132,7 +144,16 @@ index 41e66f7c..54e7931f 100644
                        src/shader_recompiler/recompiler.cpp
                        src/shader_recompiler/recompiler.h
                        src/shader_recompiler/resource.h
-@@ -1219,8 +1222,18 @@ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
+@@ -1153,6 +1163,8 @@ set(SHADER_RECOMPILER src/shader_recompiler/profile.h
+ 
+ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
+                src/video_core/amdgpu/liverpool.cpp
++               src/video_core/amdgpu/gpu_thread_priority.cpp
++               src/video_core/amdgpu/gpu_thread_priority.h
+                src/video_core/amdgpu/liverpool.h
+                src/video_core/amdgpu/pixel_format.cpp
+                src/video_core/amdgpu/pixel_format.h
+@@ -1219,8 +1231,18 @@ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
                 src/video_core/renderer_vulkan/vk_swapchain.h
                 src/video_core/renderer_vulkan/host_passes/fsr_pass.cpp
                 src/video_core/renderer_vulkan/host_passes/fsr_pass.h
@@ -151,7 +172,17 @@ index 41e66f7c..54e7931f 100644
                 src/video_core/texture_cache/blit_helper.cpp
                 src/video_core/texture_cache/blit_helper.h
                 src/video_core/texture_cache/host_compatibility.cpp
-@@ -1345,6 +1358,15 @@ add_executable(shadps4
+@@ -1234,6 +1256,9 @@ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
+                src/video_core/texture_cache/sampler.cpp
+                src/video_core/texture_cache/sampler.h
+                src/video_core/texture_cache/texture_cache.cpp
++               src/video_core/texture_cache/burst_probe.cpp
++               src/video_core/texture_cache/burst_probe.h
++               src/video_core/texture_cache/keep_policy.h
+                src/video_core/texture_cache/texture_cache.h
+                src/video_core/texture_cache/tile_manager.cpp
+                src/video_core/texture_cache/tile_manager.h
+@@ -1345,6 +1370,15 @@ add_executable(shadps4
      src/sdl_window.cpp
  )
  
@@ -167,7 +198,7 @@ index 41e66f7c..54e7931f 100644
  create_target_directory_groups(shadps4)
  
  # nhlport: the binary is the game's PC build, not a generic emulator.
-@@ -1358,6 +1380,7 @@ target_link_libraries(shadps4 PRIVATE libprotobuf)
+@@ -1358,6 +1392,7 @@ target_link_libraries(shadps4 PRIVATE libprotobuf)
  target_link_libraries(shadps4 PRIVATE ZArchive::zarchive)
  target_link_libraries(shadps4 PRIVATE zstd::libzstd)
  target_include_directories(shadps4 PRIVATE "${SHADNET_PROTO_OUT}")
@@ -175,7 +206,7 @@ index 41e66f7c..54e7931f 100644
  
  if (${CMAKE_SYSTEM_NAME} STREQUAL "FreeBSD")
      target_link_libraries(shadps4 PRIVATE "/usr/lib/libusb.so")
-@@ -1525,6 +1548,11 @@ if (ENABLE_DISCORD_RPC)
+@@ -1525,6 +1560,11 @@ if (ENABLE_DISCORD_RPC)
      target_link_libraries(shadps4 PRIVATE discord-rpc)
  endif()
  
@@ -327,7 +358,7 @@ index 1c8516a7..00000000
 -} // namespace Example
 -```
 diff --git a/README.md b/README.md
-index 5541a0a8..5c1251c6 100644
+index 5541a0a8..f8741b9e 100644
 --- a/README.md
 +++ b/README.md
 @@ -1,411 +1,39 @@
@@ -342,7 +373,7 @@ index 5541a0a8..5c1251c6 100644
 +The Windows emulator build that comes with [Overtime NHL 24](https://github.com/tallcedar-iptv/Overtime-NHL24). It runs NHL 24 (`CUSA37933`) natively on PC. You supply your own game files.
  
 -> Slovenská verzia je nižšie: [Slovensky](#slovensky). Video: https://youtu.be/eGo1-W3FaYw
-+**Current build: NHL24 PC v1.1.8**
++**Current build: NHL24 PC v1.1.9**
  
 -| | |
 -|---|---|
@@ -735,7 +766,7 @@ index 5541a0a8..5c1251c6 100644
 +| Uses system memory when the graphics card is full, instead of closing the game | TallCedar-Native, with ideas and code from NHL24PC V3.2 by LEVASTAK |
  
 -Staršie zmeny sú v [poznámkach k vydaniam](https://github.com/HajDEO/nhl24pc/releases).
-+The automatic frame rate of 1.1.8 has not been tested in the game yet.
++1.1.9 was played for a 24-minute session on an RTX 5050 laptop card. The automatic frame rate of 1.1.8 has not been tested in the game yet.
  
 -**Hranie:** stiahnite `NHL24-PC-v0.9.5.zip` z [posledného vydania](https://github.com/HajDEO/nhl24pc/releases/latest)
 -(alebo repozitár cez Code → Download ZIP a prejdite do priečinka `release`), rozbaľte ho
@@ -1261,15 +1292,17 @@ index ef38ed60..9b79afcf 100755
  SCRIPT_ROOT = core.ROOT
 diff --git a/documents/TALLCEDAR-NATIVE.md b/documents/TALLCEDAR-NATIVE.md
 new file mode 100644
-index 00000000..74a912f1
+index 00000000..01532c1a
 --- /dev/null
 +++ b/documents/TALLCEDAR-NATIVE.md
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,70 @@
 +# TallCedar-Native: technical notes
 +
 +To download and run the emulator, see the [README](../README.md).
 +
 +## Version history
++
++**v1.1.9:** large textures are copied with a few helper threads, so the drawing thread waits less in the freeze at a camera cut and the puck drop. In the test game of 2 January 2027 that copying took a third less time. The freeze should be a little shorter, but it is not gone. `NHLPORT_TC_PARALLEL_COPY=0` turns it off. Two other switches made no difference in that game and stay off (`NHLPORT_TC_KEEP_RETURN`, `NHLPORT_GPU_THREAD_PRIORITY`). The log says which textures load in a freeze and which thread runs wild. 
 +
 +**v1.1.8:** automatic frame rate, off by default (`flip_rate_auto` under `GPU` in `user\config.json`). The game asks for 30 FPS in menus and cutscenes alike. With this on and a limit of 60, light frames (600 draws or fewer) are shown at full speed and heavy ones (800 or more) at a steady 30; between the two nothing changes, and a switch waits 0.3 seconds. Play, where the game asks for 60, is never slowed down. With another limit it does nothing and the two older settings decide. A setting of the wrong type in `config.json` is skipped with a line in the log instead of ending the start. None of this has been checked in the game yet.
 +
@@ -1291,7 +1324,7 @@ index 00000000..74a912f1
 +
 +The `release\` folder contains the Windows build for download:
 +
-+- `nhl24.exe` — **NHL24 PC v1.1.7**, 61,322,240 bytes, SHA-256 `b135df39637fa4aa950bb698b89b2ee233404be2d49535724f80491cdcc3f724` (FileVersion 1.1.7.0)
++- `nhl24.exe` — **NHL24 PC v1.1.9**, 61,395,968 bytes, SHA-256 `2050d5ec000289e6a65b6c09f809982e1c84d7c514e6d2450b067972a29734b0` (FileVersion 1.1.9.0)
 +- `launcher.exe`, `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
 +- `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
 +- `LICENSE`, `LICENSES\`, `README.md`, `README.txt`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`
@@ -14129,6 +14162,305 @@ index 4f1f77ae..2499a36b 100644
          }
      }
  }
+diff --git a/src/common/ab_switch.cpp b/src/common/ab_switch.cpp
+new file mode 100644
+index 00000000..f095e664
+--- /dev/null
++++ b/src/common/ab_switch.cpp
+@@ -0,0 +1,185 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <algorithm>
++#include <cstdlib>
++#include <memory>
++#include "common/ab_switch.h"
++
++namespace AbSwitch {
++
++namespace detail {
++std::atomic<int> side_now[kGroups] = {-1, -1};
++}
++
++namespace {
++
++std::string Trim(std::string_view s) {
++    while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) {
++        s.remove_prefix(1);
++    }
++    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) {
++        s.remove_suffix(1);
++    }
++    return std::string{s};
++}
++
++bool IsLive(std::string_view name) {
++    return std::find(std::begin(kLiveSwitches), std::end(kLiveSwitches), name) !=
++           std::end(kLiveSwitches);
++}
++
++struct Running {
++    std::vector<Spec> groups;
++    std::unique_ptr<Sides> sides[kGroups];
++};
++
++Running& Get() {
++    static Running running = [] {
++        Running r;
++        const char* value = std::getenv("NHLPORT_AB");
++        r.groups = ParseGroups(value ? value : "");
++        for (int g = 0; g < kGroups; ++g) {
++            if (r.groups[g].valid) {
++                r.sides[g] = std::make_unique<Sides>(r.groups[g]);
++                detail::side_now[g].store(0, std::memory_order_relaxed);
++            }
++        }
++        return r;
++    }();
++    return running;
++}
++
++} // namespace
++
++Spec ParseSpec(std::string_view value) {
++    Spec spec;
++    std::string_view list = value;
++    if (const auto colon = value.rfind(':'); colon != std::string_view::npos) {
++        list = value.substr(0, colon);
++        const std::string when = Trim(value.substr(colon + 1));
++        if (when == "play") {
++            spec.per_return = true;
++        } else if (!when.empty()) {
++            char* end = nullptr;
++            const double seconds = std::strtod(when.c_str(), &end);
++            if (end == when.c_str() || *end != '\0' || !(seconds >= 1.0) || seconds > 3600.0) {
++                return spec; // malformed: no test
++            }
++            spec.period_s = seconds;
++        }
++    }
++    size_t start = 0;
++    while (start <= list.size()) {
++        const size_t comma = list.find(',', start);
++        const auto part = list.substr(start, comma == std::string_view::npos ? std::string_view::npos
++                                                                             : comma - start);
++        const std::string name = Trim(part);
++        if (!name.empty()) {
++            auto& target = IsLive(name) ? spec.names : spec.rejected;
++            if (std::find(target.begin(), target.end(), name) == target.end()) {
++                target.push_back(name);
++            }
++        }
++        if (comma == std::string_view::npos) {
++            break;
++        }
++        start = comma + 1;
++    }
++    spec.valid = !spec.names.empty();
++    return spec;
++}
++
++std::vector<Spec> ParseGroups(std::string_view value) {
++    std::vector<Spec> out;
++    size_t start = 0;
++    while (start <= value.size() && static_cast<int>(out.size()) < kGroups) {
++        const size_t semi = value.find(';', start);
++        out.push_back(ParseSpec(value.substr(
++            start, semi == std::string_view::npos ? std::string_view::npos : semi - start)));
++        if (semi == std::string_view::npos) {
++            break;
++        }
++        start = semi + 1;
++    }
++    out.resize(kGroups);
++    // a switch in two groups stays in the first
++    for (auto& name : out[0].names) {
++        auto& second = out[1].names;
++        second.erase(std::remove(second.begin(), second.end(), name), second.end());
++    }
++    out[1].valid = out[1].valid && !out[1].names.empty();
++    return out;
++}
++
++void Sides::Tick(double now_s) noexcept {
++    if (now_s < 0) {
++        return;
++    }
++    if (per_return) {
++        if (const unsigned n = returns.load(std::memory_order_relaxed); n != seen_returns) {
++            seen_returns = n;
++            change_at = now_s + kAfterReturn; // a second return meanwhile starts the wait again
++        } else if (change_at >= 0 && now_s >= change_at) {
++            change_at = -1.0;
++            side.store(1 - Side(), std::memory_order_relaxed);
++        }
++        return;
++    }
++    const auto segment = static_cast<unsigned long long>(now_s / period_s);
++    side.store(static_cast<int>(segment & 1), std::memory_order_relaxed);
++}
++
++void Sides::OnFlipRate(int rate) noexcept {
++    const int previous = last_rate.exchange(rate, std::memory_order_relaxed);
++    if (!per_return || rate != 0 || previous <= 0) {
++        return;
++    }
++    returns.fetch_add(1, std::memory_order_relaxed);
++}
++
++int Slot(std::string_view name) {
++    const auto& groups = Get().groups;
++    for (int g = 0; g < kGroups; ++g) {
++        const auto& names = groups[g].names;
++        if (groups[g].valid && std::find(names.begin(), names.end(), name) != names.end()) {
++            return g;
++        }
++    }
++    return -1;
++}
++
++int CurrentSide(int group) {
++    return group >= 0 && group < kGroups ? detail::side_now[group].load(std::memory_order_relaxed)
++                                         : -1;
++}
++
++void Tick(double now_s) {
++    auto& r = Get();
++    for (int g = 0; g < kGroups; ++g) {
++        if (r.sides[g]) {
++            r.sides[g]->Tick(now_s);
++            detail::side_now[g].store(r.sides[g]->Side(), std::memory_order_relaxed);
++        }
++    }
++}
++
++void OnFlipRate(int rate) {
++    auto& r = Get();
++    for (int g = 0; g < kGroups; ++g) {
++        if (r.sides[g]) {
++            r.sides[g]->OnFlipRate(rate);
++            detail::side_now[g].store(r.sides[g]->Side(), std::memory_order_relaxed);
++        }
++    }
++}
++
++const std::vector<Spec>& ActiveGroups() {
++    return Get().groups;
++}
++
++const Spec& ActiveSpec() {
++    return Get().groups[0];
++}
++
++} // namespace AbSwitch
+diff --git a/src/common/ab_switch.h b/src/common/ab_switch.h
+new file mode 100644
+index 00000000..92646b54
+--- /dev/null
++++ b/src/common/ab_switch.h
+@@ -0,0 +1,102 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++// nhlport: one game as a fair test. NHLPORT_AB=<switch>[,<switch>...][:<seconds>|:play] turns the
++// named switches off and on together, in turn: every <seconds> (60 by default), or with ":play"
++// kAfterReturn seconds after every return to play (the game sets 60 Hz again after 30 Hz). Not at
++// the return itself: keeping textures works during the replay before a face-off, so the side must
++// be the same from there until the freeze is over. The side that is on goes into
++// nhl24_frames.csv (column ab_side: -1 no test, 0 off, 1 on). A second group after ';' runs its
++// own test beside the first (column ab_side2), e.g. "A,B:play;C:60". Unset, every switch keeps its
++// own value. Only switches that are safe to change while the game runs take part (kLiveSwitches);
++// any other name is ignored and named once in nhl24_diag.log.
++
++#include <atomic>
++#include <string>
++#include <string_view>
++#include <vector>
++
++namespace AbSwitch {
++
++/// Switches that may change while running. Each reads its value through On() on every use.
++inline constexpr std::string_view kLiveSwitches[] = {
++    "NHLPORT_TC_KEEP_RETURN",
++    "NHLPORT_TC_PARALLEL_COPY",
++    "NHLPORT_GPU_THREAD_PRIORITY",
++};
++
++struct Spec {
++    std::vector<std::string> names;    ///< accepted (live) switch names
++    std::vector<std::string> rejected; ///< listed but not safe to change while running
++    double period_s = 60.0;
++    bool per_return = false;
++    bool valid = false; ///< the variable was set and named at least one live switch
++};
++
++/// Parses one group of NHLPORT_AB. Empty or malformed: valid = false.
++Spec ParseSpec(std::string_view value);
++
++inline constexpr int kGroups = 2;
++/// ":play": seconds after a return to play before the side changes (the face-off is over by then).
++inline constexpr double kAfterReturn = 5.0;
++/// Parses the whole value: up to kGroups groups split by ';'. A switch named in two groups stays
++/// in the first.
++std::vector<Spec> ParseGroups(std::string_view value);
++
++/// Which side is on, from the clock or from the returns to play. Thread safe; lock free.
++class Sides {
++public:
++    explicit Sides(const Spec& spec) : per_return{spec.per_return}, period_s{spec.period_s} {}
++    /// Present thread, once a frame: time since the start in seconds.
++    void Tick(double now_s) noexcept;
++    /// Guest thread: sceVideoOutSetFlipRate(rate). 0 after another rate = a return to play.
++    void OnFlipRate(int rate) noexcept;
++    [[nodiscard]] int Side() const noexcept {
++        return side.load(std::memory_order_relaxed);
++    }
++    [[nodiscard]] unsigned Returns() const noexcept {
++        return returns.load(std::memory_order_relaxed);
++    }
++
++private:
++    const bool per_return;
++    const double period_s;
++    std::atomic<int> side{0};
++    std::atomic<int> last_rate{-1};
++    std::atomic<unsigned> returns{0};
++    unsigned seen_returns = 0;    ///< Tick only
++    double change_at = -1.0;      ///< Tick only: when the side changes, or -1
++};
++
++/// Which group runs this switch (0 or 1), or -1 (not listed, or NHLPORT_AB unset).
++int Slot(std::string_view name);
++
++/// The value a switch has now: its own value without a test, else the test's side.
++inline bool On(int slot, bool own_value);
++
++/// Side of a group now: -1 without a test, 0 off, 1 on.
++int CurrentSide(int group = 0);
++
++/// Hooks for the present thread and sceVideoOutSetFlipRate. Cheap when no test runs.
++void Tick(double now_s);
++void OnFlipRate(int rate);
++
++/// The parsed groups (read once), for the log header. Always kGroups entries.
++const std::vector<Spec>& ActiveGroups();
++/// The first group.
++const Spec& ActiveSpec();
++
++namespace detail {
++extern std::atomic<int> side_now[kGroups]; ///< -1 without a test
++}
++
++inline bool On(int slot, bool own_value) {
++    if (slot < 0 || slot >= kGroups) {
++        return own_value;
++    }
++    return detail::side_now[slot].load(std::memory_order_relaxed) == 1;
++}
++
++} // namespace AbSwitch
 diff --git a/src/common/assert.cpp b/src/common/assert.cpp
 index a2b941a8..d9a9cb2f 100644
 --- a/src/common/assert.cpp
@@ -14188,10 +14520,23 @@ index a2b941a8..d9a9cb2f 100644
      Common::Singleton<Core::Emulator>::Instance()->Shutdown();
      Crash();
 diff --git a/src/common/diag_log.cpp b/src/common/diag_log.cpp
-index fc05b391..947b0c91 100644
+index fc05b391..41ddda9e 100644
 --- a/src/common/diag_log.cpp
 +++ b/src/common/diag_log.cpp
-@@ -120,7 +120,8 @@ struct Counters {
+@@ -34,9 +34,12 @@
+ #include <unistd.h>
+ #endif
+ 
++#include "common/ab_switch.h"
+ #include "common/diag_log.h"
+ #include "common/logging/log.h"
+ #include "common/path_util.h"
++#include "common/spin_watch.h"
++#include "common/thread_probe.h"
+ #include "common/thread.h"
+ #include "video_core/perf_counters.h"
+ 
+@@ -120,7 +123,8 @@ struct Counters {
          tc_overlap, tc_incompat, cpu_inval, cp_inval, gpu_inval, refresh, refresh_bytes, streamed,
          snapshots, render_passes, file_opens, file_reads, file_bytes, audio_out, audio_wait_ns,
          threads_created, flip_full, swap_recreates, cs_meta_clear, cs_image_copy, cs_image_clear,
@@ -14201,7 +14546,7 @@ index fc05b391..947b0c91 100644
  };
  
  /// A compute dispatch kind replaced by an emulator fast path (one entry per kind + shader).
-@@ -187,6 +188,15 @@ Counters Snapshot() {
+@@ -187,6 +191,15 @@ Counters Snapshot() {
          .cs_image_copy = ld(C::cs_image_copy),
          .cs_image_clear = ld(C::cs_image_clear),
          .cs_hle = ld(C::cs_hle),
@@ -14217,7 +14562,7 @@ index fc05b391..947b0c91 100644
      };
  }
  
-@@ -259,6 +269,7 @@ struct State {
+@@ -259,6 +272,7 @@ struct State {
      GuestMemProbe guest_probe;
      WindowProbe window_probe;
      HostCacheProbe host_cache_probe;
@@ -14225,7 +14570,77 @@ index fc05b391..947b0c91 100644
      GpuRefreshProbe gpu_refresh_probe;
      std::thread gpu_poll;
      std::atomic<bool> gpu_poll_stop{false};
-@@ -796,11 +807,13 @@ std::string MemoryLine(State& s, const ProcMem& pm, u64 pf_delta, double interva
+@@ -271,6 +285,7 @@ struct State {
+     std::mutex kt_mutex;
+     std::vector<KeyThread> key_threads;
+     std::vector<ThreadSample> thread_samples; ///< sampler-owned
++    SpinWatch spin_watch;                     ///< sampler-owned (smooth pack, job 3)
+     Clock::time_point last_thread_sample{};
+ 
+     // GPU timeline.
+@@ -346,7 +361,8 @@ constexpr const char* FramesHeader =
+     "tc_expand,tc_depth_rec,tc_overlap,tc_incompat,cpu_inval,cp_inval,gpu_inval,refresh,"
+     "refresh_kb,streamed,snapshots,scene_w,scene_h,rt_sizes,render_passes,vo_w,vo_h,win_w,win_h,"
+     "flip_pending,file_reads,file_kb,audio_out,audio_wait_ms,cpu_ms,gpu_thr_ms,present_ms,sim_ms,"
+-    "render_ms,jobs_ms,page_faults,cs_meta_clear,cs_image_copy,cs_image_clear,cs_hle,flags";
++    "render_ms,jobs_ms,page_faults,cs_meta_clear,cs_image_copy,cs_image_clear,cs_hle,flags,"
++    "ab_side,up_copy_ms,up_create_ms,up_detile_ms,up_upload_ms,up_wait_ms,ab_side2";
+ 
+ u8 SlotFor(std::string_view name, bool& is_key) {
+     is_key = true;
+@@ -369,6 +385,23 @@ u8 SlotFor(std::string_view name, bool& is_key) {
+     return 0;
+ }
+ 
++/// nhlport smooth pack, job 3: the watchman. Off with NHLPORT_SPIN_WATCH=0.
++bool SpinWatchOn() {
++    static const bool on = [] {
++        const char* env = std::getenv("NHLPORT_SPIN_WATCH");
++        return !(env && env[0] == '0');
++    }();
++    return on;
++}
++
++/// One entry for a thread that stayed above 90% of a core for 30 s (sampler thread).
++void ReportSpinner(State& s, u32 tid, const std::string& name, double pct) {
++    WriteStamped(s, "watchman",
++                 fmt::format("thread {} \"{}\" above {:g}% of a core for {:g} s (now {:.0f}%): {}", tid,
++                             name, SpinWatch::kPercent, SpinWatch::kSeconds, pct,
++                             DescribeThread(tid)));
++}
++
+ #ifdef _WIN32
+ u64 FileTimeTo100ns(const FILETIME& ft) {
+     return (u64(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+@@ -457,6 +490,7 @@ void SampleThreads(State& s) {
+         if (GetExitCodeThread(t.handle, &code) && code != STILL_ACTIVE) {
+             t.alive = false;
+             t.pct = 0;
++            s.spin_watch.Forget(t.tid);
+             continue;
+         }
+         if (t.generic_name) {
+@@ -470,6 +504,9 @@ void SampleThreads(State& s) {
+         const u64 cpu = ThreadCpu100ns(t.handle);
+         t.pct = interval > 0 ? double(cpu - t.cpu_100ns) / (interval * 1e7) * 100.0 : 0.0;
+         t.cpu_100ns = cpu;
++        if (SpinWatchOn() && s.spin_watch.Update(t.tid, t.pct, interval)) {
++            ReportSpinner(s, t.tid, t.name, t.pct);
++        }
+     }
+ 
+     // Key threads for the per-frame columns.
+@@ -652,6 +689,9 @@ void SampleThreads(State& s) {
+                             ? double(cpu - existing->cpu_100ns) / (interval * 1e7) * 100.0
+                             : 0.0;
+         existing->cpu_100ns = cpu;
++        if (SpinWatchOn() && s.spin_watch.Update(tid, existing->pct, interval)) {
++            ReportSpinner(s, tid, existing->name, existing->pct);
++        }
+     }
+ 
+     std::vector<KeyThread> keys;
+@@ -796,11 +836,13 @@ std::string MemoryLine(State& s, const ProcMem& pm, u64 pf_delta, double interva
      VramProbe vram;
      GuestMemProbe guest;
      HostCacheProbe host;
@@ -14239,7 +14654,7 @@ index fc05b391..947b0c91 100644
      }
      if (vram) {
          const auto [used, budget] = vram();
-@@ -816,6 +829,9 @@ std::string MemoryLine(State& s, const ProcMem& pm, u64 pf_delta, double interva
+@@ -816,6 +858,9 @@ std::string MemoryLine(State& s, const ProcMem& pm, u64 pf_delta, double interva
          const auto [bytes, images] = host();
          out += fmt::format(" | texture cache {} MB in {} images", bytes >> 20, images);
      }
@@ -14249,7 +14664,7 @@ index fc05b391..947b0c91 100644
      return out;
  }
  
-@@ -926,7 +942,8 @@ void WriteSummary(State& s, double interval) {
+@@ -926,7 +971,8 @@ void WriteSummary(State& s, double interval) {
                                 ? double(d(&Counters::lat_ns)) / double(d(&Counters::lat_count)) / 1e6
                                 : 0.0;
      std::string line = fmt::format(
@@ -14259,7 +14674,7 @@ index fc05b391..947b0c91 100644
          "{:.1f} gfx + {:.1f} asc submits per frame) | gpu busy {:.0f}% latency {:.1f} ms | "
          "compiles {} pipelines ({:.0f} ms) {} shaders ({:.0f} ms) | gpu waits {} stall {:.0f} ms | "
          "readbacks {} ({} KB, wait {:.0f} ms; cpu-write {} cpu-read {}) | texcache +{} -{} live {} "
-@@ -934,9 +951,12 @@ void WriteSummary(State& s, double interval) {
+@@ -934,9 +980,12 @@ void WriteSummary(State& s, double interval) {
          "({} KB) streamed {} snapshots {} | dropped draws: no-pipeline {} bind-fail {} | compute "
          "fast paths: meta-clear {} image-copy {} image-clear {} hle {} | "
          "files: opens {} reads {} ({} KB) | audio: outputs {} (thread blocked {:.0f} ms) | threads +{} | "
@@ -14273,7 +14688,7 @@ index fc05b391..947b0c91 100644
          double(d(&Counters::gfx_submits)) / frames, double(d(&Counters::asc_submits)) / frames,
          interval > 0 ? 100.0 * double(d(&Counters::busy_ns)) / (interval * 1e9) : 0.0, lat_avg,
          d(&Counters::pipes), double(d(&Counters::pipe_ns)) / 1e6, d(&Counters::shaders),
-@@ -954,7 +974,16 @@ void WriteSummary(State& s, double interval) {
+@@ -954,7 +1003,16 @@ void WriteSummary(State& s, double interval) {
          d(&Counters::file_bytes) >> 10,
          d(&Counters::audio_out), double(d(&Counters::audio_wait_ns)) / 1e6,
          d(&Counters::threads_created), d(&Counters::flip_full), d(&Counters::swap_recreates),
@@ -14291,16 +14706,41 @@ index fc05b391..947b0c91 100644
      s.prev_summary = cur;
      WriteStamped(s, "summary", line);
  }
-@@ -1275,7 +1304,7 @@ void Init() {
+@@ -1275,7 +1333,7 @@ void Init() {
          "NHLPORT_GPU_CLOCK",   "NHLPORT_READBACK_DRAIN", "NHLPORT_STREAMED",
          "NHLPORT_MIP_MEMO",    "NHLPORT_GPU_INVAL_SMALL", "NHLPORT_META_ERASE",
          "NHLPORT_WRITEDATA_FAULT", "NHLPORT_VTX_KILL",   "NHLPORT_DIAG_FRAMES",
 -        "NHLPORT_DIAG_INTERVAL",
-+        "NHLPORT_DIAG_INTERVAL", "NHLPORT_VRAM_GC",
++        "NHLPORT_DIAG_INTERVAL", "NHLPORT_VRAM_GC", "NHLPORT_AB",
      };
      std::string env_line;
      for (const char* name : env_names) {
-@@ -1478,13 +1507,22 @@ void OnGpuFrameBoundary() {
+@@ -1284,6 +1342,24 @@ void Init() {
+         }
+     }
+     WriteLine(s, fmt::format("# environment overrides:{}", env_line.empty() ? " none" : env_line));
++    for (size_t group = 0; group < AbSwitch::ActiveGroups().size(); ++group) {
++        const auto& ab = AbSwitch::ActiveGroups()[group];
++        if (!ab.valid && ab.rejected.empty()) {
++            continue;
++        }
++        std::string names, rejected;
++        for (const auto& n : ab.names) {
++            names += " " + n;
++        }
++        for (const auto& n : ab.rejected) {
++            rejected += " " + n;
++        }
++        WriteLine(s, fmt::format("# a/b test (column {}):{} {}; not safe to change while running, left as set:{}",
++                                 group == 0 ? "ab_side" : "ab_side2", names.empty() ? " none" : names,
++                                 ab.per_return ? std::string{"switch 5 s after every return to play"}
++                                               : fmt::format("switch every {:g} s", ab.period_s),
++                                 rejected.empty() ? " none" : rejected));
++    }
+     WriteLine(s, "# frame flags: S stutter (dt > 2.5x median or > 100 ms), C pipeline/shader compile, "
+                  "W gpu stall > 2 ms, R scene resolution changed, X >= 20 images created, "
+                  "I >= 50 invalidations, F >= 512 KB file reads, G gpu busy >= 90% of frame, "
+@@ -1478,13 +1554,22 @@ void OnGpuFrameBoundary() {
      s.largest_any = 0;
  }
  
@@ -14325,7 +14765,7 @@ index fc05b391..947b0c91 100644
      const u64 packed = (u64(width) << 32) | height;
      const u64 area = u64(width) * height;
      if (has_depth && area > (u64(s.largest_depth >> 32) * u32(s.largest_depth))) {
-@@ -1650,6 +1688,12 @@ void SetHostCacheProbe(HostCacheProbe probe) {
+@@ -1650,6 +1735,12 @@ void SetHostCacheProbe(HostCacheProbe probe) {
      s.host_cache_probe = std::move(probe);
  }
  
@@ -14338,8 +14778,45 @@ index fc05b391..947b0c91 100644
  void SetGpuRefreshProbe(GpuRefreshProbe probe) {
      State& s = S();
      std::scoped_lock lk{s.probe_mutex};
+@@ -1710,6 +1801,17 @@ void OnFramePresented(double dt_ms, u32 vo_width, u32 vo_height, u32 flip_pendin
+         }
+     }
+     const bool marker = s.marker_flag.exchange(0, std::memory_order_relaxed) != 0;
++    AbSwitch::Tick(t_s);
++    const int ab_side = AbSwitch::CurrentSide(0);
++    const int ab_side2 = AbSwitch::CurrentSide(1);
++    const auto take_ms = [](std::atomic<u64>& ns) {
++        return double(ns.exchange(0, std::memory_order_relaxed)) / 1e6;
++    };
++    const double up_copy_ms = take_ms(C::up_copy_ns);
++    const double up_create_ms = take_ms(C::up_create_ns);
++    const double up_detile_ms = take_ms(C::up_detile_ns);
++    const double up_upload_ms = take_ms(C::up_upload_ns);
++    const double up_wait_ms = take_ms(C::up_wait_ns);
+ 
+     s.prev_frame = cur;
+     s.prev_proc_100ns = proc_100ns;
+@@ -1796,7 +1898,7 @@ void OnFramePresented(double dt_ms, u32 vo_width, u32 vo_height, u32 flip_pendin
+                        "{},{:.3f},{:.2f},{},{},{},{},{},{},{},{},{:.2f},{},{:.2f},{},{:.2f},{},{},{:.2f},{},"
+                        "{},{},{:.2f},{:.2f},{:.2f},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},"
+                        "{},{},{},{},{},{},{},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{},{},{},"
+-                       "{},{},{}\n",
++                       "{},{},{},{},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{}\n",
+                        frame_no, t_s, dt_ms, cur.gpu_frame, d(&Counters::gfx_submits),
+                        d(&Counters::asc_submits), d(&Counters::draws), d(&Counters::dispatches),
+                        d(&Counters::skip_nopipe), d(&Counters::skip_bind), d(&Counters::pipes), pipe_ms,
+@@ -1813,7 +1915,8 @@ void OnFramePresented(double dt_ms, u32 vo_width, u32 vo_height, u32 flip_pendin
+                        d(&Counters::audio_out), audio_wait_ms, cpu_ms, key_ms[SlotGpu],
+                        key_ms[SlotPresent], key_ms[SlotSim], key_ms[SlotRender], key_ms[SlotJobs],
+                        pf_delta, d(&Counters::cs_meta_clear), d(&Counters::cs_image_copy),
+-                       d(&Counters::cs_image_clear), d(&Counters::cs_hle), flags);
++                       d(&Counters::cs_image_clear), d(&Counters::cs_hle), flags, ab_side,
++                       up_copy_ms, up_create_ms, up_detile_ms, up_upload_ms, up_wait_ms, ab_side2);
+         std::scoped_lock lk{s.frame_mutex};
+         s.frames_buf += row;
+     }
 diff --git a/src/common/diag_log.h b/src/common/diag_log.h
-index 1df88d4f..203de0f6 100644
+index 1df88d4f..4e6116f6 100644
 --- a/src/common/diag_log.h
 +++ b/src/common/diag_log.h
 @@ -32,7 +32,8 @@ namespace Diag {
@@ -14352,7 +14829,7 @@ index 1df88d4f..203de0f6 100644
  inline std::atomic<u64> pipeline_compiles{0};   ///< graphics + compute pipelines created
  inline std::atomic<u64> pipeline_compile_ns{0}; ///< time spent creating them (GPU thread)
  inline std::atomic<u64> shader_compiles{0};     ///< shader modules translated (recompiler + SPIR-V)
-@@ -66,6 +67,22 @@ inline std::atomic<u64> cs_meta_clear{0};  ///< dispatches replaced by a metadat
+@@ -66,6 +67,30 @@ inline std::atomic<u64> cs_meta_clear{0};  ///< dispatches replaced by a metadat
  inline std::atomic<u64> cs_image_copy{0};  ///< dispatches replaced by an image copy
  inline std::atomic<u64> cs_image_clear{0}; ///< dispatches replaced by an image clear
  inline std::atomic<u64> cs_hle{0};         ///< dispatches executed by a HLE shader implementation
@@ -14366,6 +14843,14 @@ index 1df88d4f..203de0f6 100644
 +inline std::atomic<u64> guest_sleeps{0};        ///< guest nanosleep/usleep calls
 +inline std::atomic<u64> guest_sleep_req_ns{0};  ///< time the guest asked to sleep
 +inline std::atomic<u64> guest_sleep_over_ns{0}; ///< time slept beyond what was asked
++// Time inside texture uploads (GPU thread), taken and reset by each frame row. Counted only while
++// the log is on: processor copy from guest memory, image creation, detiling, recording the upload,
++// and waiting for the GPU during a refresh.
++inline std::atomic<u64> up_copy_ns{0};
++inline std::atomic<u64> up_create_ns{0};
++inline std::atomic<u64> up_detile_ns{0};
++inline std::atomic<u64> up_upload_ns{0};
++inline std::atomic<u64> up_wait_ns{0};
 +
 +inline void StoreMax(std::atomic<u64>& max, u64 value) {
 +    u64 cur = max.load(std::memory_order_relaxed);
@@ -14375,7 +14860,7 @@ index 1df88d4f..203de0f6 100644
  } // namespace C
  
  /// Whether the diagnostic log is active (cheap check for callers that build strings).
-@@ -115,8 +132,13 @@ void OnFramePresented(double dt_ms, u32 vo_width, u32 vo_height, u32 flip_pendin
+@@ -115,8 +140,13 @@ void OnFramePresented(double dt_ms, u32 vo_width, u32 vo_height, u32 flip_pendin
  /// GPU thread: a flip packet was processed = the game finished one GPU frame.
  void OnGpuFrameBoundary();
  
@@ -14391,7 +14876,7 @@ index 1df88d4f..203de0f6 100644
  
  /// GPU thread: a compute dispatch was replaced by an emulator fast path (kind = "meta-clear",
  /// "image-copy", "image-clear"); logged once per (shader, target address), counted for the
-@@ -145,6 +167,8 @@ void SetVramProbe(VramProbe probe);
+@@ -145,6 +175,8 @@ void SetVramProbe(VramProbe probe);
  void SetGuestMemProbe(GuestMemProbe probe);
  void SetWindowProbe(WindowProbe probe);
  void SetHostCacheProbe(HostCacheProbe probe);
@@ -15311,6 +15796,178 @@ index 00000000..b8876d7c
 +}
 +
 +} // namespace NhlLimits
+diff --git a/src/common/parallel_copy.cpp b/src/common/parallel_copy.cpp
+new file mode 100644
+index 00000000..28c1e81c
+--- /dev/null
++++ b/src/common/parallel_copy.cpp
+@@ -0,0 +1,137 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <algorithm>
++#include <atomic>
++#include <condition_variable>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++#include "common/parallel_copy.h"
++#include "common/thread.h"
++
++namespace Common::ParallelCopy {
++
++namespace {
++
++constexpr uint64_t kMinPiece = 256u << 10; ///< smaller pieces cost more in wake-ups than they save
++
++struct Pool {
++    std::mutex call_mutex; ///< one caller at a time; others copy alone
++    std::mutex mutex;
++    std::condition_variable wake;
++    std::condition_variable done;
++    const std::function<void(uint64_t, uint64_t)>* part = nullptr;
++    uint64_t size = 0, piece = 0, pieces = 0;
++    std::atomic<uint64_t> next{0};
++    unsigned running = 0;
++    bool open = false; ///< a call is handing out pieces; helpers join only while it is set
++    uint64_t generation = 0;
++    std::vector<std::thread> threads;
++
++    explicit Pool(unsigned n) {
++        for (unsigned i = 0; i < n; ++i) {
++            threads.emplace_back([this, i] { Loop(i); });
++            threads.back().detach();
++        }
++    }
++
++    struct Job {
++        const std::function<void(uint64_t, uint64_t)>* part;
++        uint64_t size, piece, pieces;
++    };
++
++    void Work(const Job& job) {
++        for (;;) {
++            const uint64_t k = next.fetch_add(1, std::memory_order_relaxed);
++            if (k >= job.pieces) {
++                return;
++            }
++            const uint64_t begin = k * job.piece;
++            const uint64_t end = std::min(job.size, begin + job.piece);
++            (*job.part)(begin, end);
++        }
++    }
++
++    void Loop(unsigned index) {
++        Common::SetCurrentThreadName(("nhlport:Copy" + std::to_string(index)).c_str());
++        uint64_t seen = 0;
++        for (;;) {
++            Job job;
++            {
++                std::unique_lock lk{mutex};
++                wake.wait(lk, [&] { return generation != seen && open; });
++                seen = generation;
++                ++running;
++                job = Job{part, size, piece, pieces};
++            }
++            Work(job);
++            {
++                std::scoped_lock lk{mutex};
++                if (--running == 0) {
++                    done.notify_all();
++                }
++            }
++        }
++    }
++};
++
++Pool* GetPool() {
++    static Pool* pool = [] {
++        const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
++#ifdef PARALLEL_COPY_HELPERS // benchmarks only: a fixed number of helpers
++        const unsigned n = PARALLEL_COPY_HELPERS;
++        (void)hw;
++#else
++        const unsigned n = std::clamp(hw / 4, 1u, 3u);
++#endif
++        return new Pool(n); // lives for the whole process: the helpers are detached
++    }();
++    return pool;
++}
++
++} // namespace
++
++void Run(uint64_t size, uint64_t align, const std::function<void(uint64_t, uint64_t)>& part) {
++    if (align == 0) {
++        align = 1;
++    }
++    if (size < 2 * kMinPiece) {
++        part(0, size);
++        return;
++    }
++    Pool* pool = GetPool();
++    std::unique_lock call{pool->call_mutex, std::try_to_lock};
++    if (!call.owns_lock()) {
++        part(0, size);
++        return;
++    }
++    const uint64_t workers = pool->threads.size() + 1;
++    uint64_t piece = std::max(kMinPiece, (size + workers - 1) / workers);
++    piece = (piece + align - 1) / align * align;
++    {
++        std::scoped_lock lk{pool->mutex};
++        pool->part = &part;
++        pool->size = size;
++        pool->piece = piece;
++        pool->pieces = (size + piece - 1) / piece;
++        pool->next.store(0, std::memory_order_relaxed);
++        pool->open = true;
++        ++pool->generation;
++    }
++    pool->wake.notify_all();
++    pool->Work(Pool::Job{&part, size, piece, (size + piece - 1) / piece});
++    std::unique_lock lk{pool->mutex};
++    // No piece is left: close the call, so a helper that wakes late does not join, and wait for
++    // the helpers that are still inside a piece.
++    pool->open = false;
++    pool->done.wait(lk, [&] { return pool->running == 0; });
++    pool->part = nullptr;
++}
++
++unsigned Helpers() {
++    return static_cast<unsigned>(GetPool()->threads.size());
++}
++
++} // namespace Common::ParallelCopy
+diff --git a/src/common/parallel_copy.h b/src/common/parallel_copy.h
+new file mode 100644
+index 00000000..d622ef4d
+--- /dev/null
++++ b/src/common/parallel_copy.h
+@@ -0,0 +1,23 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++// nhlport (smooth pack, job 2, road "new textures each time"): splits one large copy over a few
++// helper threads and the calling thread, and returns when all of it is done. The bytes are the
++// same as one copy by the caller; only the time on the calling thread changes.
++
++#include <cstdint>
++#include <functional>
++
++namespace Common::ParallelCopy {
++
++/// Calls part(begin, end) for pieces of [0, size) that together cover it exactly once. Pieces
++/// start at multiples of `align` (except the first at 0). With fewer than two pieces, or when the
++/// helpers are busy with another caller, everything runs on the calling thread.
++void Run(uint64_t size, uint64_t align, const std::function<void(uint64_t, uint64_t)>& part);
++
++/// Helper threads in use (0 until the first call). For logs and tests.
++unsigned Helpers();
++
++} // namespace Common::ParallelCopy
 diff --git a/src/common/pattern_match.h b/src/common/pattern_match.h
 new file mode 100644
 index 00000000..138aee29
@@ -15342,7 +15999,7 @@ index 00000000..138aee29
 +
 +} // namespace MemoryPatcher
 diff --git a/src/common/port_version.h b/src/common/port_version.h
-index 2980f003..201a7061 100644
+index 2980f003..dcd4461c 100644
 --- a/src/common/port_version.h
 +++ b/src/common/port_version.h
 @@ -4,8 +4,10 @@
@@ -15358,7 +16015,7 @@ index 2980f003..201a7061 100644
 +#define NHLPORT_VERSION_MAJOR 1
 +#define NHLPORT_VERSION_MINOR 1
 +#define NHLPORT_VERSION_PATCH 8
-+#define NHLPORT_VERSION "1.1.8"
++#define NHLPORT_VERSION "1.1.9"
  #define NHLPORT_TITLE "NHL24 PC v" NHLPORT_VERSION
 diff --git a/src/common/process_exit.cpp b/src/common/process_exit.cpp
 new file mode 100644
@@ -15461,6 +16118,66 @@ index 00000000..2157ffcb
 +[[noreturn]] void QuickExit(int code);
 +
 +} // namespace Common
+diff --git a/src/common/spin_watch.h b/src/common/spin_watch.h
+new file mode 100644
+index 00000000..a28b5aec
+--- /dev/null
++++ b/src/common/spin_watch.h
+@@ -0,0 +1,54 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++// nhlport (smooth pack, job 3): the watchman. A thread that uses more than kPercent of a core for
++// kSeconds in a row gets one entry in nhl24_diag.log (name, start address, module, and a few
++// samples of where it runs; the sampling is in diag_log.cpp). This class only decides when: once
++// per thread, nothing for a busy thread that drops below the mark now and then.
++// Off with NHLPORT_SPIN_WATCH=0; otherwise on whenever the diagnostic log samples threads.
++
++#include <cstdint>
++#include <unordered_map>
++
++namespace Diag {
++
++class SpinWatch {
++public:
++    static constexpr double kPercent = 90.0;
++    static constexpr double kSeconds = 30.0;
++
++    /// One sample of a thread: its CPU use over the last interval_s seconds. True exactly once per
++    /// thread id, when it has stayed above kPercent for kSeconds.
++    bool Update(uint32_t tid, double percent, double interval_s) {
++        auto& st = threads_[tid];
++        if (st.reported) {
++            return false;
++        }
++        if (percent > kPercent && interval_s > 0) {
++            st.above_s += interval_s;
++        } else {
++            st.above_s = 0;
++        }
++        if (st.above_s >= kSeconds) {
++            st.reported = true;
++            return true;
++        }
++        return false;
++    }
++
++    /// The thread ended; its id may come back for a new thread.
++    void Forget(uint32_t tid) {
++        threads_.erase(tid);
++    }
++
++private:
++    struct State {
++        double above_s = 0;
++        bool reported = false;
++    };
++    std::unordered_map<uint32_t, State> threads_;
++};
++
++} // namespace Diag
 diff --git a/src/common/thread.cpp b/src/common/thread.cpp
 index b6d0942b..433f02c9 100644
 --- a/src/common/thread.cpp
@@ -15728,6 +16445,142 @@ index a300d10c..dc9ea576 100644
      std::chrono::nanoseconds GetTotalWait() const {
          return total_wait;
      }
+diff --git a/src/common/thread_probe.cpp b/src/common/thread_probe.cpp
+new file mode 100644
+index 00000000..05e9717c
+--- /dev/null
++++ b/src/common/thread_probe.cpp
+@@ -0,0 +1,104 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#ifdef _WIN32
++#include <windows.h>
++#endif
++
++#include <chrono>
++#include <thread>
++#include <vector>
++#include <fmt/format.h>
++#include "common/thread_probe.h"
++
++namespace Diag {
++
++#ifdef _WIN32
++namespace {
++
++std::string ModuleOf(uintptr_t addr) {
++    if (addr == 0) {
++        return "?";
++    }
++    HMODULE module = nullptr;
++    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
++                                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                            reinterpret_cast<LPCWSTR>(addr), &module) ||
++        !module) {
++        return fmt::format("{:#x} (no module: generated code or a heap)", addr);
++    }
++    wchar_t path[MAX_PATH]{};
++    const DWORD n = GetModuleFileNameW(module, path, MAX_PATH);
++    std::wstring w{path, n};
++    const auto slash = w.find_last_of(L"\\/");
++    if (slash != std::wstring::npos) {
++        w = w.substr(slash + 1);
++    }
++    std::string name;
++    for (wchar_t c : w) {
++        name += c < 128 ? static_cast<char>(c) : '?';
++    }
++    return fmt::format("{}+{:#x}", name, addr - reinterpret_cast<uintptr_t>(module));
++}
++
++} // namespace
++
++std::string DescribeThread(uint32_t tid, int samples, int gap_ms) {
++    if (tid == GetCurrentThreadId()) {
++        return "the watchman's own thread";
++    }
++    const HANDLE h = OpenThread(THREAD_QUERY_INFORMATION | THREAD_SUSPEND_RESUME |
++                                    THREAD_GET_CONTEXT,
++                                FALSE, tid);
++    if (!h) {
++        return fmt::format("cannot open thread {} (error {})", tid, GetLastError());
++    }
++    uintptr_t start = 0;
++    using NtQit = LONG(WINAPI*)(HANDLE, int, PVOID, ULONG, PULONG);
++    static const auto nt_query = reinterpret_cast<NtQit>(
++        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
++    if (nt_query) {
++        constexpr int ThreadQuerySetWin32StartAddress = 9;
++        nt_query(h, ThreadQuerySetWin32StartAddress, &start, sizeof(start), nullptr);
++    }
++    std::vector<uintptr_t> ips;
++    ips.reserve(samples);
++    for (int i = 0; i < samples; ++i) {
++        CONTEXT ctx{};
++        ctx.ContextFlags = CONTEXT_CONTROL;
++        // Only these three calls happen while the thread is stopped: no allocation, no lock of ours.
++        if (SuspendThread(h) != DWORD(-1)) {
++            const BOOL ok = GetThreadContext(h, &ctx);
++            ResumeThread(h);
++            if (ok) {
++#if defined(_M_X64) || defined(__x86_64__)
++                ips.push_back(static_cast<uintptr_t>(ctx.Rip));
++#elif defined(_M_ARM64) || defined(__aarch64__)
++                ips.push_back(static_cast<uintptr_t>(ctx.Pc));
++#endif
++            }
++        }
++        std::this_thread::sleep_for(std::chrono::milliseconds(gap_ms));
++    }
++    CloseHandle(h);
++    std::string out = fmt::format("start {:#x} ({}), samples", start, ModuleOf(start));
++    for (const auto ip : ips) {
++        out += " " + ModuleOf(ip);
++    }
++    if (ips.empty()) {
++        out += " none";
++    }
++    return out;
++}
++
++#else
++
++std::string DescribeThread(uint32_t tid, int samples, int gap_ms) {
++    (void)samples;
++    (void)gap_ms;
++    return fmt::format("thread {}: start address and samples are read on Windows only", tid);
++}
++
++#endif
++
++} // namespace Diag
+diff --git a/src/common/thread_probe.h b/src/common/thread_probe.h
+new file mode 100644
+index 00000000..ccb793e6
+--- /dev/null
++++ b/src/common/thread_probe.h
+@@ -0,0 +1,20 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++// nhlport (smooth pack, job 3): where another thread of this process starts and runs, for the
++// watchman's one entry. Windows: start address and module (NtQueryInformationThread), and a few
++// instruction pointers taken by suspending the thread for a moment (nothing is allocated or logged
++// while it is suspended). Elsewhere it says that it cannot look.
++
++#include <cstdint>
++#include <string>
++
++namespace Diag {
++
++/// One line: "start <addr> (<module>+<offset>), samples <module>+<offset> ...". samples: how many
++/// instruction pointers to take, gap_ms apart.
++std::string DescribeThread(uint32_t tid, int samples = 8, int gap_ms = 25);
++
++} // namespace Diag
 diff --git a/src/common/utah_branding.h b/src/common/utah_branding.h
 new file mode 100644
 index 00000000..ca4f8efe
@@ -17261,10 +18114,19 @@ index ca2b6456..3da34798 100644
      std::jthread present_thread;
      std::queue<Request> requests;
 diff --git a/src/core/libraries/videoout/video_out.cpp b/src/core/libraries/videoout/video_out.cpp
-index 97300522..3fd52753 100644
+index 97300522..b6ba3f19 100644
 --- a/src/core/libraries/videoout/video_out.cpp
 +++ b/src/core/libraries/videoout/video_out.cpp
-@@ -12,6 +12,7 @@
+@@ -1,6 +1,8 @@
+ // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include "common/ab_switch.h"
++#include "video_core/perf_counters.h"
+ #include "common/diag_log.h"
+ #include "common/assert.h"
+ #include "common/elf_info.h"
+@@ -12,6 +14,7 @@
  #include "core/libraries/videoout/video_out.h"
  #include "core/libraries/videoout/videoout_error.h"
  #include "core/platform.h"
@@ -17272,7 +18134,23 @@ index 97300522..3fd52753 100644
  #include "video_core/renderer_vulkan/vk_presenter.h"
  
  extern std::unique_ptr<Vulkan::Presenter> presenter;
-@@ -353,11 +354,13 @@ s32 sceVideoOutSubmitEopFlip(s32 handle, u32 buf_id, u32 mode, s64 flip_arg, voi
+@@ -142,7 +145,15 @@ s32 PS4_SYSV_ABI sceVideoOutRegisterBuffers(s32 handle, s32 startIndex, void* co
+ s32 PS4_SYSV_ABI sceVideoOutSetFlipRate(s32 handle, s32 rate) {
+     LOG_TRACE(Lib_VideoOut, "called");
+     Diag::Eventf("videoout", "sceVideoOutSetFlipRate {} (0 = 60 Hz, 1 = 30 Hz, 2 = 20 Hz)", rate);
++    const s32 previous = driver->GetPort(handle)->flip_rate;
+     driver->GetPort(handle)->flip_rate = rate;
++    AbSwitch::OnFlipRate(rate);
++    if (rate == 0 && previous != 0) {
++        // nhlport: a return to play (the puck drop); the texture cache marks what it uses next.
++        VideoCore::Perf::return_frame.store(VideoCore::Perf::gpu_frame.load(std::memory_order_relaxed),
++                                            std::memory_order_relaxed);
++        VideoCore::Perf::return_epoch.fetch_add(1, std::memory_order_relaxed);
++    }
+     return ORBIS_OK;
+ }
+ 
+@@ -353,11 +364,13 @@ s32 sceVideoOutSubmitEopFlip(s32 handle, u32 buf_id, u32 mode, s64 flip_arg, voi
          return ORBIS_VIDEO_OUT_ERROR_INVALID_HANDLE;
      }
  
@@ -18443,11 +19321,125 @@ index 00000000..a7267182
 +}
 +
 +} // namespace Shader
+diff --git a/src/video_core/amdgpu/gpu_thread_priority.cpp b/src/video_core/amdgpu/gpu_thread_priority.cpp
+new file mode 100644
+index 00000000..3e973174
+--- /dev/null
++++ b/src/video_core/amdgpu/gpu_thread_priority.cpp
+@@ -0,0 +1,30 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#ifdef _WIN32
++#include <windows.h>
++#endif
++#include "video_core/amdgpu/gpu_thread_priority.h"
++
++namespace AmdGpu {
++
++bool ApplyGpuThreadPriority(bool high) {
++#ifdef _WIN32
++    const HANDLE self = GetCurrentThread();
++    bool ok = SetThreadPriority(self, high ? THREAD_PRIORITY_ABOVE_NORMAL : THREAD_PRIORITY_NORMAL) != 0;
++    // Documented in "Quality of Service" (SetThreadInformation, ThreadPowerThrottling): control
++    // mask with a cleared state bit turns throttling off (high QoS); both masks 0 give the
++    // decision back to the system, which is what 1.1.8 has.
++    THREAD_POWER_THROTTLING_STATE state{};
++    state.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
++    state.ControlMask = high ? THREAD_POWER_THROTTLING_EXECUTION_SPEED : 0;
++    state.StateMask = 0;
++    ok = SetThreadInformation(self, ThreadPowerThrottling, &state, sizeof(state)) != 0 && ok;
++    return ok;
++#else
++    (void)high; // the owner plays on Windows; other systems keep their own scheduling
++    return true;
++#endif
++}
++
++} // namespace AmdGpu
+diff --git a/src/video_core/amdgpu/gpu_thread_priority.h b/src/video_core/amdgpu/gpu_thread_priority.h
+new file mode 100644
+index 00000000..8a39a73c
+--- /dev/null
++++ b/src/video_core/amdgpu/gpu_thread_priority.h
+@@ -0,0 +1,33 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++// nhlport (smooth pack, job 4a): NHLPORT_GPU_THREAD_PRIORITY=1 gives the drawing thread
++// (shadPS4:GpuCommandProcessor) above-normal priority and asks Windows to run it at full speed
++// (power throttling off, which Windows documents as high QoS; on processors with fast and slow
++// cores it prefers the fast ones). Above normal stays below the present thread (highest) and the
++// sound threads (SDL plays at time-critical). Off: normal priority and no request, as in 1.1.8.
++// The thread checks the switch when it wakes, so an A/B test can change it while the game runs.
++
++namespace AmdGpu {
++
++class PriorityLatch {
++public:
++    /// True when the state must be applied now (first call, or the wanted state changed).
++    bool Changed(bool want) {
++        const bool changed = !applied_ || want != state_;
++        applied_ = true;
++        state_ = want;
++        return changed;
++    }
++
++private:
++    bool applied_ = false;
++    bool state_ = false;
++};
++
++/// Applies the wanted state to the calling thread. Returns false if Windows refused a part.
++bool ApplyGpuThreadPriority(bool high);
++
++} // namespace AmdGpu
 diff --git a/src/video_core/amdgpu/liverpool.cpp b/src/video_core/amdgpu/liverpool.cpp
-index a951a10f..1e280fe5 100644
+index a951a10f..c2bae606 100644
 --- a/src/video_core/amdgpu/liverpool.cpp
 +++ b/src/video_core/amdgpu/liverpool.cpp
-@@ -240,6 +240,8 @@ void Liverpool::Process(std::stop_token stoken) {
+@@ -3,6 +3,8 @@
+ 
+ #include <boost/preprocessor/stringize.hpp>
+ 
++#include "common/ab_switch.h"
++#include "video_core/amdgpu/gpu_thread_priority.h"
+ #include "common/diag_log.h"
+ #include "common/assert.h"
+ #include "common/debug.h"
+@@ -165,6 +167,15 @@ void Liverpool::ProcessCommands() {
+     }
+ }
+ 
++static bool GpuThreadPriorityOn() {
++    static const int slot = AbSwitch::Slot("NHLPORT_GPU_THREAD_PRIORITY");
++    static const bool own = [] {
++        const char* env = std::getenv("NHLPORT_GPU_THREAD_PRIORITY");
++        return env && env[0] == '1';
++    }();
++    return AbSwitch::On(slot, own);
++}
++
+ void Liverpool::Process(std::stop_token stoken) {
+     Common::SetCurrentThreadName("shadPS4:GpuCommandProcessor");
+     gpu_id = std::this_thread::get_id();
+@@ -172,7 +183,13 @@ void Liverpool::Process(std::stop_token stoken) {
+     gpu_tid = gettid();
+ #endif
+ 
++    PriorityLatch priority_latch;
+     while (!stoken.stop_requested()) {
++        // nhlport smooth pack, job 4a: NHLPORT_GPU_THREAD_PRIORITY (gpu_thread_priority.h), applied
++        // when it changes, so that an NHLPORT_AB test can switch it while the game runs.
++        if (const bool high = GpuThreadPriorityOn(); priority_latch.Changed(high)) {
++            ApplyGpuThreadPriority(high);
++        }
+         {
+             std::unique_lock lk{submit_mutex};
+             Common::CondvarWait(submit_cv, lk, stoken,
+@@ -240,6 +257,8 @@ void Liverpool::Process(std::stop_token stoken) {
                  rasterizer->Flush();
              }
              submit_done = false;
@@ -18457,7 +19449,7 @@ index a951a10f..1e280fe5 100644
  
          Platform::IrqC::Instance()->Signal(Platform::InterruptId::GpuIdle);
 diff --git a/src/video_core/buffer_cache/buffer_cache.cpp b/src/video_core/buffer_cache/buffer_cache.cpp
-index a626dab0..436098f5 100644
+index a626dab0..cabf4d21 100644
 --- a/src/video_core/buffer_cache/buffer_cache.cpp
 +++ b/src/video_core/buffer_cache/buffer_cache.cpp
 @@ -2,6 +2,7 @@
@@ -18468,7 +19460,16 @@ index a626dab0..436098f5 100644
  #include <chrono>
  #include <cstdlib>
  #include <magic_enum/magic_enum.hpp>
-@@ -22,6 +23,7 @@
+@@ -14,6 +15,8 @@
+ #include "video_core/amdgpu/liverpool.h"
+ #include "video_core/buffer_cache/buffer.h"
+ #include "video_core/buffer_cache/buffer_cache.h"
++#include "common/ab_switch.h"
++#include "common/parallel_copy.h"
+ #include "video_core/perf_counters.h"
+ #include "video_core/buffer_cache/memory_tracker.h"
+ #include "video_core/buffer_cache/region_definitions.h"
+@@ -22,6 +25,7 @@
  #include "video_core/renderer_vulkan/vk_runtime.h"
  #include "video_core/renderer_vulkan/vk_scheduler.h"
  #include "video_core/texture_cache/texture_cache.h"
@@ -18476,7 +19477,7 @@ index a626dab0..436098f5 100644
  
  #include <vk_mem_alloc.h>
  
-@@ -111,10 +113,32 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
+@@ -111,10 +115,32 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
      block_shift = std::bit_width(block_size) - 1;
      blocks_per_arena_page = ARENA_PAGE_SIZE / block_size;
      blocks_per_arena_page_shift = ARENA_PAGE_BITS - block_shift;
@@ -18509,7 +19510,7 @@ index a626dab0..436098f5 100644
  
      const u64 bda_pagetable_size =
          (blocks_per_arena_page * NUM_ARENA_PAGES) * sizeof(vk::DeviceAddress);
-@@ -131,6 +155,102 @@ void BufferCache::TickFrame() {
+@@ -131,6 +157,102 @@ void BufferCache::TickFrame() {
      if (std::exchange(fault_process_pending, false)) {
          fault_manager->ProcessFaultBuffer();
      }
@@ -18612,7 +19613,7 @@ index a626dab0..436098f5 100644
  }
  
  void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_locks) {
-@@ -145,6 +265,11 @@ void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_lock
+@@ -145,6 +267,11 @@ void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_lock
      });
  }
  
@@ -18624,7 +19625,7 @@ index a626dab0..436098f5 100644
  void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool assume_locks) {
      // nhlport: which guest regions force GPU->CPU readbacks (first 40, then every 1000th)
      {
-@@ -183,6 +308,57 @@ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool as
+@@ -183,6 +310,57 @@ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool as
      }
  }
  
@@ -18682,7 +19683,7 @@ index a626dab0..436098f5 100644
  bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
      if (address % 4 != 0 || num_bytes % 4 != 0 || num_bytes == 0 || num_bytes > 65536) {
          return false;
-@@ -221,6 +397,7 @@ bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
+@@ -221,6 +399,7 @@ bool BufferCache::InlineData(VAddr address, const void* data, u32 num_bytes) {
          return true;
      }
      const auto* arena = GetArena(first_block, last_block);
@@ -18690,7 +19691,7 @@ index a626dab0..436098f5 100644
      runtime.InlineData(arena, arena->Offset(address), data, num_bytes);
      if (VideoCore::Perf::draw_trace.load(std::memory_order_relaxed)) {
          VideoCore::Perf::DrawLog(fmt::format("inline f{} addr {:#x} size {} gpu-patched",
-@@ -409,6 +586,9 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
+@@ -409,6 +588,9 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
      const u64 last_block = (device_addr + size - 1) >> block_shift;
      const auto* arena = GetArena(first_block, last_block);
      EnsureResident(arena, first_block, last_block);
@@ -18700,7 +19701,43 @@ index a626dab0..436098f5 100644
      SynchronizeMemory(arena, device_addr, size, is_written, is_texel_buffer);
      if (is_written) {
          gpu_modified_ranges.Add(device_addr, size);
-@@ -437,6 +617,7 @@ bool BufferCache::IsRegionGpuModified(VAddr addr, size_t size) {
+@@ -417,13 +599,34 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
+     return {arena, arena->Offset(device_addr)};
+ }
+ 
++// nhlport smooth pack, job 2: a texture of 1 MB or more is copied from game memory with a few
++// helper threads beside the drawing thread (Common::ParallelCopy). Same bytes, same order of work
++// on the GPU; only the time the drawing thread spends copying changes. On since the test game of
++// 2 January 2027: a third less copying time in the frames of a puck drop (7.6 against 11.3 ms per
++// 100 MB). NHLPORT_TC_PARALLEL_COPY=0 turns it off; it may take part in an NHLPORT_AB test.
++static bool ParallelCopyOn() {
++    static const int slot = AbSwitch::Slot("NHLPORT_TC_PARALLEL_COPY");
++    static const bool own = [] {
++        const char* env = std::getenv("NHLPORT_TC_PARALLEL_COPY");
++        return !(env && env[0] == '0');
++    }();
++    return AbSwitch::On(slot, own);
++}
++
+ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_addr, u32 size) {
+     if (IsRegionGpuModified(device_addr, size)) {
+         return ObtainBuffer(device_addr, size, false);
+     }
+     const auto staging = staging_pool.Request(size, VideoCore::MemoryType::HostUncached,
+                                               instance.StorageMinAlignment());
+-    memory->CopySparseMemory(device_addr, staging.mapped, staging.size);
++    if (staging.size >= (1u << 20) && ParallelCopyOn()) {
++        auto* const dest = staging.mapped;
++        Common::ParallelCopy::Run(staging.size, 16_KB, [&](u64 begin, u64 end) {
++            memory->CopySparseMemory(device_addr + begin, dest + begin, end - begin);
++        });
++    } else {
++        memory->CopySparseMemory(device_addr, staging.mapped, staging.size);
++    }
+     staging.Flush();
+     return {staging.buffer, staging.offset};
+ }
+@@ -437,6 +640,7 @@ bool BufferCache::IsRegionGpuModified(VAddr addr, size_t size) {
  }
  
  void BufferCache::SynchronizeDmaBuffers() {
@@ -18708,7 +19745,7 @@ index a626dab0..436098f5 100644
      fault_process_pending = true;
      for (const auto& range : resident_ranges) {
          const u64 page = range.start >> (ARENA_PAGE_BITS - block_shift);
-@@ -500,7 +681,33 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
+@@ -500,7 +704,33 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
      return new_arena;
  }
  
@@ -18742,7 +19779,7 @@ index a626dab0..436098f5 100644
      u32 resident_blocks{};
      IntervalList bind_ranges;
      resident_ranges.ForEachGap(first_block, last_block + 1, [&](u64 start, u64 end) {
-@@ -512,15 +719,23 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
+@@ -512,15 +742,23 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
          return;
      }
  
@@ -18775,7 +19812,7 @@ index a626dab0..436098f5 100644
  
      boost::container::small_vector<vk::BufferCopy, 8> copies;
      const auto staging =
-@@ -560,6 +775,71 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
+@@ -560,6 +798,71 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
      runtime.CopyBuffer(staging.buffer, bda_pagetable_buffer.get(), copies);
  }
  
@@ -18847,7 +19884,7 @@ index a626dab0..436098f5 100644
  bool BufferCache::SynchronizeMemory(const Buffer* arena, VAddr device_addr, u32 size,
                                      bool is_written, bool is_texel_buffer) {
      boost::container::small_vector<vk::BufferCopy, 4> copies;
-@@ -608,13 +888,22 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
+@@ -608,13 +911,22 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
              // of the HTile case above.
              const bool cleared = texture_cache.IsMetaCleared(device_addr, 0);
              const u32 cmask_fill = cleared ? 0u : 0xffffffffu;
@@ -18873,7 +19910,7 @@ index a626dab0..436098f5 100644
              }
              return true;
          } else {
-@@ -630,10 +919,19 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
+@@ -630,10 +942,19 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
      const VAddr image_end = image_addr + image.info.guest_size;
      // The image lookup works in 256-byte buckets, so a neighbouring texel buffer can hit an
      // image it does not touch. A view starting inside the image tiles the whole image in place.
@@ -18893,7 +19930,7 @@ index a626dab0..436098f5 100644
          if (!arena->IsInBounds(image_addr, image.info.guest_size)) {
              return false;
          }
-@@ -672,6 +970,7 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
+@@ -672,6 +993,7 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
  }
  
  void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
@@ -18901,7 +19938,7 @@ index a626dab0..436098f5 100644
      if (pending_binds.empty()) {
          return;
      }
-@@ -690,13 +989,25 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
+@@ -690,13 +1012,25 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
      const u64 signal_tick = memory_semaphore.NextTick();
      const auto signal_sema = memory_semaphore.Handle();
  
@@ -18927,7 +19964,7 @@ index a626dab0..436098f5 100644
          .bufferBindCount = static_cast<u32>(buffer_binds.size()),
          .pBufferBinds = buffer_binds.data(),
          .signalSemaphoreCount = 1u,
-@@ -704,8 +1015,16 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
+@@ -704,8 +1038,16 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
      };
  
      info.AddWait(signal_sema, signal_tick);
@@ -19951,6 +20988,19 @@ index 00000000..bdd56bda
 +    imageStore(motion_out, coord, texelFetch(motion_ms, coord, 0));
 +    imageStore(mask_out, coord, texelFetch(mask_ms, coord, 0));
 +}
+diff --git a/src/video_core/perf_counters.h b/src/video_core/perf_counters.h
+index 3398460d..2a1ac0ab 100644
+--- a/src/video_core/perf_counters.h
++++ b/src/video_core/perf_counters.h
+@@ -37,6 +37,8 @@ inline std::atomic<u64> readback_tick_old{0};   ///< ... and already submitted e
+ inline std::atomic<u64> gpu_inval_skipped{0};   ///< small buffer writes into live targets not treated as image data
+ inline std::atomic<u64> streamed_images{0};     ///< images switched to per-frame upload (CPU streamed)
+ inline std::atomic<u64> tc_alias_pick{0};      ///< FindImage: several exact-match candidates at one address
++inline std::atomic<u32> return_epoch{0};  ///< returns to play so far (60 Hz asked after 30 Hz)
++inline std::atomic<u64> return_frame{0};  ///< GPU frame of the last return to play
+ inline std::atomic<u64> tc_target_copy{0};     ///< left overlap: bound target copied into the merged image
+ inline thread_local u32 current_pm4 = 0xffffffffu; ///< PM4 opcode being processed on this thread
+ inline std::atomic<u32> draw_trace{0};  ///< per-draw / image lifetime logging active (frame trace)
 diff --git a/src/video_core/renderer_vulkan/host_passes/dlss_pass.cpp b/src/video_core/renderer_vulkan/host_passes/dlss_pass.cpp
 new file mode 100644
 index 00000000..404ced37
@@ -25287,6 +26337,246 @@ index 00000000..16af8823
 +    free(defs);free(patch);*output_words=at;*barrier_count=repairs;return out;
 +}
 +#endif
+diff --git a/src/video_core/texture_cache/burst_probe.cpp b/src/video_core/texture_cache/burst_probe.cpp
+new file mode 100644
+index 00000000..18c29f6a
+--- /dev/null
++++ b/src/video_core/texture_cache/burst_probe.cpp
+@@ -0,0 +1,135 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <fmt/format.h>
++#include "video_core/texture_cache/burst_probe.h"
++
++namespace VideoCore::Burst {
++
++const char* Name(Why why) {
++    switch (why) {
++    case Why::New:
++        return "new";
++    case Why::NewAfterGc:
++        return "new-after-gc";
++    case Why::NewAfterUnmap:
++        return "new-after-unmap";
++    case Why::NewAfterOther:
++        return "new-after-other-free";
++    case Why::CpuWrite:
++        return "cpu-write";
++    case Why::CpuMaybe:
++        return "cpu-maybe";
++    case Why::GpuWrite:
++        return "gpu-write";
++    case Why::CpWrite:
++        return "cp-write";
++    default:
++        return "other";
++    }
++}
++
++void Probe::Trim(double now_s) {
++    if (freed_.size() > kMaxSeen) {
++        for (auto it = freed_.begin(); it != freed_.end();) {
++            it = now_s - it->second.t > kFreedSeconds ? freed_.erase(it) : std::next(it);
++        }
++        if (freed_.size() > kMaxSeen) {
++            freed_.clear();
++        }
++    }
++    if (seen_.size() > kMaxSeen) {
++        for (auto it = seen_.begin(); it != seen_.end();) {
++            it = now_s - it->second > kSeenSeconds ? seen_.erase(it) : std::next(it);
++        }
++        if (seen_.size() > kMaxSeen) {
++            seen_.clear();
++        }
++    }
++}
++
++void Probe::NoteFree(uint64_t addr, uint64_t size, uint64_t fp, Freed how, double now_s) {
++    freed_[addr] = FreedAt{size, fp, how, now_s};
++    Trim(now_s);
++}
++
++Why Probe::ClassifyNew(uint64_t addr, uint64_t size, double now_s, double* ago_s) const {
++    const auto it = freed_.find(addr);
++    if (it == freed_.end() || now_s - it->second.t > kFreedSeconds) {
++        return Why::New;
++    }
++    if (ago_s) {
++        *ago_s = now_s - it->second.t;
++    }
++    (void)size;
++    switch (it->second.how) {
++    case Freed::Gc:
++        return Why::NewAfterGc;
++    case Freed::Unmap:
++        return Why::NewAfterUnmap;
++    default:
++        return Why::NewAfterOther;
++    }
++}
++
++void Probe::Add(uint64_t frame, const Record& rec, double now_s) {
++    if (frame != frame_) {
++        Summary ignored;
++        EndFrameIfNew(frame, ignored);
++    }
++    cur_.frame = frame;
++    ++cur_.images;
++    cur_.bytes += rec.size;
++    cur_.bytes_by_why[static_cast<int>(rec.why)] += rec.size;
++    if (rec.fp != 0) {
++        const auto it = seen_.find(rec.fp);
++        if (it != seen_.end() && now_s - it->second <= kSeenSeconds) {
++            cur_.same_bytes += rec.size;
++            ++cur_.same_images;
++        }
++        seen_[rec.fp] = now_s;
++    }
++    if (bursts_ < kDetailedBursts && cur_.records.size() < 512) {
++        cur_.records.push_back(rec);
++    }
++    Trim(now_s);
++}
++
++bool Probe::EndFrameIfNew(uint64_t frame, Summary& out) {
++    if (frame == frame_) {
++        return false;
++    }
++    frame_ = frame;
++    const bool burst = cur_.bytes >= kBurstBytes;
++    if (burst) {
++        out = std::move(cur_);
++        if (bursts_ >= kDetailedBursts) {
++            out.records.clear();
++        }
++        ++bursts_;
++    }
++    cur_ = Summary{};
++    return burst;
++}
++
++std::string FormatSummary(const Summary& s) {
++    std::string why;
++    for (int i = 0; i < static_cast<int>(Why::Count); ++i) {
++        if (s.bytes_by_why[i]) {
++            why += fmt::format(" {} {:.0f}", Name(static_cast<Why>(i)),
++                               double(s.bytes_by_why[i]) / (1 << 20));
++        }
++    }
++    return fmt::format("gpu frame {}: {} images {:.0f} MB; MB by reason:{}; same content uploaded "
++                       "in the last {:.0f} s: {:.0f} MB in {} images",
++                       s.frame, s.images, double(s.bytes) / (1 << 20), why, Probe::kSeenSeconds,
++                       double(s.same_bytes) / (1 << 20), s.same_images);
++}
++
++std::string FormatRecord(const Record& r) {
++    std::string ago = r.freed_ago_s >= 0 ? fmt::format(" freed {:.1f} s ago", r.freed_ago_s) : "";
++    return fmt::format("  {:#x} {} KB {}x{} fmt {} {}{} fp {:016x}", r.addr, r.size >> 10, r.width,
++                       r.height, r.format, Name(r.why), ago, r.fp);
++}
++
++} // namespace VideoCore::Burst
+diff --git a/src/video_core/texture_cache/burst_probe.h b/src/video_core/texture_cache/burst_probe.h
+new file mode 100644
+index 00000000..ceb289d9
+--- /dev/null
++++ b/src/video_core/texture_cache/burst_probe.h
+@@ -0,0 +1,93 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++// nhlport (smooth pack, job 2): why a frame uploads 250 MB of textures. For every texture upload
++// the texture cache records why it happened and a cheap content fingerprint. At the end of a GPU
++// frame that uploaded at least kBurstBytes, one summary line says how much of it had the same
++// content as an upload of the last kSeenSeconds, and how much came back after the garbage
++// collector or an unmap threw it away. Diagnostic only: it changes no upload.
++// Off with NHLPORT_TC_BURST_LOG=0; otherwise on whenever the diagnostic log is on.
++
++#include <cstdint>
++#include <string>
++#include <unordered_map>
++#include <vector>
++
++namespace VideoCore::Burst {
++
++enum class Why : uint8_t {
++    New,           ///< first upload of an image, nothing freed at that address recently
++    NewAfterGc,    ///< first upload, an image at the same address was collected by the GC
++    NewAfterUnmap, ///< first upload, an image at the same address went with an unmap
++    NewAfterOther, ///< first upload, an image at the same address was freed for another reason
++    CpuWrite,      ///< the processor wrote the image (page fault)
++    CpuMaybe,      ///< small image whose page was touched; content check failed
++    GpuWrite,      ///< the card wrote the memory (buffer write over the image)
++    CpWrite,       ///< inline command processor write
++    Other,
++    Count,
++};
++
++const char* Name(Why why);
++
++/// Free reasons as the texture cache counts them (VideoCore::Perf::FreeReason).
++enum class Freed : uint8_t { Gc, Unmap, Other };
++
++struct Record {
++    uint64_t addr = 0;
++    uint64_t size = 0;
++    uint64_t fp = 0; ///< content fingerprint
++    uint32_t width = 0, height = 0;
++    uint32_t format = 0;
++    Why why = Why::Other;
++    double freed_ago_s = -1; ///< for the New* kinds: seconds since that free
++};
++
++struct Summary {
++    uint64_t frame = 0;
++    uint32_t images = 0;
++    uint64_t bytes = 0;
++    uint64_t bytes_by_why[static_cast<int>(Why::Count)]{};
++    uint64_t same_bytes = 0;  ///< content uploaded before within kSeenSeconds
++    uint32_t same_images = 0;
++    std::vector<Record> records; ///< filled for the first kDetailedBursts bursts
++};
++
++class Probe {
++public:
++    static constexpr uint64_t kBurstBytes = 64ull << 20;
++    static constexpr double kSeenSeconds = 300.0;
++    static constexpr double kFreedSeconds = 300.0;
++    static constexpr size_t kDetailedBursts = 30;
++    static constexpr size_t kMaxSeen = 1u << 16;
++
++    /// An image is freed (texture cache FreeImage): remember address, size and last content.
++    void NoteFree(uint64_t addr, uint64_t size, uint64_t fp, Freed how, double now_s);
++    /// Kind of a first upload at this address.
++    Why ClassifyNew(uint64_t addr, uint64_t size, double now_s, double* ago_s) const;
++    /// One upload of the current GPU frame. frame = GPU frame number.
++    void Add(uint64_t frame, const Record& rec, double now_s);
++    /// Closes the frame if a newer one started; true with a summary when it was a burst.
++    bool EndFrameIfNew(uint64_t frame, Summary& out);
++
++private:
++    struct FreedAt {
++        uint64_t size;
++        uint64_t fp;
++        Freed how;
++        double t;
++    };
++    std::unordered_map<uint64_t, FreedAt> freed_;   ///< by address
++    std::unordered_map<uint64_t, double> seen_;     ///< fingerprint -> last upload time
++    uint64_t frame_ = ~0ull;
++    Summary cur_{};
++    size_t bursts_ = 0;
++    void Trim(double now_s);
++};
++
++std::string FormatSummary(const Summary& s);
++std::string FormatRecord(const Record& r);
++
++} // namespace VideoCore::Burst
 diff --git a/src/video_core/texture_cache/image.cpp b/src/video_core/texture_cache/image.cpp
 index 38f76d7f..722283fb 100644
 --- a/src/video_core/texture_cache/image.cpp
@@ -25385,7 +26675,7 @@ index 38f76d7f..722283fb 100644
              .dstAccessMask = dst_mask,
              .oldLayout = last_state.layout,
 diff --git a/src/video_core/texture_cache/image.h b/src/video_core/texture_cache/image.h
-index 47affd95..f0bc1417 100644
+index 47affd95..036887c1 100644
 --- a/src/video_core/texture_cache/image.h
 +++ b/src/video_core/texture_cache/image.h
 @@ -12,6 +12,7 @@
@@ -25475,13 +26765,16 @@ index 47affd95..f0bc1417 100644
      /// nhlport: CPU write faults seen on this image; after a few the image is treated as a
      /// CPU-streamed texture: never re-protected, uploaded once per frame instead.
      u32 cpu_fault_count{};
-@@ -164,6 +195,9 @@ public:
+@@ -164,6 +195,12 @@ public:
      bool cp_written{};              ///< filled by WRITE_DATA inside the command stream
      bool streamed{};
      u64 streamed_refresh_frame{~u64{0}};
 +    u64 reclaim_check_tick{};  ///< nhlport: last GC tick that looked at reclaiming this image
 +    u64 gpu_write_tick{};      ///< nhlport: last GC tick this image was bound for writing
 +    u64 buffer_write_tick{};   ///< nhlport: last GC tick a GPU buffer write overlapped this image
++    u32 keep_mark{};           ///< nhlport: return to play right after which it was used (KeepPolicy)
++    u32 uploads{};             ///< nhlport: uploads from guest memory so far (burst probe)
++    u64 upload_fp{};           ///< nhlport: content fingerprint at the last upload (burst probe)
  
      struct {
          u32 texture : 1;
@@ -25635,6 +26928,49 @@ index 95daedd2..df04afa9 100644
              .baseArrayLayer = info.range.base.layer,
              .layerCount = info.range.extent.layers,
          },
+diff --git a/src/video_core/texture_cache/keep_policy.h b/src/video_core/texture_cache/keep_policy.h
+new file mode 100644
+index 00000000..82df281c
+--- /dev/null
++++ b/src/video_core/texture_cache/keep_policy.h
+@@ -0,0 +1,37 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++// nhlport (smooth pack, job 2, road "the same textures return"): NHLPORT_TC_KEEP_RETURN=1 keeps
++// the images that were used right after one of the last kReturns returns to play away from the
++// garbage collector, as long as video memory stays below the collector's critical mark. Above that
++// mark the collector works as in 1.1.8. It changes only which idle images the collector frees
++// first; an image the game writes or unmaps is still invalidated or freed as before.
++
++#include <cstdint>
++
++namespace VideoCore::KeepPolicy {
++
++/// How many of the last returns to play keep their images.
++inline constexpr uint32_t kReturns = 3;
++/// GPU frames after a return to play during which a used image is marked (about 4 s at 60 Hz).
++inline constexpr uint64_t kMarkFrames = 240;
++
++/// Mark to give an image used at gpu_frame, or 0 for none. return_epoch counts returns to play
++/// (0 = none yet); return_frame is the GPU frame of the last one.
++constexpr uint32_t MarkFor(uint32_t return_epoch, uint64_t return_frame, uint64_t gpu_frame) {
++    if (return_epoch == 0 || gpu_frame < return_frame || gpu_frame - return_frame > kMarkFrames) {
++        return 0;
++    }
++    return return_epoch;
++}
++
++/// True when the collector must leave this image alone.
++constexpr bool Keep(bool enabled, uint32_t image_mark, uint32_t return_epoch, uint64_t memory_usage,
++                    uint64_t critical_memory) {
++    return enabled && image_mark != 0 && return_epoch >= image_mark &&
++           return_epoch - image_mark < kReturns && memory_usage < critical_memory;
++}
++
++} // namespace VideoCore::KeepPolicy
 diff --git a/src/video_core/texture_cache/sampler.cpp b/src/video_core/texture_cache/sampler.cpp
 index 442fe29c..de91a040 100644
 --- a/src/video_core/texture_cache/sampler.cpp
@@ -25746,10 +27082,10 @@ index 442fe29c..de91a040 100644
          .maxAnisotropy = max_anisotropy,
          // GCN compares per instruction; a plain read of a compare sampler is undefined in Vulkan.
 diff --git a/src/video_core/texture_cache/texture_cache.cpp b/src/video_core/texture_cache/texture_cache.cpp
-index c080b714..4b8c3f03 100644
+index c080b714..368278e2 100644
 --- a/src/video_core/texture_cache/texture_cache.cpp
 +++ b/src/video_core/texture_cache/texture_cache.cpp
-@@ -1,20 +1,24 @@
+@@ -1,20 +1,25 @@
  // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
  // SPDX-License-Identifier: GPL-2.0-or-later
  
@@ -25766,6 +27102,7 @@ index c080b714..4b8c3f03 100644
 +#include <thread>
 +#include <tuple>
 +#include <xxhash.h>
++#include "common/ab_switch.h"
  #include "common/diag_log.h"
  #include "common/io_file.h"
  #include "common/path_util.h"
@@ -25779,8 +27116,11 @@ index c080b714..4b8c3f03 100644
  #include "video_core/perf_counters.h"
  #include "common/debug.h"
  #include "common/div_ceil.h"
-@@ -30,7 +34,18 @@
+@@ -28,9 +33,21 @@
+ #include "video_core/renderer_vulkan/vk_runtime.h"
+ #include "video_core/renderer_vulkan/vk_scheduler.h"
  #include "video_core/texture_cache/host_compatibility.h"
++#include "video_core/texture_cache/keep_policy.h"
  #include "video_core/texture_cache/texture_cache.h"
  #include <vulkan/vulkan_format_traits.hpp>
 +#include <algorithm>
@@ -25798,7 +27138,7 @@ index c080b714..4b8c3f03 100644
  
  namespace VideoCore {
  
-@@ -38,6 +53,33 @@ static constexpr u32 MAX_IMAGES = std::numeric_limits<u16>::max();
+@@ -38,6 +55,88 @@ static constexpr u32 MAX_IMAGES = std::numeric_limits<u16>::max();
  static constexpr u32 MAX_IMAGE_VIEWS = std::numeric_limits<u16>::max();
  static constexpr u32 MAX_SAMPLERS = std::numeric_limits<u16>::max();
  
@@ -25829,10 +27169,65 @@ index c080b714..4b8c3f03 100644
 +    return hash;
 +}
 +
++// nhlport (burst probe): a cheap content fingerprint, 16 samples of 256 bytes spread over the image,
++// read the way HashBackingMemory reads (backing pages, no guest fault). Not a full hash: two
++// images that differ only between the samples look the same. Used for the log only.
++static u64 SampledFingerprint(VAddr virtual_addr, u64 size) {
++    static constexpr u64 GUEST_PAGE_BITS = Core::AddressSpace::Traits::PAGE_BITS;
++    static constexpr u64 GUEST_PAGE_SIZE = 1ULL << GUEST_PAGE_BITS;
++    const auto& backing_pages = Core::Memory::Instance()->GetAddressSpace().BackingPages();
++    u64 h = XXH3_64bits(&size, sizeof(size));
++    const u64 piece = std::min<u64>(256, size);
++    for (u64 i = 0; i < 16 && piece; ++i) {
++        const VAddr at = virtual_addr + (size > piece ? (size - piece) / 15 * i : 0);
++        u8 buf[256];
++        u64 done = 0;
++        while (done < piece) {
++            const VAddr a = at + done;
++            const u64 off = a & (GUEST_PAGE_SIZE - 1);
++            const u64 n = std::min<u64>(GUEST_PAGE_SIZE - off, piece - done);
++            if (auto* entry = backing_pages.find(a >> GUEST_PAGE_BITS); entry && *entry) {
++                std::memcpy(buf + done, *entry + off, n);
++            } else {
++                std::memset(buf + done, 0, n);
++            }
++            done += n;
++        }
++        h = XXH3_64bits_withSeed(buf, piece, h);
++    }
++    return h ? h : 1;
++}
++
++// nhlport smooth pack, job 2. NHLPORT_TC_KEEP_RETURN=1: the collector leaves the images used right
++// after the last returns to play alone while memory has room (keep_policy.h). Off by default;
++// may take part in an NHLPORT_AB test.
++static bool KeepReturnOn() {
++    static const int slot = AbSwitch::Slot("NHLPORT_TC_KEEP_RETURN");
++    static const bool own = [] {
++        const char* env = std::getenv("NHLPORT_TC_KEEP_RETURN");
++        return env && env[0] == '1';
++    }();
++    return AbSwitch::On(slot, own);
++}
++
++// The burst probe: on with the diagnostic log, off with NHLPORT_TC_BURST_LOG=0.
++static bool BurstLogOn() {
++    static const bool env_off = [] {
++        const char* env = std::getenv("NHLPORT_TC_BURST_LOG");
++        return env && env[0] == '0';
++    }();
++    return !env_off && Diag::Enabled();
++}
++
++static double ProbeSeconds() {
++    static const auto start = std::chrono::steady_clock::now();
++    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
++}
++
  TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& scheduler_,
                             Vulkan::Runtime& runtime_, AmdGpu::Liverpool* liverpool_,
                             BufferCache& buffer_cache_, PageManager& tracker_)
-@@ -80,63 +122,1638 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
+@@ -80,63 +179,1638 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
      trigger_gc_memory = static_cast<u64>((device_local_memory - mem_threshold) / 2);
  }
  
@@ -27225,11 +28620,7 @@ index c080b714..4b8c3f03 100644
 +    const u32 blocks_h = Common::DivCeil(h, u32(by));
 +    const u32 bsize = vk::blockSize(info.pixel_format);
 +    const u32 mip0_size = blocks_w * blocks_h * bsize;
- 
--void TextureCache::ProcessDownloadImages() {
--    std::unique_lock lk{download_images_mutex};
--    for (const ImageId image_id : download_images) {
--        DownloadImageMemory(image_id, true);
++
 +    u64 hash = 0;
 +    ProbeResult known;
 +    if (FindProbe(key, known)) {
@@ -27268,14 +28659,17 @@ index c080b714..4b8c3f03 100644
 +        } else {
 +            LOG_INFO(Render, "Gear/Jersey tex {}x{} format {} hash {:016x} (override: {})", w, h, vk::to_string(info.pixel_format), hash, cfg.overrides.count(hash) != 0);
 +        }
-     }
--    download_images.clear();
++    }
 +
 +    auto it = cfg.overrides.find(hash);
 +    if (it == cfg.overrides.end()) {
 +        return;
 +    }
-+
+ 
+-void TextureCache::ProcessDownloadImages() {
+-    std::unique_lock lk{download_images_mutex};
+-    for (const ImageId image_id : download_images) {
+-        DownloadImageMemory(image_id, true);
 +    const auto& oe = it->second;
 +    LOG_INFO(Render, "Applying texture override for hash {:016x} ({}x{})", hash, w, h);
 +
@@ -27303,7 +28697,8 @@ index c080b714..4b8c3f03 100644
 +            .imageExtent = {mw, mh, 1},
 +        });
 +        total += msize;
-+    }
+     }
+-    download_images.clear();
 +    if (copies.empty()) {
 +        return;
 +    }
@@ -27511,7 +28906,7 @@ index c080b714..4b8c3f03 100644
      }
      image.flags |= ImageFlagBits::MaybeCpuDirty;
      UntrackImage(image_id);
-@@ -268,6 +1885,19 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size) {
+@@ -268,6 +1942,19 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size) {
      });
  }
  
@@ -27531,7 +28926,7 @@ index c080b714..4b8c3f03 100644
  void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
      SmallVector<ImageId, 16> deleted_images;
      ForEachImageInRegion(cpu_addr, size, [&](ImageId id, Image&) { deleted_images.push_back(id); });
-@@ -278,6 +1908,35 @@ void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
+@@ -278,6 +1965,35 @@ void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
      }
  }
  
@@ -27567,7 +28962,7 @@ index c080b714..4b8c3f03 100644
  ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, BindingType binding,
                                            ImageId cache_image_id) {
      auto& cache_image = slot_images[cache_image_id];
-@@ -298,6 +1957,21 @@ ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, Bindi
+@@ -298,6 +2014,21 @@ ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, Bindi
          // The guest requires a depth sampled texture, but cache can offer only Rxf. Need to
          // recreate the image.
          recreate |= requested_info.props.is_depth && !cache_image.info.props.is_depth;
@@ -27589,7 +28984,7 @@ index c080b714..4b8c3f03 100644
          break;
      case BindingType::Storage:
          // If the guest is going to use previously created depth as storage, the image needs to be
-@@ -444,6 +2118,7 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
+@@ -444,6 +2175,7 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
          const bool pow2_padding_only =
              image_info.props.is_pow2 != cache_image.info.props.is_pow2 &&
              image_info.tile_mode == cache_image.info.tile_mode &&
@@ -27597,7 +28992,7 @@ index c080b714..4b8c3f03 100644
              image_info.size == cache_image.info.size &&
              image_info.pitch == cache_image.info.pitch && image_info.resources.levels == 1 &&
              cache_image.info.resources.levels == 1 && image_info.resources.layers == 1 &&
-@@ -481,7 +2156,8 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
+@@ -481,7 +2213,8 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
  
          // Size is greater but resources are not, because the tiling mode is different.
          // Likely the address is reused for a image with a different tiling mode.
@@ -27607,7 +29002,7 @@ index c080b714..4b8c3f03 100644
              if (safe_to_delete) {
                  VideoCore::Perf::NoteFree(VideoCore::Perf::FreeTileMode);
                  FreeImage(cache_image_id);
-@@ -757,6 +2433,7 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
+@@ -757,6 +2490,7 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
  
      auto& src_image = slot_images[image_id];
      auto& new_image = slot_images[new_image_id];
@@ -27615,7 +29010,7 @@ index c080b714..4b8c3f03 100644
  
      RefreshImage(new_image);
      runtime.CopyImage(&src_image, &new_image);
-@@ -775,11 +2452,33 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
+@@ -775,11 +2509,33 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
      const auto& info = desc.info;
      ASSERT(info.guest_address != 0);
  
@@ -27652,7 +29047,7 @@ index c080b714..4b8c3f03 100644
  
      // Check for a perfect match first
      for (const auto& cache_id : image_ids) {
-@@ -821,6 +2520,19 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
+@@ -821,6 +2577,19 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
              NoteStaleAlias(image_id);
          }
          image_id = cache_id;
@@ -27672,7 +29067,39 @@ index c080b714..4b8c3f03 100644
      }
  
      // Try to resolve overlaps (if any)
-@@ -913,6 +2625,7 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
+@@ -862,14 +2631,31 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
+         if (desc.type == BindingType::Texture || desc.type == BindingType::Storage) {
+             ApplyRememberedMips(new_info);
+         }
++        const auto create_start = Diag::Enabled() ? std::chrono::steady_clock::now()
++                                                  : std::chrono::steady_clock::time_point{};
+         image_id = slot_images.Insert(instance, runtime, slot_image_views, new_info);
+         RegisterImage(image_id);
++        if (create_start != std::chrono::steady_clock::time_point{}) {
++            Diag::C::up_create_ns.fetch_add(
++                u64(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                        std::chrono::steady_clock::now() - create_start)
++                        .count()),
++                std::memory_order_relaxed);
++        }
+     }
+ 
+     VideoCore::Perf::current_request = nullptr;
+     Image& image = slot_images[image_id];
+     image.tick_accessed_last = scheduler.CurrentTick();
+     TouchImage(image);
++    // nhlport: remember the return to play right after which this image was used (KeepPolicy);
++    // done with the switch off too, so an A/B test can turn it on in the middle of a game.
++    if (const u32 mark = KeepPolicy::MarkFor(
++            VideoCore::Perf::return_epoch.load(std::memory_order_relaxed),
++            VideoCore::Perf::return_frame.load(std::memory_order_relaxed),
++            VideoCore::Perf::gpu_frame.load(std::memory_order_relaxed))) {
++        image.keep_mark = mark;
++    }
+ 
+     // If the image requested is a subresource of the image from cache record its location.
+     if (view_mip > 0) {
+@@ -913,6 +2699,7 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
      Image& image = slot_images[image_id];
      if (desc.type == BindingType::Storage) {
          image.flags |= ImageFlagBits::GpuModified;
@@ -27680,7 +29107,7 @@ index c080b714..4b8c3f03 100644
          if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8) &&
              image.info.guest_address != 0) {
              std::unique_lock lk{download_images_mutex};
-@@ -920,12 +2633,14 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
+@@ -920,12 +2707,14 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
          }
      }
      UpdateImage(image_id);
@@ -27695,7 +29122,7 @@ index c080b714..4b8c3f03 100644
      if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8)) {
          std::unique_lock lk{download_images_mutex};
          download_images.emplace(image_id);
-@@ -948,6 +2663,7 @@ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& des
+@@ -948,6 +2737,7 @@ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& des
  ImageView& TextureCache::FindDepthTarget(ImageId image_id, const ImageDesc& desc) {
      Image& image = slot_images[image_id];
      image.flags |= ImageFlagBits::GpuModified;
@@ -27703,7 +29130,16 @@ index c080b714..4b8c3f03 100644
      image.usage.depth_target = 1u;
      UpdateImage(image_id);
  
-@@ -1041,20 +2757,20 @@ void TextureCache::RefreshImage(Image& image) {
+@@ -1036,25 +2826,29 @@ void TextureCache::RefreshImage(Image& image) {
+     RENDERER_TRACE;
+     TRACE_HINT(fmt::format("{:x}:{:x}", image.info.guest_address, image.info.guest_size));
+ 
++    // nhlport burst probe: why this upload happens, read before the flags change below.
++    const ImageFlagBits flags_before = image.flags;
++    const bool cp_written_before = image.cp_written;
++
+     if (True(image.flags & ImageFlagBits::MaybeCpuDirty) &&
+         False(image.flags & ImageFlagBits::CpuDirty)) {
          // The image size should be less than page size to be considered MaybeCpuDirty
          // So this calculation should be very uncommon and reasonably fast
          // For now we'll just check up to 64 first pixels
@@ -27726,7 +29162,7 @@ index c080b714..4b8c3f03 100644
  
      const u32 num_layers = image.info.resources.layers;
      const u32 num_mips = image.info.resources.levels;
-@@ -1098,13 +2814,20 @@ void TextureCache::RefreshImage(Image& image) {
+@@ -1098,15 +2892,34 @@ void TextureCache::RefreshImage(Image& image) {
          });
      }
  
@@ -27745,20 +29181,77 @@ index c080b714..4b8c3f03 100644
      scheduler.EndRendering();
  
 +    const u64 guest_key = MayProbeImage(image) ? GuestContentKey(image) : 0;
++    // nhlport: time of each part of the upload for the frame log (job 1). The wait is the GPU
++    // thread's stall time during the refresh; it is also inside the part where it happened.
++    using UpClock = std::chrono::steady_clock;
++    const bool timed = Diag::Enabled();
++    const auto up_add = [](std::atomic<u64>& to, UpClock::time_point from, UpClock::time_point to_t) {
++        to.fetch_add(u64(std::chrono::duration_cast<std::chrono::nanoseconds>(to_t - from).count()),
++                     std::memory_order_relaxed);
++    };
++    const u64 stall_before =
++        timed ? VideoCore::Perf::gpu_stall_ns.load(std::memory_order_relaxed) : 0;
++    const auto t_copy = timed ? UpClock::now() : UpClock::time_point{};
      const auto [in_buffer, in_offset] =
          buffer_cache.ObtainBufferForImage(image.info.guest_address, image.info.guest_size);
++    const auto t_detile = timed ? UpClock::now() : UpClock::time_point{};
      const auto [buffer, offset] = tile_manager.DetileImage(in_buffer, in_offset, image.info);
-@@ -1115,6 +2838,9 @@ void TextureCache::RefreshImage(Image& image) {
+     for (auto& copy : image_copies) {
+         copy.bufferOffset += offset;
+@@ -1114,7 +2927,52 @@ void TextureCache::RefreshImage(Image& image) {
+ 
      Diag::C::tc_refresh.fetch_add(1, std::memory_order_relaxed);
      Diag::C::tc_refresh_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
++    const auto t_upload = timed ? UpClock::now() : UpClock::time_point{};
      runtime.UploadImage(&image, buffer, image_copies);
++    if (BurstLogOn()) {
++        const double now = ProbeSeconds();
++        Burst::Record rec;
++        rec.addr = image.info.guest_address;
++        rec.size = image.info.guest_size;
++        rec.width = image.info.size.width;
++        rec.height = image.info.size.height;
++        rec.format = static_cast<u32>(image.info.pixel_format);
++        rec.fp = SampledFingerprint(image.info.guest_address, image.info.guest_size);
++        std::scoped_lock lk{burst_mutex};
++        if (image.uploads == 0) {
++            rec.why = burst_probe.ClassifyNew(rec.addr, rec.size, now, &rec.freed_ago_s);
++        } else if (True(flags_before & ImageFlagBits::GpuDirty)) {
++            rec.why = Burst::Why::GpuWrite;
++        } else if (cp_written_before && True(flags_before & ImageFlagBits::CpuDirty)) {
++            rec.why = Burst::Why::CpWrite;
++        } else if (True(flags_before & ImageFlagBits::CpuDirty)) {
++            rec.why = Burst::Why::CpuWrite;
++        } else if (True(flags_before & ImageFlagBits::MaybeCpuDirty)) {
++            rec.why = Burst::Why::CpuMaybe;
++        }
++        const u64 frame = VideoCore::Perf::gpu_frame.load(std::memory_order_relaxed);
++        Burst::Summary burst;
++        if (burst_probe.EndFrameIfNew(frame, burst)) {
++            Diag::Event("burst", Burst::FormatSummary(burst));
++            for (const auto& r : burst.records) {
++                Diag::Event("burst", Burst::FormatRecord(r));
++            }
++        }
++        burst_probe.Add(frame, rec, now);
++        image.upload_fp = rec.fp;
++    }
++    ++image.uploads;
++    if (timed) {
++        const auto t_end = UpClock::now();
++        up_add(Diag::C::up_copy_ns, t_copy, t_detile);
++        up_add(Diag::C::up_detile_ns, t_detile, t_upload);
++        up_add(Diag::C::up_upload_ns, t_upload, t_end);
++        const u64 stall_after = VideoCore::Perf::gpu_stall_ns.load(std::memory_order_relaxed);
++        Diag::C::up_wait_ns.fetch_add(stall_after - stall_before, std::memory_order_relaxed);
++    }
 +    ApplyPortraitOverride(image);
 +    ApplyTextureOverride(image, guest_key);
 +    DumpImageToDisk(image);
  }
  
  vk::Sampler TextureCache::GetSampler(const AmdGpu::Sampler& sharp,
-@@ -1140,6 +2866,7 @@ void TextureCache::RegisterImage(ImageId image_id) {
+@@ -1140,6 +2998,7 @@ void TextureCache::RegisterImage(ImageId image_id) {
      ASSERT_MSG(False(image.flags & ImageFlagBits::Registered),
                 "Trying to register an already registered image");
      image.flags |= ImageFlagBits::Registered;
@@ -27766,7 +29259,7 @@ index c080b714..4b8c3f03 100644
      VideoCore::Perf::tc_images.fetch_add(1, std::memory_order_relaxed);
      VideoCore::Perf::tc_created.fetch_add(1, std::memory_order_relaxed);
      if (VideoCore::Perf::draw_trace.load(std::memory_order_relaxed)) {
-@@ -1168,6 +2895,7 @@ void TextureCache::UnregisterImage(ImageId image_id) {
+@@ -1168,6 +3027,7 @@ void TextureCache::UnregisterImage(ImageId image_id) {
      ASSERT_MSG(True(image.flags & ImageFlagBits::Registered),
                 "Trying to unregister an already unregistered image");
      image.flags &= ~ImageFlagBits::Registered;
@@ -27774,7 +29267,7 @@ index c080b714..4b8c3f03 100644
      VideoCore::Perf::tc_images.fetch_sub(1, std::memory_order_relaxed);
      if (VideoCore::Perf::draw_trace.load(std::memory_order_relaxed)) {
          const auto& i = image.info;
-@@ -1229,6 +2957,11 @@ void TextureCache::TrackImage(ImageId image_id) {
+@@ -1229,6 +3089,11 @@ void TextureCache::TrackImage(ImageId image_id) {
      }
      image.track_addr = image_begin;
      image.track_addr_end = image_end;
@@ -27786,7 +29279,7 @@ index c080b714..4b8c3f03 100644
  }
  
  void TextureCache::UntrackImage(ImageId image_id) {
-@@ -1253,13 +2986,16 @@ void TextureCache::UntrackImageHead(ImageId image_id) {
+@@ -1253,13 +3118,16 @@ void TextureCache::UntrackImageHead(ImageId image_id) {
      }
      const auto addr = tracker.GetNextPageAddr(image_begin);
      const auto size = addr - image_begin;
@@ -27804,7 +29297,7 @@ index c080b714..4b8c3f03 100644
          MarkAsMaybeDirty(image_id, image);
      }
  }
-@@ -1273,17 +3009,188 @@ void TextureCache::UntrackImageTail(ImageId image_id) {
+@@ -1273,17 +3141,206 @@ void TextureCache::UntrackImageTail(ImageId image_id) {
      ASSERT(image.track_addr_end != 0);
      const auto addr = tracker.GetPageAddr(image_end);
      const auto size = image_end - addr;
@@ -27865,6 +29358,19 @@ index c080b714..4b8c3f03 100644
 +    return true;
 +}
 +
++void TextureCache::NoteFreeForProbe(const Image& image) {
++    if (!BurstLogOn() || image.uploads == 0) {
++        return;
++    }
++    const u32 reason = VideoCore::Perf::last_free_reason;
++    const auto how = reason == VideoCore::Perf::FreeGc      ? Burst::Freed::Gc
++                     : reason == VideoCore::Perf::FreeUnmap ? Burst::Freed::Unmap
++                                                            : Burst::Freed::Other;
++    std::scoped_lock lk{burst_mutex};
++    burst_probe.NoteFree(image.info.guest_address, image.info.guest_size, image.upload_fp, how,
++                         ProbeSeconds());
++}
++
 +void TextureCache::GarbageCollectImages(bool allow_downloads) {
 +    if (!VramReclaim::Enabled(VramReclaim::Superseded)) {
 +        // v0.9.5 behaviour: no Collected flag, no download queue, no edge hashes, 160/80/16 ticks.
@@ -27900,6 +29406,11 @@ index c080b714..4b8c3f03 100644
 +        }
 +        if (True(image.flags & ImageFlagBits::Collected)) {
 +            return false;
++        }
++        if (KeepPolicy::Keep(KeepReturnOn(), image.keep_mark,
++                             VideoCore::Perf::return_epoch.load(std::memory_order_relaxed),
++                             memory_usage, critical_gc_memory)) {
++            return false; // used at a recent face-off and memory has room (NHLPORT_TC_KEEP_RETURN)
 +        }
 +        if (!allow_downloads && image.SafeToDownload()) {
 +            return false;
@@ -27995,7 +29506,7 @@ index c080b714..4b8c3f03 100644
      if (instance.CanReportMemoryUsage()) {
          total_used_memory = instance.GetDeviceMemoryUsage();
      }
-@@ -1318,7 +3225,7 @@ void TextureCache::GarbageCollectImages() {
+@@ -1318,7 +3375,7 @@ void TextureCache::GarbageCollectImages() {
          --num_deletions;
          const auto image_id = slot_images.GetSlotId(image);
          if (download) {
@@ -28004,7 +29515,7 @@ index c080b714..4b8c3f03 100644
          }
          VideoCore::Perf::NoteFree(VideoCore::Perf::FreeGc);
          FreeImage(image_id);
-@@ -1385,16 +3292,16 @@ void TextureCache::GarbageCollectSamplers() {
+@@ -1385,16 +3442,16 @@ void TextureCache::GarbageCollectSamplers() {
          return;
      }
      bool pressured = false;
@@ -28025,7 +29536,7 @@ index c080b714..4b8c3f03 100644
      };
      const auto clean_up = [&](Sampler& sampler) {
          if (num_deletions == 0) {
-@@ -1419,13 +3326,126 @@ void TextureCache::GarbageCollectSamplers() {
+@@ -1419,13 +3476,126 @@ void TextureCache::GarbageCollectSamplers() {
      }
  }
  
@@ -28154,7 +29665,7 @@ index c080b714..4b8c3f03 100644
  // nhlport: NHL 24 (Frostbite) hands the same CMASK / HTILE memory to several render targets
  // that alias each other in its transient pool (e.g. the 1080p UI target and a scene-sized
  // GBuffer target at one base address). Upstream erased the metadata entry whenever ANY image
-@@ -1462,6 +3482,12 @@ void TextureCache::LinkMeta(Image& image, MetaType type, VAddr address, s32 init
+@@ -1462,6 +3632,12 @@ void TextureCache::LinkMeta(Image& image, MetaType type, VAddr address, s32 init
      }
      auto [it, inserted] =
          surface_metas.try_emplace(address, MetaDataInfo{.type = type, .clear_mask = initial_clear_mask});
@@ -28167,7 +29678,7 @@ index c080b714..4b8c3f03 100644
      if (new_link) {
          // Counted through image.meta_links rather than info.meta_info: the latter already holds
          // the address for images created from the colour / depth buffer registers, which left
-@@ -1470,8 +3496,11 @@ void TextureCache::LinkMeta(Image& image, MetaType type, VAddr address, s32 init
+@@ -1470,8 +3646,11 @@ void TextureCache::LinkMeta(Image& image, MetaType type, VAddr address, s32 init
          link = address;
          ++it->second.refs;
      }
@@ -28181,7 +29692,7 @@ index c080b714..4b8c3f03 100644
                                         i.size.height, vk::to_string(i.pixel_format),
                                         i.resources.levels, i.resources.layers, i.guest_address,
 diff --git a/src/video_core/texture_cache/texture_cache.h b/src/video_core/texture_cache/texture_cache.h
-index 8d326b0b..0d08735b 100644
+index 8d326b0b..8029f4ee 100644
 --- a/src/video_core/texture_cache/texture_cache.h
 +++ b/src/video_core/texture_cache/texture_cache.h
 @@ -3,9 +3,12 @@
@@ -28197,7 +29708,15 @@ index 8d326b0b..0d08735b 100644
  #include <absl/container/flat_hash_set.h>
  
  #include "common/lru_cache.h"
-@@ -68,6 +71,14 @@ class TextureCache {
+@@ -13,6 +16,7 @@
+ #include "common/slot_vector.h"
+ #include "shader_recompiler/resource.h"
+ #include "video_core/texture_cache/blit_helper.h"
++#include "video_core/texture_cache/burst_probe.h"
+ #include "video_core/perf_counters.h"
+ #include "video_core/texture_cache/image.h"
+ #include "video_core/texture_cache/image_view.h"
+@@ -68,6 +72,14 @@ class TextureCache {
      using PageTable = Common::MultiLevelPageTable<Traits>;
  
  public:
@@ -28212,7 +29731,7 @@ index 8d326b0b..0d08735b 100644
      enum class BindingType : u32 {
          Texture,
          Storage,
-@@ -76,6 +87,13 @@ public:
+@@ -76,6 +88,13 @@ public:
          VideoOut,
      };
  
@@ -28226,7 +29745,7 @@ index 8d326b0b..0d08735b 100644
      struct ImageDesc {
          ImageInfo info;
          ImageViewInfo view_info;
-@@ -121,6 +139,9 @@ public:
+@@ -121,6 +140,9 @@ public:
      /// Marks an image as dirty if it exists at the provided address.
      void InvalidateMemoryFromGPU(VAddr address, size_t max_size);
  
@@ -28236,7 +29755,7 @@ index 8d326b0b..0d08735b 100644
      /// Evicts any images that overlap the unmapped range.
      void UnmapMemory(VAddr cpu_addr, size_t size);
  
-@@ -171,6 +192,9 @@ public:
+@@ -171,6 +193,9 @@ public:
                                                                 ImageId merged_image_id);
  
      /// Resolves depth overlap and either re-creates the image or returns existing one
@@ -28246,7 +29765,7 @@ index 8d326b0b..0d08735b 100644
      [[nodiscard]] ImageId ResolveDepthOverlap(const ImageInfo& requested_info, BindingType binding,
                                                ImageId cache_img_id);
  
-@@ -185,6 +209,11 @@ public:
+@@ -185,6 +210,11 @@ public:
                                           AmdGpu::BorderColorBuffer border_color_base,
                                           bool is_depth);
  
@@ -28258,7 +29777,7 @@ index 8d326b0b..0d08735b 100644
      /// Retrieves the image with the specified id.
      [[nodiscard]] Image& GetImage(ImageId id) {
          auto& image = slot_images[id];
-@@ -229,6 +258,14 @@ public:
+@@ -229,6 +259,14 @@ public:
          return std::nullopt;
      }
  
@@ -28273,7 +29792,7 @@ index 8d326b0b..0d08735b 100644
      /// nhlport: human-readable description of a metadata surface for the diagnostic log.
      std::string DescribeMeta(VAddr address) const {
          const auto it = surface_metas.find(address);
-@@ -292,8 +329,12 @@ public:
+@@ -292,8 +330,12 @@ public:
          return false;
      }
  
@@ -28288,7 +29807,7 @@ index 8d326b0b..0d08735b 100644
  
      template <typename Func>
      void ForEachImageInRegion(VAddr cpu_addr, size_t size, Func&& func) {
-@@ -364,7 +405,17 @@ private:
+@@ -364,7 +406,17 @@ private:
      }
  
      /// Copies image memory back to CPU.
@@ -28307,7 +29826,7 @@ index 8d326b0b..0d08735b 100644
  
      /// Register image in the page table
      void RegisterImage(ImageId image);
-@@ -382,6 +433,9 @@ private:
+@@ -382,6 +434,9 @@ private:
  
      void MarkAsMaybeDirty(ImageId image_id, Image& image);
  
@@ -28317,12 +29836,22 @@ index 8d326b0b..0d08735b 100644
      /// Removes the image and any views/surface metas that reference it.
      void DeleteImage(ImageId image_id);
  
-@@ -400,9 +454,17 @@ private:
+@@ -392,6 +447,7 @@ private:
+ 
+     /// Removes image from the cache and schedules it for deletion.
+     void FreeImage(ImageId image_id) {
++        NoteFreeForProbe(slot_images[image_id]);
+         {
+             std::scoped_lock lk{slot_images[image_id].mutex};
+             UntrackImage(image_id);
+@@ -400,9 +456,19 @@ private:
          DeleteImage(image_id);
      }
  
 -    void GarbageCollectImages();
 +    void GarbageCollectImages(bool allow_downloads);
++    /// nhlport (burst probe): remembers an image that is freed, with its last content.
++    void NoteFreeForProbe(const Image& image);
 +    /// v0.9.5 GarbageCollectImages body, used when NHLPORT_VRAM_GC bit 0 is clear.
 +    void GarbageCollectImagesUpstream();
      void GarbageCollectSamplers();
@@ -28336,7 +29865,7 @@ index 8d326b0b..0d08735b 100644
      /// Remembers an image left alive beside a newer image at the same address.
      void NoteStaleAlias(ImageId image_id);
  
-@@ -418,6 +480,20 @@ private:
+@@ -418,6 +484,20 @@ private:
      PageManager& tracker;
      PageTable page_table;
      Common::SlotVector<Image> slot_images;
@@ -28357,7 +29886,16 @@ index 8d326b0b..0d08735b 100644
      Common::SlotVector<ImageView> slot_image_views;
      Common::SlotVector<Sampler> slot_samplers;
      BlitHelper blit_helper;
-@@ -445,6 +521,9 @@ private:
+@@ -435,6 +515,8 @@ private:
+     u64 pressure_gc_samplers = 0;
+     u64 critical_gc_samplers = 0;
+     u64 gc_tick = 0;
++    std::mutex burst_mutex; ///< nhlport: FreeImage can run outside the GPU thread (unmap)
++    Burst::Probe burst_probe;
+     Common::LRUCache<Image> image_lru_cache;
+     Common::LRUCache<Sampler> sampler_lru_cache;
+     const bool readback_linear_images;
+@@ -445,6 +527,9 @@ private:
          u32 refs = 0; ///< nhlport: images linked to this metadata surface
          bool shader_read = false; ///< nhlport: a shader reads this surface (coverage masks)
          std::string owner;        ///< nhlport: last image linked (diagnostics)
@@ -28367,7 +29905,7 @@ index 8d326b0b..0d08735b 100644
      };
  
      /// nhlport: link an image to a metadata surface. The entry is created on first use (all
-@@ -479,5 +558,6 @@ private:
+@@ -479,5 +564,6 @@ private:
      void RememberMips(const ImageInfo& info);
      void ApplyRememberedMips(ImageInfo& info) const;
  };
@@ -28716,36 +30254,53 @@ index 00000000..1236982f
 +
 +} // namespace VideoCore
 diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
-index 5aa2901c..6d973112 100644
+index 5aa2901c..32715ab7 100644
 --- a/tests/CMakeLists.txt
 +++ b/tests/CMakeLists.txt
-@@ -19,6 +19,9 @@ set(TEST_TARGETS
+@@ -19,6 +19,24 @@ set(TEST_TARGETS
      shadps4_settings_test
      shadps4_ngs2_test
      shadps4_gcn_test
 +    shadps4_patch_safety_test
 +    shadps4_frame_gen_policy_test
 +    shadps4_flip_rate_policy_test
++    shadps4_smooth_test
++)
++
++# nhlport smooth pack: switches and helpers that run without the game or a GPU.
++set(SMOOTH_TEST_SOURCES
++    ${CMAKE_SOURCE_DIR}/src/common/ab_switch.cpp
++    ${CMAKE_SOURCE_DIR}/src/common/parallel_copy.cpp
++    ${CMAKE_SOURCE_DIR}/src/video_core/texture_cache/burst_probe.cpp
++    ${CMAKE_SOURCE_DIR}/src/common/thread_probe.cpp
++    stubs/thread_name_stub.cpp
++    test_ab_switch.cpp
++    test_smooth_tc.cpp
++    test_spin_watch.cpp
++    ${CMAKE_SOURCE_DIR}/src/video_core/amdgpu/gpu_thread_priority.cpp
++    test_smooth_draw.cpp
  )
  
  set(SETTINGS_TEST_SOURCES
-@@ -172,6 +175,9 @@ set(GCN_TEST_SOURCES
+@@ -172,6 +190,10 @@ set(GCN_TEST_SOURCES
  add_executable(shadps4_settings_test ${SETTINGS_TEST_SOURCES})
  add_executable(shadps4_ngs2_test ${NGS2_TEST_SOURCES})
  add_executable(shadps4_gcn_test ${GCN_TEST_SOURCES})
 +add_executable(shadps4_patch_safety_test test_patch_safety.cpp)
 +add_executable(shadps4_frame_gen_policy_test test_frame_gen_policy.cpp)
 +add_executable(shadps4_flip_rate_policy_test test_flip_rate_policy.cpp)
++add_executable(shadps4_smooth_test ${SMOOTH_TEST_SOURCES})
  
  foreach(t ${TEST_TARGETS})
      target_include_directories(${t} PRIVATE
-@@ -211,6 +217,9 @@ target_link_libraries(shadps4_gcn_test PRIVATE
+@@ -211,6 +233,10 @@ target_link_libraries(shadps4_gcn_test PRIVATE
      spdlog::spdlog
      half::half
  )
 +target_link_libraries(shadps4_patch_safety_test PRIVATE GTest::gtest_main)
 +target_link_libraries(shadps4_frame_gen_policy_test PRIVATE GTest::gtest_main)
 +target_link_libraries(shadps4_flip_rate_policy_test PRIVATE GTest::gtest_main)
++target_link_libraries(shadps4_smooth_test PRIVATE GTest::gtest_main fmt::fmt)
  
  if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR
      CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
@@ -28770,6 +30325,161 @@ index cc665adc..4dee9110 100644
 +void NoteLog(std::string_view, int, const char*, int, const char*, std::string_view) {}
 +
 +} // namespace Diag
+diff --git a/tests/stubs/thread_name_stub.cpp b/tests/stubs/thread_name_stub.cpp
+new file mode 100644
+index 00000000..0d43db70
+--- /dev/null
++++ b/tests/stubs/thread_name_stub.cpp
+@@ -0,0 +1,7 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++// For tests that use code which names its threads, without common/thread.cpp and its kernel parts.
++namespace Common {
++void SetCurrentThreadName(const char*) {}
++} // namespace Common
+diff --git a/tests/test_ab_switch.cpp b/tests/test_ab_switch.cpp
+new file mode 100644
+index 00000000..6aa1b7e3
+--- /dev/null
++++ b/tests/test_ab_switch.cpp
+@@ -0,0 +1,136 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <cstdlib>
++#include <gtest/gtest.h>
++#include "common/ab_switch.h"
++
++using namespace AbSwitch;
++
++TEST(AbSwitch, UnsetMeansNoTest) {
++    const Spec spec = ParseSpec("");
++    EXPECT_FALSE(spec.valid);
++    EXPECT_TRUE(spec.names.empty());
++}
++
++TEST(AbSwitch, DefaultPeriodIs60Seconds) {
++    const Spec spec = ParseSpec("NHLPORT_TC_PARALLEL_COPY");
++    ASSERT_TRUE(spec.valid);
++    EXPECT_EQ(spec.period_s, 60.0);
++    EXPECT_FALSE(spec.per_return);
++    ASSERT_EQ(spec.names.size(), 1u);
++}
++
++TEST(AbSwitch, SeveralSwitchesAndSeconds) {
++    const Spec spec = ParseSpec("NHLPORT_TC_PARALLEL_COPY, NHLPORT_GPU_THREAD_PRIORITY:30");
++    ASSERT_TRUE(spec.valid);
++    EXPECT_EQ(spec.period_s, 30.0);
++    EXPECT_EQ(spec.names.size(), 2u);
++}
++
++TEST(AbSwitch, PerReturnToPlay) {
++    const Spec spec = ParseSpec("NHLPORT_TC_KEEP_RETURN:play");
++    ASSERT_TRUE(spec.valid);
++    EXPECT_TRUE(spec.per_return);
++}
++
++TEST(AbSwitch, SwitchesReadOnceAreRejected) {
++    const Spec spec = ParseSpec("NHLPORT_MIP_MEMO,NHLPORT_STREAMED,NHLPORT_TC_PARALLEL_COPY");
++    ASSERT_TRUE(spec.valid);
++    EXPECT_EQ(spec.names.size(), 1u);
++    EXPECT_EQ(spec.rejected.size(), 2u);
++    EXPECT_FALSE(ParseSpec("NHLPORT_MIP_MEMO").valid);
++}
++
++TEST(AbSwitch, MalformedSecondsMeanNoTest) {
++    EXPECT_FALSE(ParseSpec("NHLPORT_TC_PARALLEL_COPY:abc").valid);
++    EXPECT_FALSE(ParseSpec("NHLPORT_TC_PARALLEL_COPY:0").valid);
++    EXPECT_FALSE(ParseSpec("NHLPORT_TC_PARALLEL_COPY:-5").valid);
++}
++
++TEST(AbSwitch, ClockSidesAlternate) {
++    Sides sides{ParseSpec("NHLPORT_TC_PARALLEL_COPY:10")};
++    sides.Tick(0.0);
++    EXPECT_EQ(sides.Side(), 0);
++    sides.Tick(9.99);
++    EXPECT_EQ(sides.Side(), 0);
++    sides.Tick(10.0);
++    EXPECT_EQ(sides.Side(), 1);
++    sides.Tick(25.0);
++    EXPECT_EQ(sides.Side(), 0);
++    sides.OnFlipRate(1);
++    sides.OnFlipRate(0);
++    EXPECT_EQ(sides.Side(), 0); // the clock decides, not the returns
++}
++
++TEST(AbSwitch, SideChangesAfterTheFaceOffNotAtIt) {
++    Sides sides{ParseSpec("NHLPORT_TC_KEEP_RETURN:play")};
++    sides.Tick(0.0);
++    sides.OnFlipRate(0); // first call of the game: not a return
++    sides.Tick(50.0);
++    EXPECT_EQ(sides.Side(), 0);
++    sides.OnFlipRate(1); // replay
++    sides.OnFlipRate(0); // face-off 1: still the side the replay ran with
++    sides.Tick(100.0);
++    sides.Tick(104.9);
++    EXPECT_EQ(sides.Side(), 0);
++    sides.Tick(105.0);
++    EXPECT_EQ(sides.Side(), 1);
++    sides.OnFlipRate(0); // same rate again: nothing
++    sides.Tick(130.0);
++    EXPECT_EQ(sides.Side(), 1);
++    sides.OnFlipRate(1);
++    sides.OnFlipRate(0); // face-off 2: replay and face-off both with the switch on
++    sides.Tick(200.0);
++    EXPECT_EQ(sides.Side(), 1);
++    sides.Tick(203.0);
++    sides.OnFlipRate(1);
++    sides.OnFlipRate(0); // another one before the change: the wait starts again
++    sides.Tick(204.0);
++    sides.Tick(206.0);
++    EXPECT_EQ(sides.Side(), 1);
++    sides.Tick(209.0);
++    EXPECT_EQ(sides.Side(), 0);
++    EXPECT_EQ(sides.Returns(), 3u);
++    sides.Tick(1000.0); // the clock alone changes nothing
++    EXPECT_EQ(sides.Side(), 0);
++}
++
++TEST(AbSwitch, UnsetVariableKeepsOwnValues) {
++    // This process runs without NHLPORT_AB (ctest does not set it).
++    ASSERT_EQ(std::getenv("NHLPORT_AB"), nullptr);
++    const int slot = Slot("NHLPORT_TC_PARALLEL_COPY");
++    EXPECT_EQ(slot, -1);
++    EXPECT_TRUE(On(slot, true));
++    EXPECT_FALSE(On(slot, false));
++    EXPECT_EQ(CurrentSide(), -1);
++    EXPECT_EQ(CurrentSide(1), -1);
++    Tick(120.0);
++    OnFlipRate(1);
++    OnFlipRate(0);
++    EXPECT_EQ(CurrentSide(), -1);
++    EXPECT_EQ(CurrentSide(1), -1);
++}
++
++TEST(AbSwitch, TwoGroupsRunSideBySide) {
++    const auto groups = ParseGroups(
++        "NHLPORT_TC_KEEP_RETURN,NHLPORT_TC_PARALLEL_COPY:play;NHLPORT_GPU_THREAD_PRIORITY:60");
++    ASSERT_EQ(groups.size(), 2u);
++    EXPECT_TRUE(groups[0].valid);
++    EXPECT_TRUE(groups[0].per_return);
++    EXPECT_EQ(groups[0].names.size(), 2u);
++    EXPECT_TRUE(groups[1].valid);
++    EXPECT_FALSE(groups[1].per_return);
++    EXPECT_EQ(groups[1].period_s, 60.0);
++    EXPECT_EQ(groups[1].names.size(), 1u);
++}
++
++TEST(AbSwitch, SwitchInTwoGroupsStaysInTheFirst) {
++    const auto groups = ParseGroups("NHLPORT_TC_PARALLEL_COPY:play;NHLPORT_TC_PARALLEL_COPY:60");
++    EXPECT_TRUE(groups[0].valid);
++    EXPECT_FALSE(groups[1].valid);
++    const auto one = ParseGroups("NHLPORT_TC_PARALLEL_COPY");
++    EXPECT_TRUE(one[0].valid);
++    EXPECT_FALSE(one[1].valid);
++    EXPECT_FALSE(ParseGroups("")[0].valid);
++}
 diff --git a/tests/test_emulator_settings.cpp b/tests/test_emulator_settings.cpp
 index 56053aa0..06e36e2c 100644
 --- a/tests/test_emulator_settings.cpp
@@ -29284,6 +30994,624 @@ index 00000000..9e460c1c
 +
 +} // namespace
 +} // namespace NhlLimits
+diff --git a/tests/test_smooth_draw.cpp b/tests/test_smooth_draw.cpp
+new file mode 100644
+index 00000000..487d8e31
+--- /dev/null
++++ b/tests/test_smooth_draw.cpp
+@@ -0,0 +1,25 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <gtest/gtest.h>
++#include "video_core/amdgpu/gpu_thread_priority.h"
++
++TEST(PriorityLatch, AppliesOnlyOnChange) {
++    AmdGpu::PriorityLatch latch;
++    EXPECT_TRUE(latch.Changed(false)) << "first wake applies the state";
++    EXPECT_FALSE(latch.Changed(false));
++    EXPECT_TRUE(latch.Changed(true)) << "A/B side changed";
++    EXPECT_FALSE(latch.Changed(true));
++    EXPECT_TRUE(latch.Changed(false));
++}
++
++#ifdef _WIN32
++#include <windows.h>
++// Windows only: runs on the owner's PC.
++TEST(GpuThreadPriority, AboveNormalAndBack) {
++    ASSERT_TRUE(AmdGpu::ApplyGpuThreadPriority(true));
++    EXPECT_EQ(GetThreadPriority(GetCurrentThread()), THREAD_PRIORITY_ABOVE_NORMAL);
++    ASSERT_TRUE(AmdGpu::ApplyGpuThreadPriority(false));
++    EXPECT_EQ(GetThreadPriority(GetCurrentThread()), THREAD_PRIORITY_NORMAL);
++}
++#endif
+diff --git a/tests/test_smooth_tc.cpp b/tests/test_smooth_tc.cpp
+new file mode 100644
+index 00000000..83daa035
+--- /dev/null
++++ b/tests/test_smooth_tc.cpp
+@@ -0,0 +1,272 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++// Smooth pack, job 2: the texture cache's new parts with made-up images. The texture cache itself
++// needs a Vulkan device, so these test the decisions and the copy it uses.
++
++#include <algorithm>
++#include <chrono>
++#include <cstring>
++#include <random>
++#include <thread>
++#include <vector>
++#include <gtest/gtest.h>
++#include "common/parallel_copy.h"
++#include "video_core/texture_cache/burst_probe.h"
++#include "video_core/texture_cache/keep_policy.h"
++
++using namespace VideoCore;
++
++// ---- burst probe ----
++
++static Burst::Record Rec(uint64_t addr, uint64_t size, uint64_t fp, Burst::Why why) {
++    Burst::Record r;
++    r.addr = addr;
++    r.size = size;
++    r.fp = fp;
++    r.why = why;
++    return r;
++}
++
++TEST(BurstProbe, SameTexturesReturnAreCountedAsSeen) {
++    Burst::Probe p;
++    Burst::Summary s;
++    // Face-off 1: 80 images of 3 MB, all new.
++    for (uint64_t i = 0; i < 80; ++i) {
++        p.Add(100, Rec(0x1000000 * (i + 1), 3u << 20, 1000 + i, Burst::Why::New), 10.0);
++    }
++    ASSERT_TRUE(p.EndFrameIfNew(101, s));
++    EXPECT_EQ(s.images, 80u);
++    EXPECT_EQ(s.same_bytes, 0u);
++    // The collector throws them away during the replay.
++    for (uint64_t i = 0; i < 80; ++i) {
++        p.NoteFree(0x1000000 * (i + 1), 3u << 20, 1000 + i, Burst::Freed::Gc, 30.0);
++    }
++    // Face-off 2: the same 80 come back.
++    for (uint64_t i = 0; i < 80; ++i) {
++        double ago = -1;
++        const auto why = p.ClassifyNew(0x1000000 * (i + 1), 3u << 20, 40.0, &ago);
++        EXPECT_EQ(why, Burst::Why::NewAfterGc);
++        EXPECT_NEAR(ago, 10.0, 1e-9);
++        p.Add(2000, Rec(0x1000000 * (i + 1), 3u << 20, 1000 + i, why), 40.0);
++    }
++    ASSERT_TRUE(p.EndFrameIfNew(2001, s));
++    EXPECT_EQ(s.same_images, 80u);
++    EXPECT_EQ(s.same_bytes, 80ull * (3u << 20));
++    EXPECT_EQ(s.bytes_by_why[int(Burst::Why::NewAfterGc)], 80ull * (3u << 20));
++}
++
++TEST(BurstProbe, NewContentIsNotSeenAndSmallFramesAreNoBurst) {
++    Burst::Probe p;
++    Burst::Summary s;
++    for (uint64_t i = 0; i < 80; ++i) {
++        p.Add(1, Rec(0x1000 * i, 3u << 20, 5000 + i, Burst::Why::New), 1.0);
++    }
++    ASSERT_TRUE(p.EndFrameIfNew(2, s));
++    for (uint64_t i = 0; i < 80; ++i) {
++        p.Add(3, Rec(0x1000 * i, 3u << 20, 9000 + i, Burst::Why::NewAfterUnmap), 60.0);
++    }
++    ASSERT_TRUE(p.EndFrameIfNew(4, s));
++    EXPECT_EQ(s.same_bytes, 0u);
++    p.Add(5, Rec(0x1, 1u << 20, 1, Burst::Why::CpuWrite), 61.0);
++    EXPECT_FALSE(p.EndFrameIfNew(6, s)); // 1 MB is no burst
++}
++
++TEST(BurstProbe, OldFreesAndOldUploadsExpire) {
++    Burst::Probe p;
++    Burst::Summary s;
++    p.NoteFree(0x5000, 4096, 7, Burst::Freed::Unmap, 0.0);
++    EXPECT_EQ(p.ClassifyNew(0x5000, 4096, 10.0, nullptr), Burst::Why::NewAfterUnmap);
++    EXPECT_EQ(p.ClassifyNew(0x5000, 4096, 1000.0, nullptr), Burst::Why::New);
++    p.Add(1, Rec(0x5000, 70u << 20, 42, Burst::Why::New), 0.0);
++    ASSERT_TRUE(p.EndFrameIfNew(2, s));
++    p.Add(3, Rec(0x5000, 70u << 20, 42, Burst::Why::New), 1000.0);
++    ASSERT_TRUE(p.EndFrameIfNew(4, s));
++    EXPECT_EQ(s.same_bytes, 0u) << "an upload older than 300 s does not count";
++}
++
++// ---- keep policy ----
++
++TEST(KeepPolicy, MarksOnlyRightAfterAReturn) {
++    EXPECT_EQ(KeepPolicy::MarkFor(0, 0, 50), 0u);    // no return yet
++    EXPECT_EQ(KeepPolicy::MarkFor(4, 1000, 1000), 4u);
++    EXPECT_EQ(KeepPolicy::MarkFor(4, 1000, 1240), 4u);
++    EXPECT_EQ(KeepPolicy::MarkFor(4, 1000, 1241), 0u); // long after the face-off
++}
++
++TEST(KeepPolicy, KeepsLastReturnsWhileMemoryHasRoom) {
++    const uint64_t critical = 5760ull << 20;
++    EXPECT_FALSE(KeepPolicy::Keep(false, 4, 4, 1, critical)) << "off: 1.1.8 path";
++    EXPECT_TRUE(KeepPolicy::Keep(true, 4, 4, 4000ull << 20, critical));
++    EXPECT_TRUE(KeepPolicy::Keep(true, 4, 6, 4000ull << 20, critical));
++    EXPECT_FALSE(KeepPolicy::Keep(true, 4, 7, 4000ull << 20, critical)) << "3 returns later";
++    EXPECT_FALSE(KeepPolicy::Keep(true, 0, 7, 0, critical)) << "never marked";
++    EXPECT_FALSE(KeepPolicy::Keep(true, 4, 4, critical, critical)) << "memory tight: collect";
++    // A 4 GB card: the collector's critical mark is about 2.9 GB of a 3.6 GB budget.
++    EXPECT_FALSE(KeepPolicy::Keep(true, 4, 4, 2950ull << 20, 2880ull << 20));
++}
++
++// A model of the cache around the policy: write, unmap, reuse of an address and eviction. The
++// real texture cache frees on unmap and marks dirty on a write without asking the policy; this
++// model follows the same order, so that the test fails if the policy is ever used for those.
++struct ModelImage {
++    uint64_t addr;
++    std::vector<uint8_t> gpu_copy;
++    uint32_t mark = 0;
++    bool dirty = false;
++    bool alive = true;
++};
++
++struct ModelCache {
++    std::vector<uint8_t> guest = std::vector<uint8_t>(1 << 20);
++    std::vector<ModelImage> images;
++    uint32_t epoch = 0;
++    uint64_t return_frame = 0, frame = 0;
++    bool keep = true;
++    uint64_t used = 0, critical = 100;
++
++    ModelImage& Use(uint64_t addr, size_t size) {
++        for (auto& im : images) {
++            if (im.alive && im.addr == addr) {
++                if (im.dirty) {
++                    im.gpu_copy.assign(guest.begin() + addr, guest.begin() + addr + size);
++                    im.dirty = false;
++                }
++                if (auto m = KeepPolicy::MarkFor(epoch, return_frame, frame)) {
++                    im.mark = m;
++                }
++                return im;
++            }
++        }
++        images.push_back({addr, {guest.begin() + addr, guest.begin() + addr + size}});
++        images.back().mark = KeepPolicy::MarkFor(epoch, return_frame, frame);
++        return images.back();
++    }
++    void Write(uint64_t addr, uint8_t v) {
++        guest[addr] = v;
++        for (auto& im : images) {
++            if (im.alive && addr >= im.addr && addr < im.addr + im.gpu_copy.size()) {
++                im.dirty = true; // tracking, independent of the policy
++            }
++        }
++    }
++    void Unmap(uint64_t addr) {
++        for (auto& im : images) {
++            if (im.addr == addr) {
++                im.alive = false; // UnmapMemory frees without asking the policy
++            }
++        }
++    }
++    void Gc() {
++        for (auto& im : images) {
++            if (im.alive && !KeepPolicy::Keep(keep, im.mark, epoch, used, critical)) {
++                im.alive = false;
++            }
++        }
++    }
++    size_t Alive() const {
++        return std::count_if(images.begin(), images.end(), [](auto& i) { return i.alive; });
++    }
++};
++
++TEST(KeepPolicy, ModelRightContentAfterWriteUnmapReuseAndEviction) {
++    ModelCache c;
++    c.guest[0x100] = 1;
++    c.epoch = 1, c.return_frame = 10, c.frame = 12;
++    c.Use(0x100, 64);
++    c.frame = 2000;
++    c.Gc();
++    ASSERT_EQ(c.Alive(), 1u) << "kept through the replay";
++    c.Write(0x100, 2); // the game writes the kept texture
++    EXPECT_EQ(c.Use(0x100, 64).gpu_copy[0], 2) << "a kept texture still takes the new content";
++    c.Unmap(0x100);
++    EXPECT_EQ(c.Alive(), 0u) << "unmap frees a kept texture";
++    c.guest[0x100] = 3; // new data at the same address
++    EXPECT_EQ(c.Use(0x100, 64).gpu_copy[0], 3) << "reuse of an address uploads the new content";
++    c.used = 100; // memory tight
++    c.Gc();
++    EXPECT_EQ(c.Alive(), 0u) << "evicted when memory is tight";
++}
++
++// ---- parallel copy ----
++
++namespace {
++constexpr uint64_t kPage = 16 << 10;
++// Same shape as MemoryManager::CopySparseMemory: 16 KB pages, a missing page reads as zeros.
++void SparseCopy(const std::vector<const uint8_t*>& pages, uint64_t va, uint8_t* dst, uint64_t n) {
++    while (n) {
++        const uint64_t page = va / kPage, off = va % kPage;
++        const uint64_t len = std::min(kPage - off, n);
++        if (pages[page]) {
++            std::memcpy(dst, pages[page] + off, len);
++        } else {
++            std::memset(dst, 0, len);
++        }
++        n -= len, va += len, dst += len;
++    }
++}
++} // namespace
++
++TEST(ParallelCopy, SameBytesAsOneCopyWithHolesAndOddSizes) {
++    std::mt19937_64 rnd{5};
++    const uint64_t total = 64ull << 20;
++    std::vector<uint8_t> backing(total);
++    for (auto& b : backing) {
++        b = uint8_t(rnd());
++    }
++    std::vector<const uint8_t*> pages(total / kPage);
++    for (size_t i = 0; i < pages.size(); ++i) {
++        pages[i] = (i % 37 == 5) ? nullptr : backing.data() + i * kPage;
++    }
++    for (uint64_t size : {uint64_t(100), uint64_t(512 << 10) + 3, uint64_t(3u << 20) + 777,
++                          uint64_t(40u << 20)}) {
++        for (uint64_t va : {uint64_t(0), uint64_t(12345), uint64_t(kPage * 3 + 17)}) {
++            std::vector<uint8_t> a(size, 0xcd), b(size, 0xab);
++            SparseCopy(pages, va, a.data(), size);
++            Common::ParallelCopy::Run(size, kPage, [&](uint64_t begin, uint64_t end) {
++                SparseCopy(pages, va + begin, b.data() + begin, end - begin);
++            });
++            ASSERT_EQ(a, b) << "size " << size << " at " << va;
++        }
++    }
++}
++
++TEST(ParallelCopy, ManyCallersAtOnceAllFinish) {
++    std::vector<std::thread> callers;
++    std::atomic<int> ok{0};
++    for (int t = 0; t < 4; ++t) {
++        callers.emplace_back([&, t] {
++            std::vector<uint8_t> src(4u << 20, uint8_t(t + 1)), dst(src.size());
++            for (int k = 0; k < 20; ++k) {
++                std::fill(dst.begin(), dst.end(), 0);
++                Common::ParallelCopy::Run(src.size(), 4096, [&](uint64_t b, uint64_t e) {
++                    std::memcpy(dst.data() + b, src.data() + b, e - b);
++                });
++                if (dst == src) {
++                    ok.fetch_add(1);
++                }
++            }
++        });
++    }
++    for (auto& c : callers) {
++        c.join();
++    }
++    EXPECT_EQ(ok.load(), 80);
++}
++
++// tools/burst_report.py reads this line; keep the two in step.
++TEST(BurstProbe, SummaryLineFormat) {
++    Burst::Summary s;
++    s.frame = 1000;
++    s.images = 80;
++    s.bytes = 250ull << 20;
++    s.bytes_by_why[int(Burst::Why::NewAfterGc)] = 240ull << 20;
++    s.bytes_by_why[int(Burst::Why::CpuWrite)] = 10ull << 20;
++    s.same_bytes = 240ull << 20;
++    s.same_images = 77;
++    EXPECT_EQ(Burst::FormatSummary(s),
++              "gpu frame 1000: 80 images 250 MB; MB by reason: new-after-gc 240 cpu-write 10; same "
++              "content uploaded in the last 300 s: 240 MB in 77 images");
++}
++
++// ---- job 4b: the region memo ----
+diff --git a/tests/test_spin_watch.cpp b/tests/test_spin_watch.cpp
+new file mode 100644
+index 00000000..c6c95d99
+--- /dev/null
++++ b/tests/test_spin_watch.cpp
+@@ -0,0 +1,84 @@
++// SPDX-FileCopyrightText: Copyright 2026 nhlport
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <gtest/gtest.h>
++#include "common/spin_watch.h"
++
++using Diag::SpinWatch;
++
++TEST(SpinWatch, SpinningThreadGivesOneEntry) {
++    SpinWatch w;
++    int entries = 0;
++    for (int s = 0; s < 3600; ++s) { // an hour at 99%, one sample a second
++        entries += w.Update(34104, 99.0, 1.0);
++    }
++    EXPECT_EQ(entries, 1);
++}
++
++TEST(SpinWatch, EntryComesAfter30Seconds) {
++    SpinWatch w;
++    for (int s = 0; s < 29; ++s) {
++        EXPECT_FALSE(w.Update(1, 100.0, 1.0));
++    }
++    EXPECT_TRUE(w.Update(1, 100.0, 1.0));
++}
++
++TEST(SpinWatch, BusyButHonestThreadGivesNoFlood) {
++    SpinWatch w;
++    int entries = 0;
++    // The drawing thread: 60-95% but never 30 s in a row above 90%.
++    for (int s = 0; s < 10000; ++s) {
++        const double pct = (s % 20 < 15) ? 95.0 : 60.0;
++        entries += w.Update(7, pct, 1.0);
++    }
++    EXPECT_EQ(entries, 0);
++}
++
++TEST(SpinWatch, ReusedThreadIdIsWatchedAgain) {
++    SpinWatch w;
++    for (int s = 0; s < 30; ++s) {
++        w.Update(9, 100.0, 1.0);
++    }
++    w.Forget(9);
++    int entries = 0;
++    for (int s = 0; s < 30; ++s) {
++        entries += w.Update(9, 100.0, 1.0);
++    }
++    EXPECT_EQ(entries, 1);
++}
++
++TEST(SpinWatch, LongSampleIntervalsCount) {
++    SpinWatch w;
++    EXPECT_FALSE(w.Update(3, 99.0, 20.0));
++    EXPECT_TRUE(w.Update(3, 99.0, 10.0));
++}
++
++#ifdef _WIN32
++#include <atomic>
++#include <thread>
++#include <windows.h>
++#include "common/thread_probe.h"
++
++// Windows only (runs on the owner's PC, not on the Linux machine that wrote it): a thread that
++// spins on purpose in this test program is named with this program as its module.
++static std::atomic<bool> g_stop{false};
++static void SpinHere() {
++    while (!g_stop.load(std::memory_order_relaxed)) {
++    }
++}
++
++TEST(ThreadProbe, SpinningTestThreadIsInThisProgram) {
++    std::atomic<DWORD> tid{0};
++    std::thread t([&] {
++        tid = GetCurrentThreadId();
++        SpinHere();
++    });
++    while (!tid) {
++        std::this_thread::yield();
++    }
++    const std::string text = Diag::DescribeThread(tid, 8, 5);
++    g_stop = true;
++    t.join();
++    EXPECT_NE(text.find("shadps4_smooth_test.exe+"), std::string::npos) << text;
++}
++#endif
+diff --git a/tools/ab.py b/tools/ab.py
+new file mode 100644
+index 00000000..72038493
+--- /dev/null
++++ b/tools/ab.py
+@@ -0,0 +1,213 @@
++#!/usr/bin/env python3
++"""Compares the two sides of an NHLPORT_AB test in one game (nhl24_frames.csv + nhl24_diag.log).
++
++    python tools/ab.py <folder with nhl24_frames.csv and nhl24_diag.log> [--second]
++
++--second reads the second test group (NHLPORT_AB="A:play;B:60", column ab_side2).
++
++Columns are read by name. Frames are compared only against frames of the other side with a similar
++number of draws (bins of 400 draws), separately for play (the game asks for 60 Hz) and for cutscenes
++and replays (30 Hz). Frames within 1 s of a 4 MB file read are left out, as in the pack's tools.
++
++Frames next to each other are not independent, so the unit of the comparison is a stretch of one
++side (a clock period, or one return to play), not a frame. The range is a 95% bootstrap range over
++those stretches. With fewer than 4 stretches or 300 frames on a side it prints "cannot tell".
++A range that holds 0 prints "no difference" (with the range: a wide one means "not enough data").
++
++For a test that switches after every return to play (5 s later, so a replay and its face-off have one side), it also compares the worst frame in the first
++3 s after each return that lasts more than 8 s (the puck-drop freeze).
++"""
++import bisect
++import csv
++import os
++import random
++import re
++import sys
++
++MIN_STRETCHES = 4
++MIN_FRAMES = 300
++BIN = 400
++BOOT = 2000
++
++
++def flip_rates(diag):
++    out = []
++    if not os.path.exists(diag):
++        return out
++    with open(diag, encoding='utf-8', errors='replace') as f:
++        for line in f:
++            m = re.search(r'\[ *([\d.]+)\] videoout: sceVideoOutSetFlipRate (\d)', line)
++            if m:
++                out.append((float(m[1]), int(m[2])))
++    return out
++
++
++SIDE = 'ab_side'
++
++
++def read_frames(path):
++    with open(path, encoding='utf-8', errors='replace', newline='') as f:
++        r = csv.reader(f)
++        head = next(r)
++        if SIDE not in head:
++            raise SystemExit(f'this frame log has no {SIDE} column: it was not written by a build with NHLPORT_AB')
++        ix = {k: head.index(k) for k in ('t_s', 'dt_ms', 'draws', 'gpu_thr_ms', 'file_kb')}
++        ix['ab_side'] = head.index(SIDE)
++        rows = []
++        for x in r:
++            if len(x) != len(head):
++                continue
++            try:
++                rows.append({k: float(x[i]) for k, i in ix.items()})
++            except ValueError:
++                continue
++    return rows
++
++
++def stretches(rows):
++    """Consecutive runs of one side: list of (side, [rows])."""
++    out = []
++    for v in rows:
++        s = int(v['ab_side'])
++        if s < 0:
++            continue
++        if not out or out[-1][0] != s:
++            out.append((s, []))
++        out[-1][1].append(v)
++    return out
++
++
++def boot_range(a, b, stat):
++    """95% range of stat(b) - stat(a) relative to stat(a), resampling whole stretches."""
++    rnd = random.Random(1)
++    vals = []
++    for _ in range(BOOT):
++        aa = [rnd.choice(a) for _ in a]
++        bb = [rnd.choice(b) for _ in b]
++        base = stat(aa)
++        if base:
++            vals.append((stat(bb) - base) / base)
++    vals.sort()
++    return vals[int(len(vals) * .025)], vals[int(len(vals) * .975)]
++
++
++def compare(label, groups, metric, lower_is_better=True):
++    """groups: list of (side, [rows]) already limited to one kind of frames. Each row has 'bin'.
++    Residual of each frame = metric - mean of its draw bin over both sides; a stretch's value is its
++    mean residual; the difference is expressed relative to the overall mean."""
++    frames = [v for _, g in groups for v in g]
++    n_side = [sum(len(g) for s, g in groups if s == k) for k in (0, 1)]
++    st = [[g for s, g in groups if s == k and g] for k in (0, 1)]
++    if min(n_side) < MIN_FRAMES or min(len(x) for x in st) < MIN_STRETCHES:
++        print(f'  {label}: cannot tell (frames off {n_side[0]}, on {n_side[1]}; stretches off {len(st[0])}, on {len(st[1])})')
++        return None
++    sums, counts = {}, {}
++    for v in frames:
++        sums[v['bin']] = sums.get(v['bin'], 0) + metric(v)
++        counts[v['bin']] = counts.get(v['bin'], 0) + 1
++    # bins that one side never reached say nothing about the difference
++    both = {b for b in counts if any(v['bin'] == b for v in frames if v['side'] == 0) and
++            any(v['bin'] == b for v in frames if v['side'] == 1)}
++    mean = {b: sums[b] / counts[b] for b in counts}
++    overall = sum(metric(v) for v in frames if v['bin'] in both) / max(1, sum(1 for v in frames if v['bin'] in both))
++
++    def unit(g):
++        r = [(metric(v) - mean[v['bin']], 1) for v in g if v['bin'] in both]
++        return (sum(x for x, _ in r), len(r))
++    units = [[unit(g) for g in st[k]] for k in (0, 1)]
++    units = [[u for u in side if u[1]] for side in units]
++    if min(len(x) for x in units) < MIN_STRETCHES:
++        print(f'  {label}: cannot tell (too few stretches in draw ranges that both sides reached)')
++        return None
++
++    def stat(us):
++        n = sum(c for _, c in us)
++        return overall + (sum(s for s, _ in us) / n if n else 0)
++    off, on = stat(units[0]), stat(units[1])
++    lo, hi = boot_range(units[0], units[1], stat)
++    rel = (on - off) / off if off else 0
++    word = 'no difference' if lo <= 0 <= hi else (
++        ('better' if (rel < 0) == lower_is_better else 'worse') + ' with the switch on')
++    print(f'  {label}: off {off:.3f}, on {on:.3f}, difference {100 * rel:+.1f}% (range {100 * lo:+.1f}% to {100 * hi:+.1f}%): {word}'
++          f'  [frames off {n_side[0]} on {n_side[1]}, stretches off {len(units[0])} on {len(units[1])}]')
++    return rel, lo, hi, word
++
++
++def returns(rows, rates):
++    ev = [t for i, (t, r) in enumerate(rates) if r == 0 and i and rates[i - 1][1] == 1 and
++          (i + 1 == len(rates) or rates[i + 1][0] - t > 8)]
++    ts = [v['t_s'] for v in rows]
++    out = []
++    for t in ev:
++        i = bisect.bisect_left(ts, t - 0.5)
++        w, side = None, None
++        while i < len(rows) and rows[i]['t_s'] < t + 3:
++            v = rows[i]
++            if v['t_s'] >= t and side is None and v['ab_side'] >= 0:
++                side = int(v['ab_side'])
++            if w is None or v['dt_ms'] > w:
++                w = v['dt_ms']
++            i += 1
++        if w is not None and side is not None:
++            out.append((side, w))
++    return out
++
++
++def median(a):
++    a = sorted(a)
++    return a[len(a) // 2] if a else 0
++
++
++def main(folder):
++    rows = read_frames(os.path.join(folder, 'nhl24_frames.csv'))
++    rates = flip_rates(os.path.join(folder, 'nhl24_diag.log'))
++    rt = [r[0] for r in rates]
++    loads = [v['t_s'] for v in rows if v['file_kb'] >= 4096]
++    tested = [v for v in rows if v['ab_side'] >= 0]
++    print(f'frames {len(rows)}, in the test {len(tested)}, flip rate changes {len(rates)}')
++    if not tested:
++        print('cannot tell: no frame has a side (NHLPORT_AB was not set)')
++        return
++
++    def near_load(t):
++        i = bisect.bisect_left(loads, t - 1)
++        return i < len(loads) and loads[i] <= t + 1
++
++    def rate(t):
++        i = bisect.bisect_right(rt, t) - 1
++        return rates[i][1] if i >= 0 else 0
++    for v in tested:
++        v['side'] = int(v['ab_side'])
++        v['bin'] = min(int(v['draws'] // BIN) * BIN, 3200)
++    for kind, want in (('play (60 Hz, 500+ draws)', 0), ('cutscenes and replays (30 Hz)', 1)):
++        sel = [v for v in tested if not near_load(v['t_s']) and
++               (rate(v['t_s']) == want) and (want == 1 or v['draws'] >= 500)]
++        groups = [(s, g) for s, g in stretches(sel)]
++        print(kind)
++        compare('frame time ms', groups, lambda v: v['dt_ms'])
++        compare('frames over 25 ms (share)', groups, lambda v: 1.0 if v['dt_ms'] > 25 else 0.0)
++        compare('drawing thread ms', groups, lambda v: v['gpu_thr_ms'])
++    back = returns(rows, rates)
++    if back:
++        off = [w for s, w in back if s == 0]
++        on = [w for s, w in back if s == 1]
++        print('returns to play (worst frame in the first 3 s)')
++        if min(len(off), len(on)) < MIN_STRETCHES:
++            print(f'  cannot tell (returns off {len(off)}, on {len(on)})')
++        else:
++            lo, hi = boot_range([[x] for x in off], [[x] for x in on], lambda us: median([u[0] for u in us]))
++            m0, m1 = median(off), median(on)
++            rel = (m1 - m0) / m0 if m0 else 0
++            word = 'no difference' if lo <= 0 <= hi else ('better' if rel < 0 else 'worse') + ' with the switch on'
++            print(f'  median off {m0:.0f} ms ({len(off)} returns), on {m1:.0f} ms ({len(on)} returns), '
++                  f'difference {100 * rel:+.0f}% (range {100 * lo:+.0f}% to {100 * hi:+.0f}%): {word}')
++
++
++if __name__ == '__main__':
++    args = sys.argv[1:]
++    if '--second' in args:
++        args.remove('--second')
++        SIDE = 'ab_side2'
++    if len(args) != 1:
++        raise SystemExit(__doc__)
++    main(args[0])
 diff --git a/tools/build-here.cmd b/tools/build-here.cmd
 new file mode 100644
 index 00000000..f576e3b2
@@ -29402,6 +31730,76 @@ index 00000000..0a0f7422
 +}
 +$version = (Get-Item (Join-Path $build 'nhl24.exe')).VersionInfo
 +Write-Host ("nhl24.exe FileVersion {0}, ProductVersion {1}" -f $version.FileVersion, $version.ProductVersion)
+diff --git a/tools/burst_report.py b/tools/burst_report.py
+new file mode 100644
+index 00000000..6dd085b5
+--- /dev/null
++++ b/tools/burst_report.py
+@@ -0,0 +1,64 @@
++#!/usr/bin/env python3
++"""Sums up the texture burst lines of nhl24_diag.log (NHLPORT_TC_BURST_LOG, smooth pack job 2).
++
++    python tools/burst_report.py <folder with nhl24_diag.log>
++
++Answers job 2's question for one game: were the 250 MB of a puck drop the same textures again
++(and who threw them away), or new ones? Prints the bursts, the MB by reason, and the share with
++content that was uploaded before in the last 300 s. A/B sides come from nhl24_frames.csv when it
++has ab_side (the burst's GPU frame is not the frame row number, so sides are matched by time)."""
++import os
++import re
++import sys
++
++LINE = re.compile(r'\[ *([\d.]+)\] burst: gpu frame (\d+): (\d+) images (\d+) MB; MB by reason:([^;]*); '
++                  r'same content uploaded in the last \d+ s: (\d+) MB in (\d+) images')
++
++
++def read(folder):
++    out = []
++    with open(os.path.join(folder, 'nhl24_diag.log'), encoding='utf-8', errors='replace') as f:
++        for line in f:
++            m = LINE.search(line)
++            if not m:
++                continue
++            why = {}
++            parts = m[5].split()
++            for name, mb in zip(parts[::2], parts[1::2]):
++                why[name] = why.get(name, 0) + int(mb)
++            out.append({'t': float(m[1]), 'images': int(m[3]), 'mb': int(m[4]), 'why': why,
++                        'same_mb': int(m[6]), 'same_images': int(m[7])})
++    return out
++
++
++def main(folder):
++    bursts = read(folder)
++    if not bursts:
++        print('no burst lines: the log was written without the burst probe, or no frame uploaded 64 MB')
++        return
++    total = sum(b['mb'] for b in bursts)
++    same = sum(b['same_mb'] for b in bursts)
++    why = {}
++    for b in bursts:
++        for k, v in b['why'].items():
++            why[k] = why.get(k, 0) + v
++    print(f'bursts of 64 MB or more: {len(bursts)}, {total} MB in all')
++    print(f'same content as an upload of the last 300 s: {same} MB ({100 * same / total:.0f}%)')
++    print('MB by reason: ' + ', '.join(f'{k} {v} ({100 * v / total:.0f}%)' for k, v in sorted(why.items(), key=lambda x: -x[1])))
++    big = [b for b in bursts if b['mb'] >= 200]
++    if big:
++        s = sum(b['same_mb'] for b in big)
++        t = sum(b['mb'] for b in big)
++        print(f'bursts of 200 MB or more (the face-off kind): {len(big)}, same content {100 * s / t:.0f}%')
++    if same >= total / 2 and why.get('new-after-gc', 0) >= total / 3:
++        print('reading: mostly the same textures, thrown away by the collector -> NHLPORT_TC_KEEP_RETURN is the road')
++    elif why.get('new-after-unmap', 0) >= total / 3:
++        print('reading: the game unmapped them; keeping cannot help -> NHLPORT_TC_PARALLEL_COPY, or keeping freed images by content')
++    else:
++        print('reading: mostly new content -> NHLPORT_TC_PARALLEL_COPY (spread the work)')
++
++
++if __name__ == '__main__':
++    if len(sys.argv) != 2:
++        raise SystemExit(__doc__)
++    main(sys.argv[1])
 diff --git a/tools/nhl24_patch_check.py b/tools/nhl24_patch_check.py
 new file mode 100644
 index 00000000..5ef740c0
@@ -29738,3 +32136,137 @@ index 00000000..5ef740c0
 +
 +if __name__ == '__main__':
 +    sys.exit(main())
+diff --git a/tools/test_ab.py b/tools/test_ab.py
+new file mode 100644
+index 00000000..082f05a6
+--- /dev/null
++++ b/tools/test_ab.py
+@@ -0,0 +1,128 @@
++#!/usr/bin/env python3
++"""Tests for tools/ab.py with made-up logs:  python tools/test_ab.py
++A known 10% gain must be reported as such, no difference must give "no difference", and a log
++without a test (ab_side -1 everywhere) must give "cannot tell"."""
++import contextlib
++import io
++import os
++import random
++import sys
++import tempfile
++
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++import ab  # noqa: E402
++
++HEAD = ['frame', 't_s', 'dt_ms', 'draws', 'gpu_thr_ms', 'file_kb', 'flags', 'ab_side']
++
++
++def make(folder, gain, period=60.0, minutes=40, per_return=False, seed=7):
++    rnd = random.Random(seed)
++    rates = [(5.0, 0)]
++    t, n, side, rows = 10.0, 0, 0, []
++    ret = 0
++    while t < minutes * 60:
++        # a cutscene of 20 s every 90 s, then a return to play
++        phase = (t % 90.0)
++        cut = phase >= 70.0
++        if per_return and not cut and rows and rows[-1][1] >= 0 and (t % 90.0) < 0.02:
++            pass
++        if per_return:
++            side = ret & 1
++        else:
++            side = int(t // period) & 1
++        draws = rnd.choice([700, 900, 1100, 1300, 1500, 2100])
++        base = 16.7 if draws < 2000 else 30.0
++        dt = base * (1 + rnd.gauss(0, 0.04))
++        if side == 1:
++            dt *= (1 - gain)
++        if not cut and phase < 0.3 and t > 20:
++            dt = 100 * (1 - gain if side == 1 else 1) * (1 + rnd.gauss(0, 0.05))  # puck-drop freeze
++        n += 1
++        rows.append([n, round(t, 3), round(dt, 2), draws, round(dt * 0.8, 2), 0, '', side])
++        t += dt / 1000
++        new_cut = (t % 90.0) >= 70.0
++        if new_cut != cut:
++            rates.append((round(t, 3), 1 if new_cut else 0))
++            if not new_cut:
++                ret += 1
++    with open(os.path.join(folder, 'nhl24_frames.csv'), 'w', newline='\n') as f:
++        f.write(','.join(HEAD) + '\n')
++        for r in rows:
++            f.write(','.join(str(x) for x in r) + '\n')
++    with open(os.path.join(folder, 'nhl24_diag.log'), 'w', newline='\n') as f:
++        for tt, r in rates:
++            f.write(f'[{tt:9.3f}] videoout: sceVideoOutSetFlipRate {r} (0 = 60 Hz, 1 = 30 Hz, 2 = 20 Hz)\n')
++
++
++def run(folder):
++    out = io.StringIO()
++    with contextlib.redirect_stdout(out):
++        ab.main(folder)
++    return out.getvalue()
++
++
++def main():
++    failures = 0
++    with tempfile.TemporaryDirectory() as d:
++        make(d, 0.10)
++        text = run(d)
++        play = text.split('play (60 Hz')[1].split('\n')[1]
++        ok = 'better with the switch on' in play and ('-10.' in play or '-9.' in play)
++        print('10% gain:', 'PASS' if ok else 'FAIL', '|', play.strip())
++        failures += not ok
++    with tempfile.TemporaryDirectory() as d:
++        make(d, 0.0)
++        text = run(d)
++        play = text.split('play (60 Hz')[1].split('\n')[1]
++        ok = 'no difference' in play
++        print('no gain:', 'PASS' if ok else 'FAIL', '|', play.strip())
++        failures += not ok
++    with tempfile.TemporaryDirectory() as d:
++        make(d, 0.10, per_return=True)
++        text = run(d)
++        line = text.split('returns to play')[1].split('\n')[1]
++        ok = 'better with the switch on' in line
++        print('per return, 10% gain:', 'PASS' if ok else 'FAIL', '|', line.strip())
++        failures += not ok
++    with tempfile.TemporaryDirectory() as d:
++        make(d, 0.10, minutes=3)
++        text = run(d)
++        ok = 'cannot tell' in text.split('play (60 Hz')[1].split('\n')[1]
++        print('too short:', 'PASS' if ok else 'FAIL')
++        failures += not ok
++    with tempfile.TemporaryDirectory() as d:
++        make(d, 0.0)
++        p = os.path.join(d, 'nhl24_frames.csv')
++        lines = open(p).read().splitlines()
++        with open(p, 'w', newline='\n') as f:
++            f.write(lines[0] + '\n')
++            for ln in lines[1:]:
++                f.write(ln.rsplit(',', 1)[0] + ',-1\n')
++        text = run(d)
++        ok = 'cannot tell: no frame has a side' in text
++        print('variable unset:', 'PASS' if ok else 'FAIL')
++        failures += not ok
++    with tempfile.TemporaryDirectory() as d:
++        make(d, 0.10)
++        p = os.path.join(d, 'nhl24_frames.csv')
++        lines = open(p).read().splitlines()
++        with open(p, 'w', newline='\n') as f:   # the second group's column beside an unused first
++            f.write(lines[0].replace(',ab_side', ',ab_side,ab_side2') + '\n')
++            for ln in lines[1:]:
++                head, side = ln.rsplit(',', 1)
++                f.write(f'{head},-1,{side}\n')
++        ab.SIDE = 'ab_side2'
++        try:
++            text = run(d)
++        finally:
++            ab.SIDE = 'ab_side'
++        play = text.split('play (60 Hz')[1].split('\n')[1]
++        ok = 'better with the switch on' in play
++        print('second group:', 'PASS' if ok else 'FAIL')
++        failures += not ok
++    print('failures:', failures)
++    return failures
++
++
++if __name__ == '__main__':
++    sys.exit(1 if main() else 0)

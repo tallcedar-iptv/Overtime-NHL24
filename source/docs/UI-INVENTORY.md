@@ -262,7 +262,7 @@ This page is called **Settings** since 0.2.0.
 | Settings read error | warning | Shown when the card could not be read: error text from Python | — | quiet | — | — |
 | Memory fix note | text | Shown with the memory-fix switch: "On passes NHLPORT_VRAM_GC=1 to the Tallcedar-native build; Off passes 0 to compare without it (superseded-image reclaim and the backported tiled-image download-back GC are turned off; other fork features still run)." | — | drop | — | — |
 | Memory fix switch | switch | Label "Memory fix"; switch "Give graphics memory back" | setup_vram_gc | keep | Settings > Performance, Memory fix | 0 → 0 |
-| Render resolution control | field | "Automatic", "1080p", "1440p" (from 8 GB), "4K" (from 12 GB); shown for the Tallcedar-native build from emulator 1.1.7; new in 0.1.43 | setup_render | keep | Settings > Performance, Render resolution | 0 → 0 |
+| Render resolution control | field | "Automatic", "1080p", "1440p" (from 10 GB), "4K" (from 12 GB); shown for the Tallcedar-native build from emulator 1.1.7; new in 0.1.43 | setup_render | keep | Settings > Performance, Render resolution | 0 → 0 |
 | Settings for a weaker PC button | button | "Settings for a weaker PC"; asks first and lists what changes; new in 0.1.43 | setup_weaker | keep | Settings > Performance, Weaker PC | 0 → 0 |
 | Put my settings back button | button | Conditional render.weaker: "Put my settings back"; new in 0.1.43 | setup_weaker_undo | keep | Settings > Performance, Weaker PC | 0 → 0 |
 | Output size control | field | Label "Output size"; segmented of sizes from Python | setup_set | keep | Settings > Picture, Output size | 0 → 0 |
@@ -530,6 +530,7 @@ This page is called **Settings** since 0.2.0.
 | Scope switch | field | Segmented "Team" / "League" / "All" (titles "The team's players" / "Every player of this league" / "Every player of the roster"); searches again in the new scope | roster_search | keep | Three buttons above the list (This team / This league / Everyone) | 0 → 0 |
 | Button "New player..." | button | title "Make a new player for any club or the free agents"; opens the New player window; disabled while busy | — | keep | Roster search row New player... raised button | 0 → 0 |
 | Button "Check roster..." | button | title "What is wrong in this roster, and what the game accepts but looks odd"; opens the Check roster window; disabled while busy | — | more | Roster > Tools > Check roster... | 0 → 1 |
+| Button "Scan photos" | button | title "Reads the player photos in the game, also those of a mod, and gives them to players who have none. It is one edit: Undo takes it back. Press Save to keep it."; disabled while busy | roster_photos | keep | New in 0.2.2: Roster search row, beside New player... | new |
 | Button "Utah colours" | button | title "Writes the Utah Mammoth team colours into this roster. It is one edit: Undo takes it back. Press Save to keep it."; disabled while busy | roster_utah_colours | more | Roster > Tools > Utah colours | 0 → 1 |
 | Button "Export to spreadsheet" | button | title "Write every player's ratings to an .xlsx file in a folder you pick"; disabled while busy; in browser mode Python asks for a typed path and the Export to spreadsheet path window opens | sheets_export | more | Roster > Tools > Export to spreadsheet | 0 → 1 |
 | Button "Import spreadsheet" | button | title "Read a spreadsheet you changed. You see what would change first"; disabled while busy; in browser mode Python asks for a typed path and the Import spreadsheet path window opens | sheets_import | more | Roster > Tools > Import spreadsheet | 0 → 1 |
@@ -1681,6 +1682,7 @@ Every call returned by `overtime_roster.app.registry.calls()` exactly once. The 
 | roster_chips | roster | Page: Roster - Players table |
 | roster_face | roster | Page: Roster - Player card picture (0.2.1) |
 | roster_franchise_fix | roster | Window: Check roster - Button "Make Franchise-ready" |
+| roster_photos | roster | Page: Roster - Button "Scan photos" |
 | roster_pick | roster | Page: Roster - Players table |
 | roster_rows | roster | Page: Roster - Players table |
 | roster_search | roster | Page: Roster - Search box |

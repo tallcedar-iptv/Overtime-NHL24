@@ -117,21 +117,12 @@ class PutBackCtl(Part):
         wanted = [i for i in items if i['key'] in set(keys or ()) and not i['cannot']]
         if not wanted:
             return self._refuse(MSG_TICK)
-        suite, setup = c.parts['suite'], c.parts['setup']
+        suite = c.parts['suite']
         self._stop.clear()
         suite._stop.clear()
 
         def one(n, item):
-            def progress(text, done=None, total=None):
-                share = done / total if done is not None and total else 0
-                c.say(f"Putting back: {item['label']}...", 'info', (n + min(1, share)) / len(wanted))
-            progress('')
-            if item['key'] == suite_keep.UTAH:
-                setup.put_colours_back(root)
-                return
-            suite_keep.again(root, item['recipe'], get_index=lambda: suite._index_for_job(root),
-                             style_dir=suite._pref('style_dir', ''), progress=progress, cancelled=self._stop.is_set,
-                             build_roots=[b.root for b in c.builds.all()], known_index=suite._known_index)
+            self._make_again(root, item, n, len(wanted))
 
         def work():
             problem = suite_engine.game_problem(root, build_roots=[b.root for b in c.builds.all()])
@@ -193,6 +184,51 @@ class PutBackCtl(Part):
             raise
         c.changed('putback')
         return None
+
+    def _make_again(self, root, item, n, count):
+        """Makes one edit of the notice again, in the running job."""
+        c = self.ctl
+        suite, setup = c.parts['suite'], c.parts['setup']
+
+        def progress(text, done=None, total=None):
+            share = done / total if done is not None and total else 0
+            c.say(f"Putting back: {item['label']}...", 'info', (n + min(1, share)) / count)
+        progress('')
+        if item['key'] == suite_keep.UTAH:
+            setup.put_colours_back(root)
+            return
+        suite_keep.again(root, item['recipe'], get_index=lambda: suite._index_for_job(root),
+                         style_dir=suite._pref('style_dir', ''), progress=progress, cancelled=self._stop.is_set,
+                         build_roots=[b.root for b in c.builds.all()], known_index=suite._known_index)
+
+    def after_failed_install(self, root):
+        """In the Mods job, after an install failed and its files went back: the scorebug and the Utah team colours that
+        came off for it are made again at once (the player's wish); any other edit stays on the notice for its button.
+        Returns (labels put back, labels that could not be)."""
+        suite = self.ctl.parts['suite']
+        self._stop.clear()
+        suite._stop.clear()
+        wanted = [i for i in self._items(root) if i['key'] in ('scorebug', suite_keep.UTAH) and not i['cannot']]
+        done, failed = [], []
+        for n, item in enumerate(sorted(wanted, key=lambda i: i['when'])):
+            try:
+                if n == 0:
+                    suite._ensure_oodle_job()
+                self._make_again(root, item, n, len(wanted))
+            except (SuiteError, Cancelled, OSError) as err:
+                failed.append(item['label'])
+                self._why[item['key']] = str(err)
+                self.ctl.host.log(f"Not put back after the failed install: {item['label']}: {err}")
+                continue
+            done.append(item['label'])
+            self.ctl.host.log(f"Put back after the failed install: {item['label']}")
+            suite_keep.save_notice(root, [i for i in suite_keep.load_notice(root)['items'] if i['key'] != item['key']])
+            if item['key'] == 'scorebug':
+                self._tell_scorebug(suite, item['recipe'])
+        if done:
+            suite._refresh_after_write()
+        self.ctl.changed('putback')
+        return done, failed
 
     @staticmethod
     def _tell_scorebug(suite, recipe):

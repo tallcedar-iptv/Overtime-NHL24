@@ -49,7 +49,7 @@ const LABELS = { height: 'Height (in)', weight: 'Weight (lb)', birth: 'Born' };
 const COMMON = ['first', 'last', 'number', 'position', 'hand', 'letter'];
 const EXTRA = ['birth', 'height', 'weight', 'type', 'role', 'potential'];
 
-export function PlayerCard({ c, why, busy, working, values, typed, check, dirty, set, onApply, onUndo, onMove, onRelease }) {
+export function PlayerCard({ scans, c, why, busy, working, values, typed, check, dirty, set, onApply, onUndo, onMove, onRelease }) {
   const body = useRef(null);
   const problems = {};
   ((check && check.problems) || []).forEach((p) => { problems[p.key] = p.text; });
@@ -144,7 +144,7 @@ export function PlayerCard({ c, why, busy, working, values, typed, check, dirty,
       }}>
       <div class="ro-hero">
         <div class="ro-portrait">
-          <${Face} id=${c.id} version=${c.version} title=${c.title}/>
+          <${Face} id=${c.id} version=${c.version} scans=${scans} title=${c.title}/>
           <div class="ro-num" title="Player number"><span>No.</span><b>${c.values.number}</b></div>
         </div>
         <div class="ro-who">

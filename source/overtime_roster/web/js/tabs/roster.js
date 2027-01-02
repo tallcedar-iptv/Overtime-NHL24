@@ -90,6 +90,8 @@ function List({ s, sel, onPick, open }) {
       <span class="ro-count">${count}</span>
       <${Button} small className="ro-new-btn" disabled=${!!s.busy} onClick=${() => open('new')}
         title="Make a new player for any club or the free agents">New player...<//>
+      <${Button} small className="ro-new-btn ro-photos-btn" disabled=${!!s.busy} onClick=${() => call('roster_photos')}
+        title="Reads the player photos in the game, also those of a mod, and gives them to players who have none. It is one edit: Undo takes it back. Press Save to keep it.">Scan photos<//>
     </div>
     <div class="ro-scope" role="group" aria-label="Show">
       ${SCOPES.map(([value, label, title]) => html`<button type="button" key=${value} data-scope=${value} title=${title}
@@ -253,7 +255,7 @@ export default function Roster({ active, go }) {
   return html`<div class="ro-wrap" data-pad-group="roster">
     <div class=${cls('ro-tab', s.busy && 'busy')}>
     <${List} s=${s} sel=${picked ?? s.selected} onPick=${pick} open=${open}/>
-    <${PlayerCard} c=${s.card} why=${s.count ? 'Pick a player in the list to see the card.' : 'Nobody is picked.'} busy=${s.busy} working=${working}
+    <${PlayerCard} scans=${s.photos} c=${s.card} why=${s.count ? 'Pick a player in the list to see the card.' : 'Nobody is picked.'} busy=${s.busy} working=${working}
       values=${c ? { ...c.values, ...typed } : {}} typed=${typed} check=${said} dirty=${dirty} set=${set}
       onApply=${apply} onUndo=${undo} onMove=${() => open('move')} onRelease=${() => open('release')}/>
     ${shown && shown.what === 'move' && html`<${MoveWindow} id=${shown.id} name=${c ? c.title : ''} home=${c ? c.team.id : 0} onClose=${close}/>`}

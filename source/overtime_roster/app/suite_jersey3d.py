@@ -58,10 +58,10 @@ def _read(index, item):
     return bytes(suite_gen4b.ChunkBlocks.decode_or_raw(suite_gen4b.read_location(index, loc)))
 
 
-def _chunk(index, guid, need):
+def _chunk(index, guid, need, name=''):
     """The first copy of a chunk that has all `need` bytes."""
     problem = SuiteError(suite_mesh.DAMAGED, 'mesh_damaged')
-    for loc, offset, _size in suite_texthumb._candidates(index, guid):
+    for loc, offset, _size in suite_texthumb._candidates(index, guid, name):
         if offset or int(loc['size']) > MAX_FILE:
             continue
         try:
@@ -83,7 +83,7 @@ def read_model(index, name):
         raise SuiteError(MSG_NONE, 'mesh_missing')
     res, meta = _read(index, item), item.get('meta') or b''
     guid = suite_mesh.chunk_guid(res)
-    chunk = _chunk(index, guid, suite_mesh.geometry_bytes(res)) if guid else None
+    chunk = _chunk(index, guid, suite_mesh.geometry_bytes(res), name) if guid else None
     parts = suite_mesh.read_level(res, chunk=chunk, meta=bytes.fromhex(meta) if isinstance(meta, str) else bytes(meta))
     if not parts:
         raise SuiteError(MSG_NONE, 'mesh_empty')

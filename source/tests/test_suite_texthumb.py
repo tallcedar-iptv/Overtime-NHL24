@@ -483,3 +483,20 @@ def test_the_app_can_exit_while_a_thumbnail_is_being_made(tmp_path):
     env = dict(os.environ, PYTHONPATH=source, OT24_APP_DIR=str(tmp_path / 'app'))
     done = subprocess.run([sys.executable, str(script)], env=env, capture_output=True, timeout=40)
     assert done.returncode == 0, done.stderr
+
+
+def test_a_mods_picture_in_its_own_bundle_comes_before_the_table(tmp_path):
+    """A package may change only the bundle's copy: the game draws that one, so the small picture and the large one do too."""
+    game = Game(tmp_path)
+    row = game.texture('ui/x/p73', 'bc3', 4, 4, _solid_bc3(31, 255))
+    new = game.put(fake_gen4b.stored_blocks(_solid_bc3(0, 255) + bytes(1008)))
+    game.index['chunks'][row['chunk_guid']] = [{'loc': new, 'logical_offset': 0, 'logical_size': 1024, 'bundle_id': 'b1'}]
+    assert _pixels(thumbs.thumb_png(game.root, game.index, row))[2][0] > 200            # not known to be its bundle: as before
+    game.index['res'] = {'ui/x/p73': {'bundle_id': 'b1'}}
+    assert _pixels(thumbs.thumb_png(game.root, game.index, row))[2][0] == 0
+    table = {'kind': 'toc', 'ref': {}, 'logical_offset': 0, 'raw': b'old!'}
+    bundle = {'kind': 'bundle', 'ref': {'bundle_id': 'b1'}, 'logical_offset': 0, 'raw': b'new!'}
+    from overtime_roster.app import suite_texture
+    assert suite_texture._select_chunk([table, bundle], 4, 'x', 'b1') == b'new!'
+    assert suite_texture._select_chunk([table, bundle], 4, 'x', 'b2') == b'old!'
+    assert suite_texture._select_chunk([table, {**bundle, 'raw': b'sm'}], 4, 'x', 'b1') == b'old!'      # a part is no picture

@@ -14,7 +14,7 @@ import nhl24_core as core
 from nhl24_core import players as core_players
 from nhl24_core.world import ROW_LIMIT      # how many players fit on a team
 
-from . import paths, player_faces, roster_check as check, roster_jersey, suite_gen4b, suite_image, teamlook
+from . import paths, player_faces, roster_check as check, roster_jersey, suite_engine, suite_gen4b, suite_image, teamlook
 from .ages_ctl import reword
 from .registry import Part
 
@@ -71,12 +71,13 @@ class RosterCtl(Part):
     CALLS = {'roster_rows': 'rows', 'roster_search': 'search', 'roster_pick': 'pick', 'roster_typed': 'keep_typed',
              'roster_apply': 'apply', 'roster_undo': 'undo', 'roster_check': 'problems', 'roster_show': 'show',
              'roster_warm': 'warm', 'roster_chips': 'chips', 'roster_franchise_fix': 'franchise_fix',
-             'roster_utah_colours': 'utah_colours', 'roster_face': 'face'}
+             'roster_utah_colours': 'utah_colours', 'roster_face': 'face', 'roster_photos': 'photos'}
     TAB = 'roster'
 
     def __init__(self, ctl):
         super().__init__(ctl)
         self.reset = 0          # counts up when the page must drop what it holds
+        self.photo_scans = 0    # counts up after a photo scan: the page asks for the shown face again
         self.seq = 0            # the newest message of the page: one that was overtaken on the way is left out
         oodle = lambda: ctl.parts['suite']._ensure_oodle_job()
         self.faces = player_faces.Faces(self._face_index, oodle)
@@ -225,7 +226,7 @@ class RosterCtl(Part):
                 c.player = found[0]['id'] if found else None        # his making was taken back
             return {'why': '', 'loaded': True, 'busy': bool(c.busy), 'team': team, 'scope': self.scope, 'league': league,
                     'title': {'team': team['name'], 'all': 'All players', 'league': league}[self.scope],
-                    'query': self.query, 'count': len(found), 'rows_key': self.rows_key(), 'selected': c.player,
+                    'query': self.query, 'photos': self.photo_scans, 'count': len(found), 'rows_key': self.rows_key(), 'selected': c.player,
                     'edited': sorted({p for e in r.edits() if e['id'] in pending for p in e['players']}),
                     'drafts': [p['id'] for p in self._drafts()], 'trouble': info.get('problems', []), 'card': self.card()}
 
@@ -584,6 +585,60 @@ class RosterCtl(Part):
         if 'error' in made:
             return {'error': made['error']}
         return {'changed': made['changed'], 'message': made['message']}
+
+    def photos(self):
+        """Scan player photos: read only what this tab needs of the game (its index and the player databases, and those of
+        an installed mod package whose rosters were left out), then give players without a photo theirs as one undoable
+        edit. A job; the Suite tab is not needed for it."""
+        c = self.ctl
+        with c.lock:
+            root = (c.parts['suite'].facts or {}).get('root', '')
+            session = c.session
+        if session is None:
+            return c.say('Pick a roster in Settings first.', 'bad')
+        if not root:
+            return c.say(suite_engine.MSG_NO_GAME, 'bad')
+        suite = c.parts['suite']
+
+        def work():
+            suite._ensure_oodle_job()
+
+            def prog(_text, n=None, total=None):
+                if n is not None:
+                    c.say('Reading the list of game pictures...', 'info', .5 * n / total if total else -1)
+            index = suite._index_for_job(root, progress=prog)
+            note = ''
+            c.say("Reading the mod's player photos...", 'info', .5)
+            try:
+                player_faces.package_people(root)
+            except Exception as err:  # noqa: BLE001  the game's own databases still name most of them
+                c.host.log(f"The mod package's player list could not be read: {err}")
+                note = " The mod package's own player list could not be read, so some new players may be missing."
+            c.say('Matching the photos to the players...', 'info', .9)
+            lists = player_faces.owners(root, index, suite_gen4b.index_key(root), lists=True)
+            return lists, set(index.get('res') or {}), note
+
+        def done(result):
+            lists, pictures, note = result
+            self.faces.forget()
+            with c.lock:
+                self.photo_scans += 1
+                same = c.session is session
+            if not same:
+                return c.say('The photos are read. Another roster was opened meanwhile: scan again for it.', 'info')
+            made = c.edit(lambda r: player_faces.link_photos(r, lists, pictures), tab='roster')
+            c.changed('roster')
+            if 'error' in made:
+                return None
+            if made['changed']:
+                c.say(f"{made['message']} Press Save to keep it; Undo takes it back.{note}", 'caution' if note else 'good')
+            else:
+                c.say(f'The player photos are read. No player needs another one.{note}', 'caution' if note else 'good')
+            return None
+        if c.busy:
+            return c.say(f'Wait for this to finish first: {c.busy}', 'bad')
+        c.job('Scanning the player photos...', work, done)
+        return None
 
     def problems(self):
         """The Check roster window: {blocking, warnings}, each [{title, help, rows: [{text, team, player}]}]."""

@@ -28,6 +28,7 @@ RTX = {'name': 'NVIDIA GeForce RTX 4070', 'rtx': 40, 'dlss': True}
 RADEON = {'name': 'Radeon RX 7800', 'rtx': 0, 'dlss': False}
 SMALL = {'w': 1920, 'h': 1080, 'work_w': 1920, 'work_h': 1010}
 BIG = {'w': 2560, 'h': 1440, 'work_w': 2560, 'work_h': 1400}
+FOUR_K = {'w': 3840, 'h': 2400, 'work_w': 3840, 'work_h': 2304}
 
 
 def build(tmp_path, ident):
@@ -56,6 +57,19 @@ def test_recommended_has_a_best_value_for_this_pc(tmp_path):
     bad = tmp_path / 'bad.json'
     bad.write_text('{not json', encoding='utf-8')
     assert E.card(dataclasses.replace(b, config=str(bad)), SMALL, RTX).get('recommended') is None
+
+
+def test_a_4k_screen_on_a_small_card_gets_a_1080p_window(tmp_path):
+    b = build(tmp_path, 'hilals')
+    E.save(b, {'mode': 'borderless'}, E.card(b, FOUR_K, RTX)['rev'])
+    c = E.card(b, FOUR_K, RTX, 8)
+    assert (c['recommended']['size'], c['recommended']['mode'], c['recommended']['quality']) == ('1920x1080', 'window', 0)
+    assert E.HEAVY_SCREEN in c['size_note'] and c['size_tone'] == 'info'
+    for screen, gb in ((FOUR_K, 12), (FOUR_K, 0), (BIG, 8), (SMALL, 8), (None, 8)):     # a bigger or unknown card, a smaller screen
+        c = E.card(b, screen, RTX, gb)
+        assert c['recommended']['mode'] == 'borderless' and E.HEAVY_SCREEN not in c['size_note']
+    E.save(b, {'mode': 'window', 'size': '1920x1080'}, c['rev'])
+    assert E.card(b, FOUR_K, RTX, 8)['size_note'] == ''
 
 
 def test_frame_generation_is_never_recommended(tmp_path, monkeypatch):

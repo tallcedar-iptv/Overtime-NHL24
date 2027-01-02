@@ -915,13 +915,29 @@ class ModsCtl(Part):
         self._came_off(root, off)
         return _join_and(mods_own.names(off))
 
+    def _back_after_failure(self, root):
+        """The install failed and its files went back: the scorebug and the Utah colours come back too."""
+        putback = self.ctl.parts.get('putback')
+        if putback is None:
+            return [], []
+        try:
+            return putback.after_failed_install(root)
+        except Exception as err:  # noqa: BLE001  the install's own error is the one to show
+            self.ctl.host.log(f'Putting edits back after the failed install stopped: {type(err).__name__}: {err}')
+            return [], []
+
     @staticmethod
-    def _with_off(err, off):
-        """The same error, saying which of Overtime's own edits are off by now."""
+    def _with_off(err, off, back=(), lost=()):
+        """The same error, saying which of Overtime's own edits are off by now, and which came back."""
         if not off:
             return err
         text = str(err).replace('Nothing was changed.', 'No other game file was changed.')
-        return type(err)(f"{text} Overtime's own edits were already taken off: {off}.", code=getattr(err, 'code', ''))
+        text = f"{text} Overtime's own edits were already taken off: {off}."
+        if back:
+            text += f" Put back: {_join_and(list(back))}."
+        if lost:
+            text += f" Not put back: {_join_and(list(lost))}; the button is on the Mods tab."
+        return type(err)(text, code=getattr(err, 'code', ''))
 
     @staticmethod
     def _hint(root):
@@ -1288,7 +1304,8 @@ class ModsCtl(Part):
             except ModsError as err:
                 if str(err).startswith((mods_part.MSG_CHANGED, mods_part.MSG_PROOF)):
                     self._drop_scan()               # it does not describe these files: the next try scans again
-                raise self._with_off(err, off) from err
+                back, lost = self._back_after_failure(root) if off else ([], [])
+                raise self._with_off(err, off, back, lost) from err
             c.host.log(f"Mod backup: {result['backup_dir']}")
             c.host.log(_types_line(scan, chosen))
             try:

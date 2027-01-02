@@ -463,6 +463,15 @@ update never lowers an existing stock prospect's overall; its plan and edits kee
 true only when `same > 0` and `add`, `update` and `skip` are all 0, so the card does not say every prospect is in the roster
 when some were skipped.
 
+## Scan photos (Roster)
+
+Call `roster_photos` (`RosterCtl.photos`): a job that builds or loads the texture index, reads the people of the game's five databases and, when the
+installed package left Rosters out, those of the package's own databases (`mods_photos.databases`, kept in `cache/suite/photos-<package>.json`), then
+makes one undoable edit (`player_faces.link_photos`, kind `photos`) that sets `lOnr` and `SvcL` of players without a photo. The same player is the
+same id and name, or a name and birth year that one player has on both sides; the usual gap between the roster's and the databases' birth years is
+measured. Where the package names the owner of a number, that counts before the game's own databases. The slice's `photos` counts the scans, so the
+page asks for the shown face again.
+
 ## Utah colours in the roster (Roster)
 
 `RosterCtl` (`roster_ctl.py`) adds call `roster_utah_colours` (Roster **Tools → Utah colours**): `utah_colours.apply_to_roster(roster)`

@@ -1,4 +1,4 @@
-# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.8)
+# NHL 24 PC — Tallcedar-native build (NHL24 PC v1.1.9)
 
 A native Windows emulator build for **NHL 24 (CUSA37933)** that combines three lines of work into
 one Tallcedar-native build:
@@ -9,13 +9,13 @@ one Tallcedar-native build:
 | **VRAM reclaim memory fix** | stops VRAM creeping over 2–3 full-game sessions |
 | **hilals/nhl24pc `v1.0.2`** | NVIDIA DLSS (SR + DLAA), up to 144 FPS cap, PS4 Pro mode, cutscene black-bar fix, Utah Mammoth branding/crests, `user\texture_override\*.dds` loader, startup/crash/freeze fixes |
 
-**Current build:** `NHL24 PC v1.1.8`, included with Overtime NHL 24 from `v0.2.1`. The emulator has its own version series, separate from the Overtime app versions.
+**Current build:** `NHL24 PC v1.1.9`, included with Overtime NHL 24 from `v0.2.2`. The emulator has its own version series, separate from the Overtime app versions.
 
-**New in v1.1.8:** automatic frame rate, off by default: with a limit of 60, light menus run at full speed and heavy cutscenes at a steady 30. Not checked in the game yet. Everything from v1.1.7 is still in: when video memory is full, game buffers go to system memory (slower) instead of ending the game, and the game closes with a reason in the log when the graphics card hangs. `NHLPORT_RENDER_RES` draws the game at another size (experimental). Ideas and parts of that code come from NHL24PC V3.2 by LEVASTAK.
+**New in v1.1.9:** large textures are copied with a few helper threads, so the drawing thread waits less in the freeze at a camera cut and the puck drop. In the test game of 2 January 2027 that copying took a third less time. The freeze should be a little shorter, but it is not gone. `NHLPORT_TC_PARALLEL_COPY=0` turns it off. Two other switches made no difference in that game and stay off (`NHLPORT_TC_KEEP_RETURN`, `NHLPORT_GPU_THREAD_PRIORITY`). The log says which textures load in a freeze and which thread runs wild. From v1.1.8: automatic frame rate, off by default: with a limit of 60, light menus run at full speed and heavy cutscenes at a steady 30. Not checked in the game yet. Everything from v1.1.7 is still in: when video memory is full, game buffers go to system memory (slower) instead of ending the game, and the game closes with a reason in the log when the graphics card hangs. `NHLPORT_RENDER_RES` draws the game at another size (experimental). Ideas and parts of that code come from NHL24PC V3.2 by LEVASTAK.
 
 ## What is in this folder
 
-- `nhl24.exe` — **NHL24 PC v1.1.8**, 61,346,816 bytes, SHA-256 `9f59bd57a4917edad97badd47c2566286745622ff82e90f7715a782af0e1408a` (FileVersion 1.1.8.0)
+- `nhl24.exe` — **NHL24 PC v1.1.9**, 61,395,968 bytes, SHA-256 `2050d5ec000289e6a65b6c09f809982e1c84d7c514e6d2450b067972a29734b0` (FileVersion 1.1.9.0)
 - `bbport_dlss.dll`, `nvngx_dlss.dll`, `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`
 - `user\config.json`, `user\input_config\`, `user\patches\nhl24.xml`
 - `LICENSE`, `LICENSES\`, `README.md`, `tallcedar-native.txt`, `nhl24-tallcedar-native.patch`

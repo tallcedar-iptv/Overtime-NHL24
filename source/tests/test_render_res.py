@@ -148,6 +148,8 @@ def test_the_sizes_offered(app):
     part._vram_gb = 6
     assert offered() == ['Automatic', '1080p']
     part._vram_gb = 8
+    assert offered() == ['Automatic', '1080p']
+    part._vram_gb = 10
     assert offered() == ['Automatic', '1080p', '1440p']
     part._vram_gb = 16
     assert offered()[-1] == '4K'

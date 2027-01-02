@@ -41,7 +41,7 @@ await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 await send('Page.bringToFront');
 
 const STUB = [
-  'roster_typed', 'roster_apply', 'roster_undo', 'roster_pick', 'roster_utah_colours',
+  'roster_typed', 'roster_apply', 'roster_undo', 'roster_pick', 'roster_utah_colours', 'roster_photos',
   'sheets_export', 'sheets_import', 'sheets_import_path', 'sheets_close', 'sheets_apply',
   'save', 'edits_undo', 'edits_redo', 'edits_undo_to',
   'lines_set', 'lines_apply', 'lines_undo', 'lines_letter', 'lines_deal', 'lines_repair', 'lines_fill',
@@ -160,6 +160,10 @@ try {
   await step('Roster: New player stays on the page; the rare tools live only behind More', async () => {
     must(await js(`(() => { const b = document.querySelector('.tab-roster .ro-new-btn'); if (!b) return false; const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && window.__norm(b.textContent) === 'New player...'; })()`), 'New player stays visible on Roster');
     must(await js(`!document.querySelector('.tab-roster .ro-check-btn, .tab-roster .ro-utah-btn, .tab-roster .ro-sheet-btn')`), 'rare tools should not be inside the page');
+    must(await js(`(() => { const b = document.querySelector('.tab-roster .ro-photos-btn'); const r = b && b.getBoundingClientRect(); if (!b || b.disabled || window.__norm(b.textContent) !== 'Scan photos'
+      || r.width < 40 || r.right > document.querySelector('.tab-roster .ro-players').getBoundingClientRect().right + 1) return false; b.click(); return true; })()`), 'Scan photos is on Roster and fits');
+    await wait(120);
+    must((await last('roster_photos')) !== null, 'Scan photos should call roster_photos');
     await js(`window.__openMore()`);
     await wait(150);
     const labels = await js(`window.__menuLabels()`);

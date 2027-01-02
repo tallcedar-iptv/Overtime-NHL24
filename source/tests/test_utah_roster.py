@@ -76,3 +76,31 @@ def test_a_colour_conflict_on_the_roster_is_shown_plainly(app, monkeypatch):
     app.settle()
     assert 'does not expect' in out['error'] and 'does not expect' in app.ctl.status['text']
     assert app.edits == 0
+
+
+@real
+def test_scan_photos_is_one_undoable_edit_and_needs_no_suite_tab(app, monkeypatch):
+    from overtime_roster.app import player_faces as pf
+    suite, world = app.ctl.parts['suite'], app.ctl.session.roster._world
+    who = next(p for p in world.named() if not world.bio(p, 'SvcL'))
+    found = [[(pf.folded(world.name(who)), world.bio(who, 'qFnd'), who, 64000 % 32768, True)]]
+    monkeypatch.setitem(suite.facts, 'root', 'g')
+    monkeypatch.setattr(suite, '_ensure_oodle_job', lambda: None)
+    monkeypatch.setattr(suite, '_index_for_job', lambda root, progress=None: {'res': {pf.SLOT.format(64000 % 32768): {}}})
+    monkeypatch.setattr('overtime_roster.app.suite_gen4b.index_key', lambda root: 'k')
+    monkeypatch.setattr(pf, 'package_people', lambda root: 1 / 0)
+    monkeypatch.setattr(pf, 'owners', lambda *a, **k: found)
+    before, disk = app.bytes(), (app.savedata / 'RosterCustom0' / 'DATA').read_bytes()
+    app.api.roster_photos()
+    app.settle()
+    assert app.edits == 1 and '1 player got a photo' in app.ctl.status['text'] and 'could not be read' in app.ctl.status['text']
+    world = app.ctl.session.roster._world
+    assert world.bio(who, 'lOnr') == 64000 % 32768 and world.bio(who, 'SvcL') == 1
+    assert (app.savedata / 'RosterCustom0' / 'DATA').read_bytes() == disk and app.view('roster')['photos'] == 1
+    app.api.edits_undo()
+    app.settle()
+    assert app.bytes() == before
+    monkeypatch.setattr(pf, 'owners', lambda *a, **k: [])
+    app.api.roster_photos()
+    app.settle()
+    assert app.edits == 0 and 'No player needs another one' in app.ctl.status['text']

@@ -140,7 +140,7 @@ def _read_slot_res(root, index, slot, *, oodle=None):
 def _read_slot_bytes(root, index, res, name, *, oodle=None):
     need = res.payload_size * res.slices
     entries = suite_gen4b.read_chunk_all(root, index, res.chunk_guid, oodle=oodle)
-    return suite_texture._select_chunk(entries, need, name)
+    return suite_texture._select_chunk(entries, need, name, index['res'][name].get('bundle_id'))
 
 
 def stock_header(root, index, slot, *, oodle=None):

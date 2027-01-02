@@ -14,7 +14,7 @@ version (`LICENSE`). Parts keep their own licences, whose notices are kept in th
 | [NHL 24 Roster Tool](https://github.com/hilals/nhl24-roster-tool) | hilals | no licence file in its repository | The roster save code in `source/nhl24_core/vendor/rostertool` (commit 7310d0e55ea1, recorded in `source/nhl24_core/vendor/SOURCE.json`) |
 | nhl27-save-editor | Bobic1983 | MIT (`source/LICENSES/nhl27-save-editor-MIT.txt`) | LZ4 frame reading/encoding ideas and the padded-name record scan ported into `source/nhl24_core/franchise.py` for reading NHL 24 Franchise saves and writing changed copies into a new folder; no game data or editor UI |
 | [NHL24 PC](https://github.com/hilals/nhl24pc) | hilals | GPL-2.0-or-later | The DLSS/FPS/PS4 Pro features and Utah Mammoth work merged into the Tallcedar-native build in `emulator\Tallcedar-native` (v1.0.2); the app can also download its releases and start them |
-| NHL24PC V3.2 | LEVASTAK | GPL-2.0-or-later | Ideas and parts of the code of emulator 1.1.8 in `emulator\Tallcedar-native`: memory fallbacks for small cards, stopping on a hung graphics card, the render resolution |
+| NHL24PC V3.2 | LEVASTAK | GPL-2.0-or-later | Ideas and parts of the code of emulator 1.1.9 in `emulator\Tallcedar-native`: memory fallbacks for small cards, stopping on a hung graphics card, the render resolution |
 | [NHL24 PC](https://github.com/HajDEO/nhl24pc) | HajDEO | GPL-2.0-or-later | The base of the Tallcedar-native build in `emulator\Tallcedar-native` (v0.9.5, commit 035d65c9) |
 | [shadPS4](https://github.com/shadps4-emu/shadPS4) | the shadPS4 team | GPL-2.0-or-later | The emulator all the builds are made from |
 | React, htm | Meta, Jason Miller | MIT, Apache-2.0 | `source/overtime_roster/web/vendor` (`LICENSES.txt`) |
@@ -36,10 +36,10 @@ version (`LICENSE`). Parts keep their own licences, whose notices are kept in th
 `emulator\Tallcedar-native\nhl24.exe` is the Tallcedar-native build: HajDEO's NHL24 PC v0.9.5 (commit 035d65c9; itself a shadPS4
 fork) with hilals' v1.0.2 features (DLSS, frame-rate cap, PS4 Pro mode, Utah Mammoth, `user\texture_override`) and the
 VRAM reclaim memory fix, distributed under GPL-2.0-or-later. The emulator has its own version series: this build is
-**NHL24 PC v1.1.8** (FileVersion 1.1.8.0), separate from Overtime's app version. Its source patch is
+**NHL24 PC v1.1.9** (FileVersion 1.1.9.0), separate from Overtime's app version. Its source patch is
 `emulator\Tallcedar-native\nhl24-tallcedar-native.patch`. The emulator source and ready-to-run build live in the standalone
 repository [tallcedar-iptv/NHL24-TallCedar-Native](https://github.com/tallcedar-iptv/NHL24-TallCedar-Native) (renamed
-from `OT-NHL24-Memfix-Utah`); `emulator\Tallcedar-native` in this repository is the same v1.1.8 build used by Overtime. The repository no longer carries a full
+from `OT-NHL24-Memfix-Utah`); `emulator\Tallcedar-native` in this repository is the same v1.1.9 build used by Overtime. The repository no longer carries a full
 source copy: the source is the standalone repository above plus the patch against HajDEO v0.9.5, and older commits of
 this repository still hold an earlier source copy. Third-party licence texts are in `emulator\Tallcedar-native\LICENSES\`. See
 `emulator\SOURCE.md` and `emulator\README.md`.

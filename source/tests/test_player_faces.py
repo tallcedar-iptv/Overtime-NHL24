@@ -97,3 +97,55 @@ def test_a_jersey_on_no_list_is_answered_by_the_key_it_was_offered_under():
     key = service.offer(found)
     assert suite_jersey3d.KEY_NAME.fullmatch(key) and service.offer(found) == key
     assert service.source_of(key) == found and service.source_of('0' * 16) is None
+
+
+# --- photos for players who have none ------------------------------------------------------------------------------------
+def rows(*who):
+    """(name, year, id, number) as player_faces.people gives them."""
+    return [(pf.folded(n), y, i, a, sum(m == n and z == y for m, z, _i, _a in who) == 1) for n, y, i, a in who]
+
+
+CROWD = [(f'Crowd {chr(97 + n)}', 90, 100 + n, 0) for n in range(25)]           # shows how far the years are apart
+PICTURES = {SLOT(n) for n in (36, 39, 73, 500)}
+
+
+def roster_crowd():
+    return [(i, n, y - 3, 0, 0) for n, y, i, _a in CROWD]
+
+
+def test_new_players_get_their_photo_by_id_and_name_or_by_one_name_and_birth_year():
+    db = rows(*CROWD, ('Cutter Gauthier', 104, 26280, 39), ('James Hagens', 106, 27899, 73), ('No Picture', 100, 9, 77))
+    mine = roster_crowd() + [(26280, 'Cutter GAUTHIER', 101, 25537, 0), (56996, 'James Hagens', 103, 0, 0), (9, 'No Picture', 97, 0, 0)]
+    assert pf.find_photos(mine, [db], PICTURES) == {26280: 39, 56996: 73}       # 77 is not in the game
+
+
+def test_a_photo_never_goes_to_somebody_else():
+    db = rows(*CROWD, ('Sebastian Aho', 97, 1, 36), ('Twin Name', 100, 2, 39), ('Twin Name', 100, 3, 73), ('Has One', 99, 4, 500))
+    other_year = (50001, 'Sebastian Aho', 99, 0, 0)
+    same_id = (1, 'Somebody Else', 94, 0, 0)
+    twins = (50002, 'Twin Name', 97, 0, 0)
+    assert pf.find_photos(roster_crowd() + [other_year, same_id, twins], [db], PICTURES) == {}
+    two = [(50003, 'Has One', 96, 0, 0), (50004, 'Has One', 96, 0, 0)]
+    assert pf.find_photos(roster_crowd() + two, [db], PICTURES) == {}
+    taken = [(50003, 'Has One', 96, 0, 0), (7, 'Old Timer', 60, 500, 1)]
+    assert pf.find_photos(roster_crowd() + taken, [db], PICTURES) == {}
+    assert pf.find_photos([(4, 'Has One', 96, 12, 1)], [db], PICTURES) == {}        # a photo of his own stays
+
+
+def test_the_packages_list_comes_first_and_says_whose_picture_it_is(monkeypatch, tmp_path):
+    monkeypatch.setattr(pf.paths, 'app_path', lambda *p: str(tmp_path.joinpath(*p[1:])))
+    game, mod = rows(('Shayne Corson', 66, 5, 39)), rows(('Macklin Celebrini', 106, 27896, 39))
+    monkeypatch.setattr(pf, '_read_known', lambda *a: [game])
+    state = {'package': {'manifest_sha256': 'a' * 64, 'path': 'x'}}
+    monkeypatch.setattr(pf.mods_photos, 'installed', lambda root: state)
+    monkeypatch.setattr(pf.mods_photos, 'databases', lambda *a, **k: [b''])
+    monkeypatch.setattr(pf.paths, 'app_dir', lambda *p: str(tmp_path))
+    monkeypatch.setattr(pf, 'people', lambda raw: mod)
+    assert pf.trusted(pf.owners('g', {}, 'k'), 39, 5, 'Shayne Corson')               # the package is not read by itself
+    assert pf.package_people('g') == [mod]
+    known = pf.owners('g', {}, 'k')
+    assert pf.trusted(known, 39, 27896, 'Macklin Celebrini') and not pf.trusted(known, 39, 5, 'Shayne Corson')
+    monkeypatch.setattr(pf.mods_photos, 'databases', lambda *a, **k: 1 / 0)
+    assert pf.owners('g', {}, 'k', lists=True) == [mod, game]                        # both from the disk now
+    monkeypatch.setattr(pf.mods_photos, 'installed', lambda root: None)              # the mod was taken out
+    assert pf.trusted(pf.owners('g', {}, 'k'), 39, 5, 'Shayne Corson')

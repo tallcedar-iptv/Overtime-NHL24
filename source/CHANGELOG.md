@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.2
+
+Mostly tested by script and on copies; the emulator was played for one 24-minute session.
+
+- **Scan photos** on Roster reads the player photos in the game, those of a mod too, and gives them to players who have none. The Suite tab is not
+  needed for it. It is one edit: Undo takes it back, Save keeps it. A running Franchise keeps its own players; a new one started from the roster has
+  the photos.
+- **A mod's new pictures show in Overtime.** Player faces, and jerseys and other textures in the Suite, still showed the original picture when a mod
+  such as Center Ice changed only the copy the game draws. Now Overtime reads that same copy.
+- **Loading photo...** shows on the player card while the first photo is read.
+- **Mod packages install again with Rosters and Other unticked.** Overtime refused to put the original files back for some packages, such as
+  Center Ice, so the whole install stopped.
+- **After a failed install, your scorebug and Utah colours come back by themselves.** If one cannot be made again, the message says so.
+- **Settings:** on a 4K screen with a graphics card of 8 GB or less, a 1080p window is now the recommended size, because a full 4K picture
+  slows busy scenes. 1440p render resolution is offered from 10 GB.
+- **Emulator 1.1.9:** large textures are copied with several threads, a third faster in the test game. The freeze at camera cuts and the puck drop
+  should be a little shorter; it is not gone.
+  The log now says which textures load in a freeze and which thread runs wild.
+
 ## 0.2.1
 
 Tested by script and on copies. Not yet tested in the game.

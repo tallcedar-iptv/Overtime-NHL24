@@ -607,7 +607,7 @@ def _size_note(size, mode, screen):
     return '', ''
 
 
-def card(build, screen=None, gpu=None):
+def card(build, screen=None, gpu=None, vram_gb=0):
     """The Picture and Performance groups: what the build has, as it is set now. {rev, error} when the file cannot be read."""
     has = needs(build)
     try:
@@ -615,6 +615,8 @@ def card(build, screen=None, gpu=None):
         cfg = parse(build, data)
         size, mode, up = get_size(cfg), get_mode(cfg), get_upscaler(cfg)
         note, tone = _size_note(size, mode, screen)
+        if _heavy_screen(screen, vram_gb) and (mode != 'window' or size != '1920x1080'):
+            note = f'{note} {HEAVY_SCREEN}'.strip()
     except ValueError as err:
         return {'rev': '', 'error': str(err)}
     present = get(cfg, 'GPU', 'present_mode', 'Mailbox')
@@ -678,17 +680,29 @@ def card(build, screen=None, gpu=None):
         out['lod'] = lod
         out['lods'] = _opts(*LODS) + ([] if any(v == lod for v, _l in LODS) else _opts((lod, f'{lod:g}')))
         out['aniso'] = get_aniso(cfg)
-    out['recommended'] = _recommended(out, screen, has, dlss_ok)
+    out['recommended'] = _recommended(out, screen, has, dlss_ok, _heavy_screen(screen, vram_gb))
     return out
 
 
-def _recommended(out, screen, has, dlss_ok):
-    """The best value for this PC for each setting that has one: the screen and borderless, DLSS when usable else FSR,
+HEAVY_SCREEN = ("On this graphics card a full 4K picture slows busy scenes. For a full screen without that, set the screen to 1920 x 1080 "
+                '(or 1920 x 1200) in Windows before you play.')
+
+
+def _heavy_screen(screen, vram_gb):
+    """A screen larger than 1440p on a card with 8 GB or less (0: not known). Measured: scaling to 3840 x 2224 took the card 8 ms a
+    frame instead of 5 in like scenes."""
+    return bool(screen and 0 < vram_gb <= 8 and screen['w'] * screen['h'] > 2560 * 1600)
+
+
+def _recommended(out, screen, has, dlss_ok, heavy_screen=False):
+    """The best value for this PC for each setting that has one: the screen and borderless (a 1080p window on a heavy screen), DLSS when usable else FSR,
     DLAA at 1080p and Quality above, 60 FPS, Standard textures with 16x filtering, no stretch or Pro mode. Frame
     generation and cutscene speed have no best value."""
     size = f"{screen['w']}x{screen['h']}" if screen else '1920x1080'
+    if heavy_screen:
+        size = '1920x1080'
     w, h = (int(n) for n in size.split('x'))
-    rec = {'size': size, 'mode': 'borderless'}
+    rec = {'size': size, 'mode': 'window' if heavy_screen else 'borderless'}
     if 'upscalers' in out:
         rec['upscaler'] = 'dlss' if dlss_ok else 'fsr'
     if 'dlss' in has and dlss_ok:

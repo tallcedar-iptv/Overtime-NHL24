@@ -202,7 +202,7 @@ class SetupCtl(Part):
                                    and self._same_root(colours.get('problem_root')) else ''},
                        'exe': None if hilals is None else self._exe_view(hilals)}
         out['problems'] = launch.problems(now)
-        out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu())
+        out['card'] = emusettings.card(now, pcinfo.screen(), self.gpu(), self.vram_gb())
         if now.id == builds.VRAM:
             twin = c.builds.get('hajdeo') or c.builds.get('hilals')
             games = {}

@@ -62,16 +62,18 @@ export function still(url, name, number, wanted) {
 const Outline = () => html`<svg class="ro-outline" viewBox="0 0 118 118" role="img" aria-label="No picture of this player">
   <circle cx="59" cy="47" r="25"/><path d="M14 118c0-28 20-40 45-40s45 12 45 40z"/></svg>`;
 
-export function Face({ id, version, title }) {
+export function Face({ id, version, scans, title }) {
   const meta = useMeta();
   const base = (meta && meta.preview_base) || '';
   const [got, setGot] = useState({ id: null, url: '', back: false });
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
     let live = true, timer = 0, asks = 0;
-    const show = (url, back = false) => { if (live) setGot({ id, url, back }); };
+    const show = (url, back = false) => { if (live) { setLoading(false); setGot({ id, url, back }); } };
+    setLoading(false);
     const ask = () => call('roster_face', id).then((r) => {
       if (!live) return;
-      if (r && r.state === 'loading' && ++asks < ASKS) { timer = setTimeout(ask, ASK_MS); return; }
+      if (r && r.state === 'loading' && ++asks < ASKS) { if (asks === 3) setLoading(true); timer = setTimeout(ask, ASK_MS); return; }
       if (r && r.state === 'ready') { show(r.url); return; }
       const j = r && r.jersey;
       if (!j || !base) { show(''); return; }
@@ -79,8 +81,9 @@ export function Face({ id, version, title }) {
     });
     ask();
     return () => { live = false; clearTimeout(timer); };
-  }, [id, version, base]);
+  }, [id, version, scans, base]);
   const mine = got.id === id;                 // never the picture of the player before
   return html`<div class="ro-face">${mine && got.url
-    ? html`<img src=${got.url} alt=${got.back ? `The back of the jersey of ${title}` : title} class=${got.back ? 'back' : ''}/>` : html`<${Outline}/>`}</div>`;
+    ? html`<img src=${got.url} alt=${got.back ? `The back of the jersey of ${title}` : title} class=${got.back ? 'back' : ''}/>` : html`<${Outline}/>`}
+    ${loading && !(mine && got.url) && html`<span class="ro-face-wait" role="status">Loading photo...</span>`}</div>`;
 }
